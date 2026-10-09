@@ -45,7 +45,10 @@ Entities are 0xd7-byte records in the array at `DAT_00597a24`.
 - MOVE section (loader 0x4c7670): `u32 blobSize; i32 path[4][8][8]; u8 rowSel[256]; {u16 inc, u16 len}[8][16]; blob`. Pixel steps are packed as 6-bit dx / 6-bit dy / 4-bit facing delta (0x4c7930).
 - For every curve row, `len / inc` gives the same ticks per cell for a given speed index: **`[52,48,44,40,36,32,28,24,20,16,12,8,8,8,4,4]`**. A cell transition takes the same time in any direction.
 - Modifiers (0x4c7930): Gatherer/Marauder −1 while loaded; Explorer nitro + payload 0x265; research bonuses for several types.
-- Open: exact sub-cell curves (we interpolate linearly), formations, collision, terrain passability classes.
+- Terrain (map tile word): 0x1000 water/chasm and 0x2000 cliffs/rocks block ground units (tests `high byte & 0x30` at 0x4c99d0 and in placement 0x436740); 0x8000 is high ground. Ground fire from low ground at a ground target on high ground loses 25% (0x4da650).
+- Pathing (0x4c8fa0): each unit follows a waypoint list (pool at +0x80b00, heads at +0x88b00). `0x4c99d0` walks the straight Bresenham line to the next waypoint when every cell is clear; otherwise `0x4c9c70` searches, limited by a shared per-tick node budget (0x800; units over budget wait). Our search is an 8-neighbour A*; the budget is not modelled.
+- Steering (0x4c7930): the unit turns until its facing equals 2 × the cell direction (direction tables 0x55be50/0x55be30: 0 north, clockwise), reserves the next cell (0x4cbe70) and only then moves. Units wait behind a unit in the way and here repath around it after 15 ticks.
+- Open: exact sub-cell curves (we interpolate linearly), formations.
 
 ## Ranges and sight
 

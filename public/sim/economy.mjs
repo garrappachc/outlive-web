@@ -75,6 +75,28 @@ export const economy = {
       builder.path = [];
     }
     this.refreshObstacles();
+    this.clearFootprint(building);
+  },
+  // Ground units caught inside a new building's footprint step to the nearest free cell.
+  clearFootprint(building) {
+    const inside = new Set(this.cells(building.type, building.x, building.y).map(c => `${c.x},${c.y}`));
+    for (const u of this.entities) {
+      if (u.hp <= 0 || BUILDINGS.has(u.type) || this.airborne(u) || u.owner === 8) continue;
+      if (!inside.has(`${Math.round(u.x)},${Math.round(u.y)}`)) continue;
+      const cell = this.freeCellNear(u.x, u.y);
+      if (!cell) continue;
+      Object.assign(u, { x: cell.x, y: cell.y, path: [], seg: 0, from: null, next: null });
+    }
+  },
+  freeCellNear(x, y, maxRadius = 8) {
+    const cx = Math.round(x),
+      cy = Math.round(y);
+    for (let r = 0; r <= maxRadius; r++)
+      for (let dy = -r; dy <= r; dy++)
+        for (let dx = -r; dx <= r; dx++)
+          if ((Math.abs(dx) === r || Math.abs(dy) === r) && !this.blocked(cx + dx, cy + dy))
+            return { x: cx + dx, y: cy + dy };
+    return null;
   },
   // Native 0x4e38c0 / 0x4e1210: HP rises by maxHP/buildTicks per slow tick, while the
   // Builder stays on site (human) or unattended (robot; selfBuild). Already paid upfront.
@@ -133,12 +155,7 @@ export const economy = {
     // Units leave at the factory's exit cell (payload 0x358/0x35a, used by 0x4e0900).
     const sx = Math.round(e.x) + (t.spawnX || 0),
       sy = Math.round(e.y) + (t.spawnY || 0);
-    let spawn = null;
-    for (let r = 0; r <= 8 && !spawn; r++)
-      for (let y = -r; y <= r && !spawn; y++)
-        for (let x = -r; x <= r && !spawn; x++)
-          if ((Math.abs(x) === r || Math.abs(y) === r) && !this.blocked(sx + x, sy + y))
-            spawn = { x: sx + x, y: sy + y };
+    const spawn = this.freeCellNear(sx, sy);
     if (!spawn) return;
     const unit = this.add(q.type, e.owner, spawn.x, spawn.y, { maint: p.maintenance });
     e.queue.shift();

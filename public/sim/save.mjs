@@ -72,6 +72,7 @@ export const save = {
       e.autoTarget = this.entities.find(o => o.id === e.autoTargetId) ?? null;
       delete e.autoTargetId;
     }
+    this.buildTerrain();
     this.refreshObstacles();
     this.refreshFog();
     this.updatePower();

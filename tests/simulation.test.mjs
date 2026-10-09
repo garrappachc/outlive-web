@@ -51,6 +51,56 @@ test('facings step one sixteenth every (flags & 0x3e0) >> 5 ticks; turrets turn 
   ticks(s, 4);
   assert.equal(tank.dir, 2, 'turns the shorter way');
 });
+test('water and cliffs (tile flags 0x3000) block ground units; high ground costs uphill fire 25%', () => {
+  const map = fixture();
+  map.tiles = map.tiles.map((t, i) => (i % 32 === 15 && Math.floor(i / 32) < 30 ? 0x1000 : t));
+  map.tiles[20 * 32 + 22] |= 0x8000;
+  const s = new Simulation(map, types, { ai: false, rangeMask });
+  assert.equal(s.blocked(15, 5), true);
+  const tank = s.add(6, 0, 12, 5);
+  s.pathTo(tank, { x: 18, y: 5 });
+  assert.ok(
+    tank.path.every(p => p.x !== 15 || p.y >= 30),
+    'routes around the water',
+  );
+  const a = s.add(6, 0, 20, 20),
+    b = s.add(6, 1, 22, 20),
+    c = s.add(6, 1, 18, 20);
+  s.shoot(a, c, type(6).weapons[0]);
+  a.cooldowns[0] = 0;
+  s.shoot(a, b, type(6).weapons[0]);
+  const flat = c.maxHp - c.hp,
+    uphill = b.maxHp - b.hp;
+  assert.equal(
+    uphill,
+    Math.max(1, type(6).weapons[0].damage - (type(6).weapons[0].damage >> 2) - type(6).armor),
+  );
+  assert.ok(uphill < flat);
+});
+test('units turn to face the next cell before moving, and wait behind a unit in the way', () => {
+  const s = game(),
+    tank = s.add(6, 0, 10, 10);
+  tank.dir = 0;
+  s.issue([tank.id], 'move', { x: 12, y: 10 });
+  ticks(s, 3);
+  assert.deepEqual([tank.x, tank.y], [10, 10], 'still turning from north to east');
+  const blocker = s.add(6, 0, 11, 10),
+    follower = s.add(6, 0, 12, 12);
+  follower.dir = follower.wantDir = 0;
+  s.issue([follower.id], 'move', { x: 12, y: 10 });
+  s.issue([blocker.id], 'hold');
+  ticks(s, 60);
+  assert.equal(
+    new Set(
+      s
+        .owned()
+        .filter(e => e.type === 6)
+        .map(e => `${Math.round(e.x)},${Math.round(e.y)}`),
+    ).size,
+    3,
+    'no two units share a cell',
+  );
+});
 test('pathfinding routes around an obstacle without diagonal corner cutting', () => {
   const block = (x, y) => x === 3 && y < 6,
     path = findPath(10, 10, { x: 1, y: 2 }, { x: 7, y: 2 }, block);
@@ -66,6 +116,7 @@ test('movement takes MOVE_TICKS[speed] ticks per cell in any direction', () => {
   ]) {
     const s = game(),
       tank = s.add(6, 0, 10, 10);
+    tank.dir = tank.wantDir = dx && dy ? 6 : dx ? 4 : 8; // already facing the way it goes
     s.issue([tank.id], 'move', { x: 10 + dx, y: 10 + dy });
     const per = MOVE_TICKS[type(6).speed];
     ticks(s, 6 * per - 1);

@@ -67,6 +67,7 @@ export class Simulation {
       }
       if (o.type === SCRAPS) e.resource = e.hp * (this.type(e).scrapPerHp || 200);
     }
+    this.buildTerrain();
     this.refreshObstacles();
     this.refreshFog();
     this.updatePower();
@@ -221,6 +222,7 @@ export class Simulation {
     this.time += STEP_SECONDS;
     this.tickCount++;
     this.effects = this.effects.filter(f => (f.time -= STEP_SECONDS) > 0);
+    this.refreshUnitCells();
     if (this.tickCount % SLOW_EVERY === 0) this.slowTick();
     if (this.ai && this.tickCount % 60 === 0) this.think();
     for (const e of this.entities) {

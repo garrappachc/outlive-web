@@ -38,10 +38,11 @@ export const combat = {
   shoot(e, target, weapon) {
     if (e.cooldowns[weapon.slot] > 0) return;
     const unitScale = (x, u) => (BUILDINGS.has(u.type) ? x : maintained(x, u.maint ?? 100));
-    const damage = Math.max(
-      1,
-      unitScale(weapon.damage, e) - unitScale(this.type(target).armor || 0, target),
-    );
+    let attack = unitScale(weapon.damage, e);
+    // Native 0x4da650: ground fire from low ground at a ground target on high ground loses 25%.
+    if (!this.airborne(e) && !this.airborne(target) && this.highGround(target.x, target.y) && !this.highGround(e.x, e.y))
+      attack -= attack >> 2;
+    const damage = Math.max(1, attack - unitScale(this.type(target).armor || 0, target));
     target.hp -= damage;
     e.cooldowns[weapon.slot] = weapon.delayTicks;
     e.fired = { tick: this.tickCount, slot: weapon.slot };
