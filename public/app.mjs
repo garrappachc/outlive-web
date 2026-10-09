@@ -8,7 +8,7 @@ import {
   COLORS,
   clamp,
 } from './simulation.mjs';
-import { SECONDARY_RESEARCH, targetDescription, weaponEnabled } from './combat.mjs';
+import { SECONDARY_RESEARCH, targetDescription, weaponEnabled } from './sim/weapons.mjs';
 import { createHud } from './hud.mjs';
 const $ = id => document.getElementById(id);
 const images = new Map(),

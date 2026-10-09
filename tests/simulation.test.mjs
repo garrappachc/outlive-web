@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Simulation, findPath, maintained, MOVE_TICKS, SLOW_EVERY } from '../public/simulation.mjs';
-import { weaponEnabled } from '../public/combat.mjs';
+import { weaponEnabled } from '../public/sim/weapons.mjs';
 const types = JSON.parse(fs.readFileSync(new URL('../public/assets/units.json', import.meta.url)));
 const rangeMask = new Uint8Array(
   fs.readFileSync(new URL('../public/assets/raw/GUARD_MSK.bin', import.meta.url)),

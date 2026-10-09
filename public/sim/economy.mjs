@@ -1,0 +1,270 @@
+// Construction, production, mining, refining, repair and unit upkeep.
+// Methods of Simulation (mixed into its prototype in simulation.mjs).
+import { BUILDINGS, FACTORIES, BUILD_LIST, DEPOTS, EXTRACTORS, PROCESSORS, MINE, SCRAPS, distance, ORE_DIVISOR, REFINE_DIVISOR } from './rules.mjs';
+
+export const economy = {
+  canPlace(type, x, y, owner = this.player) {
+    if (!BUILDINGS.has(type) || !this.players[owner]) return false;
+    const mining = EXTRACTORS.has(type) || PROCESSORS.has(type),
+      mine = mining ? this.mineAt({ x, y }) : null;
+    if (mining && !mine) return false;
+    const mineCells = mine ? this.cells(MINE, mine.x, mine.y).map(c => c.x + ',' + c.y) : [];
+    return this.cells(type, mine ? mine.x : x, mine ? mine.y : y).every(
+      c =>
+        c.x >= 0 &&
+        c.y >= 0 &&
+        c.x < this.map.width &&
+        c.y < this.map.height &&
+        (!this.blocked(c.x, c.y) || mineCells.includes(c.x + ',' + c.y)),
+    );
+  },
+  mineAt(p) {
+    return this.nearest(p, e => e.type === MINE, 2);
+  },
+  // Orders a Builder/Morpher to a site; the cost is paid on arrival (startConstruction).
+  build(builderId, type, x, y, owner = this.player) {
+    const builder = this.entity(builderId),
+      p = this.players[owner];
+    if (!builder || builder.owner !== owner || !BUILD_LIST[builder.type]?.includes(type))
+      return 'Select a Builder or Morpher.';
+    if (p.credits < this.types.get(type).cost) return 'Not enough credits.';
+    if (!this.canPlace(type, x, y, owner))
+      return EXTRACTORS.has(type) || PROCESSORS.has(type)
+        ? 'Place this building on a mine.'
+        : 'Choose clear ground.';
+    builder.order = { kind: 'construct', type, x: Math.round(x), y: Math.round(y) };
+    this.pathTo(builder, builder.order);
+    return true;
+  },
+  // On arrival the full cost is paid (Builder 0x4e3060, Morpher 0x4e2730) and the
+  // building starts at 1/8 HP. A Morpher becomes the building, which then builds
+  // itself (0x4e1210); a human building only grows while its Builder stays (0x4e38c0).
+  startConstruction(builder, p) {
+    const { type, x, y } = builder.order,
+      t = this.types.get(type),
+      robot = builder.type === 25;
+    if (distance(builder, { x, y }) >= (t.footprint || 1) / 2 + 2) {
+      if (!builder.path.length) this.pathTo(builder, { x, y });
+      return;
+    }
+    if (!this.canPlace(type, x, y, builder.owner)) {
+      builder.order = null;
+      if (builder.owner === this.player) this.notify('Construction site is blocked.');
+      return;
+    }
+    if (p.credits < t.cost) {
+      builder.order = null;
+      if (builder.owner === this.player) this.notify('Not enough credits.');
+      return;
+    }
+    const mine = EXTRACTORS.has(type) || PROCESSORS.has(type) ? this.mineAt({ x, y }) : null;
+    p.credits -= t.cost;
+    const building = this.add(type, builder.owner, mine?.x ?? x, mine?.y ?? y, {
+      progress: 1 / 8,
+      hp: Math.max(1, Math.floor(t.hp / 8)),
+      selfBuild: robot,
+      builderId: robot ? null : builder.id,
+      ...(mine && { richness: mine.richness, oreType: mine.oreType }),
+    });
+    if (mine) mine.hp = 0; // ponytail: the mine is not restored if the building is destroyed.
+    if (robot) {
+      builder.hp = 0;
+      builder.order = null;
+    } else {
+      builder.order = { kind: 'build', targetId: building.id };
+      builder.path = [];
+    }
+    this.refreshObstacles();
+  },
+  // Native 0x4e38c0 / 0x4e1210: HP rises by maxHP/buildTicks per slow tick, while the
+  // Builder stays on site (human) or unattended (robot; selfBuild). Already paid upfront.
+  construct(e, t, p) {
+    const builder = e.selfBuild ? null : this.entity(e.builderId);
+    if (
+      !e.selfBuild &&
+      (builder?.order?.kind !== 'build' ||
+        builder.order.targetId !== e.id ||
+        distance(builder, e) >= (t.footprint || 1) / 2 + 2)
+    )
+      return;
+    if (builder) {
+      const q = (e.x >= builder.x ? 2 : 0) + (e.y >= builder.y ? 1 : 0);
+      builder.wantDir = [14, 10, 2, 6][q];
+      builder.craneAnim = [3, 2, 3, 2][q];
+      builder.workTick = this.tickCount;
+    }
+    e.progress = Math.min(1, e.progress + 1 / Math.max(1, t.productionTicks));
+    e.hp = Math.max(e.hp, Math.floor(e.maxHp * e.progress));
+    if (e.progress === 1) {
+      if (builder) {
+        builder.order = null;
+        builder.path = [];
+      }
+      if (e.owner === this.player) this.notify(`${t.name} complete.`);
+    }
+  },
+  produce(factoryId, type, owner = this.player) {
+    const f = this.entity(factoryId),
+      p = this.players[owner],
+      t = this.types.get(type);
+    if (!f || f.owner !== owner || f.progress < 1 || !FACTORIES[f.type]?.includes(type))
+      return 'Select the required factory.';
+    if (p.credits < t.cost) return 'Not enough credits.';
+    if (f.queue.length >= 8) return 'Production queue full.';
+    p.credits -= t.cost;
+    f.queue.push({ type, progress: 0, cost: t.cost });
+    return true;
+  },
+  cancel(factoryId) {
+    const f = this.entity(factoryId);
+    if (f?.owner !== this.player) return;
+    const item = f.queue.pop();
+    if (item) this.players[this.player].credits += item.cost;
+  },
+  // Native 0x4e0900: progress += maxHP·efficiency/buildTicks; done after buildTicks slow ticks at full power.
+  manufacture(e, t, p) {
+    const q = e.queue[0],
+      qt = this.types.get(q.type);
+    q.progress = Math.min(
+      1,
+      q.progress + this.efficiency(e) / 256 / Math.max(1, qt.productionTicks),
+    );
+    if (q.progress < 1) return;
+    // Units leave at the factory's exit cell (payload 0x358/0x35a, used by 0x4e0900).
+    const sx = Math.round(e.x) + (t.spawnX || 0),
+      sy = Math.round(e.y) + (t.spawnY || 0);
+    let spawn = null;
+    for (let r = 0; r <= 8 && !spawn; r++)
+      for (let y = -r; y <= r && !spawn; y++)
+        for (let x = -r; x <= r && !spawn; x++)
+          if ((Math.abs(x) === r || Math.abs(y) === r) && !this.blocked(sx + x, sy + y))
+            spawn = { x: sx + x, y: sy + y };
+    if (!spawn) return;
+    const unit = this.add(q.type, e.owner, spawn.x, spawn.y, { maint: p.maintenance });
+    e.queue.shift();
+    if (e.rally) this.issue([unit.id], 'move', e.rally, e.owner);
+    if (e.owner === this.player) this.notify(`${qt.name} ready.`);
+  },
+  // Native 0x4ee180: oreRate·efficiency/256 ore per slow tick; 40 ore = 1 credit.
+  refine(e, t, p) {
+    const ore = Math.min(e.stock, Math.floor((t.oreRate * this.efficiency(e)) / 256)),
+      total = (e.refineCarry || 0) + ore;
+    e.stock -= ore;
+    p.credits += Math.floor(total / REFINE_DIVISOR);
+    e.refineCarry = total % REFINE_DIVISOR;
+  },
+  // Native 0x4edbb0/0x4ed6f0: oreRate·richness·efficiency/25600 ore per slow
+  // tick; richness falls by 1 per `depletion` ore, never below 25.
+  mine(b, t) {
+    const ore = Math.floor((t.oreRate * (b.richness || 0) * this.efficiency(b)) / 25600);
+    if (b.richness > 25) {
+      b.mined = (b.mined || 0) + ore;
+      if (b.mined >= t.depletion) {
+        b.mined -= t.depletion;
+        b.richness--;
+      }
+    }
+    return { ore, oreType: b.oreType || 0 };
+  },
+  process(e, t, p) {
+    const { ore, oreType } = this.mine(e, t),
+      total = (e.oreCarry || 0) + ore,
+      div = ORE_DIVISOR[oreType] ?? 60;
+    p.credits += Math.floor(total / div);
+    e.oreCarry = total % div;
+  },
+  repair(e, p) {
+    const target = this.entity(e.order.targetId);
+    if (!target || target.hp >= target.maxHp) {
+      e.order = null;
+      return;
+    }
+    if (distance(e, target) >= (this.type(target).footprint || 1) / 2 + 2) {
+      if (!e.path.length) this.pathTo(e, target);
+      return;
+    }
+    const tt = this.type(target),
+      gain = Math.min(
+        target.maxHp - target.hp,
+        Math.max(1, Math.floor(target.maxHp / Math.max(1, tt.productionTicks))),
+      ),
+      cost = Math.floor((tt.cost * gain) / target.maxHp);
+    if (cost > p.credits) return;
+    p.credits -= cost;
+    target.hp += gain;
+  },
+  // Gatherers load at the extractor, unload unloadRate ore per slow tick (native 0x4e6670 / 0x4e6a90).
+  gather(e, t, p) {
+    const order = e.order,
+      source = this.entity(order.sourceId || order.targetId);
+    if (source) order.sourceId = source.id;
+    else if (e.cargo > 0) order.unloading = true;
+    else {
+      e.order = null;
+      return;
+    }
+    if (e.cargo >= t.cargo || order.unloading) {
+      const depot = this.nearest(
+        e,
+        n => n.owner === e.owner && n.progress >= 1 && DEPOTS.has(n.type),
+      );
+      if (!depot) return;
+      if (!order.unloading) {
+        order.unloading = true;
+        this.pathTo(e, depot);
+      }
+      if (distance(e, depot) < (this.type(depot).footprint || 1) / 2 + 2) {
+        const moved = Math.min(e.cargo, t.unloadRate, this.type(depot).oreCapacity - depot.stock);
+        e.cargo -= moved;
+        depot.stock += moved;
+        depot.receivingTick = e.workTick = this.tickCount;
+        if (e.cargo <= 0) {
+          e.cargo = 0;
+          order.unloading = false;
+          if (source) this.pathTo(e, source);
+          else e.order = null;
+        }
+      } else if (!e.path.length) this.pathTo(e, depot);
+      return;
+    }
+    if (distance(e, source) >= (this.type(source).footprint || 1) / 2 + 2) {
+      if (!e.path.length) this.pathTo(e, source);
+      return;
+    }
+    if (source.type === SCRAPS) {
+      const amount = Math.min(source.resource, t.cargo - e.cargo);
+      e.cargo += amount;
+      source.resource -= amount;
+      if (source.resource <= 0) {
+        source.hp = 0;
+        this.refreshObstacles();
+        order.unloading = e.cargo > 0;
+      } else
+        source.hp = Math.max(1, Math.ceil(source.resource / (this.type(source).scrapPerHp || 200)));
+    } else if (source.owner === e.owner && source.progress >= 1 && EXTRACTORS.has(source.type)) {
+      e.cargo = Math.min(t.cargo, e.cargo + this.mine(source, this.type(source)).ore);
+      source.loadingTick = e.workTick = this.tickCount;
+    }
+    if (e.cargo >= t.cargo) order.unloading = false;
+  },
+  // Native 0x435360/0x4355e0: each unit costs cost·maintenance/900000 credits per
+  // slow tick; when credits run short the player's maintenance level falls.
+  upkeep() {
+    for (const p of this.players) {
+      const owed = this.owned(p.id)
+        .filter(e => !BUILDINGS.has(e.type) && ![11, 49, 50].includes(e.type) && e.type < 52)
+        .reduce((s, e) => s + (this.type(e).cost * 100) / 900000, 0);
+      p.upkeep = (p.upkeep || 0) + owed;
+      const due = Math.floor(p.upkeep);
+      if (due <= p.credits) {
+        p.credits -= due;
+        p.upkeep -= due;
+        p.maintenance = 100;
+      } else {
+        p.maintenance = due ? Math.floor((100 * p.credits) / due) : 100;
+        p.credits = 0;
+        p.upkeep = 0;
+      }
+    }
+  },
+};
