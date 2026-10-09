@@ -1,0 +1,145 @@
+# Recovered game mechanics
+
+Source: the unwrapped gameplay executable `~/Outlive.exe` (SHA-256 `facef605…e984`), analysed with Ghidra 12.1.4 — the engine REA drives — in one headless pass (`tools/ghidra/ExportDecomp.java`, ~2,700 functions). Addresses are virtual addresses in that binary. "Payload" offsets are INFOTIPO record offsets *without* the 4-byte ID; `public/assets/units.json` field names are given where exported. Implemented in `public/simulation.mjs` unless marked open.
+
+Reproduce:
+
+```sh
+analyzeHeadless <dir> proj -import ~/Outlive.exe -scriptPath tools/ghidra -postScript ExportDecomp.java <dir>/outlive.c
+python3 tools/ghidra/callers.py <dir>/outlive.c 4e0900   # which tick rate runs a function
+```
+
+## Entity record
+
+Entities are 0xd7-byte records in the array at `DAT_00597a24`.
+
+| Offset | Meaning |
+| --- | --- |
+| +0x00 low nibble | facing, 16 directions (0 north, 4 east, 8 south) |
+| +0x24 | pointer to type record |
+| +0x2d / +0x2f | pixel position (sprite origin) |
+| +0x41 | type ID |
+| +0x43 / +0x44 | owner / research owner |
+| +0x45 | state-machine state |
+| +0x5a | HP |
+| +0x60 / +0x61 | cell x / y |
+| +0x66 / +0x67 | weapon cooldowns (ticks) |
+| +0x71 | retreat HP threshold (HP × retreat% / 100) |
+| +0x9c | maintenance level (0–100) |
+| +0xa5 / +0xa9 | production / construction progress (×256 of max HP) |
+| +0xbd… | ore stock (refinery), gatherer cargo at +0xa0… |
+| +0xcd / +0xcf | ore type / mine richness |
+
+## Clock
+
+- Timer library initialised with 120 Hz (`0x52c1e0(…, 0x78)`; read at 0x52c2b0 = ms × 120 × 0.001).
+- Game speed table 0x55f788 = `[16, 12, 8, 6, 4]` timer units per simulation tick; default speed index 2 (profile +0x2588, set in 0x5007e0 / 0x43cdc0) → **15 ticks/s**.
+- Scheduler 0x53b9c0 groups 3 ticks per sync frame (config built at 0x4cca80, value 3). Main loop 0x43c920:
+  - `0x402730` every tick (15 Hz): movement, firing, cooldowns, projectiles.
+  - `0x401000` every sync frame (5 Hz): unit/building state machines — production, construction, mining, refining, maintenance, target scans.
+- Objective timers count 5 per second (`ticksObj / 5` in the debug dump at 0x510834).
+
+## Movement
+
+- Speed index: payload 0x25c (`speed`). Terrain class: payload 0x25d.
+- MOVE section (loader 0x4c7670): `u32 blobSize; i32 path[4][8][8]; u8 rowSel[256]; {u16 inc, u16 len}[8][16]; blob`. Pixel steps are packed as 6-bit dx / 6-bit dy / 4-bit facing delta (0x4c7930).
+- For every curve row, `len / inc` gives the same ticks per cell for a given speed index: **`[52,48,44,40,36,32,28,24,20,16,12,8,8,8,4,4]`**. A cell transition takes the same time in any direction.
+- Modifiers (0x4c7930): Gatherer/Marauder −1 while loaded; Explorer nitro + payload 0x265; research bonuses for several types.
+- Open: exact sub-cell curves (we interpolate linearly), formations, collision, terrain passability classes.
+
+## Ranges and sight
+
+- `0x4f81f0(x1,y1,x2,y2,r)`: square bound then `mask[r][dx+16][dy+16]` from GUARD_MSK's first 16 KiB, for r < 16; r ≥ 16 is the square. Discs are in cell space (so 2:1 ellipses on screen).
+- Attack range payload 0x223 (`attackRange`), sight payload 0x225 (`sightRange`).
+- Target scans run for each unit on every 4th slow tick (`(id & 3) == counter`, 0x401000).
+
+## Combat
+
+Firing, 0x4da650 (15 Hz path):
+
+1. Cooldown = payload 0x1e5 + slot (`delayTicks`), decremented once per tick (0x402730).
+2. Damage = payload 0x1ef + slot·2, times research multipliers `(x · factor) >> 8`.
+3. Units (not buildings): `maintained(damage, +0x9c)`, where **`maintained(v, m) = ⌊v·25/100⌋ + ⌊(v − ⌊v·25/100⌋)·m/100⌋`** (0x435880).
+4. Ground attacker on low ground vs. ground target on high ground (map flag 0x80): damage −25%. *Open: high-ground flags are not decoded.*
+
+Impact, 0x415270:
+
+- Armor = payload 0x222 (+ research), maintained for units the same way.
+- **`final = max(1, damage − armor)`**; certain attackers (types 0x46, 0x5d, 0xa2, 0xab) ignore armor.
+- ×10 damage for some states (e.g. state 0x4f; buildings in states 12/17 with payload 0x238 = 1). Shields (+0x35 / +0x5c) absorb first.
+- Damaged units below the retreat threshold receive order 0x10 (retreat); idle units return fire (order 0x54).
+
+## Construction, production, repair
+
+- Both factions pay the **full cost upfront**, refused when credits < cost. The building starts at 1/8 HP and is flagged prepaid (+0x28 bit 0x1000000). The pro-rata charge in 0x4e38c0 applies only to buildings without that flag.
+  - **Humans** (Builder, 0x4e3060): the Builder walks to the site, pays on arrival and creates the building. The building then grows by maxHP·256/buildTicks per slow tick (0x4e38c0, state 0xb) **only while the Builder stays**. Leaving suspends it; a repair order resumes it at no further cost.
+  - **Robots** (Morpher, 0x4e2730): the Morpher pays, is removed, and the building (state 0xc) **completes itself** at the same rate (0x4e1210). No builder is needed.
+- Production 0x4e0900 (5 Hz): progress += maxHP · efficiency / buildTicks; done after `productionTicks` slow ticks at full efficiency. Units are paid when queued (UI path 0x484320). Finished units appear at the factory's exit cell, payload 0x358/0x35a (`spawnX/Y`), or the nearest free cell around it.
+- Repair 0x4e20d0: same HP rate as construction, cost ∝ HP restored.
+- Building efficiency (0x500260): `power ratio`, floored at 64/256 and capped by HP quarter `[64,192,192,256,256]` (table 0x55f070).
+- Footprint: payload 700 is a 6×8 occupancy mask (`footprintMask`); mask cell (c,r) covers map cell (x+c−3, y+r−4) (0x4d3ec0).
+
+## Power
+
+- Supply payload 0x360 (`powerSupply`), demand payload 0x362 (`powerDemand`). Wind +(wind − 50) and +high-ground bonus; Solar +high-ground bonus (0x4d4180). *Wind is fixed at 50 and high ground is not decoded.*
+- Humans (faction byte payload 0x238 = 0) use wired grids (0x42dd10): a new building joins every grid with a building inside both buildings' sight discs, and grids merge. Transmission Substations extend them.
+- Robots (faction 1) use a single wireless grid per player (0x42dc90, grid id 0xf0 + owner).
+- A building's ratio is grid supply / grid demand (0x42e690).
+
+## Economy
+
+- Ore extractor / mining facility (state 0x13 via gatherer, 0x4ed6f0) and processor / assimilator (state 0x14, 0x4edbb0): **ore per slow tick = oreRate · richness · efficiency / 25600** (oreRate payload 0x36d).
+- Richness (25–45) and ore type come from map object bytes `raw[4]`, `raw[8]`; the extractor replaces the mine and carries them. Richness drops by 1 per `depletion` ore (payload 0x379, 600 000), never below 25.
+- Gatherer capacity payload 0x269 (`cargo`, 20 000 ore); unloads payload 0x265 (`unloadRate`, 900) per slow tick into a depot (0x4e6a90), up to depot capacity payload 0x371 (500 000).
+- Refining (0x4ee180): oreRate · efficiency / 256 ore per slow tick (HQ 250, Refinery 750); **40 ore = 1 credit** (0x55f7a0). Processors convert directly with divisor `[60, 90, 40][oreType]` (0x55f79c).
+- Scraps: HP × payload 0x375 (200) ore, loaded at once.
+
+## Maintenance and upkeep
+
+- Player maintenance setting defaults to 100 (0x41db40, player record +0xdcfa). CONST_HUM_640 values: 9000 (+0x300), 30 (+0x304), 6 (+0x308).
+- Each non-building unit costs `cost · maintenance / 900000` credits per slow tick (0x435360, billed in 0x4355e0). If credits fall short, the effective level drops to what is affordable; unit levels drift up 1 per 30 slow ticks, down 1 per 6.
+
+## Rendering facts
+
+- Sprite origin = `cell × (48, 24) + payload (0x15c, 0x15e)` (`drawX`, `drawY`; 0x4d3ce0). Verified against the running original on Duel.
+- Graphics part flag 0x400 = always drawn; parts without it are conditional (Heavy Tank slot 1 = Invulnerability glow).
+- Graphics slot 5 is the ground shadow; aircraft draw it 51–52 px lower.
+- Building grids (0x4fd570): while under construction the stage is `table 0x55f000[percent]` (0–24% → 0 … 88–99% → 6). Once complete it is `[9,8,8,7,7][HP·4/max]` (table 0x55f068), so **stage 7 is the intact building**. Grids 10–19 are the matching shadows.
+- Grids are drawn at `cell × (48,24) − (144, 96)`, so grid cell (3,4) is the object's own cell. Animated overlays (slots 0–4, shadow slot 5) are drawn at `cell × (48,24) + draw offset + record (x,y)`; frame counts are the sprite runs up to the next referenced sprite.
+- Animation (0x4d8810 draw, 0x4d8390 advance): each graphics part has a state word with a 3-bit animation id and a frame index. Part sprite = record base + `animFrames[animStart[id] + frame]` (+ facing 0–8 when flag bit 0; 9–15 mirrored). Tables: payload 0x54 (`animStart`) and 0x5c (`animFrames`); entries 0xfe loop, 0xff stop, 0xfd hold, 0xfc hide. One entry per tick for units (5 Hz for building parts).
+- Per-action ids, payload 0x1cc (`animGroups`), 6 bytes per action (one per part, 0xff = none): idle, move, fire slot 0, fire slot 1 (set by 0x4da650 when firing; one-shot).
+- Work animations are set in code:
+  - Builder (0x4e3060): faces the site by quadrant `[14,10,2,6]`; part 1 (crane, hidden otherwise) plays `[3,2,3,2]`.
+  - Gatherers: anim 2 while loading/unloading.
+  - Buildings (0x4fd570, by type; parts not listed stay still):
+    | Building | Part animations |
+    | --- | --- |
+    | HQ (12) | radar 0 and flag 1 always; intake 2 while ore is dumped; exit lights 3 while producing |
+    | Vehicles/Aircraft/Advanced Factory (13/14/38) | part 0 anim 0 while producing |
+    | Basic Factory (37) | parts 0/1 anims 0/1 while producing |
+    | Control Center (36) | part 0 while producing; part 1 anim 1 while ore is dumped |
+    | Refinery / Purification Plant (15/39) | part 0 while ore is dumped; part 1 while refining |
+    | Ore Extractor (16) | only while a gatherer loads: part 0 anim 0/1/2 by richness (≥51 / ≥26 / lower), parts 1–2 anim 3 |
+    | Mining Facility (40) | each pad part animates by richness while in use |
+    | Ore Processor / Assimilator (17/41) | continuously, anim by richness |
+    | Wind Power Plant (22) | rotor anim 4 − min(4, wind/20) |
+    | Nuclear (23), Information Center (46), Solar (47) | anim 0 always; Radioactive Generator (48) parts 0/1/2 anims 0/1/2 |
+    | Research Lab (19), Tech Center (44), Intelligence Center (21), Recycle Facility (45) | only while researching / on a mission / recycling (not implemented) |
+    | Towers and cannons (18/42/43), Transmission Substation (24) | none |
+    The units-per-player cap (unit counts summed against 150 or 100) also stops the production animations; that cap isn't enforced here.
+- Turning (0x4d8290, every tick): each part steps its facing one sixteenth the shorter way every `max(1, (graphics flags & 0x3e0) >> 5)` ticks (0x4d9830; Explorer on nitro `(flags & 0x3c0) >> 6`). The Tank hull turns every 2 ticks, most bodies and turrets every tick. Turrets (part 1) aim at the target independently. Units spawn with a random facing (native RNG; an id hash here).
+- Part visibility (0x4d1870): part 0 of every mobile unit; part 1 only for Rocket Launcher, Flamethrower, Tank, Chopper (rotor, anim 1 from creation), Tempest and types 11/30. The Heavy Tank's part 1 is its invulnerability glow and the Builder's is its crane. Building parts show once complete.
+- Selection-panel miniatures are the SIMBOLO type icons drawn with the unit's SUBPALETA team bank.
+- Unit sprites are `base + frame × 9 + facing` (9 facings, mirrored for 9–15); the shadow slot reuses the body sprite (and so turns with it) when it shares the base.
+
+## Original interface (HUD)
+
+- HOT_<side>_640 (loader 0x536dd0): `u32 count; u32 blobSize; count × 57-byte records; blob; u8 idMap[256][256]`. Record +0x0d = blob offset of the tooltip (`\x01` precedes the hotkey letter, `\x02` separates the cost line); +0x19 = four state tile ids; +0x29 = x, y, w, h in 640×480 screen space.
+- Tile ids number the GRAPH_INT bitmap groups in order, row-major within each group (e.g. 246–257 the mode buttons, 258–261 the order button frames, group 1 the console).
+- SIMBOLO_<side>_640 (0x4b1580): 19-byte records `{u8, i32 typeIcon, u16 typeId, i32 commandIcon, i32 hotIndex, i32}`; icon ids continue after GRAPH_SPR (GRAPH_INT sprite = id − 13121).
+- FONT_<side>_640 (0x536020): 244-byte records `{u32 firstSprite, u8 height, u8 lineHeight, u16 glyphs, 12 runtime bytes, u8 widths[224]}` for characters 32–255.
+- Interface bitmaps use two colour keys: 0xf81f (magenta) and 0x07ff (cyan).
+
+## Still open
+
+Pathfinding and steering (we use our own A*), terrain passability/high ground, projectile flight, special abilities, research tree effects (RESEARCH section), market, intelligence, AI behaviour, animation timing, sound event mapping.

@@ -1,0 +1,64 @@
+# Fidelity checklist
+
+The request is to preserve all game mechanics, assets and sounds. **That objective remains unfinished.** This workspace now contains a tested extractor and a playable browser skirmish milestone. A successful smoke test or matching asset count is not proof of a faithful port.
+
+Current scope is skirmish: **campaign work is deferred at the user's request**.
+
+## Recovered and implemented
+
+| Subsystem | Evidence / implementation | Limits |
+| --- | --- | --- |
+| Archive | 114 section directory entries; each section copied and hashed | Decoding remains incomplete for many sections |
+| Sprites | All 13,121 RLE records decode without writing outside their bounds | Some sprites use default/debug palettes until their owning object is known |
+| Team colors | 60 SUBPALETA records; 322 composed object types | Palette variant timing, damage shading and special effects not implemented |
+| Buildings/scenery | 6×8 column-major composition grids; tile stage 9 renders constructed buildings | Animated overlays, foundations, construction/damage states and exact anchors incomplete |
+| Terrain | 2,373 forest and 1,584 urban 48×24 tiles | High terrain flag semantics other than horizontal mirror unresolved |
+| Horizontal mirror | Editor.exe branch 0x42c75a; normal blitter 0x42d740, reversed 0x42d7a0 | Other flags are preserved, not interpreted |
+| Installed maps | All 39 files; dimensions, terrain choice, player records, tiles, objects, spawns | Trailing trigger/scenario records not interpreted |
+| Unit metadata | 331 keyed records; names and numeric fields retained; base weapon fields checked against native instructions | HP/cost/armor meanings remain strongly inferred; no runtime validation |
+| Base combat | Native target masks, two weapon slots, base damage/delay/range/sight fields; Fighter dual weapons; research gates for Chopper/Tempest/Avenger secondaries | No native runtime comparison; research system and tower disabling states are not implemented |
+| Text | Original help, strings, menu strings and editor strings exported | Original font renderer/control codes not reproduced |
+| Audio | 489 sound + 3 menu entries wrapped as PCM WAV; seven music buffers retained and wrapped | Seven-track PCM settings inferred; gameplay event/voice associations unresolved |
+| Videos | Original six PAF files preserved byte for byte | Decoder and playback not implemented |
+| Browser | Canvas renderer, unit reference, 39-map selector, pan/zoom/minimap, selections, control groups, fullscreen | Original interface graphics are retained raw, but UI is a new implementation |
+| Saves | One local browser save with simulation state, both weapon counters and fixed-step remainder; migrates the previous single-counter browser save | No original SAV interoperability; broader cross-version migration not implemented |
+
+## Recovered from the gameplay executable
+
+See [MECHANICS.md](MECHANICS.md) for addresses and formulas. Now implemented from native code: 15 Hz simulation with a 5 Hz economy/state tick; MOVE-table movement timing; GUARD_MSK range and sight discs; firing delays in ticks; damage − armor (min 1) with maintenance scaling; pro-rata construction payment and stalls; production time and power/HP efficiency; power grids by sight-range connectivity; extractor/processor yield from mine richness, gatherer capacity/unload rates, refinery 40 ore per credit; unit upkeep; native sprite origins and shadows. Visual placement was checked against the original running under Wine on Duel.
+
+## Still provisional
+
+Pathfinding/steering (own A*), terrain passability and high ground (uphill −25% damage and wind/solar bonuses are therefore inactive), wind fixed at 50, projectiles are instant, AI is a simple heuristic. Animations tied to unimplemented systems (research, espionage, recycling, power-transmission events, paralysis) stay idle. In the original HUD, only the order, build and produce buttons, the minimap, credits and Menu tab work; the Paths/Messages/Diplomacy modes and advanced options do not.
+
+## Not implemented
+
+- Deferred: campaign selection, tutorials, briefings, mission triggers, story progression, scripted allies/enemies and mission victory conditions.
+- Original research trees, prerequisites, research costs/effects and upgrade dependencies.
+- Espionage, diplomacy, shared market stock/prices and transfers.
+- Unit special abilities: domination, incubation, nitro, land/time bombs, napalm, invulnerability, energy theft, camouflage, transport loading/unloading, recycling, teleportation and other unit-specific actions.
+- Maintenance settings UI, nuclear consequences and variable wind/solar effects.
+- Original AI, projectiles and splash damage, formations, retreat/escort/harass/explore behavior.
+- All animation state transitions, full direction mappings, construction overlays, original HUD/hotspots/fonts/cursors, video playback and full audio event routing.
+- Multiplayer, networking, replays, original saves and editor functionality.
+
+## Evidence ledger
+
+1. `public/assets/manifest.json` retains the SHA-256 of the installed `Outlive.dat` and each section's absolute offset, length and SHA-256. All decoding is against those bytes.
+2. Read-only `objdump` of installed `Editor.exe`: archive graphics loader at 0x439b90; sprite descriptor relocation at 0x43a16f–0x43a191; palette conversion loop at 0x43a1b7; RLE decoder family at 0x43eaf0/0x43eb70/0x43ecd0; unit loader at 0x40fbc0. These are static findings, not observations of running gameplay.
+3. REA/Ghidra 12.1.4 successfully decompiled Editor.exe 0x43b2b0. Evidence ID `ev_4684c87e407f7ca8dfc67ed78e4814d2da7f6cb544b37e8aa4b4b433b31d1378`; binary SHA-256 `fae7338f361391b2642dc463c98c5c7357ef466c2e3400ddb4af1fb27de1e63e`. This confirms the 20-byte descriptor stride, width/height fields, and dispatch to 8/16-bit sprite routines. It does not verify gameplay.
+4. Static decompilation used REA with Ghidra 12.1.4 in read-only mode.
+5. An earlier REA snapshot identifies the gameplay `Outlive.exe`, SHA-256 `facef6050d6eedb0b264c386a09202187e8e5008d9f29d31b3ee264b10fee984`. Its existence is a useful continuation lead, not proof of behavior in this port. The named installation's `Outlive.exe` is an Inno Setup loader; `OUTLIVE.BAK.EXE` is a protected gameplay executable. No license mechanism was modified.
+6. Local headless-browser QA exercised actual menu loading, selecting a Builder, issuing movement, saving/loading, pause, reference browsing, and forest map exploration with no browser errors. Screenshots are in `artifacts/`.
+7. Read-only gameplay binary disassembly confirms target classification at 0x405a65–0x405a82, mask tests at 0x405ac3/0x405adb, base range/sight loads at 0x403ed5/0x404192, firing delay assignment at 0x4da9ef–0x4da9f6, damage load at 0x4daa8a and weapon-enable dispatch at 0x40d000. `tools/verify-combat-native.mjs` checks the build hash, 12 instruction sites and the 52-type dispatch table. See FORMATS.md for offsets, research IDs and unresolved restrictions.
+8. This continuation opened the recovered gameplay binary through REA, but its three requested pseudocode queries timed out during provider startup/analysis. Findings in item 7 come from direct static disassembly, not successful Ghidra pseudocode or observed gameplay. The REA skill's evidence-first workflow led to keeping the tick conversion and final combat formulas explicitly provisional. Session shutdown was requested, then the unresponsive workbench was interrupted; a process check confirmed no remaining workbench, REA server or headless Ghidra processes.
+
+9. Continuation: a single headless Ghidra 12.1.4 pass (REA's engine, run directly because per-call REA CLI sessions re-analyse the binary and time out) decompiled all ~2,700 functions of `~/Outlive.exe`. Mechanics in MECHANICS.md come from that pseudocode plus objdump for float constants. The original was run from an isolated copy (`C:\\outlive-copy`, data symlinked read-only) in a Wine virtual desktop for visual comparison; the installation was not modified.
+
+## Next fidelity work
+
+1. Decode terrain/cell flags (passability, high ground) from the map's trailing data and the 0x595994 layers.
+2. Recover pathfinding and the MOVE sub-cell paths; projectile types (payload 0x1e9).
+3. Decode RESEARCH and wire research effects (the multipliers referenced in MECHANICS.md).
+4. Recover the building overlay anchor and animation timing; sound event mapping.
+5. Resume campaigns only when requested.

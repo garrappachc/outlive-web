@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Outlive · Browser reconstruction</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+  <main id="menu" class="screen">
+    <div class="menu-art"></div><div class="menu-shade"></div>
+    <section class="menu-content">
+      <p class="eyebrow">CONTINUUM ENTERTAINMENT · 2001</p>
+      <h1>OUTLIVE</h1><p class="subtitle">THE FUTURE IS A BATTLEFIELD</p>
+      <div class="setup panel">
+        <div class="panel-heading"><span>SKIRMISH COMMAND</span><span class="light"></span></div>
+        <label for="map-select">Battlefield</label><select id="map-select" disabled><option>Reading installation…</option></select>
+        <div id="map-details" class="muted"></div><p id="map-description"></p>
+        <label for="army-select">Your army</label><select id="army-select"></select>
+        <div class="options"><label><input id="ai-option" type="checkbox" checked> Computer opponents</label><label><input id="fog-option" type="checkbox" checked> Fog of war</label></div>
+        <button id="play" class="primary" disabled>Enter battlefield <span>→</span></button>
+        <div class="menu-buttons"><button id="explore" disabled>Explore map</button><button id="resume" disabled>Load saved game</button></div>
+      </div>
+      <div class="menu-links"><button id="reference">Unit reference</button><button id="status-open">Port status</button><button id="music-menu">Music: off</button></div>
+      <p class="version">WORK IN PROGRESS · Original assets and recovered skirmish rules.<br>Campaign scripts and full gameplay parity are not implemented.</p>
+      <p id="loading-status" role="status">Loading recovered game data…</p>
+    </section>
+    <div class="art-credit">ORIGINAL OUTLIVE ARTWORK</div>
+  </main>
+  <main id="battle" class="screen hidden">
+    <header class="toolbar"><button id="back">☰ Menu</button><strong id="battle-title">OUTLIVE</strong><div class="readouts"><span>Credits <b id="credits">0</b></span><span>Power <b id="power">0 / 0</b></span><span>Army <b id="army-count">0</b></span><span id="time">00:00</span></div><button id="pause">Pause</button><button id="save">Save</button><button id="music-battle">♫</button><button id="fullscreen" title="Fullscreen">⛶</button></header>
+    <div id="viewport"><canvas id="world" aria-label="Battlefield. Click to select units; right-click to issue orders." tabindex="0"></canvas><div id="notification" role="status"></div><div id="mode-label"></div><div id="result" class="hidden"></div><div id="zoom-controls"><button id="zoom-out" aria-label="Zoom out">−</button><span id="zoom-label">100%</span><button id="zoom-in" aria-label="Zoom in">+</button><button id="home" title="Center on base (Home)">⌂</button></div></div>
+    <footer id="hud">
+      <div class="minimap-wrap"><canvas id="minimap" width="220" height="154" aria-label="Minimap. Click to move the camera."></canvas><span id="map-label"></span></div>
+      <section id="selection-panel"><h2 id="selection-title">No units selected</h2><div class="selection-info"><canvas id="portrait" width="100" height="78"></canvas><div><div id="selection-stats">Select a unit on the battlefield.</div><div class="health-track"><span id="health-fill"></span></div><div id="selection-order"></div></div></div><div id="production-queue"></div></section>
+      <section id="orders-panel"><div id="order-buttons"><button data-order="move" title="Move (M)">Move <kbd>M</kbd></button><button data-order="attackMove" title="Attack-move (A)">Attack <kbd>A</kbd></button><button data-order="stop" title="Stop (S)">Stop <kbd>S</kbd></button><button data-order="hold" title="Hold (H)">Hold <kbd>H</kbd></button><button data-order="patrol" title="Patrol (P)">Patrol <kbd>P</kbd></button><button data-order="repair" title="Repair (R)">Repair <kbd>R</kbd></button></div><div id="build-buttons"></div></section>
+    </footer>
+    <div id="controls">Click / drag to select · Right-click to command · Shift adds to selection · Arrow keys / middle-drag to pan · Wheel to zoom · Ctrl+1–9 saves groups · Space pauses</div>
+  </main>
+  <dialog id="reference-dialog"><div class="dialog-head"><h2>Original unit reference</h2><button data-close>Close ×</button></div><p class="muted">Names and numeric fields recovered from INFOTIPO. Numeric field meanings remain subject to native validation.</p><input id="unit-filter" placeholder="Find a unit or building…" aria-label="Filter units"><div id="unit-grid"></div></dialog>
+  <dialog id="status-dialog"><div class="dialog-head"><h2>Reconstruction status</h2><button data-close>Close ×</button></div><p>This is an early browser reconstruction using your local Outlive installation.</p><h3>Recovered</h3><p>13,121 sprite records, both terrain sets, 39 maps, unit records, help text, interface pictures, 492 sound entries, and seven music tracks. Every archive section and the original videos are retained locally.</p><h3>Playable now</h3><p>Original map layouts and starting armies, selection, movement, construction, production, gathering, combat, provisional computer opponents, fog, control groups, and browser saves.</p><h3>Still incomplete</h3><p>Campaigns and map triggers, research, espionage, diplomacy, the market, unit special abilities, transport, original pathfinding and AI, exact animation and audio assignments, terrain restrictions, multiplayer, and original save compatibility. Core timings, combat, construction, power and economy formulas are recovered from the original executable (docs/MECHANICS.md). Videos are preserved but not playable.</p><p>See <code>docs/STATUS.md</code> and <code>docs/FORMATS.md</code> in the project for evidence and open questions.</p></dialog>
+  <script type="module" src="/app.mjs"></script>
+</body></html>

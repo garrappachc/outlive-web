@@ -1,0 +1,114 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArchive, parseSprites, decodeSprite, parsePictures, wav, sha256 } from './archive.mjs';
+import { parseMap, parseTerrain } from './maps.mjs';
+import { parseStringTable, parseUnitMetadata } from './metadata.mjs';
+import { encodePNG } from './png.mjs';
+import { parseSubpalettes, composeAtlas, spriteSpans, teamColors } from './unit-images.mjs';
+import { extractInterfaces, parseHud, parseInterface } from './interface-images.mjs';
+
+const workspace=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const source=path.resolve(process.argv[2] || '/path/to/Outlive');
+const dest=path.join(workspace,'public/assets');
+await fs.mkdir(dest,{recursive:true});
+async function write(name, bytes){const target=path.join(dest,name);await fs.mkdir(path.dirname(target),{recursive:true});await fs.writeFile(target,bytes);}
+const json=(name,value)=>write(name,JSON.stringify(value));
+const raw=await fs.readFile(path.join(source,'Outlive.dat'));
+const entries=parseArchive(raw), byName=new Map(entries.map(e=>[e.name,e.bytes]));
+const manifest={source:{name:'Outlive.dat',sha256:sha256(raw),bytes:raw.length},sections:entries.map(({name,offset,length,bytes})=>({name,offset,length,sha256:sha256(bytes)})),sprites:[],maps:[],pictures:{},audio:[],music:[],terrain:{},version:1};
+
+// Archive every section losslessly, including formats not yet interpreted.
+for(const e of entries)await write(`raw/${e.name.slice(1,-1)}.bin`,e.bytes);
+console.log(`Archived ${entries.length} sections`);
+manifest.interfaces=await extractInterfaces(byName,write);
+for(const side of ['HUM','ROB'])await json(`interface/hud-${side.toLowerCase()}.json`,parseHud(byName.get(`[HOT_${side}_640]`),byName.get(`[SIMBOLO_${side}_640]`),byName.get(`[FONT_${side}_640]`)));
+
+const units=parseUnitMetadata(byName.get('[INFOTIPO]'));
+await json('units.json',units);
+for(const name of ['STRING','HELP','HELP_KEY','STRING_MENU','MAPED_STRING'])await json(`${name.toLowerCase()}.json`,parseStringTable(byName.get(`[${name}]`)));
+
+const {data,sprites}=parseSprites(byName.get('[GRAPH_SPR]'));
+const palettes=parseSubpalettes(byName.get('[SUBPALETA]'));
+manifest.unitImages={};manifest.teamColors=teamColors(palettes);
+const span=spriteSpans(units,sprites.length);
+// Selection-panel miniatures: SIMBOLO type icons drawn with the unit's team palette.
+for(const side of ['HUM','ROB']){
+  const hud=parseHud(byName.get(`[HOT_${side}_640]`),byName.get(`[SIMBOLO_${side}_640]`),byName.get(`[FONT_${side}_640]`)),gi=parseInterface(byName.get(`[GRAPH_INT_${side}_640]`));
+  for(const [type,icon] of Object.entries(hud.symbols.types)){const s=gi.sprites[icon],pal=palettes.find(p=>p.id===Number(type));if(!s)continue;
+    for(let color=0;color<(pal?8:1);color++){const bank=pal?pal.bytes.subarray((color%pal.colors)*pal.variants*512,(color%pal.colors)*pal.variants*512+512):null;
+      await write(`interface/mini-${side.toLowerCase()}-${type}-${color}.png`,encodePNG(s.width,s.height,decodeSprite(gi.data,s,0,bank)));}}
+}
+for(const u of units){
+  const colors=palettes.some(p=>p.id===u.id)?8:1;
+  for(let color=0;color<colors;color++){
+    const {body,parts}=composeAtlas(u,{data,sprites},palettes,color,span);if(!body&&!parts)break;
+    if(color===0)manifest.unitImages[u.id]={...(body?.meta||{kind:'unit'}),colors,parts:parts?.meta||[]};
+    if(body)await write(`units/${u.id}-${color}.png`,encodePNG(body.width,body.height,body.rgba));
+    if(parts)await write(`units/${u.id}-${color}-p.png`,encodePNG(parts.width,parts.height,parts.rgba));
+  }
+}
+console.log(`Composed ${Object.keys(manifest.unitImages).length} unit and scenery types`);
+let page=0,x=0,y=0,rowHeight=0,atlas=new Uint8Array(2048*2048*4);
+async function flush(){await write(`sprites/${page}.png`,encodePNG(2048,2048,atlas));page++;atlas=new Uint8Array(2048*2048*4);x=0;y=0;rowHeight=0;}
+for(const s of sprites){
+  if(x+s.width>2048){x=0;y+=rowHeight;rowHeight=0;}
+  if(y+s.height>2048)await flush();
+  const rgba=decodeSprite(data,s);
+  for(let dy=0;dy<s.height;dy++)atlas.set(rgba.subarray(dy*s.width*4,(dy+1)*s.width*4),((y+dy)*2048+x)*4);
+  manifest.sprites.push({id:s.id,page,x,y,width:s.width,height:s.height,palettes:s.paletteCount});
+  x+=s.width+1;rowHeight=Math.max(rowHeight,s.height+1);
+}
+await flush();
+console.log(`Decoded ${sprites.length} sprites into ${page} atlases`);
+
+// Also preserve faction palette variants without changing original pixel data.
+for(const s of sprites.filter(s=>s.paletteCount>1 && units.some(u=>u.sprite===s.id))){
+  for(let color=1;color<s.paletteCount;color++)await write(`colors/${s.id}-${color}.png`,encodePNG(s.width,s.height,decodeSprite(data,s,color)));
+}
+
+for(const theme of ['forest','urban']){
+  const terrain=parseTerrain(byName.get(`[TERRAIN_${theme.toUpperCase()}]`));
+  const cols=32,rows=Math.ceil(terrain.count/cols),rgba=new Uint8Array(cols*48*rows*24*4);
+  for(const t of terrain.tiles){const tx=(t.id%cols)*48,ty=Math.floor(t.id/cols)*24;for(let dy=0;dy<24;dy++)rgba.set(t.rgba.subarray(dy*48*4,(dy+1)*48*4),((ty+dy)*cols*48+tx)*4);}
+  await write(`terrain/${theme}.png`,encodePNG(cols*48,rows*24,rgba));
+  manifest.terrain[theme]={count:terrain.count,columns:cols,width:48,height:24,metadata:terrain.tiles.map(t=>t.metadata)};
+}
+const mapFiles=await fs.readdir(path.join(source,'Maps'),{recursive:true});
+for(const filename of mapFiles.filter(f=>f.toLowerCase().endsWith('.map')).sort()){
+  const bytes=await fs.readFile(path.join(source,'Maps',filename));
+  const map=parseMap(bytes,filename),slug=filename.replace(/[^a-zA-Z0-9]/g,'-').toLowerCase();
+  const count=manifest.terrain[map.terrain].count;
+  if(map.tiles.some(t=>(t&4095)>=count))throw new Error(`Tile out of bounds in ${filename}`);
+  await json(`maps/${slug}.json`,map);await write(`original-maps/${filename}`,bytes);
+  manifest.maps.push({id:slug,name:map.name,width:map.width,height:map.height,terrain:map.terrain,players:map.players.length,description:map.description,sha256:sha256(bytes)});
+}
+console.log(`Decoded ${manifest.maps.length} maps and both terrain sets`);
+
+for(const section of ['PICT_INIT','PICT_MAIN_640','PICT_HUMAN_640','PICT_ROBOT_640']){
+  const pictures=parsePictures(byName.get(`[${section}]`));manifest.pictures[section]=[];
+  for(const p of pictures){const name=`pictures/${section.toLowerCase()}-${p.id}.png`;await write(name,encodePNG(p.width,p.height,p.rgba));manifest.pictures[section].push({id:p.id,width:p.width,height:p.height,url:name});}
+}
+
+for(const section of ['SOUND','SOUND_MENU']){
+  const b=byName.get(`[${section}]`),count=b.readUInt32LE(0),channels=b.readUInt32LE(4),rate=b.readUInt32LE(8),bits=b.readUInt32LE(12);
+  const records=Array.from({length:count},(_,id)=>{const p=16+id*32;return{id,length:b.readUInt32LE(p+12),offset:b.readUInt32LE(p+24),raw:[...Array(8)].map((_,i)=>b.readUInt32LE(p+i*4))};});
+  const total=records.reduce((n,r)=>n+r.length,0),base=b.length-total,relocation=records[0].offset-base;
+  let cursor=base;
+  for(const r of records){
+    const start=r.offset-relocation;if(start!==cursor || start+r.length>b.length)throw new Error('Noncontiguous sound data');cursor+=r.length;
+    const url=`audio/${section.toLowerCase()}-${r.id}.wav`;await write(url,wav(b.subarray(start,start+r.length),{channels,rate,bits}));
+    manifest.audio.push({id:r.id,section,url,channels,rate,bits,duration:r.length/(rate*channels*bits/8),raw:r.raw});
+  }
+}
+const musicBytes=await fs.readFile(path.join(source,'Music/Music.dat')),music=parseArchive(musicBytes)[0].bytes;
+const musicCount=music.readUInt32LE(0),musicBase=4+musicCount*8;
+for(let id=0;id<musicCount;id++){
+  const p=4+id*8,start=musicBase+music.readUInt32LE(p),length=music.readUInt32LE(p+4);
+  if(start+length>music.length)throw new Error('Music outside archive');
+  const url=`music/${id}.wav`;await write(url,wav(music.subarray(start,start+length),{channels:2,rate:22050,bits:16}));manifest.music.push({id,url,duration:length/88200,format:'PCM stereo 22050Hz 16-bit (inferred)'});
+}
+await write('raw/Music.dat',musicBytes);
+for(const file of await fs.readdir(path.join(source,'Video')))await write(`video/${file}`,await fs.readFile(path.join(source,'Video',file)));
+await json('manifest.json',manifest);
+console.log(`Extracted ${manifest.audio.length} effects and ${manifest.music.length} music tracks. Assets: ${dest}`);

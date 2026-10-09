@@ -1,0 +1,159 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {Simulation,findPath,maintained,MOVE_TICKS,SLOW_EVERY} from '../public/simulation.mjs';
+import {weaponEnabled} from '../public/combat.mjs';
+const types=JSON.parse(fs.readFileSync(new URL('../public/assets/units.json',import.meta.url)));
+const rangeMask=new Uint8Array(fs.readFileSync(new URL('../public/assets/raw/GUARD_MSK.bin',import.meta.url))).subarray(0,16384);
+const type=id=>types.find(t=>t.id===id);
+function fixture(){return{name:'Test',width:32,height:32,tiles:Array(1024).fill(0),source:{filename:'fixture.map'},players:[{id:0,name:'Player',credits:10000,color:4},{id:1,name:'Enemy',credits:10000,color:1}],objects:[{type:0,owner:0,x:5,y:5},{type:12,owner:0,x:3,y:3},{type:12,owner:1,x:28,y:28}]};}
+function game(){return new Simulation(fixture(),types,{ai:false,fog:true,rangeMask});}
+const ticks=(s,n)=>{for(let i=0;i<n;i++)s.tick();};
+const slowTicks=(s,n)=>ticks(s,n*SLOW_EVERY);
+
+test('facings step one sixteenth every (flags & 0x3e0) >> 5 ticks; turrets turn independently',()=>{
+  const s=game(),tank=s.add(6,0,10,10);tank.dir=0;tank.dir1=0;tank.wantDir=4;tank.wantDir1=4;
+  ticks(s,2);assert.equal(tank.dir,1);assert.equal(tank.dir1,2);
+  ticks(s,6);assert.equal(tank.dir,4);assert.equal(tank.dir1,4);
+  tank.wantDir=14;ticks(s,4);assert.equal(tank.dir,2,'turns the shorter way');
+});
+test('pathfinding routes around an obstacle without diagonal corner cutting',()=>{
+  const block=(x,y)=>x===3&&y<6,path=findPath(10,10,{x:1,y:2},{x:7,y:2},block);
+  assert.deepEqual(path.at(-1),{x:7,y:2});assert.ok(path.some(p=>p.y>=6));for(const p of path)assert.equal(block(p.x,p.y),false);
+});
+test('movement takes MOVE_TICKS[speed] ticks per cell in any direction',()=>{
+  for(const [dx,dy] of [[6,0],[0,6],[6,6]]){
+    const s=game(),tank=s.add(6,0,10,10);s.issue([tank.id],'move',{x:10+dx,y:10+dy});
+    const per=MOVE_TICKS[type(6).speed];ticks(s,6*per-1);assert.notDeepEqual([tank.x,tank.y],[10+dx,10+dy]);
+    ticks(s,1);assert.deepEqual([tank.x,tank.y],[10+dx,10+dy]);
+  }
+});
+const site=(s,builder)=>{for(let k=0;k<600&&builder.order?.kind==='construct';k++)s.tick();return s.entities.find(e=>e.progress<1&&e.hp>0)||s.entities.at(-1);};
+test('human construction: full cost on arrival, starts at 1/8, grows only while the Builder stays',()=>{
+  const s=game(),builder=s.entities[0],t=type(22);
+  assert.equal(s.build(builder.id,22,8,5),true);assert.equal(s.players[0].credits,10000,'nothing paid before arrival');
+  const b=site(s,builder);assert.equal(b.type,22);assert.equal(s.players[0].credits,10000-t.cost);assert.ok(b.progress>=1/8&&b.progress<1/8+2/t.productionTicks);
+  slowTicks(s,Math.ceil(t.productionTicks*7/8));assert.equal(b.progress,1);assert.equal(b.hp,b.maxHp);assert.equal(builder.hp,builder.maxHp);
+});
+test('robot construction: the Morpher is consumed and the building completes itself',()=>{
+  const s=game(),morpher=s.add(25,0,15,15);assert.equal(s.build(morpher.id,47,18,15),true);
+  const b=site(s,morpher);assert.equal(b.type,47);assert.equal(morpher.hp,0);assert.equal(b.selfBuild,true);
+  slowTicks(s,Math.ceil(type(47).productionTicks*7/8));assert.equal(b.progress,1);
+});
+test('construction is refused without the full cost',()=>{
+  const s=game();s.players[0].credits=type(22).cost-1;assert.equal(s.build(s.entities[0].id,22,8,5),'Not enough credits.');
+});
+test('buildings occupy their INFOTIPO footprint mask',()=>{
+  const s=game(),hq=s.entities[1];assert.equal(s.blocked(3,3),true);assert.equal(s.cells(12,3,3).length,type(12).footprintMask.filter(Boolean).length);
+  assert.equal(s.canPlace(22,4,4),false);
+});
+test('production is prepaid; unpowered buildings work at 25% speed',()=>{
+  const s=game(),hq=s.entities[1];assert.equal(s.produce(hq.id,0),true);assert.equal(s.players[0].credits,10000-type(0).cost);
+  assert.equal(hq.power,64,'HQ demand with no supply clamps to 25%');
+  slowTicks(s,type(0).productionTicks*4-1);assert.equal(s.owned().filter(e=>e.type===0).length,1);
+  slowTicks(s,1);assert.equal(s.owned().filter(e=>e.type===0).length,2);
+  const credits=s.players[0].credits;s.produce(hq.id,0);s.cancel(hq.id);assert.equal(s.players[0].credits,credits);
+  assert.equal(typeof s.produce(hq.id,7),'string');
+});
+test('robot buildings share one wireless grid per player',()=>{
+  const s=game(),cc=s.add(36,0,10,20),solar=s.add(47,0,28,4);s.updatePower();assert.equal(s.efficiency(cc),256);
+});
+test('units leave the factory at its exit cell',()=>{
+  const s=game(),hq=s.entities[1];s.produce(hq.id,0);slowTicks(s,type(0).productionTicks*4);
+  const u=s.owned().filter(e=>e.type===0).at(-1);assert.ok(Math.hypot(u.x-3-type(12).spawnX,u.y-3-type(12).spawnY)<1.5,'next to the exit cell');
+});
+test('human power plants inside sight range share a grid',()=>{
+  const s=game(),hq=s.entities[1],plant=s.add(22,0,3,8),far=s.add(13,0,25,3);s.updatePower();
+  assert.equal(s.efficiency(hq),256,'300 supply covers HQ demand');assert.equal(far.power,64,'isolated factory is unpowered');
+  assert.equal(s.players[0].energy,300);assert.equal(s.players[0].demand,type(12).powerDemand+type(13).powerDemand);
+});
+test('gatherer fills from scraps and the HQ refines 40 ore per credit',()=>{
+  const s=game(),g=s.add(1,0,9,4),scraps=s.add(256,8,11,4);s.refreshObstacles();s.issue([g.id],'gather',scraps);const before=s.players[0].credits;
+  assert.equal(scraps.resource,type(256).hp*type(256).scrapPerHp);
+  const upkeep=(type(0).cost+type(1).cost)*100/900000*2000;slowTicks(s,2000);assert.equal(scraps.hp,0);assert.equal(g.cargo,0);
+  assert.ok(Math.abs(s.players[0].credits-(before+type(256).hp*type(256).scrapPerHp/40-upkeep))<=1);
+});
+test('extractor output depends on mine richness and power',()=>{
+  const map=fixture();map.objects.push({type:16,owner:0,x:20,y:5,raw:[192,18,0,0,40,0,0,0,1,0,0,0,255]},{type:22,owner:0,x:20,y:9},{type:255,owner:8,x:10,y:20,raw:[224,46,0,0,30,0,0,0,0,0,0,0,255]});
+  const s=new Simulation(map,types,{ai:false,rangeMask}),ex=s.entities.find(e=>e.type===16);
+  assert.equal(ex.oreType,1);assert.equal(s.mine(ex,type(16)).ore,Math.floor(type(16).oreRate*40*256/25600));
+  const builder=s.entities[0];assert.equal(s.build(builder.id,16,10,20),true);const built=site(s,builder);assert.equal(built.richness,30);assert.equal(s.entities.find(e=>e.type===255).hp,0);
+});
+test('maintenance keeps 25% and scales the rest',()=>{
+  assert.equal(maintained(80,100),80);assert.equal(maintained(80,0),20);assert.equal(maintained(80,50),50);
+});
+test('combat reduces enemy HP, fog hides enemies, save restores orders and economy',()=>{
+  const s=game();assert.equal(s.seen(s.entities[2]),false);
+  const tank=s.add(6,0,18,18),enemy=s.add(2,1,20,18);s.issue([tank.id],'attack',enemy);
+  ticks(s,10);assert.ok(enemy.hp<enemy.maxHp);
+  const saved=s.save(),restored=game();restored.load(saved);assert.equal(restored.time,s.time);assert.deepEqual(restored.entities,s.entities);assert.deepEqual(restored.players,s.players);
+  const corrupt=JSON.parse(saved);corrupt.entities[0].x=Infinity;assert.throws(()=>restored.load(corrupt),/Invalid save entity/);
+  const old=JSON.parse(saved);old.version=1;assert.throws(()=>restored.load(old),/Incompatible save/);
+});
+function duel(attacker,target){
+  const map=fixture();map.objects=[{type:attacker,owner:0,x:10,y:10},{type:target,owner:1,x:12,y:10}];
+  const s=new Simulation(map,types,{ai:false,fog:true,rangeMask});s.issue([s.entities[1].id],'move',{x:12,y:10},1);
+  return s;
+}
+test('ground-only and anti-air weapons reject invalid attacks without changing orders',()=>{
+  for(const [a,b]of[[6,9],[5,10],[34,9],[43,6],[4,12]]){
+    const s=duel(a,b),[unit,target]=s.entities;
+    s.issue([unit.id],'hold');assert.equal(s.issue([unit.id],'attack',target),0);assert.equal(unit.order.kind,'hold');
+    ticks(s,30);assert.equal(target.hp,target.maxHp,`${a} must not hit ${b}`);
+  }
+});
+test('compatible weapons hit aircraft and buildings; towers accept explicit targets',()=>{
+  for(const [a,b]of[[43,9],[4,10],[6,12],[18,9],[42,6]]){
+    const s=duel(a,b),[unit,target]=s.entities;
+    assert.equal(s.issue([unit.id],'attack',target),1);assert.equal(unit.order.kind,'attack');s.tick();assert.ok(target.hp<target.maxHp);
+  }
+});
+test('damage is base damage minus armor, at least 1',()=>{
+  const s=duel(6,7),[tank,heavy]=s.entities;s.issue([tank.id],'attack',heavy);s.tick();
+  assert.equal(heavy.hp,heavy.maxHp-Math.max(1,type(6).weapons[0].damage-type(7).armor));
+});
+test('Fighter switches between its default ground and air weapons',()=>{
+  for(const [targetType,slot]of[[12,0],[9,1]]){
+    const s=duel(10,targetType),[fighter,target]=s.entities;s.issue([fighter.id],'attack',target);s.tick();
+    assert.equal(target.hp,target.maxHp-Math.max(1,type(10).weapons[slot].damage-type(targetType).armor));assert.equal(s.effects[0].weaponSlot,slot);
+    assert.equal(fighter.cooldowns[slot],type(10).weapons[slot].delayTicks);
+  }
+});
+test('research-only secondary weapons stay locked, but Fighter secondary is available',()=>{
+  for(const [id,research]of[[9,41],[28,114],[33,116]]){
+    const t=type(id),weapon=t.weapons[1];
+    assert.equal(weaponEnabled(t,weapon),false);assert.equal(weaponEnabled(t,weapon,[research]),true);
+    const s=duel(id,12);assert.ok(s.weapons(s.entities[0]).every(w=>w.slot===0));
+  }
+  const fighter=type(10);assert.equal(weaponEnabled(fighter,fighter.weapons[1]),true);
+});
+test('firing delay counts 15 Hz ticks and range uses the GUARD_MSK disc',()=>{
+  const s=duel(6,12),[tank,target]=s.entities,delay=type(6).weapons[0].delayTicks,hit=type(6).weapons[0].damage;
+  s.issue([tank.id],'attack',target);s.tick();const after=target.hp;
+  ticks(s,delay-1);assert.equal(target.hp,after);ticks(s,1);assert.equal(target.hp,after-hit);
+  const r=type(6).attackRange;assert.equal(s.inRange(tank,{x:10+r,y:10},r),true);assert.equal(s.inRange(tank,{x:10+r,y:10+r},r),false);
+});
+test('auto-targeting ignores incompatible closer enemies and does not reveal unseen targets',()=>{
+  const s=duel(6,9),[tank,chopper]=s.entities,ground=s.add(12,1,13,10);
+  slowTicks(s,4);assert.equal(chopper.hp,chopper.maxHp);assert.ok(ground.hp<ground.maxHp);
+  const hidden=s.add(12,1,25,25);assert.equal(s.issue([tank.id],'attack',hidden),0);assert.equal(s.canSee(0,hidden),false);
+});
+test('simulation is identical at 30, 60 and 144 display frames per second',()=>{
+  const snapshots=[];
+  for(const fps of[30,60,144]){const s=duel(6,12);s.ai=true;for(let i=0;i<fps*6;i++)s.step(1/fps);const saved=JSON.parse(s.save());delete saved.accumulator;snapshots.push(saved);}
+  assert.deepEqual(snapshots[0],snapshots[1]);assert.deepEqual(snapshots[1],snapshots[2]);
+});
+test('fixed-step remainder survives saving and pausing does not advance it',()=>{
+  const s=game();s.step(.05);s.paused=true;s.step(.1);assert.equal(s.time,0);
+  const restored=game();restored.load(s.save());restored.step(.02);assert.equal(restored.tickCount,1);
+});
+test('stopping a builder suspends construction; repair order resumes it without paying again',()=>{
+  const s=game(),builder=s.entities[0];s.build(builder.id,22,8,5);const b=site(s,builder),credits=s.players[0].credits;
+  slowTicks(s,20);s.issue([builder.id],'stop');const progress=b.progress;assert.ok(progress>1/8&&progress<1);
+  slowTicks(s,50);assert.equal(b.progress,progress);
+  s.issue([builder.id],'repair',b);slowTicks(s,type(22).productionTicks);assert.equal(b.progress,1);assert.ok(s.players[0].credits>credits-30,'no second payment');
+});
+test('map-specified zero starting credits remain zero',()=>{
+  const map=fixture();map.players[0].credits=0;const s=new Simulation(map,types,{ai:false});assert.equal(s.players[0].credits,0);
+  assert.equal(s.produce(s.entities[1].id,0),'Not enough credits.');
+});
