@@ -1,8 +1,11 @@
 const textDecoder = new TextDecoder('windows-1252');
-export const readText = (buffer, offset, length) => textDecoder.decode(buffer.subarray(offset, offset + length)).split('\0')[0];
+export const readText = (buffer, offset, length) =>
+  textDecoder.decode(buffer.subarray(offset, offset + length)).split('\0')[0];
 export function parseStringTable(buffer) {
   if (buffer.length < 8) throw new Error('Truncated string table');
-  const count = buffer.readUInt32LE(0), size = buffer.readUInt32LE(4), base = 8 + 4 * count;
+  const count = buffer.readUInt32LE(0),
+    size = buffer.readUInt32LE(4),
+    base = 8 + 4 * count;
   if (base + size !== buffer.length) throw new Error('Invalid string table size');
   return Array.from({ length: count }, (_, i) => {
     const offset = buffer.readUInt32LE(8 + i * 4);
@@ -15,30 +18,82 @@ export function parseStringTable(buffer) {
 export function parseUnitMetadata(buffer) {
   const count = buffer.readUInt32LE(0);
   if (4 + count * 911 > buffer.length) throw new Error('Truncated unit table');
-  const blobStart=4+count*911,gridStart=blobStart+4+buffer.readUInt32LE(blobStart),gridCount=buffer.readUInt32LE(gridStart);
-  if(gridStart+4+gridCount*48!==buffer.length)throw new Error('Invalid unit grid table');
+  const blobStart = 4 + count * 911,
+    gridStart = blobStart + 4 + buffer.readUInt32LE(blobStart),
+    gridCount = buffer.readUInt32LE(gridStart);
+  if (gridStart + 4 + gridCount * 48 !== buffer.length) throw new Error('Invalid unit grid table');
   return Array.from({ length: count }, (_, i) => {
     const p = 4 + i * 911;
     const graphics = Array.from({ length: 6 }, (_, g) => {
       const a = p + 4 + g * 14;
-      return { x: buffer.readInt16LE(a + 4), y: buffer.readInt16LE(a + 6), width: buffer[a+8], height: buffer[a+9], sprite: buffer.readUInt16LE(a+10), flags: buffer.readUInt16LE(a+12) };
+      return {
+        x: buffer.readInt16LE(a + 4),
+        y: buffer.readInt16LE(a + 6),
+        width: buffer[a + 8],
+        height: buffer[a + 9],
+        sprite: buffer.readUInt16LE(a + 10),
+        flags: buffer.readUInt16LE(a + 12),
+      };
     });
-    return { id: buffer.readUInt32LE(p), name: readText(buffer, p+503, 32), sprite: graphics[0].sprite, graphics,
-      hp: buffer.readUInt16LE(p+546), armor: buffer[p+550], damage: buffer.readUInt16LE(p+499), cost: buffer.readUInt16LE(p+564), productionTicks: buffer.readUInt16LE(p+566), faction: buffer[p+572],
-      weapons: Array.from({length:2},(_,slot)=>({slot,delayTicks:buffer[p+489+slot],projectile:buffer.readUInt16LE(p+493+slot*2),targetMask:buffer[p+497+slot],damage:buffer.readUInt16LE(p+499+slot*2)})),
-      attackRange: buffer[p+551], sightRange: buffer[p+553], ground: buffer[p+554]!==0,
+    return {
+      id: buffer.readUInt32LE(p),
+      name: readText(buffer, p + 503, 32),
+      sprite: graphics[0].sprite,
+      graphics,
+      hp: buffer.readUInt16LE(p + 546),
+      armor: buffer[p + 550],
+      damage: buffer.readUInt16LE(p + 499),
+      cost: buffer.readUInt16LE(p + 564),
+      productionTicks: buffer.readUInt16LE(p + 566),
+      faction: buffer[p + 572],
+      weapons: Array.from({ length: 2 }, (_, slot) => ({
+        slot,
+        delayTicks: buffer[p + 489 + slot],
+        projectile: buffer.readUInt16LE(p + 493 + slot * 2),
+        targetMask: buffer[p + 497 + slot],
+        damage: buffer.readUInt16LE(p + 499 + slot * 2),
+      })),
+      attackRange: buffer[p + 551],
+      sightRange: buffer[p + 553],
+      ground: buffer[p + 554] !== 0,
       // Unit size fields inferred from multiple records; retained unmodified.
-      extentX: buffer.readUInt16LE(p+555), extentY: buffer.readUInt16LE(p+557), footprint: buffer[p+574],
+      extentX: buffer.readUInt16LE(p + 555),
+      extentY: buffer.readUInt16LE(p + 557),
+      footprint: buffer[p + 574],
       // Gameplay fields located in Outlive.exe; see docs/MECHANICS.md for the code sites.
-      footprintMask: [...buffer.subarray(p+704,p+752)],
+      footprintMask: [...buffer.subarray(p + 704, p + 752)],
       // Animation (native 0x4d8810/0x4d8390): start index per anim id, frame table (sprite offsets;
       // 0xfe loop, 0xff stop, 0xfd hold), per-action anim ids per part in groups of 6 (idle, move, fire 0, fire 1…).
-      parts: buffer[p+357], animStart: [...buffer.subarray(p+88,p+96)], animFrames: [...buffer.subarray(p+96,p+356)], animGroups: [...buffer.subarray(p+464,p+500)], spawnX: buffer.readInt16LE(p+860), spawnY: buffer.readInt16LE(p+862),
-      speed: buffer[p+608], drawX: buffer.readInt16LE(p+352), drawY: buffer.readInt16LE(p+354), powerSupply: buffer.readUInt16LE(p+868), powerDemand: buffer.readUInt16LE(p+870),
-      unloadRate: buffer.readInt32LE(p+617), cargo: buffer.readInt32LE(p+621),
-      oreRate: buffer.readInt32LE(p+881), oreCapacity: buffer.readInt32LE(p+885), scrapPerHp: buffer.readInt32LE(p+889), depletion: buffer.readInt32LE(p+893),
-      construction: Array.from({length:20},(_,i)=>{const sprite=buffer.readUInt16LE(p+752+i*4),offset=buffer.readUInt16LE(p+754+i*4);if(sprite&&offset>=gridCount)throw new Error('Invalid composition grid');return {sprite,offset,grid:sprite?[...buffer.subarray(gridStart+4+offset*48,gridStart+4+(offset+1)*48)]:null};}),
-      source: { section: 'INFOTIPO', offset: p, length: 911, numericSemantics: 'inferred' }
+      parts: buffer[p + 357],
+      animStart: [...buffer.subarray(p + 88, p + 96)],
+      animFrames: [...buffer.subarray(p + 96, p + 356)],
+      animGroups: [...buffer.subarray(p + 464, p + 500)],
+      spawnX: buffer.readInt16LE(p + 860),
+      spawnY: buffer.readInt16LE(p + 862),
+      speed: buffer[p + 608],
+      drawX: buffer.readInt16LE(p + 352),
+      drawY: buffer.readInt16LE(p + 354),
+      powerSupply: buffer.readUInt16LE(p + 868),
+      powerDemand: buffer.readUInt16LE(p + 870),
+      unloadRate: buffer.readInt32LE(p + 617),
+      cargo: buffer.readInt32LE(p + 621),
+      oreRate: buffer.readInt32LE(p + 881),
+      oreCapacity: buffer.readInt32LE(p + 885),
+      scrapPerHp: buffer.readInt32LE(p + 889),
+      depletion: buffer.readInt32LE(p + 893),
+      construction: Array.from({ length: 20 }, (_, i) => {
+        const sprite = buffer.readUInt16LE(p + 752 + i * 4),
+          offset = buffer.readUInt16LE(p + 754 + i * 4);
+        if (sprite && offset >= gridCount) throw new Error('Invalid composition grid');
+        return {
+          sprite,
+          offset,
+          grid: sprite
+            ? [...buffer.subarray(gridStart + 4 + offset * 48, gridStart + 4 + (offset + 1) * 48)]
+            : null,
+        };
+      }),
+      source: { section: 'INFOTIPO', offset: p, length: 911, numericSemantics: 'inferred' },
     };
   });
 }

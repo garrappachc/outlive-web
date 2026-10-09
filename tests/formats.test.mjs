@@ -1,47 +1,121 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {parseArchive,parseSprites,decodeSprite,parsePictures} from '../tools/archive.mjs';
-import {parseMap,parseTerrain} from '../tools/maps.mjs';
-import {parseStringTable,parseUnitMetadata} from '../tools/metadata.mjs';
-import {parseSubpalettes,composeAtlas,spriteSpans} from '../tools/unit-images.mjs';
-const assets=new URL('../public/assets/',import.meta.url);
-const raw=name=>fs.readFileSync(new URL(`raw/${name}.bin`,assets));
-const available=fs.existsSync(new URL('manifest.json',assets));
-test('archive rejects corrupt directory offsets',()=>{
-  assert.throws(()=>parseArchive(Buffer.alloc(3)));const b=Buffer.alloc(44);b.writeUInt32LE(1);b.write('[TEST]',4);b.writeUInt32LE(500,36);assert.throws(()=>parseArchive(b),/Invalid archive entry/);
+import { parseArchive, parseSprites, decodeSprite, parsePictures } from '../tools/archive.mjs';
+import { parseMap, parseTerrain } from '../tools/maps.mjs';
+import { parseStringTable, parseUnitMetadata } from '../tools/metadata.mjs';
+import { parseSubpalettes, composeAtlas, spriteSpans } from '../tools/unit-images.mjs';
+const assets = new URL('../public/assets/', import.meta.url);
+const raw = name => fs.readFileSync(new URL(`raw/${name}.bin`, assets));
+const available = fs.existsSync(new URL('manifest.json', assets));
+test('archive rejects corrupt directory offsets', () => {
+  assert.throws(() => parseArchive(Buffer.alloc(3)));
+  const b = Buffer.alloc(44);
+  b.writeUInt32LE(1);
+  b.write('[TEST]', 4);
+  b.writeUInt32LE(500, 36);
+  assert.throws(() => parseArchive(b), /Invalid archive entry/);
 });
-test('every original sprite decodes inside its declared bounds',{skip:!available},()=>{
-  const {data,sprites}=parseSprites(raw('GRAPH_SPR'));assert.equal(sprites.length,13121);
-  for(const s of sprites)assert.equal(decodeSprite(data,s).length,s.width*s.height*4);
-  const corrupt=Buffer.from(data);corrupt.writeInt16LE(-30000,sprites[1].offset+2);assert.throws(()=>decodeSprite(corrupt,sprites[1]),/outside/);
+test('every original sprite decodes inside its declared bounds', { skip: !available }, () => {
+  const { data, sprites } = parseSprites(raw('GRAPH_SPR'));
+  assert.equal(sprites.length, 13121);
+  for (const s of sprites) assert.equal(decodeSprite(data, s).length, s.width * s.height * 4);
+  const corrupt = Buffer.from(data);
+  corrupt.writeInt16LE(-30000, sprites[1].offset + 2);
+  assert.throws(() => decodeSprite(corrupt, sprites[1]), /outside/);
 });
-test('original string and unit identities survive decoding',{skip:!available},()=>{
-  const strings=parseStringTable(raw('HELP'));assert.match(strings[25],/Ore Extractors/);
-  const units=parseUnitMetadata(raw('INFOTIPO'));assert.equal(units.length,331);
-  assert.equal(units.find(u=>u.id===6).name,'Tank');assert.equal(units.find(u=>u.id===6).hp,500);assert.equal(units.find(u=>u.id===255).name,'Mine');
-  assert.equal(units.find(u=>u.id===36).cost,1250);
+test('original string and unit identities survive decoding', { skip: !available }, () => {
+  const strings = parseStringTable(raw('HELP'));
+  assert.match(strings[25], /Ore Extractors/);
+  const units = parseUnitMetadata(raw('INFOTIPO'));
+  assert.equal(units.length, 331);
+  assert.equal(units.find(u => u.id === 6).name, 'Tank');
+  assert.equal(units.find(u => u.id === 6).hp, 500);
+  assert.equal(units.find(u => u.id === 255).name, 'Mine');
+  assert.equal(units.find(u => u.id === 36).cost, 1250);
 });
-test('both terrain sets and all original maps remain consistent',{skip:!available},()=>{
-  const manifest=JSON.parse(fs.readFileSync(new URL('manifest.json',assets)));assert.equal(manifest.maps.length,39);
-  const terrain={forest:parseTerrain(raw('TERRAIN_FOREST')),urban:parseTerrain(raw('TERRAIN_URBAN'))};
-  assert.equal(terrain.forest.count,2373);assert.equal(terrain.urban.count,1584);
-  for(const entry of manifest.maps){const decoded=JSON.parse(fs.readFileSync(new URL(`maps/${entry.id}.json`,assets)));const original=fs.readFileSync(new URL(`original-maps/${decoded.source.filename}`,assets));const map=parseMap(original,decoded.source.filename);assert.deepEqual(map,decoded);for(const t of map.tiles)assert.ok((t&4095)<terrain[map.terrain].count);for(const o of [...map.objects,...map.spawns]){assert.ok(o.x<map.width);assert.ok(o.y<map.height);assert.ok(o.owner<=8);}}
+test('both terrain sets and all original maps remain consistent', { skip: !available }, () => {
+  const manifest = JSON.parse(fs.readFileSync(new URL('manifest.json', assets)));
+  assert.equal(manifest.maps.length, 39);
+  const terrain = {
+    forest: parseTerrain(raw('TERRAIN_FOREST')),
+    urban: parseTerrain(raw('TERRAIN_URBAN')),
+  };
+  assert.equal(terrain.forest.count, 2373);
+  assert.equal(terrain.urban.count, 1584);
+  for (const entry of manifest.maps) {
+    const decoded = JSON.parse(fs.readFileSync(new URL(`maps/${entry.id}.json`, assets)));
+    const original = fs.readFileSync(new URL(`original-maps/${decoded.source.filename}`, assets));
+    const map = parseMap(original, decoded.source.filename);
+    assert.deepEqual(map, decoded);
+    for (const t of map.tiles) assert.ok((t & 4095) < terrain[map.terrain].count);
+    for (const o of [...map.objects, ...map.spawns]) {
+      assert.ok(o.x < map.width);
+      assert.ok(o.y < map.height);
+      assert.ok(o.owner <= 8);
+    }
+  }
 });
-test('weapon slots, masks, ranges and movement layer match original records',{skip:!available},()=>{
-  const units=new Map(parseUnitMetadata(raw('INFOTIPO')).map(t=>[t.id,t]));
-  assert.deepEqual(units.get(6).weapons[0],{slot:0,delayTicks:21,projectile:66,targetMask:5,damage:50});
-  assert.equal(units.get(6).attackRange,5);assert.equal(units.get(6).sightRange,6);assert.equal(units.get(6).ground,true);
-  assert.equal(units.get(43).weapons[0].targetMask,2);assert.equal(units.get(43).weapons[0].delayTicks,5);
-  assert.deepEqual(units.get(10).weapons[1],{slot:1,delayTicks:15,projectile:74,targetMask:2,damage:40});
-  assert.equal(units.get(10).ground,false);assert.equal(units.get(12).weapons[0].targetMask,0);
-  const generated=JSON.parse(fs.readFileSync(new URL('units.json',assets)));
-  for(const t of generated)assert.deepEqual(t,units.get(t.id),'Regenerate assets after changing the decoder');
-});
-test('headquarters composites use original tile layout and team palettes',{skip:!available},()=>{
-  const graphics=parseSprites(raw('GRAPH_SPR')),units=parseUnitMetadata(raw('INFOTIPO')),palettes=parseSubpalettes(raw('SUBPALETA'));
-  const unit=units.find(u=>u.id===12),span=spriteSpans(units,graphics.sprites.length),green=composeAtlas(unit,graphics,palettes,4,span).body,red=composeAtlas(unit,graphics,palettes,1,span).body;
-  assert.ok(green.meta.cw>180);assert.equal(green.meta.states,10);assert.equal(green.meta.intact,7);assert.equal(green.width,red.width);assert.notDeepEqual(green.rgba,red.rgba);
-  const tank=composeAtlas(units.find(u=>u.id===6),graphics,palettes,4,span).parts.meta;assert.deepEqual(tank.map(p=>p.slot),[0,1,5]);assert.equal(tank[0].directional,true);assert.equal(tank[0].count,45);
-  assert.equal(parsePictures(raw('PICT_MAIN_640'))[0].width,640);
-});
+test(
+  'weapon slots, masks, ranges and movement layer match original records',
+  { skip: !available },
+  () => {
+    const units = new Map(parseUnitMetadata(raw('INFOTIPO')).map(t => [t.id, t]));
+    assert.deepEqual(units.get(6).weapons[0], {
+      slot: 0,
+      delayTicks: 21,
+      projectile: 66,
+      targetMask: 5,
+      damage: 50,
+    });
+    assert.equal(units.get(6).attackRange, 5);
+    assert.equal(units.get(6).sightRange, 6);
+    assert.equal(units.get(6).ground, true);
+    assert.equal(units.get(43).weapons[0].targetMask, 2);
+    assert.equal(units.get(43).weapons[0].delayTicks, 5);
+    assert.deepEqual(units.get(10).weapons[1], {
+      slot: 1,
+      delayTicks: 15,
+      projectile: 74,
+      targetMask: 2,
+      damage: 40,
+    });
+    assert.equal(units.get(10).ground, false);
+    assert.equal(units.get(12).weapons[0].targetMask, 0);
+    const generated = JSON.parse(fs.readFileSync(new URL('units.json', assets)));
+    for (const t of generated)
+      assert.deepEqual(t, units.get(t.id), 'Regenerate assets after changing the decoder');
+  },
+);
+test(
+  'headquarters composites use original tile layout and team palettes',
+  { skip: !available },
+  () => {
+    const graphics = parseSprites(raw('GRAPH_SPR')),
+      units = parseUnitMetadata(raw('INFOTIPO')),
+      palettes = parseSubpalettes(raw('SUBPALETA'));
+    const unit = units.find(u => u.id === 12),
+      span = spriteSpans(units, graphics.sprites.length),
+      green = composeAtlas(unit, graphics, palettes, 4, span).body,
+      red = composeAtlas(unit, graphics, palettes, 1, span).body;
+    assert.ok(green.meta.cw > 180);
+    assert.equal(green.meta.states, 10);
+    assert.equal(green.meta.intact, 7);
+    assert.equal(green.width, red.width);
+    assert.notDeepEqual(green.rgba, red.rgba);
+    const tank = composeAtlas(
+      units.find(u => u.id === 6),
+      graphics,
+      palettes,
+      4,
+      span,
+    ).parts.meta;
+    assert.deepEqual(
+      tank.map(p => p.slot),
+      [0, 1, 5],
+    );
+    assert.equal(tank[0].directional, true);
+    assert.equal(tank[0].count, 45);
+    assert.equal(parsePictures(raw('PICT_MAIN_640'))[0].width, 640);
+  },
+);
