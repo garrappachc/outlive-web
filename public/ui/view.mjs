@@ -1,0 +1,275 @@
+// Camera, battlefield rendering (terrain, fog, units, effects) and the minimap.
+import { BUILDINGS, BUILD_LIST, FACTORIES, GATHERERS, clamp } from '../simulation.mjs';
+import { $, game } from './state.mjs';
+import { canvas, ctx } from './canvas.mjs';
+import { teamColor } from './assets.mjs';
+import { drawObject, outline } from './sprites.mjs';
+
+// The minimap is drawn offscreen and copied into the HUD's minimap window.
+const minimap = document.createElement('canvas');
+minimap.width = 128;
+minimap.height = 96;
+const mini = minimap.getContext('2d');
+
+export function toWorld(x, y) {
+  return {
+    x: (x - game.width / 2) / game.camera.zoom + game.camera.x,
+    y: (y - game.height / 2) / game.camera.zoom + game.camera.y,
+  };
+}
+export function cellAt(x, y) {
+  const p = toWorld(x, y);
+  return { x: p.x / 48 - 0.5, y: p.y / 24 - 0.5 };
+}
+export function screenOf(e) {
+  return {
+    x: ((e.x + 0.5) * 48 - game.camera.x) * game.camera.zoom + game.width / 2,
+    y: ((e.y + 0.5) * 24 - game.camera.y) * game.camera.zoom + game.height / 2,
+  };
+}
+export function centerBase() {
+  const p = game.sim.players[game.sim.player];
+  game.camera.x = (p.x + 0.5) * 48;
+  game.camera.y = (p.y + 0.5) * 24;
+}
+export function resize() {
+  const r = $('viewport').getBoundingClientRect();
+  game.width = Math.round(r.width);
+  game.height = Math.round(r.height);
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  canvas.width = game.width * dpr;
+  canvas.height = game.height * dpr;
+  game.hud?.resize(game.width, game.height);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+}
+
+
+export function watchViewportSize() {
+  new ResizeObserver(resize).observe($('viewport'));
+}
+
+export function zoom(factor) {
+  game.camera.zoom = clamp(game.camera.zoom * factor, 0.45, 3);
+}
+
+export function makeMinimap() {
+  game.minimapImage = document.createElement('canvas');
+  game.minimapImage.width = game.map.width;
+  game.minimapImage.height = game.map.height;
+  const c = game.minimapImage.getContext('2d');
+  for (let y = 0; y < game.map.height; y++)
+    for (let x = 0; x < game.map.width; x++) {
+      const tile = game.map.tiles[y * game.map.width + x] & 4095;
+      c.drawImage(game.terrainImage, (tile % 32) * 48, Math.floor(tile / 32) * 24, 48, 24, x, y, 1, 1);
+    }
+}
+export function drawMinimap() {
+  const w = minimap.width,
+    h = minimap.height;
+  mini.clearRect(0, 0, w, h);
+  mini.drawImage(game.minimapImage, 0, 0, w, h);
+  if (game.sim.fog) {
+    for (let y = 0; y < game.map.height; y++)
+      for (let x = 0; x < game.map.width; x++) {
+        const i = y * game.map.width + x;
+        if (game.sim.visible[i]) continue;
+        mini.fillStyle = game.sim.explored[i] ? '#0009' : '#000';
+        mini.fillRect(
+          (x * w) / game.map.width,
+          (y * h) / game.map.height,
+          w / game.map.width + 1,
+          h / game.map.height + 1,
+        );
+      }
+  }
+  for (const e of game.sim.entities) {
+    if (e.hp <= 0 || e.owner === 8 || !game.sim.seen(e)) continue;
+    mini.fillStyle = teamColor(e.owner);
+    const size = BUILDINGS.has(e.type) ? 4 : 2;
+    mini.fillRect((e.x * w) / game.map.width - size / 2, (e.y * h) / game.map.height - size / 2, size, size);
+  }
+}
+
+
+export function render() {
+  ctx.fillStyle = '#050906';
+  ctx.fillRect(0, 0, game.width, game.height);
+  const left = Math.max(0, Math.floor((game.camera.x - game.width / 2 / game.camera.zoom) / 48)),
+    right = Math.min(game.map.width - 1, Math.ceil((game.camera.x + game.width / 2 / game.camera.zoom) / 48));
+  const top = Math.max(0, Math.floor((game.camera.y - game.height / 2 / game.camera.zoom) / 24)),
+    bottom = Math.min(game.map.height - 1, Math.ceil((game.camera.y + game.height / 2 / game.camera.zoom) / 24));
+  // Terrain is drawn in screen space with whole-pixel tile edges; scaled
+  // fractional edges leave visible seams between the 48×24 tiles.
+  const sx = x => Math.round((x * 48 - game.camera.x) * game.camera.zoom + game.width / 2),
+    sy = y => Math.round((y * 24 - game.camera.y) * game.camera.zoom + game.height / 2);
+  for (let y = top; y <= bottom; y++)
+    for (let x = left; x <= right; x++) {
+      const i = y * game.map.width + x;
+      const raw = game.map.tiles[i],
+        tile = raw & 4095,
+        x0 = sx(x),
+        y0 = sy(y),
+        w = sx(x + 1) - x0,
+        h = sy(y + 1) - y0;
+      // Editor.exe 0x42c75a branches to the reversed blitter 0x42d7a0.
+      if (raw & 0x4000) {
+        ctx.save();
+        ctx.translate(x0 + w, y0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(
+          game.terrainImage,
+          (tile % 32) * 48,
+          Math.floor(tile / 32) * 24,
+          48,
+          24,
+          0,
+          0,
+          w,
+          h,
+        );
+        ctx.restore();
+      } else
+        ctx.drawImage(
+          game.terrainImage,
+          (tile % 32) * 48,
+          Math.floor(tile / 32) * 24,
+          48,
+          24,
+          x0,
+          y0,
+          w,
+          h,
+        );
+    }
+  // Fog: one alpha pixel per cell, scaled with smoothing for the original's soft edges.
+  if (game.sim.fog) {
+    if (game.fogCanvas?.width !== game.map.width) {
+      game.fogCanvas = document.createElement('canvas');
+      game.fogCanvas.width = game.map.width;
+      game.fogCanvas.height = game.map.height;
+    }
+    const fc = game.fogCanvas.getContext('2d'),
+      img = fc.createImageData(game.map.width, game.map.height);
+    for (let i = 0; i < game.sim.visible.length; i++)
+      img.data[i * 4 + 3] = game.sim.visible[i] ? 0 : game.sim.explored[i] ? 150 : 255;
+    fc.putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(game.fogCanvas, sx(0), sy(0), sx(game.map.width) - sx(0), sy(game.map.height) - sy(0));
+    ctx.imageSmoothingEnabled = false;
+  }
+  ctx.save();
+  ctx.translate(game.width / 2, game.height / 2);
+  ctx.scale(game.camera.zoom, game.camera.zoom);
+  ctx.translate(-game.camera.x, -game.camera.y);
+  const sorted = game.sim.entities
+    .filter(
+      e =>
+        e.hp > 0 &&
+        game.sim.seen(e) &&
+        e.x >= left - 6 &&
+        e.x <= right + 6 &&
+        e.y >= top - 12 &&
+        e.y <= bottom + 12,
+    )
+    .sort((a, b) => a.y - b.y || a.x - b.x);
+  for (const e of sorted) {
+    const building = BUILDINGS.has(e.type) || e.owner === 8,
+      o = outline(e);
+    if (game.selected.includes(e.id)) {
+      ctx.strokeStyle = teamColor(e.owner);
+      ctx.lineWidth = 1.5 / game.camera.zoom;
+      ctx.beginPath();
+      ctx.ellipse(o.x, o.y, o.rx, o.ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    const rect = drawObject(e),
+      top = rect ? rect.y : o.y - 30;
+    if (e.owner < 8 && (game.selected.includes(e.id) || e.hp < e.maxHp || e.progress < 1)) {
+      const w = building ? 60 : 32,
+        yy = Math.max(top, o.y - o.ry * 4) - 6,
+        x = o.x;
+      ctx.fillStyle = '#080a06';
+      ctx.fillRect(x - w / 2 - 1, yy - 1, w + 2, 5);
+      ctx.fillStyle = e.hp / e.maxHp < 0.3 ? '#cc6250' : '#88b354';
+      ctx.fillRect(x - w / 2, yy, (w * e.hp) / e.maxHp, 3);
+      if (e.progress < 1) {
+        ctx.fillStyle = '#c2a263';
+        ctx.fillRect(x - w / 2, yy + 7, w * e.progress, 3);
+      }
+    }
+  }
+  for (const fx of game.sim.effects) {
+    if (!game.sim.seen({ owner: 8, x: fx.x, y: fx.y })) continue;
+    if (fx.explosion) {
+      ctx.fillStyle = `rgba(230,133,37,${fx.time})`;
+      ctx.beginPath();
+      ctx.arc((fx.x + 0.5) * 48, (fx.y + 0.5) * 24, (1 - fx.time) * 26 + 5, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.strokeStyle = '#e8c278';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo((fx.x + 0.5) * 48, (fx.y + 0.5) * 24 - 10);
+      ctx.lineTo((fx.tx + 0.5) * 48, (fx.ty + 0.5) * 24 - 8);
+      ctx.stroke();
+    }
+  }
+  if (game.placement) {
+    const p = cellAt(game.pointer.x, game.pointer.y),
+      x = Math.round(p.x),
+      y = Math.round(p.y),
+      ok = game.sim.canPlace(game.placement.type, x, y),
+      t = game.sim.types.get(game.placement.type);
+    ctx.fillStyle = ok ? '#94c75566' : '#f06b5566';
+    (t.footprintMask || []).forEach((v, i) => {
+      if (v) ctx.fillRect((x + Math.floor(i / 8) - 3) * 48, (y + (i % 8) - 4) * 24, 48, 24);
+    });
+    drawObject(
+      { x, y, type: game.placement.type, owner: game.sim.player, progress: 1, hp: 1, maxHp: 1, id: 0 },
+      { alpha: 0.6, stage: game.manifest.unitImages[game.placement.type]?.intact },
+    );
+  }
+  ctx.restore();
+  if (game.drag?.button === 0 && game.drag.moved && !game.placement) {
+    const x = Math.min(game.drag.x, game.pointer.x),
+      y = Math.min(game.drag.y, game.pointer.y);
+    ctx.fillStyle = '#a6c97818';
+    ctx.strokeStyle = '#c4de9b';
+    ctx.fillRect(x, y, Math.abs(game.pointer.x - game.drag.x), Math.abs(game.pointer.y - game.drag.y));
+    ctx.strokeRect(x, y, Math.abs(game.pointer.x - game.drag.x), Math.abs(game.pointer.y - game.drag.y));
+  }
+  game.hud?.draw(ctx, hudState());
+}
+
+// Everything the HUD needs to draw one frame (see hud.mjs).
+function hudState() {
+  const p = game.sim.players[game.sim.player],
+    w = game.map.width * 48,
+    h = game.map.height * 24;
+  return {
+    sim: game.sim,
+    selected: game.selected,
+    menu: game.hudMenu,
+    color: p.color,
+    maintenance: p.maintenance ?? 100,
+    action: game.action,
+    exploring: game.exploring,
+    faction: p.faction,
+    credits: p.credits,
+    clock: `${String(Math.floor(game.sim.time / 3600)).padStart(2, '0')}:${String(Math.floor(game.sim.time / 60) % 60).padStart(2, '0')}:${String(Math.floor(game.sim.time % 60)).padStart(2, '0')}`,
+    minimap,
+    view: {
+      x: (game.camera.x - game.width / 2 / game.camera.zoom) / w,
+      y: (game.camera.y - game.height / 2 / game.camera.zoom) / h,
+      w: game.width / game.camera.zoom / w,
+      h: game.height / game.camera.zoom / h,
+    },
+    colorOf: e =>
+      game.manifest.unitImages[e.type]?.colors > 1 ? (game.sim.players[e.owner]?.color ?? 0) % 8 : 0,
+    buildList: e => BUILD_LIST[e.type],
+    factory: e => e.progress >= 1 && FACTORIES[e.type],
+    isBuilding: e => BUILDINGS.has(e.type),
+    gatherer: e => GATHERERS.has(e.type),
+  };
+}

@@ -67,49 +67,6 @@
         <div id="notification" role="status"></div>
         <div id="mode-label"></div>
         <div id="result" class="hidden"></div>
-        <div id="zoom-controls">
-          <button id="zoom-out" aria-label="Zoom out">−</button><span id="zoom-label">100%</span
-          ><button id="zoom-in" aria-label="Zoom in">+</button
-          ><button id="home" title="Center on base (Home)">⌂</button>
-        </div>
-      </div>
-      <footer id="hud">
-        <div class="minimap-wrap">
-          <canvas
-            id="minimap"
-            width="220"
-            height="154"
-            aria-label="Minimap. Click to move the camera."
-          ></canvas
-          ><span id="map-label"></span>
-        </div>
-        <section id="selection-panel">
-          <h2 id="selection-title">No units selected</h2>
-          <div class="selection-info">
-            <canvas id="portrait" width="100" height="78"></canvas>
-            <div>
-              <div id="selection-stats">Select a unit on the battlefield.</div>
-              <div class="health-track"><span id="health-fill"></span></div>
-              <div id="selection-order"></div>
-            </div>
-          </div>
-          <div id="production-queue"></div>
-        </section>
-        <section id="orders-panel">
-          <div id="order-buttons">
-            <button data-order="move" title="Move (M)">Move <kbd>M</kbd></button
-            ><button data-order="attackMove" title="Attack-move (A)">Attack <kbd>A</kbd></button
-            ><button data-order="stop" title="Stop (S)">Stop <kbd>S</kbd></button
-            ><button data-order="hold" title="Hold (H)">Hold <kbd>H</kbd></button
-            ><button data-order="patrol" title="Patrol (P)">Patrol <kbd>P</kbd></button
-            ><button data-order="repair" title="Repair (R)">Repair <kbd>R</kbd></button>
-          </div>
-          <div id="build-buttons"></div>
-        </section>
-      </footer>
-      <div id="controls">
-        Click / drag to select · Right-click to command · Shift adds to selection · Arrow keys /
-        middle-drag to pan · Wheel to zoom · Ctrl+1–9 saves groups · Space pauses
       </div>
     </main>
     <dialog id="reference-dialog">

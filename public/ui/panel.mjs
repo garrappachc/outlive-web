@@ -1,0 +1,37 @@
+// Text readouts outside the original HUD: the Menu dropdown toolbar and the mode line.
+import { BUILDINGS } from '../simulation.mjs';
+import { $, game } from './state.mjs';
+import { notify } from './feedback.mjs';
+
+const twoDigits = n => String(Math.floor(n)).padStart(2, '0');
+
+export function updateReadouts() {
+  const { sim } = game,
+    player = sim.players[sim.player];
+  $('credits').textContent = Math.floor(player.credits).toLocaleString();
+  $('power').textContent = `${player.energy} / ${player.demand}`;
+  $('power').style.color = player.energy < player.demand ? '#f09c79' : '';
+  $('army-count').textContent = sim.owned().filter(e => !BUILDINGS.has(e.type)).length;
+  $('time').textContent = `${twoDigits(sim.time / 60)}:${twoDigits(sim.time % 60)}`;
+  game.selected = game.selected.filter(id => sim.entity(id));
+  const event = sim.events.at(-1);
+  if (event && !event.shown) {
+    event.shown = true;
+    notify(event.text);
+  }
+}
+
+export function updateUI() {
+  const { sim } = game;
+  if (!sim) return;
+  $('mode-label').textContent = game.exploring
+    ? 'MAP EXPLORATION — all terrain visible'
+    : game.placement
+      ? `PLACE ${sim.types.get(game.placement.type).name.toUpperCase()} · Right-click to cancel`
+      : game.action
+        ? `${game.action.toUpperCase()} · Select a destination`
+        : sim.paused
+          ? 'PAUSED'
+          : '';
+  updateReadouts();
+}

@@ -1,0 +1,253 @@
+// Mouse and keyboard: selection, map commands, HUD buttons and camera control.
+import { BUILDINGS, BUILDERS, GATHERERS } from '../simulation.mjs';
+import { $, game } from './state.mjs';
+import { canvas } from './canvas.mjs';
+import { outline } from './sprites.mjs';
+import { toWorld, cellAt, screenOf, centerBase, zoom } from './view.mjs';
+import { notify, clickSound } from './feedback.mjs';
+import { updateUI } from './panel.mjs';
+
+const MINE_BUILDINGS = [16, 17, 40, 41]; // must be placed on an ore mine
+
+function hitTest(x, y) {
+  const world = toWorld(x, y);
+  return game.sim.entities
+    .filter(e => e.hp > 0 && game.sim.seen(e))
+    .sort((a, b) => b.y - a.y)
+    .find(e => {
+      const o = outline(e);
+      if (((world.x - o.x) / o.rx) ** 2 + ((world.y - o.y) / o.ry) ** 2 <= 1) return true;
+      const p = game.manifest.unitImages[e.type]?.parts?.[0],
+        t = game.sim.type(e);
+      if (!p || BUILDINGS.has(e.type)) return false;
+      const x = e.x * 48 + t.drawX + p.x,
+        y = e.y * 24 + t.drawY + p.y;
+      return world.x >= x && world.x <= x + p.cw && world.y >= y && world.y <= y + p.ch * 0.8;
+    });
+}
+function command(x, y, explicit = null) {
+  if (game.exploring) return;
+  const target = hitTest(x, y),
+    cell = cellAt(x, y),
+    own = game.selected.map(id => game.sim.entity(id)).filter(e => e?.owner === game.sim.player);
+  if (!own.length) {
+    notify('Select your units first.');
+    return;
+  }
+  let kind = explicit || 'move';
+  if (!explicit && target) {
+    if (target.owner < 8 && target.owner !== game.sim.player) kind = 'attack';
+    else if (
+      (target.type === 256 || [16, 40].includes(target.type)) &&
+      own.some(e => GATHERERS.has(e.type))
+    )
+      kind = 'gather';
+    else if (
+      target.owner === game.sim.player &&
+      target.hp < target.maxHp &&
+      own.some(e => BUILDERS.has(e.type))
+    )
+      kind = 'repair';
+  }
+  if (kind === 'attackMove' && target && target.owner < 8 && target.owner !== game.sim.player)
+    kind = 'attack';
+  let ids = own.map(e => e.id);
+  if (kind === 'repair') ids = own.filter(e => BUILDERS.has(e.type)).map(e => e.id);
+  if (kind === 'gather') ids = own.filter(e => GATHERERS.has(e.type)).map(e => e.id);
+  game.sim.issue(ids, kind, target || cell);
+  game.action = null;
+  clickSound();
+  updateUI();
+}
+
+function setOrder(kind) {
+  game.placement = null;
+  if (['stop', 'hold'].includes(kind)) {
+    game.sim.issue(game.selected, kind);
+    game.action = null;
+  } else game.action = kind;
+  updateUI();
+  canvas.focus();
+}
+
+// Runs the action returned by a HUD click or hotkey (see hud.mjs).
+function runHud(r) {
+  if (!r) return;
+  const e = game.sim.entity(game.selected[0]);
+  if (r.menuTab) {
+    $('battle').classList.toggle('menu-open');
+    return;
+  }
+  if (r.minimap) {
+    game.camera.x = r.minimap.x * game.map.width * 48;
+    game.camera.y = r.minimap.y * game.map.height * 24;
+    return;
+  }
+  if (r.order) setOrder(r.order);
+  if (r.menu) {
+    game.hudMenu = r.menu;
+    game.placement = null;
+  }
+  if ('build' in r && e) {
+    game.placement = { builder: e.id, type: r.build };
+    game.hudMenu = null;
+    notify(
+      MINE_BUILDINGS.includes(r.build)
+        ? 'Choose an ore mine. Right-click cancels.'
+        : 'Choose a building site. Right-click cancels.',
+    );
+  }
+  if ('produce' in r && e) {
+    const result = game.sim.produce(e.id, r.produce);
+    notify(result === true ? `${game.sim.types.get(r.produce).name} queued.` : result);
+  }
+  clickSound();
+  updateUI();
+}
+
+export function initInput() {
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('pointerdown', e => {
+    canvas.focus();
+    const r = canvas.getBoundingClientRect();
+    game.pointer = { x: e.clientX - r.left, y: e.clientY - r.top };
+    if (game.hud?.inside(game.pointer.x, game.pointer.y)) {
+      if (e.button === 0) runHud(game.hud.click(game.pointer.x, game.pointer.y));
+      else if (e.button === 2) {
+        game.hudMenu = null;
+        game.placement = null;
+        game.action = null;
+        updateUI();
+      }
+      return;
+    }
+    canvas.setPointerCapture(e.pointerId);
+    if (e.button === 2) {
+      if (game.placement || game.action) {
+        game.placement = null;
+        game.action = null;
+        updateUI();
+      } else command(game.pointer.x, game.pointer.y);
+      return;
+    }
+    game.drag = {
+      x: game.pointer.x,
+      y: game.pointer.y,
+      lastX: game.pointer.x,
+      lastY: game.pointer.y,
+      button: e.button,
+      moved: false,
+      shift: e.shiftKey,
+    };
+  });
+  canvas.addEventListener('pointermove', e => {
+    const r = canvas.getBoundingClientRect();
+    game.pointer = { x: e.clientX - r.left, y: e.clientY - r.top };
+    game.hud?.move(game.pointer.x, game.pointer.y);
+    if (game.drag) {
+      if (Math.hypot(game.pointer.x - game.drag.x, game.pointer.y - game.drag.y) > 5) game.drag.moved = true;
+      if (game.drag.button === 1) {
+        game.camera.x -= (game.pointer.x - game.drag.lastX) / game.camera.zoom;
+        game.camera.y -= (game.pointer.y - game.drag.lastY) / game.camera.zoom;
+      }
+      game.drag.lastX = game.pointer.x;
+      game.drag.lastY = game.pointer.y;
+    }
+  });
+  canvas.addEventListener('pointerup', e => {
+    if (!game.drag || game.drag.button !== 0) {
+      game.drag = null;
+      return;
+    }
+    if (game.placement) {
+      const p = cellAt(game.pointer.x, game.pointer.y),
+        result = game.sim.build(game.placement.builder, game.placement.type, Math.round(p.x), Math.round(p.y));
+      if (typeof result === 'string') notify(result);
+      else {
+        notify(`${game.sim.types.get(game.placement.type).name}: construction started.`);
+        game.placement = null;
+      }
+    } else if (game.action) command(game.pointer.x, game.pointer.y, game.action);
+    else if (game.drag.moved) {
+      const x1 = Math.min(game.drag.x, game.pointer.x),
+        x2 = Math.max(game.drag.x, game.pointer.x),
+        y1 = Math.min(game.drag.y, game.pointer.y),
+        y2 = Math.max(game.drag.y, game.pointer.y);
+      const ids = game.sim
+        .owned()
+        .filter(e => !BUILDINGS.has(e.type))
+        .filter(e => {
+          const p = screenOf(e);
+          return p.x >= x1 && p.x <= x2 && p.y >= y1 && p.y <= y2;
+        })
+        .map(e => e.id);
+      game.selected = [...new Set([...(game.drag.shift ? game.selected : []), ...ids])];
+    } else {
+      const hit = hitTest(game.pointer.x, game.pointer.y);
+      if (game.drag.shift && hit)
+        game.selected = game.selected.includes(hit.id)
+          ? game.selected.filter(id => id !== hit.id)
+          : [...game.selected, hit.id];
+      else game.selected = hit ? [hit.id] : [];
+    }
+    game.drag = null;
+    game.hudMenu = null;
+    updateUI();
+    clickSound();
+  });
+  canvas.addEventListener('pointercancel', () => (game.drag = null));
+  canvas.addEventListener(
+    'wheel',
+    e => {
+      e.preventDefault();
+      const before = toWorld(game.pointer.x, game.pointer.y);
+      zoom(e.deltaY < 0 ? 1.1 : 1 / 1.1);
+      const after = toWorld(game.pointer.x, game.pointer.y);
+      game.camera.x += before.x - after.x;
+      game.camera.y += before.y - after.y;
+    },
+    { passive: false },
+  );
+
+  document.addEventListener('keydown', e => {
+    if ($('battle').classList.contains('hidden') || document.querySelector('dialog[open]')) return;
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+    game.keys.add(e.key);
+    if (e.key.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+    if (e.repeat) return;
+    if (e.code === 'Space') $('pause').click();
+    if (e.key === 'Home') centerBase();
+    if (e.key === 'Escape') {
+      if (game.hudMenu || game.placement || game.action) {
+        game.hudMenu = null;
+        game.action = null;
+        game.placement = null;
+      } else game.selected = [];
+      updateUI();
+    }
+    const hudRun = !e.ctrlKey && e.key.length === 1 && game.hud?.key(e.key);
+    if (hudRun) {
+      runHud(hudRun);
+      return;
+    }
+    if (/^[1-9]$/.test(e.key)) {
+      e.preventDefault();
+      if (e.ctrlKey) game.groups.set(e.key, [...game.selected]);
+      else game.selected = (game.groups.get(e.key) || []).filter(id => game.sim.entity(id));
+      updateUI();
+    }
+    const order = { m: 'move', a: 'attackMove', s: 'stop', h: 'hold', p: 'patrol', r: 'repair' }[
+      e.key.toLowerCase()
+    ];
+    if (order && !e.ctrlKey) setOrder(order);
+  });
+  document.addEventListener('keyup', e => game.keys.delete(e.key));
+  window.addEventListener('blur', () => {
+    game.keys.clear();
+    game.drag = null;
+    if (game.sim && !game.exploring && !$('battle').classList.contains('hidden')) {
+      game.sim.paused = true;
+      $('pause').textContent = 'Resume';
+    }
+  });
+}

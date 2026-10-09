@@ -39,6 +39,7 @@ Desktop mouse and keyboard are the primary supported controls.
 
 ```sh
 npm test
+npm run format   # Prettier via npx; no installed dependencies
 ```
 
 Tests check every sprite, all maps and terrain indices, unit identities, composition, malformed inputs, pathfinding, construction, Morpher consumption, production/refunds, resource delivery, ground/air combat, weapon gates/delays, fog, save restoration/migration, and simulation consistency across display frame rates. They verify this implementation and the recovered formats; they do not establish gameplay equivalence with the original.
@@ -55,10 +56,11 @@ Browser verification covers loading, selection, movement, save/load, pause, weap
 
 ## Project layout
 
-- `tools/`: archive, sprite, palette, unit, map, terrain and audio extraction; local HTTP server.
-- `public/app.mjs`: canvas renderer, controls, menus and local saves.
-- `public/simulation.mjs`: provisional skirmish simulation, separate from extracted original data.
+- `tools/`: extraction from the installed game (archive, sprites, palettes, units, maps, terrain, interface, audio), the local HTTP server, browser QA and the Ghidra export scripts (`tools/ghidra/`).
+- `public/simulation.mjs`: the skirmish simulation core (entities, 15 Hz / 5 Hz loop). Each concern lives in `public/sim/`: `rules`, `pathfinding`, `movement`, `combat`, `weapons`, `power`, `economy`, `ai`, `save`.
+- `public/app.mjs`: browser entry point (menus, battle start/stop, frame loop). The client lives in `public/ui/`: `state` (shared game state), `assets`, `view` (camera, rendering, minimap), `sprites`, `animation`, `input`, `panel`, `feedback`, `reference`. `public/hud.mjs` draws the original in-game interface.
 - `public/assets/manifest.json`: source hash, section offsets and hashes, asset indexes.
+- `docs/MECHANICS.md`: game rules recovered from the executable, with addresses.
 - `docs/FORMATS.md`: recovered binary layouts and evidence.
 - `docs/STATUS.md`: original request coverage and remaining work.
 

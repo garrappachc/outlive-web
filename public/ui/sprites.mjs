@@ -1,0 +1,143 @@
+// Drawing units and buildings from their atlases, plus outlines and thumbnails.
+import { BUILDINGS, BUILDERS } from '../simulation.mjs';
+import { game } from './state.mjs';
+import { ctx } from './canvas.mjs';
+import { atlas } from './assets.mjs';
+import { NONE, PART1_SHOWN, animate, offsetOf } from './animation.mjs';
+
+// Native 0x4fd570: construction stage from percent (table 0x55f000), then 7 intact,
+// 8–9 damage by HP quarter (table 0x55f068).
+const BUILD_STAGE = p =>
+  p < 25 ? 0 : p < 38 ? 1 : p < 50 ? 2 : p < 63 ? 3 : p < 75 ? 4 : p < 88 ? 5 : 6;
+export function stageOf(e, info) {
+  if (e.progress < 1) return BUILD_STAGE(Math.floor(e.progress * 100));
+  if (e.owner === 8 || info.intact !== 7) return info.intact;
+  return [9, 8, 8, 7, 7][Math.floor((e.hp * 4) / e.maxHp)];
+}
+// Native draw origin (0x4d3ce0): cell·(48,24) + INFOTIPO offset; parts add their record (x,y).
+export function drawParts(e, t, info, color, { bob = 0, dir = 0 } = {}) {
+  if (!info.parts?.length) return;
+  const im = atlas(e.type, color, '-p');
+  if (!im?.complete || !im.naturalWidth) return;
+  const st = e.id ? animate(e, t, info) : { parts: {} },
+    body = info.parts[0];
+  for (const part of [...info.parts].sort((a, b) => b.shadow - a.shadow)) {
+    // Creation (native 0x4d1870) shows part 0, plus part 1 for the game.types below; the Builder crane shows while working.
+    const shown =
+      BUILDINGS.has(e.type) || e.owner === 8
+        ? part.visible
+        : part.shadow ||
+          part.slot === 0 ||
+          (part.slot === 1 &&
+            (PART1_SHOWN.has(e.type) || (BUILDERS.has(e.type) && st.parts[1]?.anim !== NONE)));
+    if (!shown) continue;
+    const a = part.shadow && part.count === body.count ? st.parts[body.slot] : st.parts[part.slot],
+      off = offsetOf(t, a);
+    if (off === 0xfc) continue;
+    const d = part.slot === 1 && e.dir1 !== undefined ? e.dir1 : dir,
+      col = d > 8 ? 16 - d : d,
+      k = off + (part.directional ? col : 0);
+    if (k >= part.count) continue;
+    const x = e.x * 48 + t.drawX + part.x,
+      y = e.y * 24 + t.drawY + part.y + (part.shadow ? 0 : bob),
+      mirror = part.directional && d > 8;
+    ctx.save();
+    ctx.translate(mirror ? x + part.cw : x, y);
+    if (mirror) ctx.scale(-1, 1);
+    ctx.drawImage(
+      im,
+      (k % part.cols) * part.cw,
+      part.top + Math.floor(k / part.cols) * part.ch,
+      part.cw,
+      part.ch,
+      0,
+      0,
+      part.cw,
+      part.ch,
+    );
+    ctx.restore();
+  }
+}
+export function drawObject(e, { color = game.sim.players[e.owner]?.color ?? 0, alpha = 1, stage } = {}) {
+  const info = game.manifest.unitImages[e.type],
+    t = game.sim.types.get(e.type);
+  if (!info || !t) return null;
+  ctx.globalAlpha = alpha;
+  let rect = null;
+  if (info.kind === 'building') {
+    const im = atlas(e.type, color);
+    if (!im?.complete || !im.naturalWidth) {
+      ctx.globalAlpha = 1;
+      return null;
+    }
+    const x = e.x * 48 + info.ox,
+      y = e.y * 24 + info.oy,
+      st = stage ?? stageOf(e, info);
+    ctx.drawImage(im, 0, st * info.ch, info.cw, info.ch, x, y, info.cw, info.ch);
+    rect = { x, y, w: info.cw, h: info.ch };
+    if (e.progress >= 1 && st === info.intact) drawParts(e, t, info, color);
+  } else {
+    const p = info.parts[0];
+    if (!p) {
+      ctx.globalAlpha = 1;
+      return null;
+    }
+    const bob = game.sim.airborne?.(e) ? Math.round(Math.sin(game.sim.time * 2.5 + e.id) * 2) : 0;
+    drawParts(e, t, info, color, { bob, dir: e.dir || 0 });
+    rect = { x: e.x * 48 + t.drawX + p.x, y: e.y * 24 + t.drawY + p.y + bob, w: p.cw, h: p.ch };
+  }
+  ctx.globalAlpha = 1;
+  return rect;
+}
+// Selection centre and radii: unit cell centre, or the building's footprint (payload 700 mask).
+export function outline(e) {
+  const t = game.sim.type(e);
+  if (BUILDINGS.has(e.type) && t.footprintMask) {
+    let c0 = 6,
+      c1 = 0,
+      r0 = 8,
+      r1 = 0;
+    t.footprintMask.forEach((v, i) => {
+      if (!v) return;
+      const c = Math.floor(i / 8),
+        r = i % 8;
+      c0 = Math.min(c0, c);
+      c1 = Math.max(c1, c);
+      r0 = Math.min(r0, r);
+      r1 = Math.max(r1, r);
+    });
+    return {
+      x: (e.x + (c0 + c1 + 1) / 2 - 3) * 48,
+      y: (e.y + (r0 + r1 + 1) / 2 - 4) * 24,
+      rx: (c1 - c0 + 1) * 30,
+      ry: (r1 - r0 + 1) * 15,
+    };
+  }
+  const r = Math.max(14, (t.extentX || 24) / 2);
+  return { x: e.x * 48 + 24, y: e.y * 24 + 12, rx: r, ry: r / 2 };
+}
+// One representative frame on a small canvas (portraits, buttons, reference cards).
+export function thumbnail(type, color, size = 64) {
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const info = game.manifest.unitImages[type],
+    building = info?.kind === 'building',
+    im = atlas(type, color, building ? '' : '-p');
+  if (!info || !im) return c;
+  const paint = () => {
+    const g = c.getContext('2d'),
+      p = info.parts?.[0],
+      cw = building ? info.cw : p.cw,
+      ch = building ? info.ch : p.ch,
+      sx = building ? 0 : (p.directional ? 6 : 0) * p.cw,
+      sy = building ? info.intact * info.ch : p.top,
+      k = Math.min(size / cw, size / ch, 1.5);
+    g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, size, size);
+    g.drawImage(im, sx, sy, cw, ch, (size - cw * k) / 2, (size - ch * k) / 2, cw * k, ch * k);
+  };
+  if (im.complete && im.naturalWidth) paint();
+  else im.addEventListener('load', paint, { once: true });
+  return c;
+}
