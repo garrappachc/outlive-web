@@ -23,6 +23,7 @@ import { ai } from './sim/ai.mjs';
 import { save } from './sim/save.mjs';
 import { projectiles } from './sim/projectiles.mjs';
 import { research } from './sim/research.mjs';
+import { market } from './sim/market.mjs';
 
 export * from './sim/rules.mjs';
 export { findPath } from './sim/pathfinding.mjs';
@@ -32,7 +33,15 @@ export class Simulation {
   constructor(
     map,
     types,
-    { player = 0, ai = true, fog = true, rangeMask = null, research = null } = {},
+    {
+      player = 0,
+      ai = true,
+      fog = true,
+      rangeMask = null,
+      research = null,
+      market = null,
+      seed = 1,
+    } = {},
   ) {
     this.map = map;
     this.types = new Map(types.map(t => [t.id, t]));
@@ -40,6 +49,7 @@ export class Simulation {
     this.ai = ai;
     this.fog = fog;
     this.rangeMask = rangeMask;
+    this.seed = seed >>> 0 || 1;
     this.players = map.players.map(p => ({
       ...p,
       credits: p.credits ?? 10000,
@@ -76,6 +86,7 @@ export class Simulation {
       if (o.type === SCRAPS) e.resource = e.hp * (this.type(e).scrapPerHp || 200);
     }
     if (research) this.initResearch(research);
+    if (market) this.initMarket(market);
     this.buildTerrain();
     this.refreshObstacles();
     this.refreshFog();
@@ -139,6 +150,13 @@ export class Simulation {
     if (id === undefined || id < 0 || this.sounds.length >= 64) return;
     this.sounds.push({ id, variants, x: at?.x, y: at?.y });
   }
+  // Deterministic generator (mulberry32) for native random rolls; returns 0 … n−1.
+  random(n) {
+    let t = (this.seed = (this.seed + 0x6d2b79f5) >>> 0);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * n);
+  }
   notify(text) {
     this.events.push({ text, time: this.time });
     if (this.events.length > 30) this.events.shift();
@@ -147,6 +165,7 @@ export class Simulation {
     const selected = ids.map(id => this.entity(id)).filter(e => e && e.owner === owner);
     let accepted = 0;
     selected.forEach((e, index) => {
+      if (e.order?.kind === 'sell') this.cancelSale(e);
       if (kind === 'attack' && (!this.canAttack(e, target) || !this.canSee(owner, target))) return;
       if (kind === 'repair' && target?.progress < 1) {
         if (target.owner !== owner || !BUILD_LIST[e.type]?.includes(target.type)) return;
@@ -309,6 +328,7 @@ export class Simulation {
         );
       if (e.queue.length) this.manufacture(e, t, p);
       if (e.researching && this.researchInfo) this.advanceResearch(e, p);
+      if (e.order?.kind === 'sell') this.deliver(e);
       if (DEPOTS.has(e.type) && e.stock > 0) this.refine(e, t, p);
       if (PROCESSORS.has(e.type)) this.process(e, t, p);
       if (e.order?.kind === 'construct') this.startConstruction(e, p);
@@ -321,6 +341,7 @@ export class Simulation {
       }
     }
     this.upkeep();
+    if (this.marketInfo) this.marketTick();
     if (this.slowCount % 10 === 0) {
       for (const p of this.players) p.defeated = !this.owned(p.id).some(e => e.type < 52);
       if (this.players[this.player].defeated) this.result = 'Defeat';
@@ -336,6 +357,7 @@ Object.assign(
   combat,
   projectiles,
   research,
+  market,
   power,
   economy,
   ai,

@@ -123,6 +123,25 @@ count with ids at +22; +42 icon; +44 effect value; +48 category (0 building, 1 u
 Not modelled yet: special-ability research (domination, nitro, napalm, …) beyond unlocking, the
 research investment slider, and intelligence levels' effects.
 
+## Market
+
+MARKET (0x489580): 13 ints — activity level (1), offer slots (5), offer weights for human vehicle
+types 0–10 (9 8 7 5 3 4 2 1 6 3 2); a 21-step price curve in percent of cost (237 … 100 … 40,
+centre step 10); sell margin 20; noise 10%; per activity level the refresh period (600/300/150
+five-hertz ticks), offer growth interval/amount (2/1, 2/2, 1/3 refreshes) and demand decay
+interval (4/6/8 refreshes). One market is shared by all players.
+
+- Price 0x489e20: `curve[clamp(10 + demand, 0, 20)] · cost / 100 + noise`, clamped to the
+  curve's ends; noise is Gaussian (Box–Muller 0x48b390) with σ = 10% of that base, redrawn at
+  each refresh.
+- Refresh 0x4899b0 every `period + random(period + 1)` ticks: offers are redrawn from the
+  weighted pool of vehicles some player has researched, offer count grows back to 5, demand
+  offsets move one step toward 0.
+- Buy 0x48ae30: pay the price, refused at 150 units; demand −1 (dearer); the unit appears at the
+  Market's exit. Sell 0x48ad20/0x48ad40: the price is quoted when the vehicle is sent
+  (`(curve[step] − 20) · max(10, HP%) · cost / 10000 + noise`, with pending sales counted in the
+  step), paid when it reaches the Market; demand +1 (cheaper).
+
 ## Sounds
 
 - Positional player 0x501f40 (cell coordinates): distance `d = max(|dx|, |dy|)` from the screen

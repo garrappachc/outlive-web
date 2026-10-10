@@ -14,6 +14,8 @@ export const save = {
         autoTargetId: autoTarget?.id,
       })),
       projectiles: this.projectiles,
+      market: this.market,
+      seed: this.seed,
       nextId: this.nextId,
       time: this.time,
       tickCount: this.tickCount,
@@ -66,12 +68,24 @@ export const save = {
       )
     )
       throw new Error('Invalid save projectile');
+    const m = s.market;
+    if (
+      m &&
+      !(
+        ['demand', 'selling', 'noise'].every(k => Array.isArray(m[k]) && m[k].length === 11) &&
+        Array.isArray(m.offers) &&
+        m.offers.every(t => this.types.has(t))
+      )
+    )
+      throw new Error('Invalid save market');
     if (!Number.isFinite(s.accumulator) || s.accumulator < 0 || s.accumulator >= STEP_SECONDS)
       throw new Error('Invalid save clock');
     this.player = s.player;
     this.players = s.players;
     this.entities = s.entities;
     this.projectiles = shots;
+    if (s.market && this.marketInfo) this.market = s.market;
+    if (Number.isInteger(s.seed)) this.seed = s.seed;
     this.effects = [];
     this.nextId = s.nextId;
     this.time = s.time;

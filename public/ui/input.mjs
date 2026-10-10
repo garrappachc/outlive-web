@@ -28,6 +28,7 @@ function hitTest(x, y) {
 }
 function command(x, y, explicit = null) {
   if (game.exploring) return;
+  if (explicit === 'sell') return sellTo(hitTest(x, y));
   const target = hitTest(x, y),
     cell = cellAt(x, y),
     own = game.selected.map(id => game.sim.entity(id)).filter(e => e?.owner === game.sim.player);
@@ -58,6 +59,14 @@ function command(x, y, explicit = null) {
   game.sim.issue(ids, kind, target || cell);
   game.action = null;
   voice(kind === 'attack' || kind === 'attackMove' ? 'attack' : 'order');
+  updateUI();
+}
+
+// Market "Sell Units": the clicked vehicle drives into the selected Market.
+function sellTo(target) {
+  const result = target ? game.sim.sell(target.id, game.selected[0]) : 'Choose a vehicle to sell.';
+  if (result !== true) notify(result);
+  else voice('order');
   updateUI();
 }
 
@@ -101,6 +110,13 @@ function runHud(r) {
     if (e.autoResearch && !e.researching) game.sim.autoResearch(e);
   }
   if (r.stopResearch && e) game.sim.stopResearch(e.id);
+  if ('buy' in r && e) {
+    const result = game.sim.buy(e.id, r.buy);
+    if (result !== true) notify(result);
+  }
+  if (r.cancelSales)
+    for (const u of game.sim.owned())
+      if (u.order?.kind === 'sell' && u.order.targetId === e?.id) game.sim.cancelSale(u);
   if ('build' in r && e) {
     game.placement = { builder: e.id, type: r.build };
     game.hudMenu = null;

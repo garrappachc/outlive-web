@@ -150,3 +150,25 @@ export function parseResearch(buffer) {
     };
   }).filter(r => r.name !== 'Pesquisa 0');
 }
+// Native loader 0x489580: 13 header ints (activity level, offer slots, offer weights for types
+// 0–10), the price curve (percent of cost by demand step, centre = neutral), the sell margin and
+// noise percent, then per activity level: refresh period, offer growth interval and amount,
+// demand decay interval (5 Hz ticks / refreshes).
+export function parseMarket(buffer) {
+  const ints = i => buffer.readInt32LE(i * 4),
+    steps = ints(13),
+    levels = ints(16 + steps),
+    table = k => Array.from({ length: levels }, (_, i) => ints(17 + steps + k * levels + i));
+  return {
+    level: ints(0),
+    offers: ints(1),
+    weights: Array.from({ length: 11 }, (_, type) => ints(2 + type)),
+    prices: Array.from({ length: steps }, (_, i) => ints(14 + i)),
+    sellMargin: ints(14 + steps),
+    noise: ints(15 + steps),
+    period: table(0),
+    growEvery: table(1),
+    grow: table(2),
+    decayEvery: table(3),
+  };
+}

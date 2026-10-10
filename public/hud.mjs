@@ -165,6 +165,19 @@ export function createHud({ manifest, load }) {
         });
       return list;
     }
+    if (e.type === 20 && sim.market && e.progress >= 1) {
+      // Market (0x48a080): offers in HOT 129–136, Sell Units, Cancel Sale.
+      sim.market.offers.forEach((type, k) => {
+        const name = sim.types.get(type).name;
+        add(hot(129 + k), { buy: k }, sides[side].symbols.commands[byName(name)?.i], {
+          tip: `${name}: ${sim.marketPrice(type)}`,
+        });
+      });
+      add(hot(128), { order: 'sell' });
+      if (sim.owned().some(u => u.order?.kind === 'sell' && u.order.targetId === e.id))
+        add(hot(139), { cancelSales: true });
+      return list;
+    }
     const options = sim.researchOptions(e);
     if (options.length) {
       if (menu?.startsWith('research')) {

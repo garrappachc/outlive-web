@@ -518,3 +518,46 @@ test('research gates production and pays its cost over its time at a laboratory'
   s.applyDamage(flamer, attack);
   assert.equal(flamer.maxHp - flamer.hp, attack - (type(5).armor + 4));
 });
+const marketData = JSON.parse(
+  fs.readFileSync(new URL('../public/assets/market.json', import.meta.url)),
+);
+test('the market draws researched vehicles, prices follow demand, sold vehicles are paid on arrival', () => {
+  const map = fixture();
+  map.objects = [{ type: 20, owner: 0, x: 10, y: 10 }];
+  const s = new Simulation(map, types, {
+      ai: false,
+      rangeMask,
+      research: researchRecords,
+      market: marketData,
+      seed: 7,
+    }),
+    [mart] = s.entities,
+    p = s.players[0];
+  s.slowTick();
+  assert.equal(s.market.offers.length, marketData.offers);
+  assert.ok(
+    s.market.offers.every(t => [0, 1, 2, 8].includes(t)),
+    'only vehicles researched at the start',
+  );
+  const type = s.market.offers[0],
+    price = s.marketPrice(type),
+    cost = types.find(t => t.id === type).cost;
+  assert.ok(price >= Math.trunc((40 * cost) / 100) && price <= Math.trunc((237 * cost) / 100));
+  const credits = p.credits;
+  assert.equal(s.buy(mart.id, 0), true);
+  assert.equal(p.credits, credits - price);
+  assert.equal(s.market.demand[type], -1, 'a purchase makes the vehicle scarcer');
+  const unit = s.entities.at(-1);
+  assert.equal(unit.type, type);
+  const quote = s.sellPrice(unit);
+  assert.equal(s.sell(unit.id, mart.id), true);
+  s.tick();
+  assert.ok(unit.path.length > 0, 'drives to the Market exit');
+  unit.x = unit.order.x;
+  unit.y = unit.order.y;
+  const before = p.credits;
+  s.deliver(unit);
+  assert.equal(unit.sold, true);
+  assert.equal(p.credits - before, quote);
+  assert.equal(s.market.demand[type], 0);
+});
