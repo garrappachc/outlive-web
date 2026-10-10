@@ -762,3 +762,41 @@ test('the maintenance setting scales upkeep and caps unit maintenance', () => {
   for (let i = 0; i < 60; i++) s.slowTick();
   assert.ok(tank.maint < 100, 'drifts down toward the setting');
 });
+test('Incendiary Missile sets the 3×3 cells on fire: attack · weight / 3000 per tick, ignoring armor', () => {
+  const s = duel(9, 6),
+    [chopper, tank] = s.entities;
+  s.initResearch(researchRecords);
+  s.players[0].research.push(40);
+  tank.order = { kind: 'hold' };
+  assert.equal(s.incendiary(chopper.id, tank), 'Incendiary Missile is not charged.');
+  chopper.energy = type(9).ability.max * 65536;
+  assert.equal(s.incendiary(chopper.id, tank), true);
+  for (let i = 0; i < 300 && s.projectiles.length; i++) s.moveProjectiles();
+  assert.ok(tank.burn, 'on fire');
+  const perTick = Math.floor((5 * type(6).weight) / 3000),
+    before = tank.hp,
+    ticks = tank.burn.ticks;
+  for (let i = 0; i < ticks; i++) s.burnTick(tank);
+  assert.equal(before - tank.hp, perTick * (ticks - 1));
+  assert.equal(tank.burn, undefined);
+});
+test('Airstrike drops three half-splash bombs; Incubation hatches a Vampire from an Abominable', () => {
+  const s = duel(8, 6),
+    [transporter, tank] = s.entities;
+  s.initResearch(researchRecords);
+  s.players[0].research.push(34, 35);
+  tank.order = { kind: 'hold' };
+  assert.equal(s.airstrike(transporter.id, tank), true);
+  for (let i = 0; i < 600 && (transporter.order || s.projectiles.length); i++) s.tick();
+  assert.ok(tank.hp < tank.maxHp, 'bombed');
+
+  const d = s.add(3, 0, 20, 20),
+    abominable = s.add(50, 8, 21, 20);
+  d.energy = 300 * 65536;
+  assert.equal(s.incubate(d.id, abominable.id), true);
+  assert.equal(s.energy(d), 100, 'payload 0x267 = 200 energy');
+  const ticks = abominable.incubation.ticks;
+  for (let i = 0; i < ticks; i++) s.incubationTick(abominable);
+  assert.equal(abominable.hp, 0);
+  assert.ok(s.entities.some(e => e.type === 11 && e.owner === 0 && e.hp > 0), 'Vampire for the incubator');
+});

@@ -26,6 +26,7 @@ import { research } from './sim/research.mjs';
 import { market } from './sim/market.mjs';
 import { abilities, ABILITIES } from './sim/abilities.mjs';
 import { transport } from './sim/transport.mjs';
+import { specials } from './sim/specials.mjs';
 import { orders } from './sim/orders.mjs';
 import { intelligence, INTEL_CENTERS } from './sim/intelligence.mjs';
 
@@ -336,6 +337,11 @@ export class Simulation {
     const scan = this.slowCount++ & 3;
     this.updatePower();
     if (this.slowCount % 2 === 0) this.refreshFog();
+    // Fires and incubations run on every entity, neutral creatures included.
+    for (const e of this.entities) {
+      if (e.hp > 0 && e.burn) this.burnTick(e);
+      if (e.hp > 0 && e.incubation) this.incubationTick(e);
+    }
     for (const e of this.entities) {
       if (e.hp <= 0 || e.owner === 8 || e.carriedBy) continue;
       const t = this.type(e),
@@ -363,6 +369,7 @@ export class Simulation {
       if (e.type === 2) this.chargeBombs(e);
       if (e.type === 63 || e.order?.kind === 'plantBomb') this.bombTick(e);
       if (e.order?.kind === 'layMine') this.mineTick(e);
+      if (e.order?.kind === 'airstrike') this.airstrikeTick(e);
       if (INTEL_CENTERS.includes(e.type) && this.intelInfo) this.advanceIntelligence(e);
       if (DEPOTS.has(e.type) && e.stock > 0) this.refine(e, t, p);
       if (PROCESSORS.has(e.type)) this.process(e, t, p);
@@ -396,6 +403,7 @@ Object.assign(
   market,
   abilities,
   transport,
+  specials,
   orders,
   intelligence,
   power,

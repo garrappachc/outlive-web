@@ -1,0 +1,150 @@
+// Targeted and timed special abilities beyond the toggled ones in abilities.mjs: burning (Napalm,
+// Incendiary Missile), Airstrike and Incubation.
+// Methods of Simulation (mixed into its prototype in simulation.mjs).
+import { BUILDINGS, distance } from './rules.mjs';
+
+const FIXED = 65536;
+const word = (t, offset) => {
+  const d = t.ability?.data ?? [],
+    i = offset - 0x265;
+  return (d[i] ?? 0) | ((d[i + 1] ?? 0) << 8);
+};
+const ABOMINABLE = 50,
+  CAMOUFLAGED_RAIDER = 51,
+  VAMPIRE = 11;
+
+export const specials = {
+  // Burning (0x4127b0 cases 0x6c / 0x70, fire object 0x4f1030): a fire on the target deals
+  // attack · weight / 3000 per 5 Hz tick, ignoring armor, for the shooter's payload 0x267 ticks.
+  // Re-igniting keeps the longer lifetime (fire spots are refreshed, not stacked).
+  ignite(target, attack, shooterType, owner) {
+    if (target.hp <= 0 || target.carriedBy) return;
+    const weight = BUILDINGS.has(target.type) ? 3000 : this.type(target).weight || 3000,
+      ticks = word(this.types.get(shooterType), 0x267),
+      damage = Math.floor((attack * weight) / 3000);
+    if (!ticks) return;
+    if (target.burn) target.burn.ticks = Math.max(target.burn.ticks, ticks);
+    else target.burn = { damage, ticks, owner };
+  },
+  burnTick(e) {
+    const b = e.burn;
+    if (--b.ticks <= 0) return delete e.burn;
+    if (b.damage) this.applyDamage(e, b.damage + this.armorOf(e), b.owner);
+    // Fire sprites: 0x5e/0x5f on heavy units (weight ≥ 1500), 0x60/0x61 on light ones,
+    // smoke 0x62–0x64 over buildings.
+    if (this.slowCount % 3 === 0) {
+      const heavy = (this.type(e).weight ?? 0) >= 1500,
+        fx = BUILDINGS.has(e.type) ? 0x62 + this.random(3) : (heavy ? 0x5e : 0x60) + this.random(2);
+      this.spawnEffect(fx, e.x, e.y);
+    }
+  },
+  // Incendiary Missile (Chopper, research 40; 0x4e86b0 / 0x4e8f20): a full meter fires 0x6c with
+  // payload 0x265 attack; everything in the 3×3 cells around the impact catches fire.
+  incendiary(chopperId, at, owner = this.player) {
+    const e = this.entity(chopperId);
+    if (!e || e.owner !== owner || e.type !== 9 || !this.researched(owner, 40))
+      return 'Select a Chopper with Incendiary Missile.';
+    if ((e.energy ?? 0) < this.type(e).ability.max * FIXED) return 'Incendiary Missile is not charged.';
+    const range = this.type(e).ability.data[0x224 - 0x265] ?? 0;
+    if (range && distance(e, at) > Math.max(range, this.attackRange(e))) return 'Out of range.';
+    e.energy = 0;
+    const kind = this.types.get(0x6c).projectile;
+    this.projectiles.push({
+      type: 0x6c,
+      owner,
+      sourceId: e.id,
+      sourceType: e.type,
+      targetId: null,
+      attack: word(this.type(e), 0x265),
+      x: e.x,
+      y: e.y,
+      tx: Math.round(at.x),
+      ty: Math.round(at.y),
+      dir: e.dir ?? 0,
+      speed: kind.speed,
+      travelled: 0,
+      start: this.tickCount,
+    });
+    this.sound(kind.sound, e, kind.soundVariants);
+    return true;
+  },
+  // Impact of 0x6c and of Napalm flames: ignite enemies (and neutrals) in the cells.
+  igniteCells(cells, attackOf, p) {
+    for (const v of this.entities) {
+      if (v.hp <= 0 || v.carriedBy || this.airborne(v) || (v.owner === p.owner && v.owner < 8)) continue;
+      const own = BUILDINGS.has(v.type) ? this.cells(v.type, v.x, v.y) : [{ x: Math.round(v.x), y: Math.round(v.y) }];
+      const hit = cells.find(c => own.some(o => o.x === c.x && o.y === c.y));
+      if (hit) this.ignite(v, attackOf(hit), p.sourceType, p.owner);
+    }
+  },
+  // Airstrike (Transporter, research 34; order 0x1b, 0x4e7c40): over the target the Transporter
+  // drops three 0x48 bombs of payload 0x268 attack (3×3 cells, centre full, others half).
+  airstrike(transporterId, at, owner = this.player) {
+    const e = this.entity(transporterId);
+    if (!e || e.owner !== owner || e.type !== 8 || !this.researched(owner, 34))
+      return 'Select a Transporter with Airstrike.';
+    e.order = { kind: 'airstrike', x: Math.round(at.x), y: Math.round(at.y), dropped: 0 };
+    this.pathTo(e, e.order);
+    return true;
+  },
+  airstrikeTick(e) {
+    const o = e.order;
+    if (distance(e, o) > 1.5) {
+      if (!e.path.length) this.pathTo(e, o);
+      return;
+    }
+    const kind = this.types.get(0x48).projectile;
+    this.projectiles.push({
+      type: 0x48,
+      owner: e.owner,
+      sourceId: e.id,
+      targetId: null,
+      attack: word(this.type(e), 0x268),
+      x: e.x,
+      y: e.y,
+      tx: o.x + o.dropped - 1,
+      ty: Math.min(this.map.height - 2, o.y + 1),
+      dir: e.dir ?? 0,
+      speed: kind.speed,
+      travelled: 0,
+      start: this.tickCount,
+    });
+    this.sound(kind.sound, e, kind.soundVariants);
+    if (++o.dropped >= 3) e.order = null;
+  },
+  // Incubation (Dominator, research 35; 0x4ea220): payload 0x267 energy plants a parasite (0x5b) in
+  // an Abominable; after the Abominable's payload 0x265 ticks (0x4ed1e0) it bursts and a Vampire
+  // emerges for the incubating player. A camouflaged Raider only loses its disguise.
+  incubate(dominatorId, targetId, owner = this.player) {
+    const e = this.entity(dominatorId),
+      t = this.entity(targetId);
+    if (!e || e.owner !== owner || e.type !== 3 || !this.researched(owner, 35))
+      return 'Select a Dominator with Incubation.';
+    const cost = word(this.type(e), 0x267);
+    if (this.energy(e) < cost) return 'Incubation is not charged.';
+    if (!t || t.hp <= 0) return 'Choose an Abominable.';
+    if (t.type === 26 && t.active) {
+      e.energy -= cost * FIXED;
+      this.deactivate(t);
+      return true;
+    }
+    if (t.type !== ABOMINABLE && t.type !== CAMOUFLAGED_RAIDER) return 'Choose an Abominable.';
+    if (t.incubation) return 'Already incubating.';
+    if (!this.inRange(e, t, this.attackRange(e))) return 'Out of range.';
+    e.energy -= cost * FIXED;
+    t.incubation = { owner, ticks: word(this.type(t), 0x265) };
+    this.spawnEffect(0x5b, t.x, t.y);
+    return true;
+  },
+  incubationTick(t) {
+    if (--t.incubation.ticks > 0) return;
+    const { owner } = t.incubation,
+      spot = { x: Math.round(t.x), y: Math.round(t.y) };
+    delete t.incubation;
+    t.hp = 0;
+    for (const fx of this.deathEffects(t)) this.spawnEffect(fx, t.x, t.y);
+    this.refreshUnitCells();
+    this.add(VAMPIRE, owner, spot.x, spot.y);
+    if (owner === this.player) this.notify('A Vampire has emerged.');
+  },
+};

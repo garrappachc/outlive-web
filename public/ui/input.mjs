@@ -29,6 +29,20 @@ function hitTest(x, y) {
 function command(x, y, explicit = null) {
   if (game.exploring) return;
   if (explicit === 'sell') return sellTo(hitTest(x, y));
+  if (['incendiary', 'airstrike', 'incubate'].includes(explicit)) {
+    const target = hitTest(x, y),
+      at = target ?? cellAt(x, y),
+      id = game.selected[0],
+      result =
+        explicit === 'incubate'
+          ? target
+            ? game.sim.incubate(id, target.id)
+            : 'Choose an Abominable.'
+          : game.sim[explicit](id, { x: Math.round(at.x), y: Math.round(at.y) });
+    if (result !== true) notify(result);
+    game.action = null;
+    return updateUI();
+  }
   if (explicit === 'teleport') {
     const result = game.sim.teleport(game.selected[0], cellAt(x, y));
     if (result !== true) notify(result);
@@ -192,7 +206,7 @@ function runHud(r) {
   }
   if (r.ability)
     for (const u of game.selected.map(id => game.sim.entity(id)).filter(u => u?.type === e?.type))
-      if (u.active && [2, 10, 26].includes(u.type)) game.sim.deactivate(u);
+      if (u.active && [2, 5, 10, 26].includes(u.type)) game.sim.deactivate(u);
       else game.sim.activate(u);
   if (r.createVirus && e) {
     const result = game.sim.createVirus(e.id);

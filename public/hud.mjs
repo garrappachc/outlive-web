@@ -264,7 +264,14 @@ export function createHud({ manifest, load }) {
     if (e.type === 32 && sim.ability(e)) add(hot(105), { order: 'teleport' });
     if (e.type === 27 && sim.ability(e))
       add(hot(93), { nova: true }, undefined, { disabled: sim.energy(e) < 200 });
-    const ability = { 2: 51, 4: 138, 7: 58, 10: 63, 26: 91, 28: 97, 34: 98 }[e.type];
+    // Incendiary Missile (54), Airstrike (62), Incubation (53) take a target.
+    if (e.type === 9 && sim.ability(e))
+      add(hot(54), { order: 'incendiary' }, undefined, {
+        disabled: sim.energy(e) < sim.energyMax(e),
+      });
+    if (e.type === 8 && sim.researched(sim.player, 34)) add(hot(62), { order: 'airstrike' });
+    if (e.type === 3 && sim.researched(sim.player, 35)) add(hot(53), { order: 'incubate' });
+    const ability = { 2: 51, 4: 138, 5: 55, 7: 58, 10: 63, 26: 91, 28: 97, 34: 98 }[e.type];
     if (ability && sim.ability(e))
       add(hot(ability), { ability: true }, undefined, {
         active: e.active,

@@ -217,7 +217,22 @@ Nova (Electro, research 113; 0x4eb8c0): costs payload 0x269 (200) energy and sen
 (0xbe–0xc0); the wave hits five 11×11 rings (table 0x55b4ac, multipliers 6…2) around the
 Electro, one per 48 px travelled, for multiplier × payload 0x265 (10) attack.
 
-Not modelled yet: Napalm (0x4ea600), Incendiary Missile (0x4e86b0), Incubation (0x4e9be0), Radioactive Cloud (0x4eb120), Incinerator Beam (0x4ec700),
+Burning (0x4127b0 cases 0x6c/0x70, fire object 0x4f1030): a fire on a target deals
+`attack · weight / 3000` per 5 Hz tick (armor added back, so it ignores armor) for the shooter's
+payload 0x267 ticks; re-igniting keeps the longer lifetime. Fire sprites 0x5e/0x5f (weight ≥ 1500)
+or 0x60/0x61, smoke 0x62–0x64 on buildings.
+- Napalm (Flamethrower, research 38, 0x4ea600): toggled, drains payload 0x26b; while on, each cone
+  hit also ignites the target (lifetime payload 0x267 = 5).
+- Incendiary Missile (Chopper, research 40; 0x4e86b0, 0x4e8f20): a full meter fires 0x6c with
+  payload 0x265 attack (5); everything in the 3×3 impact cells catches fire for 40 ticks.
+- Airstrike (Transporter, research 34; order 0x1b, 0x4e7c40): over the target it drops three 0x48
+  bombs of payload 0x268 attack (400): centre full, the other eight cells half.
+- Incubation (Dominator, research 35; 0x4ea220): payload 0x267 (200) energy plants 0x5b in an
+  Abominable (flag 0x800000, timer = its payload 0x265 = 600); when the timer runs out (0x4ed1e0)
+  it bursts and a Vampire emerges for the incubating player. A camouflaged Raider only loses its
+  disguise.
+
+Not modelled yet: Radioactive Cloud (0x4eb120), Incinerator Beam (0x4ec700),
 Force Field (0x4d99c0), and the
 other placed or targeted abilities.
 

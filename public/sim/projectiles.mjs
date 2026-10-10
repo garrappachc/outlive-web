@@ -3,6 +3,8 @@
 import { BUILDINGS, maintained } from './rules.mjs';
 
 const HEAVY_TANK_SHELL = 81,
+  AIRSTRIKE_BOMB = 0x48,
+  INCENDIARY = 0x6c,
   FLAMES = 112;
 // Splash cells around an impact: centre first (tables 0x55b040 / 0x55b064).
 const AROUND_DX = [0, 0, 1, 1, 1, 0, -1, -1, -1],
@@ -36,9 +38,7 @@ export const projectiles = {
     if (target.type === 26 && target.active && by !== target.owner) this.deactivate(target);
     if (victim && by !== null && by !== target.owner)
       victim.attackedAt = { x: target.x, y: target.y, tick: this.tickCount };
-    const armor = (this.type(target).armor || 0) + this.researchBonus(target, 'armor'),
-      defence = BUILDINGS.has(target.type) ? armor : maintained(armor, target.maint ?? 100);
-    target.hp -= Math.max(1, attack - defence);
+    target.hp -= Math.max(1, attack - this.armorOf(target));
     if (target.hp > 0) return;
     // Units inside a destroyed carrier are lost with it.
     for (const id of target.passengers ?? []) {
@@ -71,6 +71,7 @@ export const projectiles = {
         type: weapon.projectile,
         owner: e.owner,
         sourceId: e.id,
+        sourceType: e.type,
         targetId: target.id,
         attack,
         x: e.x,
@@ -116,6 +117,11 @@ export const projectiles = {
     });
   },
   // Native 0x4127b0: most shots hit only what is in the impact cell; some splash.
+  // Armor + research plating, maintained for units (0x415270).
+  armorOf(target) {
+    const armor = (this.type(target).armor || 0) + this.researchBonus(target, 'armor');
+    return BUILDINGS.has(target.type) ? armor : maintained(armor, target.maint ?? 100);
+  },
   impact(p) {
     const target = this.entity(p.targetId),
       hit = new Set(),
@@ -126,13 +132,24 @@ export const projectiles = {
           this.applyDamage(v, attack, p.owner);
         }
       };
-    if (p.type === HEAVY_TANK_SHELL)
+    const around = AROUND_DX.map((dx, i) => ({ x: p.tx + dx, y: p.ty + AROUND_DY[i], centre: i === 0 }));
+    if (p.type === AIRSTRIKE_BOMB)
+      // 0x48: centre full, the other eight cells half.
+      around.forEach(c => damage(c, c.centre ? p.attack : p.attack >> 1));
+    else if (p.type === INCENDIARY) this.igniteCells(around, () => p.attack, p);
+    else if (p.type === HEAVY_TANK_SHELL)
       AROUND_DX.forEach((dx, i) => damage({ x: p.tx + dx, y: p.ty + AROUND_DY[i] }, i ? p.attack >> 2 : p.attack));
     else if (p.type === FLAMES) {
       const src = this.entity(p.sourceId) ?? p;
       for (let k = 0; k < 3; k++)
         if (CONE_MUL[p.dir][k])
-          damage({ x: Math.round(src.x) + CONE_DX[p.dir][k], y: Math.round(src.y) + CONE_DY[p.dir][k] }, (CONE_MUL[p.dir][k] * p.attack) >> 1);
+        {
+          const cell = { x: Math.round(src.x) + CONE_DX[p.dir][k], y: Math.round(src.y) + CONE_DY[p.dir][k] },
+            attack = (CONE_MUL[p.dir][k] * p.attack) >> 1;
+          damage(cell, attack);
+          // Napalm: flames also set what they hit on fire.
+          if (src.type === 5 && src.active) this.igniteCells([cell], () => attack, { ...p, sourceType: 5 });
+        }
     } else damage({ x: p.tx, y: p.ty }, p.attack);
     // Fire on a mined cell reveals the mine (0x4151b0 sets 0x40000000).
     for (const m of this.mines ?? []) if (m.x === p.tx && m.y === p.ty) m.revealed = true;
