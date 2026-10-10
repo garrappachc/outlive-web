@@ -22,10 +22,18 @@ function load(id) {
     );
   return buffers.get(id);
 }
+// Each sound id owns one buffer in the original (0x542140), so replaying an id restarts it
+// instead of layering another copy.
+const playing = new Map();
 async function play(id, gain, pan = 0) {
   if (id < 0 || gain <= 0) return;
   const buffer = await load(id);
   if (!buffer) return;
+  try {
+    playing.get(id)?.stop();
+  } catch {
+    // already ended
+  }
   const ac = audio(),
     source = ac.createBufferSource(),
     level = ac.createGain(),
@@ -34,6 +42,8 @@ async function play(id, gain, pan = 0) {
   level.gain.value = gain;
   panner.pan.value = pan;
   source.connect(level).connect(panner).connect(ac.destination);
+  source.onended = () => playing.get(id) === source && playing.delete(id);
+  playing.set(id, source);
   source.start();
 }
 
@@ -63,7 +73,12 @@ export function playQueued() {
     const p = positional(s.x - cx, s.y - cy);
     if ((loudest.get(id)?.gain ?? -1) < p.gain) loudest.set(id, p);
   }
-  for (const [id, p] of loudest) play(id, p.gain * volume.effects, p.pan);
+  // At most 16 positional sounds per frame; the lowest priority goes first (0x501f40).
+  const priority = id => game.manifest.audio[id]?.priority ?? 0;
+  [...loudest]
+    .sort((a, b) => priority(b[0]) - priority(a[0]) || b[1].gain - a[1].gain)
+    .slice(0, 16)
+    .forEach(([id, p]) => play(id, p.gain * volume.effects, p.pan));
 }
 
 // Native 0x44b040 / 0x44b200 / 0x456200: the first selected unit answers with the next line

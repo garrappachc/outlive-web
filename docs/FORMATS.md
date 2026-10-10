@@ -105,11 +105,11 @@ Terrain: starts at `3776+playerCount×2188`, width×height u16 words, serialized
 
 Header `{u32 count,channels,sampleRate,bitsPerSample}`, followed by count 32-byte records. Each record contains PCM byte length at +12 and a relocated data pointer at +24. PCM buffers are contiguous at the end of the section. The extractor derives the section's relocation delta from the sum of lengths and verifies every subsequent offset against the running cursor. WAV wrappers use the header's PCM settings; PCM bytes themselves are unchanged. Intermediate data, including event associations, is still opaque.
 
-SOUND has 489 records, 2 channels, 22050 Hz, 16-bit samples. SOUND_MENU has three records, one channel, 22050 Hz, 16-bit samples.
+SOUND has 489 records, SOUND_MENU three. The header is `{count, groupCount, sampleRate, bitsPerSample, …}`: the native loader 0x541860 creates every buffer as **mono** PCM (WAVEFORMATEX tag/channels 0x10001) at 22050 Hz, 16-bit. Earlier builds read the group count (2) as a channel count, which played effects at double speed.
 
 ## Music
 
-Music.dat uses the standard archive directory, containing one MUSIC section. The section is `u32 count=7`, followed by `{u32 offset, length}` pairs and raw sample buffers. Wrappers currently assume stereo PCM16 at 22050 Hz; this rate has not been verified through a native playback trace. The complete original Music.dat is retained as well.
+Music.dat uses the standard archive directory, containing one MUSIC section. The section is `u32 count=7`, followed by `{u32 offset, length}` pairs and raw sample buffers. It is streamed through a stereo PCM16 22050 Hz buffer (0x501e30 → 0x542c20(0x5622, 16, 2)), which the wrappers use. The complete original Music.dat is retained as well.
 
 ## Still opaque
 

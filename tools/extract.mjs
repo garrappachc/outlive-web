@@ -227,15 +227,20 @@ for (const section of ['PICT_INIT', 'PICT_MAIN_640', 'PICT_HUMAN_640', 'PICT_ROB
 for (const section of ['SOUND', 'SOUND_MENU']) {
   const b = byName.get(`[${section}]`),
     count = b.readUInt32LE(0),
-    channels = b.readUInt32LE(4),
+    // Native loader 0x541860: the second header word counts sample groups; every buffer is created
+    // as mono PCM (WAVEFORMATEX 0x10001) at the header's rate and bit depth.
+    channels = 1,
     rate = b.readUInt32LE(8),
     bits = b.readUInt32LE(12);
   const records = Array.from({ length: count }, (_, id) => {
-    const p = 16 + id * 32;
+    // 20-byte header, then 32-byte records: +8 PCM length, +20 data pointer, +0x1c priority
+    // (the mixer 0x501f40 drops lower-priority sounds when 16 are queued in a frame).
+    const p = 20 + id * 32;
     return {
       id,
-      length: b.readUInt32LE(p + 12),
-      offset: b.readUInt32LE(p + 24),
+      length: b.readUInt32LE(p + 8),
+      offset: b.readUInt32LE(p + 20),
+      priority: b[p + 0x1c],
       raw: [...Array(8)].map((_, i) => b.readUInt32LE(p + i * 4)),
     };
   });
@@ -258,6 +263,7 @@ for (const section of ['SOUND', 'SOUND_MENU']) {
       rate,
       bits,
       duration: r.length / ((rate * channels * bits) / 8),
+      priority: r.priority,
       raw: r.raw,
     });
   }

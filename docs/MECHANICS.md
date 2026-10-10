@@ -238,6 +238,8 @@ espionage, abilities) but its decisions are new heuristics.
 
 ## Sounds
 
+- Effects are mono 22050 Hz 16-bit buffers, one per id (0x541860); playing an id again restarts its
+  buffer (0x542140). At most 16 sounds are queued per frame, lower record priority (+0x1c) yielding.
 - Positional player 0x501f40 (cell coordinates): distance `d = max(|dx|, |dy|)` from the screen
   centre; volume full for `d < 4`, `(3170 − 90d) / 2900` up to 32, a tenth beyond. The channel
   away from the sound gets `(10 − |dx|)·100/700` for `3 < |dx| < 11`, silence beyond. A sound
