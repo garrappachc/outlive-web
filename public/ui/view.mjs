@@ -238,6 +238,7 @@ function hudState() {
     sim: game.sim,
     selected: game.selected,
     menu: game.hudMenu,
+    scroll: game.hudScroll ?? 0,
     color: p.color,
     maintenance: p.maintenance ?? 100,
     action: game.action,

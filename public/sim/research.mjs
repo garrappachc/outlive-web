@@ -75,7 +75,7 @@ export const research = {
     if (!e || e.owner !== owner || !r || !this.researchSite(r, e.type)) return 'Cannot research here.';
     if (e.researching) return 'Already researching.';
     if (!this.researchable(owner, id)) return 'Research unavailable.';
-    e.researching = { id, paid: 0 };
+    e.researching = { id };
     return true;
   },
   stopResearch(buildingId, owner = this.player) {
@@ -83,18 +83,19 @@ export const research = {
     if (e?.owner === owner) e.researching = null;
   },
   // Native 0x4ef6c0 (5 Hz): progress cost·efficiency·percent/time per tick, paid in whole
-  // credits as it accrues; stalls while the player cannot pay.
+  // credits as it accrues; stalls while the player cannot pay. Progress is kept per player and
+  // research (0x507a30), so a stopped research resumes where it was.
   advanceResearch(e, p) {
     const r = this.researchInfo.get(e.researching.id),
-      job = e.researching,
+      paid = this.researchPaid(e.owner, r.id),
       next = Math.min(
         r.cost,
-        job.paid + (r.cost * this.efficiency(e) * (p.researchPercent ?? 100)) / 100 / 256 / r.time,
+        paid + (r.cost * this.efficiency(e) * (p.researchPercent ?? 100)) / 100 / 256 / r.time,
       ),
-      due = Math.floor(next) - Math.floor(job.paid);
+      due = Math.floor(next) - Math.floor(paid);
     if (p.credits < due) return;
     p.credits -= due;
-    job.paid = next;
+    (p.researchPaid ??= {})[r.id] = next;
     if (next < r.cost) return;
     p.research.push(r.id);
     e.researching = null;
@@ -102,6 +103,15 @@ export const research = {
       this.notify(`${r.name} researched.`);
       this.sound(419);
     }
+    if (e.autoResearch) this.autoResearch(e);
+  },
+  // Native 0x508700 (Auto-Research): the building takes the next research it can start.
+  autoResearch(e) {
+    const next = this.researchOptions(e).find(r => this.researchable(e.owner, r.id));
+    if (next) this.startResearch(e.id, next.id, e.owner);
+  },
+  researchPaid(owner, id) {
+    return this.players[owner]?.researchPaid?.[id] ?? 0;
   },
   researchBonus(e, kind) {
     let sum = 0;

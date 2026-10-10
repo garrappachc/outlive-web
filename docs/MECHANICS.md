@@ -94,6 +94,35 @@ Projectile types are INFOTIPO records; fields (payload offsets): 0x16e speed in 
 Not modelled: the flame's muzzle offset (shooter payload 0x223+), hit-box collision with
 units crossing the flight line.
 
+## Research
+
+RESEARCH (loader 0x505ee0): `u32 count`, 75-byte records, `u32 size`, string blob. Record: +0/+4/+8
+name, description and help offsets; +12 u16 cost; +14 u32 time (5 Hz ticks); +18 prerequisite
+count with ids at +22; +42 icon; +44 effect value; +48 category (0 building, 1 unit, 2 special,
+3 building upgrade, 4 unit upgrade, 5 intelligence); +49 faction; +50 type count with u16 types at
++54; +74 default state (bit 0 available, bit 1 researched).
+
+- Per player and research (0x4b05 + (player·256 + id)·6): bit 0 available, bit 1 researched,
+  bit 4 researchable now (0x5071b0: available, not researched, all prerequisites researched).
+  New games take the bits from the map's player record or the record defaults (0x506040).
+- Table 0x5604c4 gives the research that unlocks each type; production/build buttons are gated by
+  RESEARCH_BUTTON (16-byte records of up to four research ids per HOT button index, 0x506150).
+- Laboratory tick 0x4ef6c0 (5 Hz): progress (16.16 credits, kept per player and research) grows by
+  `cost · efficiency · percent / 100 / time`, whole credits are charged as they accrue, and the
+  lab stalls while the player cannot pay. Percent is the player's research investment (+0xdcfe,
+  default 100). On completion the next queued or (Auto-Research, 0x508700) next available research
+  starts; the player hears CONST 0x3bc (sound 419).
+- Effects read the record's value: damage `·value >> 8` by projectile (0x4da650: machine guns 56,
+  cannons 57, missiles 63, tower 62, Heavy Tank 58, plasma 131, laser 132, Chaos 133, Apocalypse
+  120); Fighter fires its first weapon's shot from both slots until Air-Air Guided Missile (43);
+  `+value` for the listed types to armor (0x415270: 53–55, 134–135), range (0x4da650: 46, 60, 61,
+  124, 141), MOVE speed index (0x4c7930: 59, 64, 138–140) and power supply (0x4d4180: 50–52,
+  128–130); ore rates `·value >> 4` (0x4ee180 / 0x4edbb0: 47/48, 49, 125/126, 127, the higher tier
+  first); Cannon Repetition (123) delay `·value >> 4`.
+
+Not modelled yet: special-ability research (domination, nitro, napalm, …) beyond unlocking, the
+research investment slider, and intelligence levels' effects.
+
 ## Sounds
 
 - Positional player 0x501f40 (cell coordinates): distance `d = max(|dx|, |dy|)` from the screen

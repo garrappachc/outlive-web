@@ -85,10 +85,22 @@ function runHud(r) {
     return;
   }
   if (r.order) setOrder(r.order);
-  if (r.menu) {
+  if ('menu' in r) {
     game.hudMenu = r.menu;
+    game.hudScroll = 0;
     game.placement = null;
   }
+  if (r.scroll) game.hudScroll = Math.max(0, (game.hudScroll ?? 0) + r.scroll);
+  if ('research' in r && e) {
+    const result = game.sim.startResearch(e.id, r.research);
+    if (result !== true) notify(result);
+    game.hudMenu = null;
+  }
+  if (r.autoResearch && e) {
+    e.autoResearch = !e.autoResearch;
+    if (e.autoResearch && !e.researching) game.sim.autoResearch(e);
+  }
+  if (r.stopResearch && e) game.sim.stopResearch(e.id);
   if ('build' in r && e) {
     game.placement = { builder: e.id, type: r.build };
     game.hudMenu = null;

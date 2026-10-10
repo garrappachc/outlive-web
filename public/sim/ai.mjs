@@ -25,10 +25,7 @@ export const ai = {
               }
       }
       // Idle laboratories take the first research they can start (records are in tree order).
-      for (const lab of owned.filter(e => !e.researching)) {
-        const next = this.researchOptions(lab).find(r => this.researchable(p.id, r.id));
-        if (next) this.startResearch(lab.id, next.id, p.id);
-      }
+      for (const lab of owned.filter(e => !e.researching)) this.autoResearch(lab);
       for (const f of owned.filter(e => FACTORIES[e.type] && e.queue.length < 2)) {
         // The strongest unlocked combat unit (factory lists are ordered weakest first).
         const army = FACTORIES[f.type].filter(

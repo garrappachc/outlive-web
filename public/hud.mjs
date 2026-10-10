@@ -19,6 +19,22 @@ export const BUILDING_GROUPS = {
   resource: [15, 16, 17, 22, 23, 24, 39, 40, 41, 47, 48],
 };
 
+// Laboratory research menus (HOT 432–440): records grouped by their first listed type.
+const AIRCRAFT = new Set([8, 9, 10, 11, 32, 33, 34, 35]),
+  ADVANCED_VEHICLES = new Set([28, 29, 30, 34, 35]);
+function researchGroup(r) {
+  const t = r.types[0];
+  if (BUILDING_GROUPS.resource.includes(t)) return 'resource';
+  if (BUILDING_GROUPS.basic.includes(t)) return 'basic';
+  if (r.faction === 1) return ADVANCED_VEHICLES.has(t) ? 'advanced' : 'vehicles';
+  return AIRCRAFT.has(t) ? 'aircraft' : 'vehicles';
+}
+const RESEARCH_MENUS = {
+  hum: { 432: 'basic', 433: 'resource', 434: 'vehicles', 435: 'aircraft' },
+  rob: { 436: 'basic', 437: 'resource', 438: 'vehicles', 439: 'advanced' },
+};
+const LIST_ROWS = 4;
+
 export function createHud({ manifest, load }) {
   const sides = {};
   let side = 'hum',
@@ -127,20 +143,54 @@ export function createHud({ manifest, load }) {
     const t = sim.type(e),
       list = [],
       taken = new Set(),
-      add = (h, run, icon) => {
+      add = (h, run, icon, extra = {}) => {
         if (h) {
           taken.add(h.x + ',' + h.y);
-          list.push({ h, run, icon: icon ?? sides[side].symbols.commands[h.i] });
+          list.push({ h, run, icon: icon ?? sides[side].symbols.commands[h.i], ...extra });
         }
-      };
+      },
+      // Native button gate (RESEARCH_BUTTON): locked types show a disabled button.
+      locked = type => !sim.unlocked(sim.player, type);
     if (menu && state.buildList(e)) {
       for (const type of state.buildList(e).filter(id => BUILDING_GROUPS[menu].includes(id)))
-        add(byName(sim.types.get(type).name, taken), { build: type });
+        add(byName(sim.types.get(type).name, taken), { build: type }, undefined, {
+          disabled: locked(type),
+        });
       return list;
     }
     if (state.factory(e)) {
       for (const type of state.factory(e))
-        add(byName(sim.types.get(type).name, taken), { produce: type });
+        add(byName(sim.types.get(type).name, taken), { produce: type }, undefined, {
+          disabled: locked(type),
+        });
+      return list;
+    }
+    const options = sim.researchOptions(e);
+    if (options.length) {
+      if (menu?.startsWith('research')) {
+        const group = menu.slice(9),
+          items = options.filter(
+            r => sim.researchable(sim.player, r.id) && (!group || researchGroup(r) === group),
+          ),
+          first = Math.min(state.scroll, Math.max(0, items.length - LIST_ROWS));
+        items.slice(first, first + LIST_ROWS).forEach((r, k) =>
+          add(hot(320 + k), { research: r.id }, null, {
+            label: `${r.name} (${r.cost})`,
+            // ponytail: the help line is one row wide, so long descriptions are cut.
+            tip: r.description.length > 72 ? `${r.description.slice(0, 69)}...` : r.description,
+          }),
+        );
+        if (first > 0) add(hot(324), { scroll: -1 }, null);
+        if (first + LIST_ROWS < items.length) add(hot(325), { scroll: 1 }, null);
+        add(hot(495), { menu: null });
+        return list;
+      }
+      if ([19, 44].includes(e.type))
+        for (const [i, group] of Object.entries(RESEARCH_MENUS[side]))
+          add(hot(Number(i)), { menu: `research:${group}` });
+      add(hot(440), { menu: 'research:' });
+      add(hot(491), { autoResearch: true }, undefined, { active: e.autoResearch });
+      if (e.researching) add(hot(327), { stopResearch: true });
       return list;
     }
     if (state.isBuilding(e)) return list;
@@ -208,6 +258,13 @@ export function createHud({ manifest, load }) {
       text(ctx, `${Math.ceil(e.hp)}/${e.maxHp}`, 216, 440, 0, 'center');
       if (!state.isBuilding(e)) text(ctx, `Maintenance ${e.maint ?? 100}%`, 186, 452);
       if (e.progress < 1) text(ctx, `${Math.floor(e.progress * 100)}%`, 290, 426, 0, 'center');
+      if (e.researching) {
+        const r = state.sim.researchInfo.get(e.researching.id),
+          done = state.sim.researchPaid(e.owner, r.id) / r.cost;
+        text(ctx, `${r.name} ${Math.floor(done * 100)}%`, 290, 382, 0, 'center');
+        ctx.fillStyle = '#58c048';
+        ctx.fillRect(250, 396, 80 * done, 2);
+      }
       e.queue?.forEach((q, k) => {
         const ic = sides[side].symbols.commands[byName(state.sim.types.get(q.type).name)?.i];
         if (ic !== undefined)
@@ -219,11 +276,20 @@ export function createHud({ manifest, load }) {
       });
     }
     for (const b of buttons) {
-      const active = state.action && b.run.order === state.action,
-        id = b.h.tiles[active ? 2 : hover === b ? 1 : 0];
+      if (b.label !== undefined) {
+        if (hover === b) {
+          ctx.fillStyle = '#ffffff22';
+          ctx.fillRect(b.h.x, b.h.y, b.h.w, b.h.h);
+        }
+        text(ctx, b.label, b.h.x + 2, b.h.y + 2);
+        continue;
+      }
+      const active = b.active || (state.action && b.run.order === state.action),
+        id = b.h.tiles[b.disabled ? 3 : active ? 2 : hover === b ? 1 : 0];
       drawTile(ctx, id, b.h.x, b.h.y);
+      if (b.icon === undefined || b.icon === null) continue;
       const im = img(side, 'sprite-', b.icon);
-      if (b.icon !== undefined && im.complete)
+      if (im.complete)
         drawSprite(
           ctx,
           b.icon,
@@ -253,20 +319,21 @@ export function createHud({ manifest, load }) {
   }
   function move(x, y) {
     hover = at(x, y);
-    tooltip = hover?.h.text || '';
+    tooltip = hover?.tip ?? hover?.h.text ?? '';
   }
   function click(x, y) {
     const p = toFrame(x, y);
     if (p.y >= 296 && p.y < 312 && p.x >= 8 && p.x < 80) return { menuTab: true };
     if (p.x >= 20 && p.x < 148 && p.y >= 372 && p.y < 468)
       return { minimap: { x: (p.x - 20) / 128, y: (p.y - 372) / 96 } };
-    return at(x, y)?.run || null;
+    const b = at(x, y);
+    return b && !b.disabled ? b.run : null;
   }
   function key(k) {
     const b = buttons.find(
       b => b.h.hotkey?.toLowerCase() === k.toLowerCase() && b.h.hotkey.length === 1,
     );
-    return b?.run || null;
+    return b && !b.disabled ? b.run : null;
   }
   return { init, draw, resize, inside, move, click, key };
 }
