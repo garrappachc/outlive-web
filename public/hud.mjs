@@ -251,6 +251,9 @@ export function createHud({ manifest, load }) {
     }
     // Toggled abilities (0x4db5e0): Nitro, Invulnerability, Stealth, Quad Damage, Amplifier,
     // Fast Repetition; usable with a full meter.
+    // Time Bomb (HOT 49) needs a charged bomb.
+    if (e.type === 2 && sim.researched(sim.player, 31))
+      add(hot(49), { order: 'timeBomb' }, undefined, { disabled: sim.bombCharge(e) < 100 });
     // Domination (HOT 52) picks a target.
     if (e.type === 3 && sim.ability(e))
       add(hot(52), { order: 'dominate' }, undefined, {

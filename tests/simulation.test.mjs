@@ -677,3 +677,24 @@ test('domination takes an enemy unit for 150 ticks, then it returns', () => {
   for (let i = 0; i < 2; i++) s.slowTick();
   assert.equal(tank.owner, 1, 'control returns');
 });
+test('an Explorer plants a charged Time Bomb that blasts the 3×3 cells after its fuse', () => {
+  const s = duel(2, 6),
+    [explorer, tank] = s.entities;
+  s.initResearch(researchRecords);
+  s.players[0].research.push(31);
+  assert.equal(s.plantBomb(explorer.id, tank), 'No Time Bomb ready.');
+  explorer.bombCharge = 100 * 65536;
+  assert.equal(s.plantBomb(explorer.id, { x: tank.x - 1, y: tank.y }), true);
+  for (let i = 0; i < 300 && !s.entities.some(e => e.type === 63); i++) s.tick();
+  const bomb = s.entities.find(e => e.type === 63);
+  assert.ok(bomb, 'planted');
+  assert.equal(s.bombCharge(explorer), 0);
+  tank.x = bomb.x + 1;
+  tank.y = bomb.y;
+  tank.path = [];
+  tank.order = { kind: 'hold' };
+  const fuse = bomb.fuse;
+  for (let i = 0; i < fuse; i++) s.bombTick(bomb);
+  assert.equal(bomb.sold, true);
+  assert.equal(tank.maxHp - tank.hp, Math.max(1, bomb.blast - type(6).armor));
+});

@@ -198,8 +198,13 @@ effect 0x5a (aircraft 0x59) to an enemy unit in range; the unit changes controll
 0x4dcd70, refused at 150 units) for the effect's payload 0x16d ticks (150) and returns when it
 expires (0x4f0c60). The release timer's tick rate is assumed to be 5 Hz.
 
+Time Bomb (Explorer, research 31): a separate charge (+0xa3, 0x4e8260) holds payload byte 0x272
+bombs ×100, recharged by payload 0x26e · maintenance% per 5 Hz tick. A planted bomb (type 63,
+state 0x2d) counts down and spawns 0x4e (0x4e8300), which damages every entity in the 3×3 cells
+once (0x4127b0) by payload 0x26a (2500). The fuse is payload 0x26c (15); we read it as seconds.
+
 Not modelled yet: Napalm (0x4ea600), Incendiary Missile (0x4e86b0), Incubation (0x4e9be0), Nova (0x4eb9a0), Radioactive Cloud (0x4eb120), Incinerator Beam (0x4ec700),
-Teleport (0x4e7350), Force Field (0x4d99c0), Time Bomb / Land Mine charges (0x4e8260), and the
+Teleport (0x4e7350), Force Field (0x4d99c0), Land Mines (cell flag 0x20000000), and the
 other placed or targeted abilities.
 
 ## AI

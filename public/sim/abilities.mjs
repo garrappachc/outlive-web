@@ -126,6 +126,59 @@ export const abilities = {
     u.path = [];
     u.autoTarget = null;
   },
+  // Time Bomb (Explorer, research 31): a separate charge (0x4e8260) of payload byte 0x272 bombs
+  // ×100, recharged by payload 0x26e · maintenance% per tick. A planted bomb (type 63) detonates
+  // after its fuse (payload 0x26c) into 0x4e: payload 0x26a damage to everything in the 3×3 cells.
+  bombCharge(e) {
+    return (e.bombCharge ?? 0) / FIXED;
+  },
+  chargeBombs(e) {
+    if (e.type !== 2 || !this.researched(e.owner, 31)) return;
+    const t = this.type(e),
+      cap = byte(t, 0x272) * 100 * FIXED;
+    e.bombCharge = Math.min(cap, (e.bombCharge ?? 0) + Math.floor(((e.maint ?? 100) * u32(t, 0x26e)) / 100));
+  },
+  plantBomb(explorerId, at, owner = this.player) {
+    const e = this.entity(explorerId);
+    if (!e || e.owner !== owner || e.type !== 2 || !this.researched(owner, 31))
+      return 'Select an Explorer with Time Bomb.';
+    if (this.bombCharge(e) < 100) return 'No Time Bomb ready.';
+    e.order = { kind: 'plantBomb', x: Math.round(at.x), y: Math.round(at.y) };
+    this.pathTo(e, e.order);
+    return true;
+  },
+  // 5 Hz: an Explorer at its bomb site plants; planted bombs count down.
+  bombTick(e) {
+    if (e.order?.kind === 'plantBomb') {
+      if (Math.max(Math.abs(e.x - e.order.x), Math.abs(e.y - e.order.y)) > 1.5) {
+        if (!e.path.length) this.pathTo(e, e.order);
+        return;
+      }
+      if (this.bombCharge(e) < 100) return (e.order = null);
+      e.bombCharge -= 100 * FIXED;
+      const t = this.type(e),
+        cell = this.freeCellNear(e.x, e.y) ?? { x: Math.round(e.x), y: Math.round(e.y) },
+        bomb = this.add(63, e.owner, cell.x, cell.y);
+      // ponytail: the fuse field is taken as seconds (×5 ticks); its native unit is unconfirmed.
+      bomb.fuse = (byte(t, 0x26c) | (byte(t, 0x26d) << 8)) * 5;
+      bomb.blast = byte(t, 0x26a) | (byte(t, 0x26b) << 8);
+      e.order = null;
+      return;
+    }
+    if (e.type === 63 && e.fuse !== undefined && --e.fuse <= 0) {
+      const hit = new Set();
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++)
+          for (const v of this.entities)
+            if (v !== e && !hit.has(v) && v.hp > 0 && !this.airborne(v) && this.cells(v.type, v.x, v.y).some(c => c.x === Math.round(e.x) + dx && c.y === Math.round(e.y) + dy)) {
+              hit.add(v);
+              this.applyDamage(v, e.blast, e.owner);
+            }
+      this.spawnEffect(118, e.x, e.y);
+      e.hp = 0;
+      e.sold = true;
+    }
+  },
   hidden(e, viewer) {
     return e.type === 10 && !!e.active && e.owner !== viewer;
   },
