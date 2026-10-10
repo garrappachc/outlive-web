@@ -194,6 +194,21 @@ Not modelled yet: Napalm (0x4ea600), Incendiary Missile (0x4e86b0), Domination/I
 Teleport (0x4e7350), Force Field (0x4d99c0), Time Bomb / Land Mine charges (0x4e8260), and the
 other placed or targeted abilities.
 
+## AI
+
+Native structure (0x45c7a0–0x480c50, object `DAT_00596ed8`, 0x42ec bytes per player): an AI tick
+(event 0x67) serves one computer player in turn (0x45cc90); each player runs up to 16 modules
+whose period byte divides its tick count (module table +0x1c0a, 0x1d bytes each; dispatcher
+0x4704c0 with 12 modules), fed by game events (0x45ca60: unit created, destroyed, attacked…).
+Debug output (0x513300) names the parts: request lists (reqWork/reqOrf with dependencies,
+credits, timeouts), reconnaissance (8×8-cell explored mask, 0x41ded0), intelligence
+(steal/freeze), research modules, per-player aggression, main base, committed credits, and
+per-enemy ground/air damage and HP statistics used to pick units.
+
+The browser AI follows that layout (round-robin players, periodic modules: economy, research,
+production with an air/ground counter-mix, reconnaissance, defence on attack, attack waves,
+espionage, abilities) but its decisions are new heuristics.
+
 ## Sounds
 
 - Positional player 0x501f40 (cell coordinates): distance `d = max(|dx|, |dy|)` from the screen

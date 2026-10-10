@@ -19,7 +19,7 @@ import { movement } from './sim/movement.mjs';
 import { combat } from './sim/combat.mjs';
 import { power } from './sim/power.mjs';
 import { economy } from './sim/economy.mjs';
-import { ai } from './sim/ai.mjs';
+import { ai, AI_EVERY } from './sim/ai.mjs';
 import { save } from './sim/save.mjs';
 import { projectiles } from './sim/projectiles.mjs';
 import { research } from './sim/research.mjs';
@@ -280,7 +280,7 @@ export class Simulation {
     this.moveProjectiles();
     this.refreshUnitCells();
     if (this.tickCount % SLOW_EVERY === 0) this.slowTick();
-    if (this.ai && this.tickCount % 60 === 0) this.think();
+    if (this.ai && this.tickCount % AI_EVERY === 0) this.think();
     for (const e of this.entities) {
       if (e.hp <= 0 || e.owner === 8 || e.carriedBy) continue;
       e.cooldowns = e.cooldowns.map(c => Math.max(0, c - 1));

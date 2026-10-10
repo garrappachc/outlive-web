@@ -89,13 +89,30 @@ export const economy = {
       Object.assign(u, { x: cell.x, y: cell.y, path: [], seg: 0, from: null, next: null });
     }
   },
+  // ponytail: linear scan; spawns are rare.
+  groundUnitAt(x, y) {
+    return this.entities.some(
+      e =>
+        e.hp > 0 &&
+        !e.carriedBy &&
+        !BUILDINGS.has(e.type) &&
+        e.owner !== 8 &&
+        !this.airborne(e) &&
+        Math.round(e.x) === x &&
+        Math.round(e.y) === y,
+    );
+  },
   freeCellNear(x, y, maxRadius = 8) {
     const cx = Math.round(x),
       cy = Math.round(y);
     for (let r = 0; r <= maxRadius; r++)
       for (let dy = -r; dy <= r; dy++)
         for (let dx = -r; dx <= r; dx++)
-          if ((Math.abs(dx) === r || Math.abs(dy) === r) && !this.blocked(cx + dx, cy + dy))
+          if (
+            (Math.abs(dx) === r || Math.abs(dy) === r) &&
+            !this.blocked(cx + dx, cy + dy) &&
+            !this.groundUnitAt(cx + dx, cy + dy)
+          )
             return { x: cx + dx, y: cy + dy };
     return null;
   },

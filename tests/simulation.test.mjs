@@ -552,7 +552,10 @@ test('the market draws researched vehicles, prices follow demand, sold vehicles 
   const quote = s.sellPrice(unit);
   assert.equal(s.sell(unit.id, mart.id), true);
   s.tick();
-  assert.ok(unit.path.length > 0, 'drives to the Market exit');
+  assert.ok(
+    unit.path.length > 0 || Math.hypot(unit.x - unit.order.x, unit.y - unit.order.y) <= 1.5,
+    'drives to the Market exit',
+  );
   unit.x = unit.order.x;
   unit.y = unit.order.y;
   const before = p.credits;

@@ -84,6 +84,20 @@ export const movement = {
       e.path = [goal];
       return;
     }
+    // A blocked goal (a building, a tree) is approached at the nearest open cell around it.
+    if (this.blocked(goal.x, goal.y)) {
+      let best = null;
+      for (let r = 1; r <= 6 && !best; r++)
+        for (let dy = -r; dy <= r; dy++)
+          for (let dx = -r; dx <= r; dx++) {
+            const x = goal.x + dx,
+              y = goal.y + dy;
+            if ((Math.abs(dx) !== r && Math.abs(dy) !== r) || this.blocked(x, y)) continue;
+            const d = (x - e.x) ** 2 + (y - e.y) ** 2;
+            if (!best || d < best.d) best = { x, y, d };
+          }
+      if (best) Object.assign(goal, { x: best.x, y: best.y });
+    }
     const blocked = avoidUnits
       ? (x, y) =>
           this.blocked(x, y) || ((x !== goal.x || y !== goal.y) && this.occupiedByOther(e, x, y))

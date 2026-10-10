@@ -37,7 +37,7 @@ The search fallback is our own A* (native node budget not mirrored), wind fixed 
 - Diplomacy and transfers; ICBM espionage missions.
 - Unit special abilities: domination, incubation, nitro, land/time bombs, napalm, invulnerability, energy theft, camouflage, recycling, teleportation and other unit-specific actions.
 - Maintenance settings UI, nuclear consequences and variable wind/solar effects.
-- Original AI, formations, retreat/escort/harass/explore behavior.
+- Original AI decisions (structure follows native modules), formations, retreat/escort/harass/explore behavior.
 - All animation state transitions, full direction mappings, construction overlays, original HUD/hotspots/fonts/cursors, video playback and ability event sounds.
 - Multiplayer, networking, replays, original saves and editor functionality.
 
@@ -56,5 +56,5 @@ The search fallback is our own A* (native node budget not mirrored), wind fixed 
 
 ## Next fidelity work
 
-1. Remaining special abilities, native AI, the animated menu frame (GRAPH_MENU tiles 1804+ placed by code), credits (CREDITS_INFO).
+1. Remaining special abilities, the native AI's module decisions, the animated menu frame (GRAPH_MENU tiles 1804+ placed by code), credits (CREDITS_INFO).
 2. Resume campaigns only when requested.

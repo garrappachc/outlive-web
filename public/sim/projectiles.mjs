@@ -29,8 +29,12 @@ export const projectiles = {
     return attack;
   },
   // Native 0x415270: damage = attack − maintained armor, never below 1.
-  applyDamage(target, attack) {
+  applyDamage(target, attack, by = null) {
     if (target.hp <= 0 || this.invulnerable(target)) return;
+    // Attack event for the computer player (native AI event callbacks 0x45ca60).
+    const victim = this.players[target.owner];
+    if (victim && by !== null && by !== target.owner)
+      victim.attackedAt = { x: target.x, y: target.y, tick: this.tickCount };
     const armor = (this.type(target).armor || 0) + this.researchBonus(target, 'armor'),
       defence = BUILDINGS.has(target.type) ? armor : maintained(armor, target.maint ?? 100);
     target.hp -= Math.max(1, attack - defence);
@@ -118,7 +122,7 @@ export const projectiles = {
         for (const v of this.victimsAt(cell.x, cell.y, p, target)) {
           if (hit.has(v.id)) continue;
           hit.add(v.id);
-          this.applyDamage(v, attack);
+          this.applyDamage(v, attack, p.owner);
         }
       };
     if (p.type === HEAVY_TANK_SHELL)

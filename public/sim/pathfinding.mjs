@@ -73,7 +73,8 @@ export function findPath(width, height, start, end, blocked) {
         ny = y + dy,
         n = ny * width + nx;
       if (nx < 0 || ny < 0 || nx >= width || ny >= height || closed[n] || blocked(nx, ny)) continue;
-      if (dx && dy && (blocked(x + dx, y) || blocked(x, y + dy))) continue;
+      // Native 0x4ca1a0 tests only the destination cell, so diagonal steps may pass between
+      // two blocked cells.
       // Native cell transitions take the same time in every direction.
       const cost = scores[id] + 1;
       if (cost < scores[n]) {
