@@ -176,6 +176,8 @@ function runHud(r) {
   }
   if (r.cancelSpy && e) game.sim.cancelMission(e);
   if (r.demolish && e) game.sim.demolish(e.id);
+  if (r.nova)
+    for (const id of game.selected) if (game.sim.entity(id)?.type === 27) game.sim.nova(id);
   if (r.selfRepair && e) game.sim.toggleSelfRepair(e.id);
   if (r.scatter) game.sim.scatter(game.selected);
   if (r.retreat) game.sim.retreat(game.selected);

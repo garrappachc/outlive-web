@@ -213,7 +213,11 @@ the Twister and its cargo, effect 0x90 at both ends. Camouflage (Raider, researc
 toggled ability draining payload 0x265 (0.6/tick); others see an Abominable and do not target
 it; attacking or being attacked ends it.
 
-Not modelled yet: Napalm (0x4ea600), Incendiary Missile (0x4e86b0), Incubation (0x4e9be0), Nova (0x4eb9a0), Radioactive Cloud (0x4eb120), Incinerator Beam (0x4ec700),
+Nova (Electro, research 113; 0x4eb8c0): costs payload 0x269 (200) energy and sends 32 rays
+(0xbe–0xc0); the wave hits five 11×11 rings (table 0x55b4ac, multipliers 6…2) around the
+Electro, one per 48 px travelled, for multiplier × payload 0x265 (10) attack.
+
+Not modelled yet: Napalm (0x4ea600), Incendiary Missile (0x4e86b0), Incubation (0x4e9be0), Radioactive Cloud (0x4eb120), Incinerator Beam (0x4ec700),
 Force Field (0x4d99c0), and the
 other placed or targeted abilities.
 

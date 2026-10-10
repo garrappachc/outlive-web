@@ -6,11 +6,21 @@ import { BUILDINGS } from './rules.mjs';
 const FIXED = 65536;
 // Per type: unlocking research, the payload offset of the drain per tick (16.16), and whether it
 // only drains while moving. Amplifier keeps its own 0–100 meter (0x4eca10).
+// Native table 0x55b4ac: five 11×11 damage multipliers (rows = y), one per wave step.
+const NOVA_RINGS = [
+  '0000000000000000000000000000000000000000000000006660000000060600000000666000000000000000000000000000000000000000000000000',
+  '0000000000000000000000000000000000000555000000050005000000500050000005000500000005550000000000000000000000000000000000000',
+  '0000000000000000000000000044400000004000400000400000400004000004000040000040000040004000000044400000000000000000000000000',
+  '0000000000000003330000003300033000030000030003000000030030000000300300000003000300000300003300033000000333000000000000000',
+  '0002222200002220002220020000000202200000002220000000002200000000022000000000222000000022020000000200222000222000022222000',
+];
+
 export const ABILITIES = {
   2: { name: 'Nitro', research: 30, drain: 0x266, moving: true },
   3: { name: 'Domination', research: 37, drain: 0, targeted: true },
   4: { name: 'Fast Repetition', research: 39, drain: 0x266 },
   26: { name: 'Camouflage', research: 108, drain: 0x265 },
+  27: { name: 'Nova', research: 113, drain: 0, targeted: true },
   32: { name: 'Teleport', research: 111, drain: 0, targeted: true },
   7: { name: 'Invulnerability', research: 45, drain: 0x265 },
   10: { name: 'Stealth', research: 44, drain: 0x265 },
@@ -249,6 +259,47 @@ export const abilities = {
   // attacking or being attacked ends it.
   disguised(e, viewer) {
     return e.type === 26 && !!e.active && e.owner !== viewer;
+  },
+  // Nova (Electro, research 113; 0x4eb8c0): costs payload 0x269 energy and sends a wave (32 rays,
+  // types 0xbe–0xc0) that hits the ring cells of NOVA_RINGS around the Electro for multiplier ×
+  // payload 0x265 attack, one ring per 48 px of travel (0x4127b0).
+  nova(electroId, owner = this.player) {
+    const e = this.entity(electroId);
+    if (!e || e.owner !== owner || e.type !== 27 || !this.researched(owner, 113))
+      return 'Select an Electro with Nova.';
+    const t = this.type(e),
+      cost = byte(t, 0x269) | (byte(t, 0x26a) << 8);
+    if (this.energy(e) < cost) return 'Nova is not charged.';
+    e.energy -= cost * FIXED;
+    const step = Math.ceil(48 / (this.types.get(0xbe).projectile.speed / 2));
+    (this.novas ??= []).push({
+      owner,
+      x: Math.round(e.x),
+      y: Math.round(e.y),
+      attack: byte(t, 0x265) | (byte(t, 0x266) << 8),
+      ring: 0,
+      next: this.tickCount + step,
+      step,
+    });
+    this.spawnEffect(0xbe, e.x, e.y);
+    this.sound(65, e);
+    return true;
+  },
+  novaTick() {
+    if (!this.novas?.length) return;
+    this.novas = this.novas.filter(n => {
+      if (this.tickCount < n.next) return true;
+      const mask = NOVA_RINGS[n.ring];
+      for (const v of this.entities) {
+        if (v.hp <= 0 || v.carriedBy || (v.owner === n.owner && v.owner < 8)) continue;
+        const dx = Math.round(v.x) - n.x + 5,
+          dy = Math.round(v.y) - n.y + 5;
+        const mul = dx >= 0 && dx < 11 && dy >= 0 && dy < 11 ? Number(mask[dy * 11 + dx]) : 0;
+        if (mul) this.applyDamage(v, mul * n.attack, n.owner);
+      }
+      n.next += n.step;
+      return ++n.ring < NOVA_RINGS.length;
+    });
   },
   hidden(e, viewer) {
     return e.type === 10 && !!e.active && e.owner !== viewer;

@@ -737,3 +737,17 @@ test('Teleport spends energy and moves the Twister; Camouflage hides a Raider fr
   assert.equal(raider.active, false, 'being attacked ends it');
   assert.equal(s.canAttack(tank, raider), true);
 });
+test('Nova spends energy and hits enemies on the expanding native rings', () => {
+  const s = duel(27, 6),
+    [electro, tank] = s.entities;
+  s.initResearch(researchRecords);
+  s.players[0].research.push(113);
+  electro.energy = 250 * 65536;
+  tank.x = electro.x + 2;
+  tank.y = electro.y;
+  tank.order = { kind: 'hold' };
+  assert.equal(s.nova(electro.id), true);
+  assert.equal(s.energy(electro), 50);
+  for (let i = 0; i < 60; i++) s.novaTick(s.tickCount++);
+  assert.equal(tank.maxHp - tank.hp, Math.max(1, 5 * 10 - type(6).armor), 'ring 1 (×5) only');
+});

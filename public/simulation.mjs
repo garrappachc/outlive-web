@@ -279,6 +279,7 @@ export class Simulation {
     this.tickCount++;
     this.effects = this.effects.filter(f => f.end > this.tickCount);
     this.moveProjectiles();
+    this.novaTick();
     this.refreshUnitCells();
     if (this.tickCount % SLOW_EVERY === 0) this.slowTick();
     if (this.ai && this.tickCount % AI_EVERY === 0) this.think();
