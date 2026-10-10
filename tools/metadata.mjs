@@ -76,6 +76,14 @@ export function parseUnitMetadata(buffer) {
         sound: buffer.readInt16LE(p + 366),
         soundVariants: buffer[p + 368],
       },
+      // Ability energy (native 0x4db5e0, 16.16 fixed point): maximum (payload 0x220), recharge
+      // per 5 Hz tick (0x234), and the type's ability bytes (payload 0x265–0x272: drains,
+      // speed boost, fire delay factor; meanings depend on the ability).
+      ability: {
+        max: buffer.readUInt16LE(p + 548),
+        recharge: buffer.readInt32LE(p + 568),
+        data: [...buffer.subarray(p + 4 + 0x265, p + 4 + 0x273)],
+      },
       // Voices (native 0x44b040 select, 0x44b200 order, 0x456200 attack, 0x4e0900 ready):
       // SOUND id = base + sequence[i], cycling i through each sequence's count.
       voice: {

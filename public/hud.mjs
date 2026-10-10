@@ -231,6 +231,14 @@ export function createHud({ manifest, load }) {
       return list;
     }
     if (state.isBuilding(e)) return list;
+    // Toggled abilities (0x4db5e0): Nitro, Invulnerability, Stealth, Quad Damage, Amplifier,
+    // Fast Repetition; usable with a full meter.
+    const ability = { 2: 51, 4: 138, 7: 58, 10: 63, 28: 97, 34: 98 }[e.type];
+    if (ability && sim.ability(e))
+      add(hot(ability), { ability: true }, undefined, {
+        active: e.active,
+        disabled: !e.active && sim.energy(e) < sim.energyMax(e),
+      });
     for (const i of [17, 18, 19, 20, 21])
       if (i !== 20 || own.some(u => sim.weapons(u).length)) add(hot(i), { order: ORDERS[i] });
     if (state.buildList(e)) {
@@ -294,6 +302,12 @@ export function createHud({ manifest, load }) {
         ctx.drawImage(mini, 186 + Math.round((60 - mini.width) / 2), 376);
       text(ctx, `${Math.ceil(e.hp)}/${e.maxHp}`, 216, 440, 0, 'center');
       if (!state.isBuilding(e)) text(ctx, `Maintenance ${e.maint ?? 100}%`, 186, 452);
+      if (state.sim.ability?.(e)) {
+        ctx.fillStyle = '#1a2a40';
+        ctx.fillRect(186, 446, 60, 3);
+        ctx.fillStyle = '#5aa0f0';
+        ctx.fillRect(186, 446, (60 * state.sim.energy(e)) / state.sim.energyMax(e), 3);
+      }
       if (e.progress < 1) text(ctx, `${Math.floor(e.progress * 100)}%`, 290, 426, 0, 'center');
       if (e.spy) {
         const left = 100 - Math.floor(e.spy.progress / 256);

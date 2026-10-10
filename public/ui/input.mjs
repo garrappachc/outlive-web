@@ -130,6 +130,10 @@ function runHud(r) {
     game.hudMenu = null;
   }
   if (r.cancelSpy && e) game.sim.cancelMission(e);
+  if (r.ability)
+    for (const u of game.selected.map(id => game.sim.entity(id)).filter(u => u?.type === e?.type))
+      if (u.active && [2, 10].includes(u.type)) game.sim.deactivate(u);
+      else game.sim.activate(u);
   if (r.createVirus && e) {
     const result = game.sim.createVirus(e.id);
     if (result !== true) notify(result);

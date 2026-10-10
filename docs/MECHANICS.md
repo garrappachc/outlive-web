@@ -166,6 +166,29 @@ viruses 1/1/3/3/4/4) and base success (75/100/40/40/40/25; robots 100/100/40/40/
 
 Not modelled: the shuffled success deck (a plain roll is used), ICBM missions.
 
+## Abilities
+
+Energy (0x4db5e0, 5 Hz, 16.16 fixed point): once the ability is researched the meter recharges by
+payload 0x234 · maintenance% / 100 per tick up to payload 0x220; activation needs a full meter
+(0x4e7f90, 0x4e9240, …); while active it drains per tick and switches off when empty. Sounds:
+CONST 0x460 on / 0x464 off (Invulnerability 0x478, Stealth off 0x474).
+
+| Type | Ability (research) | Drain (payload) | Effect |
+| --- | --- | --- | --- |
+| Explorer | Nitro (30) | 0x266, only while moving | MOVE speed index + byte 0x265 (≤ 15, 0x4c7930); faster turning |
+| Rocket Launcher | Fast Repetition (39) | 0x266 | fire delay · byte 0x265 / 16 (0x4da650) |
+| Heavy Tank | Invulnerability (45) | 0x265 | no damage (0x415270) |
+| Fighter | Stealth (44) | 0x265 | invisible to other players (0x4fc1c0) |
+| Tempest | Quad Damage (115) | 0x265 | projectile 140 · value/256 (×4) |
+| Thunder | Amplifier (118) | 0x269 from a separate 0–100 meter recharged by 0x265 | projectile 169 · value/256 (×2) |
+
+The computer uses abilities in combat once full (auto mode 0x4dc1d0).
+
+Not modelled yet: Napalm (0x4ea600), Incendiary Missile (0x4e86b0), Domination/Incubation
+(0x4e9920/0x4e9be0), Nova (0x4eb9a0), Radioactive Cloud (0x4eb120), Incinerator Beam (0x4ec700),
+Teleport (0x4e7350), Force Field (0x4d99c0), Time Bomb / Land Mine charges (0x4e8260), and the
+other placed or targeted abilities.
+
 ## Sounds
 
 - Positional player 0x501f40 (cell coordinates): distance `d = max(|dx|, |dy|)` from the screen

@@ -40,6 +40,8 @@ export const ai = {
               : 0;
         if (want !== null && FACTORIES[f.type].includes(want)) this.produce(f.id, want, p.id);
       }
+      // Abilities are used in combat once their meter is full (native auto mode 0x4dc1d0).
+      for (const u of owned) if (u.autoTarget && this.ability(u)) this.activate(u);
       for (const g of owned.filter(e => GATHERERS.has(e.type) && !e.order)) {
         const source = this.nearest(
           g,

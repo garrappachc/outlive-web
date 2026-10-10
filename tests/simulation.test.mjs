@@ -602,3 +602,22 @@ test('spy missions cost credits, take their time and apply native effects', () =
   for (let i = 0; i < intelData.missions[4].time; i++) s.advanceIntelligence(center);
   assert.ok(s.locked(lab), 'Lock Buildings paralyses buildings in the region');
 });
+test('abilities charge to full, then drain while active; invulnerability blocks damage', () => {
+  const s = duel(7, 6),
+    [tank, enemy] = s.entities,
+    t = type(7);
+  s.initResearch(researchRecords);
+  s.players[0].research.push(45);
+  assert.equal(s.activate(tank), false, 'needs a full meter');
+  const ticksToFull = Math.ceil((t.ability.max * 65536) / t.ability.recharge);
+  for (let i = 0; i < ticksToFull; i++) s.chargeAbility(tank);
+  assert.equal(s.energy(tank), t.ability.max);
+  assert.equal(s.activate(tank), true);
+  s.applyDamage(tank, 500);
+  assert.equal(tank.hp, tank.maxHp);
+  for (let i = 0; i < 100 && tank.active; i++) s.chargeAbility(tank);
+  assert.equal(tank.active, false, 'switches off when drained');
+  s.applyDamage(tank, 500);
+  assert.ok(tank.hp < tank.maxHp);
+  assert.ok(enemy);
+});

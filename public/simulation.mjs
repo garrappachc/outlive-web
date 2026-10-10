@@ -24,6 +24,7 @@ import { save } from './sim/save.mjs';
 import { projectiles } from './sim/projectiles.mjs';
 import { research } from './sim/research.mjs';
 import { market } from './sim/market.mjs';
+import { abilities, ABILITIES } from './sim/abilities.mjs';
 import { intelligence, INTEL_CENTERS } from './sim/intelligence.mjs';
 
 export * from './sim/rules.mjs';
@@ -102,6 +103,7 @@ export class Simulation {
     return this.type(e).ground === false;
   }
   canSee(owner, target) {
+    if (this.hidden(target, owner)) return false;
     return (
       !this.fog ||
       target.owner === owner ||
@@ -239,6 +241,7 @@ export class Simulation {
     for (let i = 0; i < this.visible.length; i++) if (this.visible[i]) this.explored[i] = 1;
   }
   seen(e) {
+    if (this.hidden(e, this.player)) return false;
     return (
       e.owner === this.player ||
       !!this.visible[
@@ -347,6 +350,7 @@ export class Simulation {
       if (e.queue.length) this.manufacture(e, t, p);
       if (e.researching && this.researchInfo) this.advanceResearch(e, p);
       if (e.order?.kind === 'sell') this.deliver(e);
+      if (ABILITIES[e.type]) this.chargeAbility(e);
       if (INTEL_CENTERS.includes(e.type) && this.intelInfo) this.advanceIntelligence(e);
       if (DEPOTS.has(e.type) && e.stock > 0) this.refine(e, t, p);
       if (PROCESSORS.has(e.type)) this.process(e, t, p);
@@ -377,6 +381,7 @@ Object.assign(
   projectiles,
   research,
   market,
+  abilities,
   intelligence,
   power,
   economy,
