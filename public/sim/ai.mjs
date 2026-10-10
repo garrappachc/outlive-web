@@ -150,7 +150,11 @@ export const ai = {
   // nearest known enemy building; abilities are used in combat when full.
   ai_attack(ctx) {
     const { p, owned, home } = ctx;
-    for (const u of owned) if (u.autoTarget && this.ability(u)) this.activate(u);
+    for (const u of owned) {
+      if (!u.autoTarget || !this.ability(u)) continue;
+      if (u.type === 3) this.dominate(u.id, u.autoTarget.id, p.id);
+      else this.activate(u);
+    }
     const force = owned.filter(
       e => !BUILDINGS.has(e.type) && !BUILDERS.has(e.type) && !GATHERERS.has(e.type) && this.weapons(e).length && !e.order,
     );

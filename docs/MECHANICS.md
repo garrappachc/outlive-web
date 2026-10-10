@@ -193,8 +193,12 @@ buildings' Self-Repair runs the repair routine on themselves (0x4db5e0 → 0x4e2
 
 The computer uses abilities in combat once full (auto mode 0x4dc1d0).
 
-Not modelled yet: Napalm (0x4ea600), Incendiary Missile (0x4e86b0), Domination/Incubation
-(0x4e9920/0x4e9be0), Nova (0x4eb9a0), Radioactive Cloud (0x4eb120), Incinerator Beam (0x4ec700),
+Domination (0x4e9920/0x4e9d80): with a full meter (payload 0x265 = 300) the Dominator attaches
+effect 0x5a (aircraft 0x59) to an enemy unit in range; the unit changes controller (+0x44,
+0x4dcd70, refused at 150 units) for the effect's payload 0x16d ticks (150) and returns when it
+expires (0x4f0c60). The release timer's tick rate is assumed to be 5 Hz.
+
+Not modelled yet: Napalm (0x4ea600), Incendiary Missile (0x4e86b0), Incubation (0x4e9be0), Nova (0x4eb9a0), Radioactive Cloud (0x4eb120), Incinerator Beam (0x4ec700),
 Teleport (0x4e7350), Force Field (0x4d99c0), Time Bomb / Land Mine charges (0x4e8260), and the
 other placed or targeted abilities.
 

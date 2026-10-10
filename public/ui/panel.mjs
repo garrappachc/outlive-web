@@ -3,7 +3,7 @@ import { BUILDINGS } from '../simulation.mjs';
 import { $, game } from './state.mjs';
 import { notify } from './feedback.mjs';
 
-const ACTIONS = { 'spy:1': 'Open Sight', 'spy:4': 'Lock Buildings', sell: 'Sell Units', load: 'Load Unit', repairUnit: 'Repair Unit', recycle: 'Recycle Unit' };
+const ACTIONS = { 'spy:1': 'Open Sight', 'spy:4': 'Lock Buildings', sell: 'Sell Units', load: 'Load Unit', repairUnit: 'Repair Unit', recycle: 'Recycle Unit', dominate: 'Domination' };
 const twoDigits = n => String(Math.floor(n)).padStart(2, '0');
 
 export function updateReadouts() {

@@ -29,6 +29,13 @@ function hitTest(x, y) {
 function command(x, y, explicit = null) {
   if (game.exploring) return;
   if (explicit === 'sell') return sellTo(hitTest(x, y));
+  if (explicit === 'dominate') {
+    const target = hitTest(x, y),
+      result = target ? game.sim.dominate(game.selected[0], target.id) : 'Choose an enemy unit.';
+    if (result !== true) notify(result);
+    game.action = null;
+    return updateUI();
+  }
   if (explicit === 'repairUnit' || explicit === 'recycle') {
     const target = hitTest(x, y),
       result = target

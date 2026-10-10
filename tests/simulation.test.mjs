@@ -661,3 +661,19 @@ test('demolishing returns the cost as HP falls; the Recycle Facility recycles un
   assert.equal(raider.sold, true);
   assert.ok(p.credits - before > type(26).cost * 0.95);
 });
+test('domination takes an enemy unit for 150 ticks, then it returns', () => {
+  const s = duel(3, 6),
+    [dominator, tank] = s.entities;
+  s.initResearch(researchRecords);
+  assert.notEqual(s.dominate(dominator.id, tank.id), true, 'needs the research');
+  s.players[0].research.push(37);
+  assert.equal(s.dominate(dominator.id, tank.id), 'Domination is not charged.');
+  dominator.energy = s.energyMax(dominator) * 65536;
+  assert.equal(s.dominate(dominator.id, tank.id), true);
+  assert.equal(tank.owner, 0);
+  assert.equal(s.energy(dominator), 0);
+  for (let i = 0; i < 149; i++) s.slowTick();
+  assert.equal(tank.owner, 0);
+  for (let i = 0; i < 2; i++) s.slowTick();
+  assert.equal(tank.owner, 1, 'control returns');
+});

@@ -8,6 +8,7 @@ const FIXED = 65536;
 // only drains while moving. Amplifier keeps its own 0–100 meter (0x4eca10).
 export const ABILITIES = {
   2: { name: 'Nitro', research: 30, drain: 0x266, moving: true },
+  3: { name: 'Domination', research: 37, drain: 0, targeted: true },
   4: { name: 'Fast Repetition', research: 39, drain: 0x266 },
   7: { name: 'Invulnerability', research: 45, drain: 0x265 },
   10: { name: 'Stealth', research: 44, drain: 0x265 },
@@ -39,7 +40,7 @@ export const abilities = {
   // Activation needs a full meter (0x4e7f90 / 0x4e9240).
   activate(e) {
     const a = this.ability(e);
-    if (!a || e.active || this.energy(e) < this.energyMax(e)) return false;
+    if (!a || a.targeted || e.active || this.energy(e) < this.energyMax(e)) return false;
     e.active = true;
     this.sound(ON_SOUND[e.type] ?? 72, e);
     return true;
@@ -90,6 +91,40 @@ export const abilities = {
   // other players (0x4fc1c0).
   invulnerable(e) {
     return e.type === 7 && !!e.active;
+  },
+  // Domination (0x4e9920 / 0x4e9d80): a Dominator with Domination researched and a full meter
+  // takes control of an enemy unit in range (not a building; refused at 150 units, 0x4dcd70)
+  // for the effect's payload 0x16d ticks (150; 0x4f0af0 attach, 0x4f0c60 release).
+  dominate(dominatorId, targetId, owner = this.player) {
+    const d = this.entity(dominatorId),
+      u = this.entity(targetId);
+    if (!d || d.owner !== owner || d.type !== 3 || !this.researched(owner, 37))
+      return 'Select a Dominator with Domination.';
+    if (this.energy(d) < this.energyMax(d)) return 'Domination is not charged.';
+    if (!u || u.owner === owner || u.owner >= 8 || BUILDINGS.has(u.type) || u.dominatedBy !== undefined)
+      return 'Choose an enemy unit.';
+    if (!this.inRange(d, u, this.attackRange(d))) return 'Out of range.';
+    if (this.owned(owner).filter(e => !BUILDINGS.has(e.type)).length >= 150) return 'Unit limit reached.';
+    d.energy = 0;
+    u.dominatedBy = owner;
+    u.originalOwner = u.owner;
+    u.owner = owner;
+    u.dominatedUntil = this.slowCount + 150;
+    u.order = null;
+    u.path = [];
+    u.autoTarget = null;
+    this.sound(72, u);
+    return true;
+  },
+  releaseDomination(u) {
+    if (u.dominatedBy === undefined || this.slowCount < u.dominatedUntil) return;
+    u.owner = u.originalOwner;
+    delete u.dominatedBy;
+    delete u.originalOwner;
+    delete u.dominatedUntil;
+    u.order = null;
+    u.path = [];
+    u.autoTarget = null;
   },
   hidden(e, viewer) {
     return e.type === 10 && !!e.active && e.owner !== viewer;

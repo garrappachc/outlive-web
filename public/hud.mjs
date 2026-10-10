@@ -251,6 +251,11 @@ export function createHud({ manifest, load }) {
     }
     // Toggled abilities (0x4db5e0): Nitro, Invulnerability, Stealth, Quad Damage, Amplifier,
     // Fast Repetition; usable with a full meter.
+    // Domination (HOT 52) picks a target.
+    if (e.type === 3 && sim.ability(e))
+      add(hot(52), { order: 'dominate' }, undefined, {
+        disabled: sim.energy(e) < sim.energyMax(e),
+      });
     const ability = { 2: 51, 4: 138, 7: 58, 10: 63, 28: 97, 34: 98 }[e.type];
     if (ability && sim.ability(e))
       add(hot(ability), { ability: true }, undefined, {

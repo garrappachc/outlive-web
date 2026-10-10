@@ -358,6 +358,7 @@ export class Simulation {
       if (e.order?.kind === 'sell') this.deliver(e);
       if (e.order?.kind === 'board') this.board(e);
       if (ABILITIES[e.type]) this.chargeAbility(e);
+      if (e.dominatedBy !== undefined) this.releaseDomination(e);
       if (INTEL_CENTERS.includes(e.type) && this.intelInfo) this.advanceIntelligence(e);
       if (DEPOTS.has(e.type) && e.stock > 0) this.refine(e, t, p);
       if (PROCESSORS.has(e.type)) this.process(e, t, p);
