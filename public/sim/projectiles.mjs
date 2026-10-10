@@ -38,7 +38,7 @@ export const projectiles = {
     if (target.type === 26 && target.active && by !== target.owner) this.deactivate(target);
     if (victim && by !== null && by !== target.owner)
       victim.attackedAt = { x: target.x, y: target.y, tick: this.tickCount };
-    target.hp -= Math.max(1, attack - this.armorOf(target));
+    target.hp -= this.shieldAbsorb(target, Math.max(1, attack - this.armorOf(target)));
     if (target.hp > 0) return;
     // Units inside a destroyed carrier are lost with it.
     for (const id of target.passengers ?? []) {

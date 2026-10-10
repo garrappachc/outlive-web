@@ -280,6 +280,12 @@ export function createHud({ manifest, load }) {
         disabled: sim.energy(e) < sim.energyMax(e),
       });
     if (e.type === 27 && sim.researched(sim.player, 112)) add(hot(94), { order: 'energySteal' });
+    // Force Field on (HOT 107) / off (108).
+    if ([33, 34, 35].includes(e.type) && sim.researched(sim.player, 136))
+      add(hot(107), { forceField: true }, undefined, {
+        active: e.shield,
+        disabled: !e.shield && (e.energy ?? 0) < sim.type(e).ability.max * 65536,
+      });
     if (e.type === 3 && sim.researched(sim.player, 35)) add(hot(53), { order: 'incubate' });
     const ability = { 2: 51, 4: 138, 5: 55, 7: 58, 10: 63, 26: 91, 28: 97, 34: 98 }[e.type];
     if (ability && sim.ability(e))

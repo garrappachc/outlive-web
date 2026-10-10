@@ -241,8 +241,13 @@ or 0x60/0x61, smoke 0x62–0x64 on buildings.
   building (cable 0xa4, leech count +0xba), the Electro adds `leeches · u16 payload 0x224` (read as
   1280) to that grid's demand (0x4e06b0) and recharges by payload 0x26e · grid ratio / 256.
 
-Not modelled yet: Force Field (0x4d99c0), and the
-other placed or targeted abilities.
+- Force Field (Avenger/Thunder/Apocalypse, research 136; order 0x4d, 0x4d98e0, 0x415270): with a
+  full meter the shield (0x92 Apocalypse, 0x93 others) takes damage from energy before HP and drains
+  research 136's value (0.4/tick); it collapses when energy runs out. Down, the meter recharges by
+  payload 0x234, or by Advanced Force Field's value (137) once researched (0x4db5e0). The
+  Thunder's Amplifier keeps its separate 0–100 meter.
+
+Not modelled yet: the other placed or targeted abilities listed in STATUS.md.
 
 ## AI
 

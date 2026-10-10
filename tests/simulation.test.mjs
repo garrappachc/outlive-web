@@ -829,8 +829,24 @@ test('Radioactive Cloud pulses in its disc; Incinerator Beam hits for 1200; Ener
   const hq = s.add(12, 1, 25, 25),
     electro = s.add(27, 0, 22, 25);
   assert.equal(s.energySteal(electro.id, hq.id), true);
-  for (let i = 0; i < 60; i++) s.slowTick(), s.travel(electro);
+  for (let i = 0; i < 60; i++) (s.slowTick(), s.travel(electro));
   assert.equal(hq.leeches, 1);
   s.updatePower();
   assert.ok(s.players[1].demand >= 1280, 'the grid carries the stolen demand');
+});
+test('Force Field soaks damage from energy first and recharges faster with the advanced research', () => {
+  const s = duel(33, 6),
+    [avenger] = s.entities;
+  s.initResearch(researchRecords);
+  s.players[0].research.push(136);
+  avenger.energy = type(33).ability.max * 65536;
+  assert.equal(s.toggleForceField(avenger.id), true);
+  const hp = avenger.hp,
+    damage = 50 - s.armorOf(avenger);
+  s.applyDamage(avenger, 50, 1);
+  assert.equal(avenger.hp, hp, 'absorbed');
+  assert.equal(s.energy(avenger), type(33).ability.max - damage);
+  s.applyDamage(avenger, 100000, 1);
+  assert.equal(avenger.shield, false, 'collapses when energy runs out');
+  assert.ok(avenger.hp < hp);
 });

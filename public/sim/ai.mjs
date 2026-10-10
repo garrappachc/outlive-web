@@ -156,6 +156,7 @@ export const ai = {
       else if (u.type === 27) this.nova(u.id, p.id);
       else if (u.type === 9) this.incendiary(u.id, u.autoTarget, p.id);
       else if (u.type === 29) this.radioactiveCloud(u.id, u.autoTarget, p.id);
+      if ([33, 34, 35].includes(u.type) && !u.shield) this.toggleForceField(u.id, p.id);
       else if (u.type === 30) this.incineratorBeam(u.id, u.autoTarget.id, p.id);
       else this.activate(u);
     }

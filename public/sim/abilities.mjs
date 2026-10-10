@@ -47,8 +47,12 @@ export const abilities = {
     return a && this.researched(e.owner, a.research) ? a : null;
   },
   // Energy in ability units (the meter for Amplifier, 0–100).
+  // Amplifier keeps its own meter (+0xa1); everything else uses the unit energy (+0x5c).
+  energyKey(e) {
+    return ABILITIES[e.type]?.meter ? 'meter' : 'energy';
+  },
   energy(e) {
-    return (e.energy ?? 0) / FIXED;
+    return (e[this.energyKey(e)] ?? 0) / FIXED;
   },
   energyMax(e) {
     return ABILITIES[e.type]?.meter ? 100 : (this.type(e).ability?.max ?? 0);
@@ -76,16 +80,16 @@ export const abilities = {
     if (e.active) {
       if (a.moving && !e.path?.length) return;
       const drain = u32(t, a.drain);
-      if ((e.energy ?? 0) < drain) {
-        e.energy = 0;
+      if ((e[this.energyKey(e)] ?? 0) < drain) {
+        e[this.energyKey(e)] = 0;
         this.deactivate(e);
-      } else e.energy -= drain;
+      } else e[this.energyKey(e)] -= drain;
       return;
     }
     const rate = a.meter ? u32(t, 0x265) : t.ability.recharge;
-    e.energy = Math.min(
+    e[this.energyKey(e)] = Math.min(
       this.energyMax(e) * FIXED,
-      (e.energy ?? 0) + Math.floor((maint * rate) / 100),
+      (e[this.energyKey(e)] ?? 0) + Math.floor((maint * rate) / 100),
     );
   },
   // Nitro adds payload byte 0x265 to the MOVE speed index (0x4c7930, at most 15).

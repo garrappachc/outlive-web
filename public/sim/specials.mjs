@@ -213,6 +213,51 @@ export const specials = {
       i = offset - 0x265;
     return ((d[i] ?? 0) | ((d[i + 1] ?? 0) << 8) | ((d[i + 2] ?? 0) << 16) | ((d[i + 3] ?? 0) << 24)) >>> 0;
   },
+  // Force Field (Avenger, Thunder, Apocalypse; research 136; order 0x4d, 0x4d98e0, 0x415270): with
+  // a full meter the shield (0x92 on the Apocalypse, 0x93 otherwise) takes damage from the unit's
+  // energy before its HP and drains Force Field's value per tick; it collapses when energy runs
+  // out. Down, the meter recharges by payload 0x234, or by Advanced Force Field's value.
+  toggleForceField(id, owner = this.player) {
+    const e = this.entity(id);
+    if (!e || e.owner !== owner || ![33, 34, 35].includes(e.type) || !this.researched(owner, 136))
+      return 'Select a unit with Force Field.';
+    if (e.shield) {
+      e.shield = false;
+      return true;
+    }
+    if ((e.energy ?? 0) < this.type(e).ability.max * FIXED) return 'Force Field is not charged.';
+    e.shield = true;
+    this.spawnEffect(e.type === 35 ? 0x92 : 0x93, e.x, e.y);
+    return true;
+  },
+  forceFieldTick(e) {
+    if (!this.researchInfo || !this.researched(e.owner, 136)) return;
+    const t = this.type(e),
+      info = this.researchInfo;
+    if (e.shield) {
+      const drain = info.get(136).value;
+      if ((e.energy ?? 0) < drain) {
+        e.energy = 0;
+        e.shield = false;
+      } else e.energy -= drain;
+      if (this.slowCount % 6 === 0) this.spawnEffect(e.type === 35 ? 0x92 : 0x93, e.x, e.y);
+      return;
+    }
+    const rate = this.researched(e.owner, 137) ? info.get(137).value : t.ability.recharge;
+    e.energy = Math.min(t.ability.max * FIXED, (e.energy ?? 0) + Math.floor(((e.maint ?? 100) * rate) / 100));
+  },
+  // Damage first comes off the shield's energy (0x415270).
+  shieldAbsorb(e, damage) {
+    if (!e.shield) return damage;
+    const stored = Math.floor((e.energy ?? 0) / FIXED);
+    if (stored < damage) {
+      e.energy = 0;
+      e.shield = false;
+      return damage - stored;
+    }
+    e.energy -= damage * FIXED;
+    return 0;
+  },
   // Incubation (Dominator, research 35; 0x4ea220): payload 0x267 energy plants a parasite (0x5b) in
   // an Abominable; after the Abominable's payload 0x265 ticks (0x4ed1e0) it bursts and a Vampire
   // emerges for the incubating player. A camouflaged Raider only loses its disguise.
