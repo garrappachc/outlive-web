@@ -7,6 +7,7 @@ import { canvas } from './ui/canvas.mjs';
 import { loadImage, readyImage, getJSON, atlas } from './ui/assets.mjs';
 import { notify, updateNotice, clearNotice, toggleMusic } from './ui/feedback.mjs';
 import { playQueued } from './ui/audio.mjs';
+import { initSettings, speedFactor, scrollFactor } from './ui/settings.mjs';
 import {
   resize,
   watchViewportSize,
@@ -168,14 +169,14 @@ $('fullscreen').onclick = async () => {
 function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
-  const pan = (650 * dt) / game.camera.zoom;
+  const pan = (650 * dt * scrollFactor()) / game.camera.zoom;
   if (game.keys.has('ArrowLeft')) game.camera.x -= pan;
   if (game.keys.has('ArrowRight')) game.camera.x += pan;
   if (game.keys.has('ArrowUp')) game.camera.y -= pan;
   if (game.keys.has('ArrowDown')) game.camera.y += pan;
   game.camera.x = clamp(game.camera.x, 0, game.map.width * 48);
   game.camera.y = clamp(game.camera.y, 0, game.map.height * 24);
-  if (!game.exploring) game.sim.step(dt);
+  if (!game.exploring) game.sim.step(dt * speedFactor());
   playQueued();
   render();
   uiTimer += dt;
@@ -195,6 +196,14 @@ function frame(now) {
 watchViewportSize();
 initInput();
 initDialogs();
+initSettings();
+// Menu screens (Main → Single Player → Custom Map) on the 640×480 stage.
+for (const b of document.querySelectorAll('[data-go]'))
+  b.onclick = () => ($('stage').dataset.screen = b.dataset.go);
+const fitStage = () =>
+  $('stage').style.setProperty('--s', Math.min(innerWidth / 640, innerHeight / 480));
+addEventListener('resize', fitStage);
+fitStage();
 $('music-menu').onclick = toggleMusic;
 $('music-battle').onclick = toggleMusic;
 

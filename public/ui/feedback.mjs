@@ -24,6 +24,7 @@ export function clearNotice() {
 const soundtrack = new Audio();
 soundtrack.loop = true;
 soundtrack.volume = 0.24;
+export const setMusicVolume = v => (soundtrack.volume = v);
 let musicOn = false;
 
 export async function toggleMusic() {

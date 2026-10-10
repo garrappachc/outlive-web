@@ -11,6 +11,10 @@ try {
     if (msg.type() === 'error') errors.push(msg.text());
   });
   await page.goto('http://127.0.0.1:3030');
+  // Menu screens: Main → Single Player → Custom Map (buttons carry data-go).
+  const go = (from, to) => page.locator(`section[data-screen="${from}"] [data-go="${to}"]`).click();
+  await go('main', 'single');
+  await go('single', 'custom');
   await page.locator('#play:not([disabled])').waitFor();
   await fs.mkdir('artifacts', { recursive: true });
   await page.screenshot({ path: 'artifacts/menu.png' });
@@ -46,10 +50,12 @@ try {
   assert.equal(await page.evaluate(() => outlive.simulation.paused), true);
   await page.screenshot({ path: 'artifacts/battle.png' });
   await page.locator('#back').click();
+  await go('custom', 'single');
   await page.locator('#resume').click();
   await page.locator('#battle:not(.hidden)').waitFor();
   await menu();
   await page.locator('#back').click();
+  await go('single', 'main');
   await page.locator('#reference').click();
   assert.ok((await page.locator('.unit-card').count()) > 40);
   await page.locator('#unit-filter').fill('Rocket Launcher');
@@ -62,6 +68,8 @@ try {
   await page.locator('#unit-filter').fill('Chopper');
   assert.match(await page.locator('.weapon-detail').nth(1).textContent(), /requires research #41/);
   await page.locator('#reference-dialog [data-close]').click();
+  await go('main', 'single');
+  await go('single', 'custom');
   await page.locator('#map-select').selectOption('forest-map');
   await page.locator('#play:not([disabled])').waitFor();
   await page.locator('#explore').click();

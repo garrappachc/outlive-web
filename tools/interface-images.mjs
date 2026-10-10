@@ -43,7 +43,9 @@ export function parseInterface(buffer) {
     p += bytes;
     tiles += count;
   }
-  if (tiles !== tileCount || p + spriteCount * 20 + size !== buffer.length)
+  // Full-screen TELA sections carry no sprites and a stale size field.
+  const end = spriteCount ? p + spriteCount * 20 + size : p;
+  if (tiles !== tileCount || end !== buffer.length)
     throw new Error('Invalid interface payload size');
   const sprites = Array.from({ length: spriteCount }, (_, id) => {
     const a = p + id * 20,
@@ -66,7 +68,8 @@ export function parseInterface(buffer) {
 
 export async function extractInterfaces(byName, write) {
   const result = {};
-  for (const key of ['GRAPH_INT_HUM_640', 'GRAPH_INT_ROB_640', 'GRAPH_MENU', 'GRAPH_MENU_TELA_1']) {
+  const screens = Array.from({ length: 19 }, (_, i) => `GRAPH_MENU_TELA_${i + 1}`);
+  for (const key of ['GRAPH_INT_HUM_640', 'GRAPH_INT_ROB_640', 'GRAPH_MENU', ...screens]) {
     const bytes = byName.get(`[${key}]`);
     if (!bytes) continue;
     let parsed;

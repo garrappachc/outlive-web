@@ -8,43 +8,68 @@
   </head>
   <body>
     <main id="menu" class="screen">
-      <div class="menu-art"></div>
-      <div class="menu-shade"></div>
-      <section class="menu-content">
-        <p class="eyebrow">CONTINUUM ENTERTAINMENT · 2001</p>
-        <h1>OUTLIVE</h1>
-        <p class="subtitle">THE FUTURE IS A BATTLEFIELD</p>
-        <div class="setup panel">
-          <div class="panel-heading"><span>SKIRMISH COMMAND</span><span class="light"></span></div>
-          <label for="map-select">Battlefield</label
-          ><select id="map-select" disabled>
-            <option>Reading installation…</option>
-          </select>
-          <div id="map-details" class="muted"></div>
-          <p id="map-description"></p>
-          <label for="army-select">Your army</label
-          ><select id="army-select"></select>
-          <div class="options">
-            <label><input id="ai-option" type="checkbox" checked /> Computer opponents</label
-            ><label><input id="fog-option" type="checkbox" checked /> Fog of war</label>
+      <!-- 640×480 stage on the original menu background; buttons sit at their HOT_MENU positions. -->
+      <div id="stage" data-screen="main">
+        <div class="menu-panel"></div>
+        <section class="menu-screen" data-screen="main">
+          <h2 class="menu-title">Outlive</h2>
+          <button class="menu-wide" data-go="single" style="left: 240px; top: 154px">
+            Single Player
+          </button>
+          <button class="menu-wide" disabled style="left: 240px; top: 189px">Multiplayer</button>
+          <button class="menu-wide" disabled style="left: 240px; top: 224px">
+            Campaign Editor
+          </button>
+          <button class="menu-wide" id="settings-menu" style="left: 240px; top: 259px">
+            Options
+          </button>
+          <button class="menu-wide" id="reference" style="left: 240px; top: 294px">
+            Unit Reference
+          </button>
+          <button class="menu-small" id="status-open" style="left: 358px; top: 363px">About</button>
+        </section>
+        <section class="menu-screen" data-screen="single">
+          <h2 class="menu-title">Single Player</h2>
+          <button class="menu-wide" disabled style="left: 240px; top: 154px">Human Campaign</button>
+          <button class="menu-wide" disabled style="left: 240px; top: 189px">Robot Campaign</button>
+          <button class="menu-wide" disabled style="left: 240px; top: 224px">
+            Cooperative Campaign
+          </button>
+          <button class="menu-wide" data-go="custom" style="left: 240px; top: 259px">
+            Custom Map
+          </button>
+          <button class="menu-wide" id="resume" disabled style="left: 240px; top: 294px">
+            Load Game
+          </button>
+          <button class="menu-small" data-go="main" style="left: 358px; top: 363px">
+            Previous
+          </button>
+        </section>
+        <section class="menu-screen" data-screen="custom">
+          <h2 class="menu-title">Custom Map</h2>
+          <div class="menu-form">
+            <label for="map-select">Maps</label
+            ><select id="map-select" disabled>
+              <option>Reading installation…</option>
+            </select>
+            <div id="map-details"></div>
+            <p id="map-description"></p>
+            <label for="army-select">Your army</label
+            ><select id="army-select"></select>
+            <label><input id="ai-option" type="checkbox" checked /> Computer opponents</label>
+            <label><input id="fog-option" type="checkbox" checked /> Fog of war</label>
           </div>
-          <button id="play" class="primary" disabled>Enter battlefield <span>→</span></button>
-          <div class="menu-buttons">
-            <button id="explore" disabled>Explore map</button
-            ><button id="resume" disabled>Load saved game</button>
-          </div>
-        </div>
-        <div class="menu-links">
-          <button id="reference">Unit reference</button><button id="status-open">Port status</button
-          ><button id="music-menu">Music: off</button>
-        </div>
-        <p class="version">
-          WORK IN PROGRESS · Original assets and recovered skirmish rules.<br />Campaign scripts and
-          full gameplay parity are not implemented.
-        </p>
+          <button class="menu-small" id="explore" disabled style="left: 439px; top: 336px">
+            Explore
+          </button>
+          <button class="menu-small" id="play" disabled style="left: 439px; top: 365px">Ok</button>
+          <button class="menu-small" data-go="single" style="left: 439px; top: 394px">
+            Previous
+          </button>
+        </section>
         <p id="loading-status" role="status">Loading recovered game data…</p>
-      </section>
-      <div class="art-credit">ORIGINAL OUTLIVE ARTWORK</div>
+        <button id="music-menu" class="menu-corner">Music: off</button>
+      </div>
     </main>
     <main id="battle" class="screen hidden">
       <header class="toolbar">
@@ -55,8 +80,9 @@
           ><span>Army <b id="army-count">0</b></span
           ><span id="time">00:00</span>
         </div>
-        <button id="pause">Pause</button><button id="save">Save</button
-        ><button id="music-battle">♫</button><button id="fullscreen" title="Fullscreen">⛶</button>
+        <button id="pause">Pause</button><button id="options-battle">Options</button
+        ><button id="save">Save</button><button id="music-battle">♫</button
+        ><button id="fullscreen" title="Fullscreen">⛶</button>
       </header>
       <div id="viewport">
         <canvas
@@ -69,6 +95,32 @@
         <div id="result" class="hidden"></div>
       </div>
     </main>
+    <dialog id="options-dialog">
+      <div class="dialog-head">
+        <h2>Options</h2>
+        <button data-close>Close ×</button>
+      </div>
+      <form id="options-form" class="options-form" method="dialog">
+        <label
+          >Game speed <input name="speed" type="range" min="0" max="4" step="1" /><output></output
+        ></label>
+        <label
+          >Scroll speed
+          <input name="scroll" type="range" min="1" max="10" step="1" /><output></output
+        ></label>
+        <label
+          >Music volume
+          <input name="music" type="range" min="0" max="100" step="5" /><output></output
+        ></label>
+        <label
+          >Sound effects
+          <input name="effects" type="range" min="0" max="100" step="5" /><output></output
+        ></label>
+        <label
+          >Voices <input name="voices" type="range" min="0" max="100" step="5" /><output></output
+        ></label>
+      </form>
+    </dialog>
     <dialog id="reference-dialog">
       <div class="dialog-head">
         <h2>Original unit reference</h2>

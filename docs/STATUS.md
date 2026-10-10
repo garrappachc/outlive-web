@@ -25,7 +25,7 @@ Current scope is skirmish: **campaign work is deferred at the user's request**.
 
 ## Recovered from the gameplay executable
 
-See [MECHANICS.md](MECHANICS.md) for addresses and formulas. Now implemented from native code: 15 Hz simulation with a 5 Hz economy/state tick; MOVE-table movement timing; GUARD_MSK range and sight discs; firing delays in ticks; damage − armor (min 1) with maintenance scaling; pro-rata construction payment and stalls; production time and power/HP efficiency; power grids by sight-range connectivity; extractor/processor yield from mine richness, gatherer capacity/unload rates, refinery 40 ore per credit; unit upkeep; native sprite origins and shadows; terrain passability (water/cliff) and high ground (uphill −25%); straight-line pathing with search fallback, turn-before-move and cell reservation; projectile flight, splash/cone impacts, impact and death effects; positional weapon/effect sounds and unit voices; the research tree with laboratory progress, Auto-Research, button gating and upgrade effects; the shared vehicle Market; espionage missions, viruses and their effects; ability energy with Nitro, Fast Repetition, Invulnerability, Stealth, Quad Damage and Amplifier; Transporter/Twister loading. Visual placement was checked against the original running under Wine on Duel.
+See [MECHANICS.md](MECHANICS.md) for addresses and formulas. Now implemented from native code: 15 Hz simulation with a 5 Hz economy/state tick; MOVE-table movement timing; GUARD_MSK range and sight discs; firing delays in ticks; damage − armor (min 1) with maintenance scaling; pro-rata construction payment and stalls; production time and power/HP efficiency; power grids by sight-range connectivity; extractor/processor yield from mine richness, gatherer capacity/unload rates, refinery 40 ore per credit; unit upkeep; native sprite origins and shadows; terrain passability (water/cliff) and high ground (uphill −25%); straight-line pathing with search fallback, turn-before-move and cell reservation; projectile flight, splash/cone impacts, impact and death effects; positional weapon/effect sounds and unit voices; the research tree with laboratory progress, Auto-Research, button gating and upgrade effects; the shared vehicle Market; espionage missions, viruses and their effects; ability energy with Nitro, Fast Repetition, Invulnerability, Stealth, Quad Damage and Amplifier; Transporter/Twister loading. Main menu on the original background with native HOT_MENU buttons (Main, Single Player, Custom Map) and an Options dialog (native game-speed table, scroll speed, volumes). Visual placement was checked against the original running under Wine on Duel.
 
 ## Still provisional
 
@@ -56,5 +56,5 @@ The search fallback is our own A* (native node budget not mirrored), wind fixed 
 
 ## Next fidelity work
 
-1. Special abilities, native AI, main menu and settings.
+1. Remaining special abilities, native AI, the animated menu frame (GRAPH_MENU tiles 1804+ placed by code), credits (CREDITS_INFO).
 2. Resume campaigns only when requested.
