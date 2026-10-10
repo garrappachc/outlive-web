@@ -10,7 +10,13 @@ import {
   sha256,
 } from './archive.mjs';
 import { parseMap, parseTerrain } from './maps.mjs';
-import { parseStringTable, parseUnitMetadata, parseResearch, parseMarket } from './metadata.mjs';
+import {
+  parseStringTable,
+  parseUnitMetadata,
+  parseResearch,
+  parseMarket,
+  parseIntelligence,
+} from './metadata.mjs';
 import { encodePNG } from './png.mjs';
 import { parseSubpalettes, composeAtlas, spriteSpans, teamColors } from './unit-images.mjs';
 import { extractInterfaces, parseHud, parseInterface } from './interface-images.mjs';
@@ -65,6 +71,7 @@ const units = parseUnitMetadata(byName.get('[INFOTIPO]'));
 await json('units.json', units);
 await json('research.json', parseResearch(byName.get('[RESEARCH]')));
 await json('market.json', parseMarket(byName.get('[MARKET]')));
+await json('intelligence.json', parseIntelligence(byName.get('[INTELLIGENCE]')));
 for (const name of ['STRING', 'HELP', 'HELP_KEY', 'STRING_MENU', 'MAPED_STRING'])
   await json(`${name.toLowerCase()}.json`, parseStringTable(byName.get(`[${name}]`)));
 

@@ -142,6 +142,30 @@ interval (4/6/8 refreshes). One market is shared by all players.
   (`(curve[step] − 20) · max(10, HP%) · cost / 10000 + noise`, with pending sales counted in the
   step), paid when it reaches the Market; demand +1 (cheaper).
 
+## Intelligence
+
+INTELLIGENCE (0x480fc0): virus build time 225, virus cost 250, spy retraining 75, lock time 300,
+monitor time 300, lock radius 3, sight radius 7, capture chance 50%; per mission (human 0–5,
+robot 6–11: Steal Information, Open Sight, Steal Research, Monitor Player, Lock Buildings, ICBM)
+spy time (150/150/600/600/900/75; robots 0), cost (credits 100/250/750/750/1000/1000; robots
+viruses 1/1/3/3/4/4) and base success (75/100/40/40/40/25; robots 100/100/40/40/40/25).
+
+- Success 0x482410: `base · intel · counter / 10000`, where intel is the highest researched
+  Intelligence level's value (130–250, else 100) and counter the target's Counter-Intelligence
+  value (88–40) while its intelligence building runs, else 100. Open Sight and ICBM use
+  `base · intel / 100`; Lock Buildings takes the lowest chance among the region's owners; stealing
+  from an ally always succeeds. The roll (0x47fa40) draws from a shuffled per-player deck with a
+  streak breaker; capture is `random(101) < 50` for the four spy missions that can be caught.
+- Building tick 0x4efed0 (5 Hz): missions, virus creation and retraining progress by
+  `efficiency · 100 / time` up to 25600. Robot virus missions resolve at once.
+- Effects 0x484800: Steal Information reports the target; Open Sight reveals a radius-7 disc
+  (radar effect 0x54); Steal Research copies one research of the same race the spy lacks (0x508140);
+  Monitor Player shows all the target's units for 300 ticks; Lock Buildings paralyses non-allied
+  buildings except intelligence centres within radius 3 for 300 ticks (+0x85, 0x486ab0). A
+  captured human spy must be retrained.
+
+Not modelled: the shuffled success deck (a plain roll is used), ICBM missions.
+
 ## Sounds
 
 - Positional player 0x501f40 (cell coordinates): distance `d = max(|dx|, |dy|)` from the screen

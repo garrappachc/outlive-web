@@ -70,6 +70,7 @@ async function enter(explore = false, saved = null) {
       rangeMask: game.rangeMask,
       research: game.research,
       market: game.market,
+      intelligence: game.intelligence,
       seed: (Math.random() * 2 ** 32) >>> 0,
     });
     if (saved) game.sim.load(JSON.parse(saved).state);
@@ -198,17 +199,25 @@ $('music-menu').onclick = toggleMusic;
 $('music-battle').onclick = toggleMusic;
 
 try {
-  [game.manifest, game.types, game.research, game.market, game.help, game.rangeMask] =
-    await Promise.all([
-      getJSON('/assets/manifest.json'),
-      getJSON('/assets/units.json'),
-      getJSON('/assets/research.json'),
-      getJSON('/assets/market.json'),
-      getJSON('/assets/help.json'),
-      fetch('/assets/raw/GUARD_MSK.bin')
-        .then(r => r.arrayBuffer())
-        .then(b => new Uint8Array(b, 0, 16384)),
-    ]);
+  [
+    game.manifest,
+    game.types,
+    game.research,
+    game.market,
+    game.intelligence,
+    game.help,
+    game.rangeMask,
+  ] = await Promise.all([
+    getJSON('/assets/manifest.json'),
+    getJSON('/assets/units.json'),
+    getJSON('/assets/research.json'),
+    getJSON('/assets/market.json'),
+    getJSON('/assets/intelligence.json'),
+    getJSON('/assets/help.json'),
+    fetch('/assets/raw/GUARD_MSK.bin')
+      .then(r => r.arrayBuffer())
+      .then(b => new Uint8Array(b, 0, 16384)),
+  ]);
   game.hud = createHud({ manifest: game.manifest, load: loadImage });
   await game.hud.init();
   $('map-select').replaceChildren(

@@ -561,3 +561,44 @@ test('the market draws researched vehicles, prices follow demand, sold vehicles 
   assert.equal(p.credits - before, quote);
   assert.equal(s.market.demand[type], 0);
 });
+const intelData = JSON.parse(
+  fs.readFileSync(new URL('../public/assets/intelligence.json', import.meta.url)),
+);
+test('spy missions cost credits, take their time and apply native effects', () => {
+  const map = fixture();
+  map.objects = [
+    { type: 21, owner: 0, x: 8, y: 8 },
+    { type: 23, owner: 0, x: 14, y: 8 },
+    { type: 19, owner: 1, x: 22, y: 22 },
+  ];
+  const s = new Simulation(map, types, {
+      ai: false,
+      rangeMask,
+      research: researchRecords,
+      intelligence: intelData,
+      seed: 3,
+    }),
+    [center, , lab] = s.entities,
+    p = s.players[0],
+    steal = intelData.missions[2];
+  assert.equal(s.missionChance(0, 2, 1), steal.chance, 'no intelligence research: base chance');
+  p.research.push(65);
+  assert.equal(s.missionChance(0, 2, 1), Math.floor((steal.chance * 130) / 100));
+  assert.equal(s.startMission(center.id, 2, 0), "Can't spy yourself");
+  const credits = p.credits;
+  assert.equal(s.startMission(center.id, 2, 1), true);
+  assert.equal(p.credits, credits - steal.cost);
+  center.spy.success = true;
+  center.spy.captured = false;
+  s.players[1].research.push(19);
+  for (let i = 0; i < steal.time - 1; i++) s.advanceIntelligence(center);
+  assert.ok(center.spy, 'still under way');
+  s.advanceIntelligence(center);
+  assert.equal(center.spy, null);
+  assert.ok(s.researched(0, 19), 'stole the Flamethrower research');
+
+  assert.equal(s.startMission(center.id, 4, null, { x: 22, y: 22 }), true);
+  Object.assign(center.spy, { success: true, captured: false });
+  for (let i = 0; i < intelData.missions[4].time; i++) s.advanceIntelligence(center);
+  assert.ok(s.locked(lab), 'Lock Buildings paralyses buildings in the region');
+});

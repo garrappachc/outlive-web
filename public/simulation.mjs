@@ -24,6 +24,7 @@ import { save } from './sim/save.mjs';
 import { projectiles } from './sim/projectiles.mjs';
 import { research } from './sim/research.mjs';
 import { market } from './sim/market.mjs';
+import { intelligence, INTEL_CENTERS } from './sim/intelligence.mjs';
 
 export * from './sim/rules.mjs';
 export { findPath } from './sim/pathfinding.mjs';
@@ -40,6 +41,7 @@ export class Simulation {
       rangeMask = null,
       research = null,
       market = null,
+      intelligence = null,
       seed = 1,
     } = {},
   ) {
@@ -87,6 +89,7 @@ export class Simulation {
     }
     if (research) this.initResearch(research);
     if (market) this.initMarket(market);
+    if (intelligence) this.initIntelligence(intelligence);
     this.buildTerrain();
     this.refreshObstacles();
     this.refreshFog();
@@ -219,6 +222,20 @@ export class Simulation {
           for (let x = Math.max(0, cx - r); x <= Math.min(this.map.width - 1, cx + r); x++)
             if (this.inRange(e, { x, y }, r)) this.visible[y * this.map.width + x] = 1;
       }
+    if (this.fog && this.intelInfo)
+      for (const c of this.intelVision(this.player))
+        for (
+          let y = Math.max(0, Math.round(c.y - c.r));
+          y <= Math.min(this.map.height - 1, c.y + c.r);
+          y++
+        )
+          for (
+            let x = Math.max(0, Math.round(c.x - c.r));
+            x <= Math.min(this.map.width - 1, c.x + c.r);
+            x++
+          )
+            if ((x - c.x) ** 2 + (y - c.y) ** 2 <= c.r * c.r)
+              this.visible[y * this.map.width + x] = 1;
     for (let i = 0; i < this.visible.length; i++) if (this.visible[i]) this.explored[i] = 1;
   }
   seen(e) {
@@ -263,7 +280,7 @@ export class Simulation {
       if (e.hp <= 0 || e.owner === 8) continue;
       e.cooldowns = e.cooldowns.map(c => Math.max(0, c - 1));
       this.turn(e);
-      if (e.progress < 1) continue;
+      if (e.progress < 1 || this.locked(e)) continue;
       const t = this.type(e),
         order = e.order,
         target = order?.targetId ? this.entity(order.targetId) : null;
@@ -326,9 +343,11 @@ export class Simulation {
           e,
           n => this.canAttack(e, n) && this.inRange(e, n, t.sightRange) && this.canSee(e.owner, n),
         );
+      if (BUILDINGS.has(e.type) && this.locked(e)) continue;
       if (e.queue.length) this.manufacture(e, t, p);
       if (e.researching && this.researchInfo) this.advanceResearch(e, p);
       if (e.order?.kind === 'sell') this.deliver(e);
+      if (INTEL_CENTERS.includes(e.type) && this.intelInfo) this.advanceIntelligence(e);
       if (DEPOTS.has(e.type) && e.stock > 0) this.refine(e, t, p);
       if (PROCESSORS.has(e.type)) this.process(e, t, p);
       if (e.order?.kind === 'construct') this.startConstruction(e, p);
@@ -358,6 +377,7 @@ Object.assign(
   projectiles,
   research,
   market,
+  intelligence,
   power,
   economy,
   ai,

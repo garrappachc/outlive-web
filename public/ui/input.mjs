@@ -29,6 +29,7 @@ function hitTest(x, y) {
 function command(x, y, explicit = null) {
   if (game.exploring) return;
   if (explicit === 'sell') return sellTo(hitTest(x, y));
+  if (explicit?.startsWith('spy:')) return spyAt(Number(explicit.slice(4)), cellAt(x, y));
   const target = hitTest(x, y),
     cell = cellAt(x, y),
     own = game.selected.map(id => game.sim.entity(id)).filter(e => e?.owner === game.sim.player);
@@ -67,6 +68,15 @@ function sellTo(target) {
   const result = target ? game.sim.sell(target.id, game.selected[0]) : 'Choose a vehicle to sell.';
   if (result !== true) notify(result);
   else voice('order');
+  updateUI();
+}
+
+// Open Sight / Lock Buildings: the clicked region is the mission's target.
+function spyAt(mission, cell) {
+  const at = { x: Math.round(cell.x), y: Math.round(cell.y) },
+    result = game.sim.startMission(game.selected[0], mission, null, at);
+  if (result !== true) notify(result);
+  game.action = null;
   updateUI();
 }
 
@@ -112,6 +122,16 @@ function runHud(r) {
   if (r.stopResearch && e) game.sim.stopResearch(e.id);
   if ('buy' in r && e) {
     const result = game.sim.buy(e.id, r.buy);
+    if (result !== true) notify(result);
+  }
+  if ('spy' in r && e) {
+    const result = game.sim.startMission(e.id, r.spy, r.target);
+    if (result !== true) notify(result);
+    game.hudMenu = null;
+  }
+  if (r.cancelSpy && e) game.sim.cancelMission(e);
+  if (r.createVirus && e) {
+    const result = game.sim.createVirus(e.id);
     if (result !== true) notify(result);
   }
   if (r.cancelSales)

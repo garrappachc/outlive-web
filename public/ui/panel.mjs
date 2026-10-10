@@ -3,6 +3,7 @@ import { BUILDINGS } from '../simulation.mjs';
 import { $, game } from './state.mjs';
 import { notify } from './feedback.mjs';
 
+const ACTIONS = { 'spy:1': 'Open Sight', 'spy:4': 'Lock Buildings', sell: 'Sell Units' };
 const twoDigits = n => String(Math.floor(n)).padStart(2, '0');
 
 export function updateReadouts() {
@@ -29,7 +30,7 @@ export function updateUI() {
     : game.placement
       ? `PLACE ${sim.types.get(game.placement.type).name.toUpperCase()} · Right-click to cancel`
       : game.action
-        ? `${game.action.toUpperCase()} · Select a destination`
+        ? `${(ACTIONS[game.action] ?? game.action).toUpperCase()} · Select a target`
         : sim.paused
           ? 'PAUSED'
           : '';

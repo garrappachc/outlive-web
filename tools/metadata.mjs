@@ -172,3 +172,24 @@ export function parseMarket(buffer) {
     decayEvery: table(3),
   };
 }
+// Native loader 0x480fc0: spy retraining time, building lock time, monitor time, virus build
+// time, virus cost, lock radius, sight radius, capture chance (%), then per mission (human 0–5,
+// robot 6–11: steal information, open sight, steal research, monitor, lock buildings, ICBM)
+// the spy time, the cost (credits for humans, viruses for robots) and the base success (%).
+export function parseIntelligence(buffer) {
+  const ints = i => buffer.readInt32LE(i * 4),
+    count = ints(8),
+    table = k => Array.from({ length: count }, (_, i) => ints(9 + k * count + i));
+  const [time, cost, chance] = [table(0), table(1), table(2)];
+  return {
+    virusTime: ints(0),
+    virusCost: ints(1),
+    trainingTime: ints(2),
+    lockTime: ints(3),
+    monitorTime: ints(4),
+    lockRadius: ints(5),
+    sightRadius: ints(6),
+    captureChance: ints(7),
+    missions: time.map((t, i) => ({ time: t, cost: cost[i], chance: chance[i] })),
+  };
+}

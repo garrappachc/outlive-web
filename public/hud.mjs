@@ -178,6 +178,30 @@ export function createHud({ manifest, load }) {
         add(hot(139), { cancelSales: true });
       return list;
     }
+    if ([21, 46].includes(e.type) && sim.intelInfo && e.progress >= 1) {
+      // Intelligence (HOT 140–145 human spies, 146–151 robot viruses; players 159…).
+      const first = side === 'rob' ? 146 : 140;
+      if (menu?.startsWith('spy:')) {
+        const mission = Number(menu.slice(4));
+        sim.players.forEach((p, k) => {
+          if (k === sim.player || p.defeated) return;
+          add({ ...hot(159), i: 159, x: hot(159).x + k * 23 }, { spy: mission, target: k }, null, {
+            label: String(k + 1),
+            tip: `${p.name || `Player ${k + 1}`}: ${sim.missionChance(sim.player, mission, k)}%`,
+          });
+        });
+        add(hot(155), { menu: null });
+        return list;
+      }
+      if (e.spy) add(hot(154), { cancelSpy: true });
+      else
+        for (let m = 0; m < 5; m++)
+          add(hot(first + m), [1, 4].includes(m) ? { order: `spy:${m}` } : { menu: `spy:${m}` });
+      if (e.type === 46 && !e.spy) add(hot(152), { createVirus: true });
+      add({ ...hot(440), x: 482, y: 400 }, { menu: 'research:' });
+      add(hot(491), { autoResearch: true }, undefined, { active: e.autoResearch });
+      return list;
+    }
     const options = sim.researchOptions(e);
     if (options.length) {
       if (menu?.startsWith('research')) {
@@ -271,6 +295,11 @@ export function createHud({ manifest, load }) {
       text(ctx, `${Math.ceil(e.hp)}/${e.maxHp}`, 216, 440, 0, 'center');
       if (!state.isBuilding(e)) text(ctx, `Maintenance ${e.maint ?? 100}%`, 186, 452);
       if (e.progress < 1) text(ctx, `${Math.floor(e.progress * 100)}%`, 290, 426, 0, 'center');
+      if (e.spy) {
+        const left = 100 - Math.floor(e.spy.progress / 256);
+        text(ctx, `Espionage Time Remaining ${left}%`, 290, 382, 0, 'center');
+      }
+      if (e.type === 46) text(ctx, `Viruses Available ${e.viruses ?? 0}`, 290, 394, 0, 'center');
       if (e.researching) {
         const r = state.sim.researchInfo.get(e.researching.id),
           done = state.sim.researchPaid(e.owner, r.id) / r.cost;
@@ -294,7 +323,10 @@ export function createHud({ manifest, load }) {
           ctx.fillStyle = '#ffffff22';
           ctx.fillRect(b.h.x, b.h.y, b.h.w, b.h.h);
         }
-        text(ctx, b.label, b.h.x + 2, b.h.y + 2);
+        if (b.h.tiles[0] >= 0) {
+          drawTile(ctx, b.h.tiles[hover === b ? 1 : 0], b.h.x, b.h.y);
+          text(ctx, b.label, b.h.x + b.h.w / 2, b.h.y + 5, 0, 'center');
+        } else text(ctx, b.label, b.h.x + 2, b.h.y + 2);
         continue;
       }
       const active = b.active || (state.action && b.run.order === state.action),
