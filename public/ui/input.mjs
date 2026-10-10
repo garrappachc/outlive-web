@@ -210,6 +210,8 @@ function runHud(r) {
   }
   if (r.cancelSpy && e) game.sim.cancelMission(e);
   if (r.demolish && e) game.sim.demolish(e.id);
+  if (r.corrosiveGas)
+    for (const id of game.selected) if (game.sim.entity(id)?.type === 11) game.sim.corrosiveGas(id);
   if (r.forceField)
     for (const id of game.selected) if ([33, 34, 35].includes(game.sim.entity(id)?.type)) game.sim.toggleForceField(id);
   if (r.nova)

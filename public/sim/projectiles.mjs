@@ -46,11 +46,7 @@ export const projectiles = {
       victim.attackedAt = { x: target.x, y: target.y, tick: this.tickCount };
     target.hp -= this.shieldAbsorb(target, Math.max(1, attack - this.armorOf(target)));
     if (target.hp > 0) return;
-    // Units inside a destroyed carrier are lost with it.
-    for (const id of target.passengers ?? []) {
-      const u = this.entities.find(c => c.id === id);
-      if (u) u.hp = 0;
-    }
+    this.onDeath(target);
     for (const effect of this.deathEffects(target)) this.spawnEffect(effect, target.x, target.y);
     if (target.owner === this.player) this.notify(`${this.type(target).name} lost.`);
     this.refreshObstacles();

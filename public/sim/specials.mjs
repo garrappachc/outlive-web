@@ -147,13 +147,61 @@ export const specials = {
     if (!this.clouds?.length) return;
     this.clouds = this.clouds.filter(c => {
       for (const v of this.entities) {
-        if (v.hp <= 0 || v.carriedBy || v.type >= 0xf4 && v.type <= 0xfe) continue;
+        if (v.hp <= 0 || v.carriedBy || (v.type >= 0xf4 && v.type <= 0xfe)) continue;
+        if (c.gas) {
+          // Corrosive Gas (0x5d): the 3×3 cells, ground and air alike, Vampires spared.
+          if (v.type === VAMPIRE || Math.abs(Math.round(v.x) - c.x) > 1 || Math.abs(Math.round(v.y) - c.y) > 1)
+            continue;
+          this.applyDamage(v, c.attack, c.owner);
+          continue;
+        }
         if (!this.inRange(c, v, c.radius)) continue;
         const weight = BUILDINGS.has(v.type) ? 3000 : this.type(v).weight || 3000;
         this.applyDamage(v, Math.floor((c.attack * weight) / 3000), c.owner);
       }
       return --c.ticks > 0;
     });
+  },
+  // Death handler 0x403c50: a Transporter's cargo dies with it unless Eject System (33) sets it
+  // down (0x4e7860); a Vampire with Corrosive Gas (36) leaves gas 0x5d of payload 0x265 attack
+  // for payload 0x267 pulses.
+  onDeath(e) {
+    if (e.passengers?.length) {
+      const eject = e.type === 8 && this.researched(e.owner, 33);
+      for (const id of [...e.passengers]) {
+        const u = this.entities.find(c => c.id === id);
+        if (!u) continue;
+        const spot = eject && this.freeCellNear(e.x, e.y);
+        if (spot) {
+          delete u.carriedBy;
+          Object.assign(u, { x: spot.x, y: spot.y, path: [], order: null });
+        } else u.hp = 0;
+      }
+      e.passengers = [];
+      this.refreshUnitCells();
+    }
+    if (e.type === VAMPIRE && this.researched(e.owner, 36)) {
+      const t = this.type(e);
+      (this.clouds ??= []).push({
+        owner: e.owner,
+        x: Math.round(e.x),
+        y: Math.round(e.y),
+        attack: word(t, 0x265),
+        ticks: word(t, 0x267),
+        gas: true,
+      });
+      this.spawnEffect(0x5d, e.x, e.y);
+    }
+  },
+  // Corrosive Gas order (';', state 0x4e): the Vampire bursts on purpose (0x417670).
+  corrosiveGas(vampireId, owner = this.player) {
+    const e = this.entity(vampireId);
+    if (!e || e.owner !== owner || e.type !== VAMPIRE || !this.researched(owner, 36))
+      return 'Select a Vampire with Corrosive Gas.';
+    e.hp = 0;
+    for (const fx of this.deathEffects(e)) this.spawnEffect(fx, e.x, e.y);
+    this.onDeath(e);
+    return true;
   },
   // Incinerator Beam (Incinerator, research 119; 0x4ec410): a full meter fires 0xa6 at a ground
   // unit or building with payload 0x269 attack (1200).

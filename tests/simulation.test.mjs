@@ -898,3 +898,22 @@ test('a Morpher turns into five Freeze Devices that paralyse an enemy unit', () 
   assert.equal(tank.hp, hp, 'no damage');
   assert.ok(s.locked(tank), 'paralysed');
 });
+test('Eject System sets cargo down; a Vampire with Corrosive Gas leaves a damaging cloud', () => {
+  const s = duel(8, 6),
+    [carrier, tank] = s.entities;
+  s.initResearch(researchRecords);
+  const passenger = s.add(0, 0, 3, 3);
+  carrier.passengers = [passenger.id];
+  passenger.carriedBy = carrier.id;
+  s.players[0].research.push(33, 36);
+  s.applyDamage(carrier, 100000, 1);
+  assert.ok(passenger.hp > 0 && passenger.carriedBy === undefined, 'ejected');
+
+  const vampire = s.add(11, 0, tank.x, tank.y - 1);
+  Object.assign(tank, { order: { kind: 'hold' }, path: [] });
+  assert.equal(s.corrosiveGas(vampire.id), true);
+  const hp = tank.hp;
+  assert.equal(s.clouds.at(-1).ticks, 60);
+  s.cloudTick();
+  assert.equal(hp - tank.hp, Math.max(1, 25 - s.armorOf(tank)), 'one pulse');
+});

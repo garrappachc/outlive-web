@@ -257,6 +257,11 @@ or 0x60/0x61, smoke 0x62–0x64 on buildings.
   with land mines at 100 per player (+0xdcb2). An enemy ground unit stepping on one is paralysed
   (+0x85) for research 107's value (80 ticks), with no damage.
 
+- Death handler 0x403c50: a Transporter's cargo dies with it unless Eject System (33) sets it down
+  (0x4e7860). A Vampire with Corrosive Gas (36) leaves gas 0x5d (payload 0x265 = 25 attack, payload
+  0x267 = 60 pulses) on the 3×3 cells, hitting ground and air but sparing Vampires; the order ';'
+  (state 0x4e, 0x417670) makes it burst on purpose.
+
 Not modelled yet: the other placed or targeted abilities listed in STATUS.md.
 
 ## AI
