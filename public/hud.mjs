@@ -34,6 +34,7 @@ const RESEARCH_MENUS = {
   rob: { 436: 'basic', 437: 'resource', 438: 'vehicles', 439: 'advanced' },
 };
 const LIST_ROWS = 4;
+export const MODES = ['info', 'paths', 'messages', 'diplomacy'];
 
 export function createHud({ manifest, load }) {
   const sides = {};
@@ -44,6 +45,7 @@ export function createHud({ manifest, load }) {
     width = 0,
     height = 0,
     hover = null,
+    modeHover = -1,
     buttons = [],
     tooltip = '';
   const groupsOf = s => manifest.interfaces[`GRAPH_INT_${s.toUpperCase()}_640`].groups;
@@ -128,6 +130,11 @@ export function createHud({ manifest, load }) {
     }
   }
   const hot = i => sides[side].hotspots[i];
+  const modeAt = p =>
+    MODES.findIndex((_, k) => {
+      const h = hot(13 + k);
+      return p.x >= h.x && p.x < h.x + h.w && p.y >= h.y && p.y < h.y + h.h;
+    });
   // Several HOT records share a name (one per factory layout); take the first whose slot is free.
   const byName = (name, taken = new Set()) =>
     sides[side].hotspots.find(
@@ -255,6 +262,32 @@ export function createHud({ manifest, load }) {
     if (state.gatherer(e)) add(hot(side === 'rob' ? 101 : 47), { order: 'gather' });
     return list.filter((b, i, a) => a.findIndex(o => o.h.x === b.h.x && o.h.y === b.h.y) === i);
   }
+  // Information (F9), Messages (F11) and Diplomacy (F12) panels in the console's centre.
+  function drawMode(ctx, state) {
+    const { sim } = state,
+      p = sim.players[sim.player],
+      lines = [];
+    if (state.mode === 'info') {
+      const own = sim.owned();
+      lines.push(
+        'Information',
+        `Credits ${Math.floor(p.credits)}   Energy ${p.energy} / ${p.demand}`,
+        `Units ${own.filter(e => !state.isBuilding(e)).length}   Buildings ${own.filter(e => state.isBuilding(e)).length}`,
+        `Researches ${p.research?.length ?? 0}   Maintenance ${p.maintenance ?? 100}%`,
+      );
+    } else if (state.mode === 'messages') {
+      lines.push('Messages', ...sim.events.slice(-5).map(m => m.text.slice(0, 48)));
+    } else if (state.mode === 'diplomacy') {
+      lines.push('Diplomacy');
+      for (const o of sim.players)
+        lines.push(
+          `${o.name || `Player ${o.id + 1}`}  ${o.id === sim.player ? 'You' : o.defeated ? 'Eliminated' : 'Enemy'}`,
+        );
+    }
+    lines.forEach((line, k) =>
+      text(ctx, line, k ? 280 : 401, 366 + k * 16, 0, k ? 'left' : 'center'),
+    );
+  }
   function resize(w, h) {
     width = w;
     height = h;
@@ -287,11 +320,15 @@ export function createHud({ manifest, load }) {
       ctx.strokeRect(20 + v.x * 128, 372 + v.y * 96, v.w * 128, v.h * 96);
     }
     text(ctx, state.clock, 28, 348);
-    for (const i of [13, 14, 15, 16])
-      drawTile(ctx, hot(i).tiles[i === 13 ? 1 : 1], hot(i).x, hot(i).y);
-    // Selection panel.
+    // Mode buttons (HOT 13–16, F9–F12): tiles are [background, normal, pressed, disabled].
+    MODES.forEach((mode, k) => {
+      const h = hot(13 + k);
+      drawTile(ctx, h.tiles[state.mode === mode || modeHover === k ? 2 : 1], h.x, h.y);
+    });
+    // Selection panel, or the Information / Messages / Diplomacy display.
     const e = state.selected.map(id => state.sim.entity(id)).find(Boolean);
-    if (e) {
+    if (state.mode && state.mode !== 'paths') drawMode(ctx, state);
+    else if (e) {
       const t = state.sim.type(e);
       text(
         ctx,
@@ -388,11 +425,14 @@ export function createHud({ manifest, load }) {
     );
   }
   function move(x, y) {
+    modeHover = modeAt(toFrame(x, y));
     hover = at(x, y);
     tooltip = hover?.tip ?? hover?.h.text ?? '';
   }
   function click(x, y) {
     const p = toFrame(x, y);
+    const mode = modeAt(p);
+    if (mode !== -1) return { mode: MODES[mode] };
     if (p.y >= 296 && p.y < 312 && p.x >= 8 && p.x < 80) return { menuTab: true };
     if (p.x >= 20 && p.x < 148 && p.y >= 372 && p.y < 468)
       return { minimap: { x: (p.x - 20) / 128, y: (p.y - 372) / 96 } };

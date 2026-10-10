@@ -29,7 +29,7 @@ See [MECHANICS.md](MECHANICS.md) for addresses and formulas. Now implemented fro
 
 ## Still provisional
 
-The search fallback is our own A* (native node budget not mirrored), wind fixed at 50 (wind/solar bonuses inactive), AI is a simple heuristic. Animations tied to unimplemented systems (research, espionage, recycling, power-transmission events, paralysis) stay idle. In the original HUD, only the order, build and produce buttons, the minimap, credits and Menu tab work; the Paths/Messages/Diplomacy modes and advanced options do not.
+The search fallback is our own A* (native node budget not mirrored), wind fixed at 50 (wind/solar bonuses inactive), AI is a simple heuristic. Animations tied to unimplemented systems (research, espionage, recycling, power-transmission events, paralysis) stay idle. The original HUD's Information, Paths, Messages and Diplomacy modes (F9–F12) work; the advanced options panel does not.
 
 ## Not implemented
 

@@ -101,6 +101,10 @@ function setOrder(kind) {
 function runHud(r) {
   if (!r) return;
   const e = game.sim.entity(game.selected[0]);
+  if (r.mode) {
+    game.hudMode = game.hudMode === r.mode ? null : r.mode;
+    return;
+  }
   if (r.menuTab) {
     $('battle').classList.toggle('menu-open');
     return;
@@ -281,6 +285,11 @@ export function initInput() {
     if (e.repeat) return;
     if (e.code === 'Space') $('pause').click();
     if (e.key === 'Home') centerBase();
+    const mode = { F9: 'info', F10: 'paths', F11: 'messages', F12: 'diplomacy' }[e.key];
+    if (mode) {
+      e.preventDefault();
+      runHud({ mode });
+    }
     if (e.key === 'Escape') {
       if (game.hudMenu || game.placement || game.action) {
         game.hudMenu = null;

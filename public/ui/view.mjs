@@ -202,6 +202,19 @@ export function render() {
   const seen = o => game.sim.seen({ owner: 8, x: o.x, y: o.y });
   for (const fx of game.sim.effects) if (seen(fx)) drawEffect(fx);
   for (const p of game.sim.projectiles) if (seen(p)) drawProjectile(p);
+  // Paths mode (F10): routes of the selected units.
+  if (game.hudMode === 'paths') {
+    ctx.strokeStyle = '#d8d070';
+    ctx.lineWidth = 1 / game.camera.zoom;
+    for (const id of game.selected) {
+      const e = game.sim.entity(id);
+      if (!e?.path?.length) continue;
+      ctx.beginPath();
+      ctx.moveTo((e.x + 0.5) * 48, (e.y + 0.5) * 24);
+      for (const c of e.path) ctx.lineTo((c.x + 0.5) * 48, (c.y + 0.5) * 24);
+      ctx.stroke();
+    }
+  }
   if (game.placement) {
     const p = cellAt(game.pointer.x, game.pointer.y),
       x = Math.round(p.x),
@@ -239,6 +252,7 @@ function hudState() {
     selected: game.selected,
     menu: game.hudMenu,
     scroll: game.hudScroll ?? 0,
+    mode: game.hudMode,
     color: p.color,
     maintenance: p.maintenance ?? 100,
     action: game.action,
