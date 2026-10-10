@@ -133,6 +133,8 @@ export const projectiles = {
         if (CONE_MUL[p.dir][k])
           damage({ x: Math.round(src.x) + CONE_DX[p.dir][k], y: Math.round(src.y) + CONE_DY[p.dir][k] }, (CONE_MUL[p.dir][k] * p.attack) >> 1);
     } else damage({ x: p.tx, y: p.ty }, p.attack);
+    // Fire on a mined cell reveals the mine (0x4151b0 sets 0x40000000).
+    for (const m of this.mines ?? []) if (m.x === p.tx && m.y === p.ty) m.revealed = true;
     const effect = this.types.get(p.type)?.projectile?.impact;
     if (effect) this.spawnEffect(effect, p.tx, p.ty);
   },

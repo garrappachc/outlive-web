@@ -203,8 +203,13 @@ bombs ×100, recharged by payload 0x26e · maintenance% per 5 Hz tick. A planted
 state 0x2d) counts down and spawns 0x4e (0x4e8300), which damages every entity in the 3×3 cells
 once (0x4127b0) by payload 0x26a (2500). The fuse is payload 0x26c (15); we read it as seconds.
 
+Land Mines (Builder, research 28; lay 0x4e5bf0, trigger 0x4f24e0): the Builder pays payload
+0x265 (100) credits and lays a mine on its cell (payload 0x267 = 100 ticks; we read 15 Hz). The
+cell gets flag 0x20000000; fire on an empty mined cell reveals it (0x40000000, 0x4151b0). An
+enemy on the cell sets it off for payload 0x269 (300) damage; a friendly building clears it.
+
 Not modelled yet: Napalm (0x4ea600), Incendiary Missile (0x4e86b0), Incubation (0x4e9be0), Nova (0x4eb9a0), Radioactive Cloud (0x4eb120), Incinerator Beam (0x4ec700),
-Teleport (0x4e7350), Force Field (0x4d99c0), Land Mines (cell flag 0x20000000), and the
+Teleport (0x4e7350), Force Field (0x4d99c0), and the
 other placed or targeted abilities.
 
 ## AI

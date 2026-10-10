@@ -251,6 +251,8 @@ export function createHud({ manifest, load }) {
     }
     // Toggled abilities (0x4db5e0): Nitro, Invulnerability, Stealth, Quad Damage, Amplifier,
     // Fast Repetition; usable with a full meter.
+    // Land Mine (HOT 50) for Builders.
+    if (e.type === 0 && sim.researched(sim.player, 28)) add(hot(50), { order: 'landMine' });
     // Time Bomb (HOT 49) needs a charged bomb.
     if (e.type === 2 && sim.researched(sim.player, 31))
       add(hot(49), { order: 'timeBomb' }, undefined, { disabled: sim.bombCharge(e) < 100 });

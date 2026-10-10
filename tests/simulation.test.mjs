@@ -698,3 +698,24 @@ test('an Explorer plants a charged Time Bomb that blasts the 3×3 cells after it
   assert.equal(bomb.sold, true);
   assert.equal(tank.maxHp - tank.hp, Math.max(1, bomb.blast - type(6).armor));
 });
+test('a Builder lays a hidden land mine that an enemy ground unit sets off', () => {
+  const s = duel(0, 6),
+    [builder, tank] = s.entities;
+  tank.x = 28;
+  tank.y = 28;
+  s.initResearch(researchRecords);
+  s.players[0].research.push(28);
+  const credits = s.players[0].credits;
+  assert.equal(s.layMine(builder.id, { x: 8, y: 10 }), true);
+  for (let i = 0; i < 600 && !s.mines?.length; i++) s.tick();
+  assert.equal(s.mines.length, 1);
+  assert.ok(s.players[0].credits <= credits - 100);
+  assert.equal(s.mineVisible(s.mines[0], 1), false, 'hidden from the enemy');
+  tank.x = 8;
+  tank.y = 10;
+  tank.path = [];
+  tank.order = { kind: 'hold' };
+  s.checkMines();
+  assert.equal(s.mines.length, 0);
+  assert.equal(tank.maxHp - tank.hp, Math.max(1, 300 - type(6).armor));
+});

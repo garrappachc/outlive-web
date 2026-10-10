@@ -179,6 +179,53 @@ export const abilities = {
       e.sold = true;
     }
   },
+  // Land Mines (Builder, research 28; 0x4e5bf0 lay, 0x4f24e0 trigger): the Builder pays payload
+  // 0x265 credits and lays a mine on its cell over payload 0x267 ticks. Mines are hidden from
+  // other players until revealed by fire on their cell; an enemy ground unit on the cell sets
+  // one off for payload 0x269 damage.
+  layMine(builderId, at, owner = this.player) {
+    const e = this.entity(builderId);
+    if (!e || e.owner !== owner || e.type !== 0 || !this.researched(owner, 28))
+      return 'Select a Builder with Land Mine.';
+    e.order = { kind: 'layMine', x: Math.round(at.x), y: Math.round(at.y), progress: 0 };
+    this.pathTo(e, e.order);
+    return true;
+  },
+  mineTick(e) {
+    const o = e.order,
+      t = this.type(e);
+    if (Math.round(e.x) !== o.x || Math.round(e.y) !== o.y) {
+      if (!e.path.length) this.pathTo(e, o);
+      return;
+    }
+    const p = this.players[e.owner],
+      cost = byte(t, 0x265) | (byte(t, 0x266) << 8);
+    if (this.mines?.some(m => m.x === o.x && m.y === o.y)) return (e.order = null);
+    if (o.progress === 0) {
+      if (p.credits < cost) return (e.order = null);
+      p.credits -= cost;
+    }
+    // ponytail: the laying time (payload 0x267) is read as 15 Hz ticks, i.e. /3 at 5 Hz.
+    o.progress += 3;
+    if (o.progress < (byte(t, 0x267) | (byte(t, 0x268) << 8))) return;
+    (this.mines ??= []).push({ owner: e.owner, x: o.x, y: o.y, damage: byte(t, 0x269) | (byte(t, 0x26a) << 8) });
+    e.order = null;
+  },
+  checkMines() {
+    if (!this.mines?.length) return;
+    this.mines = this.mines.filter(m => {
+      const victims = this.entities.filter(
+        v => v.hp > 0 && !v.carriedBy && !BUILDINGS.has(v.type) && !this.airborne(v) && Math.round(v.x) === m.x && Math.round(v.y) === m.y,
+      );
+      if (!victims.some(v => v.owner !== m.owner && v.owner < 8)) return true;
+      for (const v of victims) this.applyDamage(v, m.damage, m.owner);
+      this.spawnEffect(82, m.x, m.y);
+      return false;
+    });
+  },
+  mineVisible(m, viewer) {
+    return m.owner === viewer || !!m.revealed;
+  },
   hidden(e, viewer) {
     return e.type === 10 && !!e.active && e.owner !== viewer;
   },

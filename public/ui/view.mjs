@@ -202,6 +202,14 @@ export function render() {
   const seen = o => game.sim.seen({ owner: 8, x: o.x, y: o.y });
   for (const fx of game.sim.effects) if (seen(fx)) drawEffect(fx);
   for (const p of game.sim.projectiles) if (seen(p)) drawProjectile(p);
+  // Land mines the player can see (own, or revealed).
+  ctx.fillStyle = '#c84030';
+  for (const m of game.sim.mines ?? [])
+    if (game.sim.mineVisible(m, game.sim.player)) {
+      ctx.beginPath();
+      ctx.arc((m.x + 0.5) * 48, (m.y + 0.5) * 24, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
   // Paths mode (F10): routes of the selected units.
   if (game.hudMode === 'paths') {
     ctx.strokeStyle = '#d8d070';

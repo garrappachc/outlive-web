@@ -29,6 +29,12 @@ function hitTest(x, y) {
 function command(x, y, explicit = null) {
   if (game.exploring) return;
   if (explicit === 'sell') return sellTo(hitTest(x, y));
+  if (explicit === 'landMine') {
+    const result = game.sim.layMine(game.selected[0], cellAt(x, y));
+    if (result !== true) notify(result);
+    game.action = null;
+    return updateUI();
+  }
   if (explicit === 'timeBomb') {
     const result = game.sim.plantBomb(game.selected[0], cellAt(x, y));
     if (result !== true) notify(result);
