@@ -10,7 +10,7 @@ import {
   sha256,
 } from './archive.mjs';
 import { parseMap, parseTerrain } from './maps.mjs';
-import { parseStringTable, parseUnitMetadata } from './metadata.mjs';
+import { parseStringTable, parseUnitMetadata, parseResearch } from './metadata.mjs';
 import { encodePNG } from './png.mjs';
 import { parseSubpalettes, composeAtlas, spriteSpans, teamColors } from './unit-images.mjs';
 import { extractInterfaces, parseHud, parseInterface } from './interface-images.mjs';
@@ -63,6 +63,7 @@ for (const side of ['HUM', 'ROB'])
 
 const units = parseUnitMetadata(byName.get('[INFOTIPO]'));
 await json('units.json', units);
+await json('research.json', parseResearch(byName.get('[RESEARCH]')));
 for (const name of ['STRING', 'HELP', 'HELP_KEY', 'STRING_MENU', 'MAPED_STRING'])
   await json(`${name.toLowerCase()}.json`, parseStringTable(byName.get(`[${name}]`)));
 

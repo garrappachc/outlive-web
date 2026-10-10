@@ -1,0 +1,142 @@
+// Research state, laboratories and research effects (native 0x505ee0–0x50ad70, 0x4ef6c0).
+// Methods of Simulation (mixed into its prototype in simulation.mjs).
+import { BUILDINGS } from './rules.mjs';
+
+// Native table 0x5604c4: the research that unlocks each type (−1: always available).
+export const TYPE_RESEARCH = [
+  14, 15, 16, 18, 20, 19, 22, 24, 17, 21, 23, 35, 1, 5, 6, 8, 9, 10, 7, 2, 4, 3, 12, 13, 11, 94,
+  96, 98, 99, 101, 103, 95, 97, 100, 102, 104, 81, 85, 86, 89, 90, 91, 87, 88, 82, 84, 83, 92, 93,
+];
+// Damage ×value/256 by projectile type (0x4da650).
+const DAMAGE = {
+  64: 56, 163: 56, 202: 56, 203: 56, 66: 57, 68: 57, 70: 63, 74: 63, 104: 63, 106: 63, 76: 62,
+  81: 58, 128: 131, 132: 131, 138: 131, 130: 132, 165: 132, 151: 133, 168: 120,
+};
+// +value for the record's listed types: armor 0x415270, range 0x4da650, MOVE speed index
+// 0x4c7930, power supply 0x4d4180.
+const BONUS = {
+  armor: [53, 54, 55, 134, 135],
+  range: [46, 60, 61, 124, 141],
+  speed: [59, 64, 138, 139, 140],
+  power: [50, 51, 52, 128, 129, 130],
+};
+// Ore rate ×value/16, the first researched tier of each group wins (0x4ee180 / 0x4edbb0).
+const ORE = [
+  [48, 47],
+  [49],
+  [126, 125],
+  [127],
+];
+const CANNON_REPETITION = 123,
+  AIR_AIR_MISSILE = 43,
+  FIGHTER = 10,
+  LABS = [19, 44];
+// Research tiers are paid as they progress; research percent is the player's investment (0xdcfe).
+
+export const research = {
+  initResearch(records) {
+    this.researchInfo = new Map(records.map(r => [r.id, r]));
+    for (const p of this.players)
+      p.research ??= records.filter(r => r.researched).map(r => r.id);
+  },
+  researched(owner, id) {
+    return !this.researchInfo || !!this.players[owner]?.research?.includes(id);
+  },
+  unlocked(owner, type) {
+    const id = TYPE_RESEARCH[type];
+    return id === undefined || id < 0 || this.researched(owner, id);
+  },
+  // Native 0x5071b0 bit 4: available, not researched, every prerequisite researched.
+  researchable(owner, id) {
+    const r = this.researchInfo?.get(id);
+    return (
+      !!r &&
+      r.available &&
+      !this.researched(owner, id) &&
+      r.prerequisites.every(q => this.researched(owner, q)) &&
+      !this.entities.some(e => e.owner === owner && e.hp > 0 && e.researching?.id === id)
+    );
+  },
+  // Laboratories research categories 0, 1, 2 and 4; buildings improve themselves (3) and
+  // intelligence centres research intelligence (5).
+  researchSite(r, type) {
+    const category = r.category & 0xff;
+    return category === 3 || category === 5 ? r.types.includes(type) : type === LABS[r.faction];
+  },
+  researchOptions(e) {
+    if (!this.researchInfo || !BUILDINGS.has(e.type) || e.progress < 1) return [];
+    return [...this.researchInfo.values()].filter(
+      r => r.faction === this.type(e).faction && this.researchSite(r, e.type),
+    );
+  },
+  startResearch(buildingId, id, owner = this.player) {
+    const e = this.entity(buildingId),
+      r = this.researchInfo?.get(id);
+    if (!e || e.owner !== owner || !r || !this.researchSite(r, e.type)) return 'Cannot research here.';
+    if (e.researching) return 'Already researching.';
+    if (!this.researchable(owner, id)) return 'Research unavailable.';
+    e.researching = { id, paid: 0 };
+    return true;
+  },
+  stopResearch(buildingId, owner = this.player) {
+    const e = this.entity(buildingId);
+    if (e?.owner === owner) e.researching = null;
+  },
+  // Native 0x4ef6c0 (5 Hz): progress cost·efficiency·percent/time per tick, paid in whole
+  // credits as it accrues; stalls while the player cannot pay.
+  advanceResearch(e, p) {
+    const r = this.researchInfo.get(e.researching.id),
+      job = e.researching,
+      next = Math.min(
+        r.cost,
+        job.paid + (r.cost * this.efficiency(e) * (p.researchPercent ?? 100)) / 100 / 256 / r.time,
+      ),
+      due = Math.floor(next) - Math.floor(job.paid);
+    if (p.credits < due) return;
+    p.credits -= due;
+    job.paid = next;
+    if (next < r.cost) return;
+    p.research.push(r.id);
+    e.researching = null;
+    if (e.owner === this.player) {
+      this.notify(`${r.name} researched.`);
+      this.sound(419);
+    }
+  },
+  researchBonus(e, kind) {
+    let sum = 0;
+    for (const id of BONUS[kind])
+      if (this.researched(e.owner, id) && this.researchInfo?.get(id)?.types.includes(e.type))
+        sum += this.researchInfo.get(id).value;
+    return sum;
+  },
+  damageFactor(e, projectile) {
+    const id = DAMAGE[projectile];
+    return id && this.researchInfo && this.researched(e.owner, id)
+      ? this.researchInfo.get(id).value / 256
+      : 1;
+  },
+  oreFactor(e) {
+    for (const group of ORE)
+      for (const id of group)
+        if (this.researchInfo?.get(id)?.types.includes(e.type) && this.researched(e.owner, id))
+          return this.researchInfo.get(id).value / 16;
+    return 1;
+  },
+  attackRange(e) {
+    return this.type(e).attackRange + this.researchBonus(e, 'range');
+  },
+  // Cannon Repetition shortens the Defense/Anti-Aircraft Cannon delay to value/16.
+  fireDelay(e, weapon) {
+    const r = this.researchInfo?.get(CANNON_REPETITION);
+    return r?.types.includes(e.type) && this.researched(e.owner, r.id)
+      ? (weapon.delayTicks * r.value) >> 4
+      : weapon.delayTicks;
+  },
+  // Without the Air-Air Guided Missile a Fighter fires its first weapon's shot from either slot.
+  firedWeapon(e, weapon) {
+    return e.type === FIGHTER && weapon.slot === 1 && !this.researched(e.owner, AIR_AIR_MISSILE)
+      ? { ...this.type(e).weapons[0], slot: 1 }
+      : weapon;
+  },
+};

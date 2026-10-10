@@ -118,3 +118,35 @@ export function parseUnitMetadata(buffer) {
     };
   });
 }
+// Native loader 0x505ee0: u32 count, count 75-byte records, u32 blob size, string blob.
+// Record: +0/+4/+8 blob offsets (name, description with \x02 line breaks, help), +12 u16 cost,
+// +14 u32 time (5 Hz ticks), +18 u32 prerequisite count, +22 prerequisite ids (bytes),
+// +42 u16 icon, +44 i32 effect value, +48 category, +49 faction, +50 u32 type count,
+// +54 u16 types, +74 default state (bit 0 available, bit 1 researched; 0x506040).
+export function parseResearch(buffer) {
+  const count = buffer.readUInt32LE(0),
+    base = 4 + count * 75;
+  if (base + 4 > buffer.length) throw new Error('Truncated research table');
+  const blob = buffer.subarray(base + 4, base + 4 + buffer.readUInt32LE(base)),
+    text = o => readText(blob, o, blob.length - o);
+  return Array.from({ length: count }, (_, id) => {
+    const r = buffer.subarray(4 + id * 75, 4 + id * 75 + 75),
+      prereqs = r.readUInt32LE(18),
+      types = r.readUInt32LE(50);
+    return {
+      id,
+      name: text(r.readUInt32LE(0)),
+      description: text(r.readUInt32LE(4)).replace(/[\x02\x03]/g, m => (m === '\x02' ? ' ' : '')),
+      cost: r.readUInt16LE(12),
+      time: r.readUInt32LE(14),
+      prerequisites: [...r.subarray(22, 22 + Math.min(prereqs, 20))],
+      icon: r.readUInt16LE(42),
+      value: r.readInt32LE(44),
+      category: r[48],
+      faction: r[49],
+      types: Array.from({ length: Math.min(types, 10) }, (_, k) => r.readUInt16LE(54 + k * 2)),
+      available: (r[74] & 1) === 1,
+      researched: (r[74] & 3) === 3,
+    };
+  }).filter(r => r.name !== 'Pesquisa 0');
+}

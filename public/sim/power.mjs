@@ -41,12 +41,13 @@ export const power = {
     for (const e of done) {
       const t = this.type(e),
         g = grids.get(root(e.id)) || { supply: 0, demand: 0 };
-      g.supply += t.powerSupply || 0;
+      const supply = (t.powerSupply || 0) + this.researchBonus(e, 'power');
+      g.supply += supply;
       g.demand += t.powerDemand || 0;
       grids.set(root(e.id), g);
       const p = this.players[e.owner];
       if (p) {
-        p.energy += t.powerSupply || 0;
+        p.energy += supply;
         p.demand += t.powerDemand || 0;
       }
     }

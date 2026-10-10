@@ -24,16 +24,23 @@ export const ai = {
                 break outer;
               }
       }
+      // Idle laboratories take the first research they can start (records are in tree order).
+      for (const lab of owned.filter(e => !e.researching)) {
+        const next = this.researchOptions(lab).find(r => this.researchable(p.id, r.id));
+        if (next) this.startResearch(lab.id, next.id, p.id);
+      }
       for (const f of owned.filter(e => FACTORIES[e.type] && e.queue.length < 2)) {
-        const want = BUILDERS.has(builder?.type)
-          ? [13, 37].includes(f.type)
-            ? robot
-              ? 26
-              : 6
-            : null
-          : robot
-            ? 25
-            : 0;
+        // The strongest unlocked combat unit (factory lists are ordered weakest first).
+        const army = FACTORIES[f.type].filter(
+            t => !BUILDERS.has(t) && !GATHERERS.has(t) && this.unlocked(p.id, t),
+          ),
+          want = BUILDERS.has(builder?.type)
+            ? [13, 37].includes(f.type)
+              ? (army.at(-1) ?? null)
+              : null
+            : robot
+              ? 25
+              : 0;
         if (want !== null && FACTORIES[f.type].includes(want)) this.produce(f.id, want, p.id);
       }
       for (const g of owned.filter(e => GATHERERS.has(e.type) && !e.order)) {

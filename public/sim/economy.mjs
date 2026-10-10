@@ -27,6 +27,7 @@ export const economy = {
       p = this.players[owner];
     if (!builder || builder.owner !== owner || !BUILD_LIST[builder.type]?.includes(type))
       return 'Select a Builder or Morpher.';
+    if (!this.unlocked(owner, type)) return 'Research required.';
     if (p.credits < this.types.get(type).cost) return 'Not enough credits.';
     if (!this.canPlace(type, x, y, owner))
       return EXTRACTORS.has(type) || PROCESSORS.has(type)
@@ -134,6 +135,7 @@ export const economy = {
       t = this.types.get(type);
     if (!f || f.owner !== owner || f.progress < 1 || !FACTORIES[f.type]?.includes(type))
       return 'Select the required factory.';
+    if (!this.unlocked(owner, type)) return 'Research required.';
     if (p.credits < t.cost) return 'Not enough credits.';
     if (f.queue.length >= 8) return 'Production queue full.';
     p.credits -= t.cost;
@@ -170,7 +172,7 @@ export const economy = {
   },
   // Native 0x4ee180: oreRate·efficiency/256 ore per slow tick; 40 ore = 1 credit.
   refine(e, t, p) {
-    const ore = Math.min(e.stock, Math.floor((t.oreRate * this.efficiency(e)) / 256)),
+    const ore = Math.min(e.stock, Math.floor((t.oreRate * this.oreFactor(e) * this.efficiency(e)) / 256)),
       total = (e.refineCarry || 0) + ore;
     e.stock -= ore;
     p.credits += Math.floor(total / REFINE_DIVISOR);
@@ -179,7 +181,9 @@ export const economy = {
   // Native 0x4edbb0/0x4ed6f0: oreRate·richness·efficiency/25600 ore per slow
   // tick; richness falls by 1 per `depletion` ore, never below 25.
   mine(b, t) {
-    const ore = Math.floor((t.oreRate * (b.richness || 0) * this.efficiency(b)) / 25600);
+    const ore = Math.floor(
+      (t.oreRate * this.oreFactor(b) * (b.richness || 0) * this.efficiency(b)) / 25600,
+    );
     if (b.richness > 25) {
       b.mined = (b.mined || 0) + ore;
       if (b.mined >= t.depletion) {

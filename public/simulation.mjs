@@ -22,13 +22,18 @@ import { economy } from './sim/economy.mjs';
 import { ai } from './sim/ai.mjs';
 import { save } from './sim/save.mjs';
 import { projectiles } from './sim/projectiles.mjs';
+import { research } from './sim/research.mjs';
 
 export * from './sim/rules.mjs';
 export { findPath } from './sim/pathfinding.mjs';
 
 export class Simulation {
   // rangeMask: GUARD_MSK's first 16 KiB (mask[r][dx+16][dy+16]); circles if absent.
-  constructor(map, types, { player = 0, ai = true, fog = true, rangeMask = null } = {}) {
+  constructor(
+    map,
+    types,
+    { player = 0, ai = true, fog = true, rangeMask = null, research = null } = {},
+  ) {
     this.map = map;
     this.types = new Map(types.map(t => [t.id, t]));
     this.player = player;
@@ -70,6 +75,7 @@ export class Simulation {
       }
       if (o.type === SCRAPS) e.resource = e.hp * (this.type(e).scrapPerHp || 200);
     }
+    if (research) this.initResearch(research);
     this.buildTerrain();
     this.refreshObstacles();
     this.refreshFog();
@@ -255,7 +261,7 @@ export class Simulation {
         enemy = e.autoTarget;
       if (e.dir1 !== undefined && !enemy) e.wantDir1 = e.wantDir ?? e.dir;
       if (enemy) {
-        if (this.inRange(e, enemy, t.attackRange)) {
+        if (this.inRange(e, enemy, this.attackRange(e))) {
           e.path = [];
           e.seg = 0;
           e.from = null;
@@ -302,6 +308,7 @@ export class Simulation {
           n => this.canAttack(e, n) && this.inRange(e, n, t.sightRange) && this.canSee(e.owner, n),
         );
       if (e.queue.length) this.manufacture(e, t, p);
+      if (e.researching && this.researchInfo) this.advanceResearch(e, p);
       if (DEPOTS.has(e.type) && e.stock > 0) this.refine(e, t, p);
       if (PROCESSORS.has(e.type)) this.process(e, t, p);
       if (e.order?.kind === 'construct') this.startConstruction(e, p);
@@ -323,4 +330,14 @@ export class Simulation {
   }
 }
 
-Object.assign(Simulation.prototype, movement, combat, projectiles, power, economy, ai, save);
+Object.assign(
+  Simulation.prototype,
+  movement,
+  combat,
+  projectiles,
+  research,
+  power,
+  economy,
+  ai,
+  save,
+);

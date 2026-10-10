@@ -36,10 +36,11 @@ export const combat = {
   // Native 0x4da650: fires a weapon (cooldown in 15 Hz ticks) by launching its projectile.
   shoot(e, target, weapon) {
     if (e.cooldowns[weapon.slot] > 0) return;
-    e.cooldowns[weapon.slot] = weapon.delayTicks;
+    e.cooldowns[weapon.slot] = this.fireDelay(e, weapon);
     e.fired = { tick: this.tickCount, slot: weapon.slot };
     if (!BUILDINGS.has(e.type))
       this.face(e, target.x - e.x, target.y - e.y, e.dir1 !== undefined ? 'wantDir1' : 'wantDir');
-    this.launch(e, target, weapon, this.attackValue(e, target, weapon));
+    const shot = this.firedWeapon(e, weapon);
+    this.launch(e, target, shot, this.attackValue(e, target, shot));
   },
 };

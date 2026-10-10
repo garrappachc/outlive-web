@@ -68,6 +68,7 @@ async function enter(explore = false, saved = null) {
       ai: explore ? false : $('ai-option').checked,
       fog: explore ? false : $('fog-option').checked,
       rangeMask: game.rangeMask,
+      research: game.research,
     });
     if (saved) game.sim.load(JSON.parse(saved).state);
     game.selected = [];
@@ -195,9 +196,10 @@ $('music-menu').onclick = toggleMusic;
 $('music-battle').onclick = toggleMusic;
 
 try {
-  [game.manifest, game.types, game.help, game.rangeMask] = await Promise.all([
+  [game.manifest, game.types, game.research, game.help, game.rangeMask] = await Promise.all([
     getJSON('/assets/manifest.json'),
     getJSON('/assets/units.json'),
+    getJSON('/assets/research.json'),
     getJSON('/assets/help.json'),
     fetch('/assets/raw/GUARD_MSK.bin')
       .then(r => r.arrayBuffer())

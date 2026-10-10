@@ -18,7 +18,8 @@ const CONE_DX = [[0,0,0],[1,1,0],[2,1,0],[2,1,1],[2,1,0],[2,1,1],[2,1,0],[1,1,0]
 export const projectiles = {
   // Native 0x4da650: maintained weapon damage; ground fire uphill loses 25%.
   attackValue(e, target, weapon) {
-    let attack = BUILDINGS.has(e.type) ? weapon.damage : maintained(weapon.damage, e.maint ?? 100);
+    const base = Math.floor(weapon.damage * this.damageFactor(e, weapon.projectile));
+    let attack = BUILDINGS.has(e.type) ? base : maintained(base, e.maint ?? 100);
     if (!this.airborne(e) && !this.airborne(target) && this.highGround(target.x, target.y) && !this.highGround(e.x, e.y))
       attack -= attack >> 2;
     return attack;
@@ -26,7 +27,7 @@ export const projectiles = {
   // Native 0x415270: damage = attack − maintained armor, never below 1.
   applyDamage(target, attack) {
     if (target.hp <= 0) return;
-    const armor = this.type(target).armor || 0,
+    const armor = (this.type(target).armor || 0) + this.researchBonus(target, 'armor'),
       defence = BUILDINGS.has(target.type) ? armor : maintained(armor, target.maint ?? 100);
     target.hp -= Math.max(1, attack - defence);
     if (target.hp > 0) return;

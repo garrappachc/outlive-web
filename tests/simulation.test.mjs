@@ -478,3 +478,43 @@ test('travelling shots land after their flight time; heavy tank shells splash a 
   assert.equal(side.maxHp - side.hp, Math.max(1, (attack >> 2) - type(6).armor));
   assert.equal(friend.hp, friend.maxHp, 'no friendly splash');
 });
+const researchRecords = JSON.parse(
+  fs.readFileSync(new URL('../public/assets/research.json', import.meta.url)),
+);
+test('research gates production and pays its cost over its time at a laboratory', () => {
+  const map = fixture();
+  map.objects = [
+    { type: 13, owner: 0, x: 10, y: 10 },
+    { type: 19, owner: 0, x: 20, y: 10 },
+    { type: 23, owner: 0, x: 26, y: 10 },
+  ];
+  const s = new Simulation(map, types, { ai: false, rangeMask, research: researchRecords }),
+    [factory, lab] = s.entities,
+    p = s.players[0],
+    dominator = researchRecords.find(r => r.id === 18);
+  assert.ok(s.researched(0, 14), 'Builder is researched from the start');
+  assert.equal(s.produce(factory.id, 3), 'Research required.');
+  assert.equal(
+    s.startResearch(lab.id, 22),
+    'Research unavailable.',
+    'Tank needs its prerequisites',
+  );
+  assert.equal(s.startResearch(lab.id, 18), true);
+  const before = p.credits;
+  ticks(s, SLOW_EVERY * (dominator.time - 1));
+  assert.equal(s.researched(0, 18), false);
+  ticks(s, SLOW_EVERY);
+  assert.equal(s.researched(0, 18), true);
+  assert.equal(before - p.credits, dominator.cost);
+  assert.equal(s.produce(factory.id, 3), true);
+
+  // Light Plating adds its value to the listed types' armor; Cannon Improvement multiplies damage.
+  p.research.push(53, 57);
+  const flamer = s.add(5, 1, 3, 3),
+    tank = s.add(6, 0, 5, 3);
+  s.players[1].research.push(53);
+  const attack = s.attackValue(tank, flamer, type(6).weapons[0]);
+  assert.equal(attack, Math.floor((type(6).weapons[0].damage * 359) / 256));
+  s.applyDamage(flamer, attack);
+  assert.equal(flamer.maxHp - flamer.hp, attack - (type(5).armor + 4));
+});

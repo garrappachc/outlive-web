@@ -123,7 +123,7 @@ export const movement = {
       if (!this.startStep(e, target)) return;
     }
     const cells = Math.max(Math.abs(target.x - e.from.x), Math.abs(target.y - e.from.y), 1);
-    e.seg += 1 / (MOVE_TICKS[this.type(e).speed] ?? 16) / cells;
+    e.seg += 1 / MOVE_TICKS[Math.min(15, this.type(e).speed + this.researchBonus(e, 'speed'))] / cells;
     if (e.seg >= 1 - 1e-9) {
       e.x = target.x;
       e.y = target.y;
