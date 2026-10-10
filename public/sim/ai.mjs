@@ -155,6 +155,8 @@ export const ai = {
       if (u.type === 3) this.dominate(u.id, u.autoTarget.id, p.id);
       else if (u.type === 27) this.nova(u.id, p.id);
       else if (u.type === 9) this.incendiary(u.id, u.autoTarget, p.id);
+      else if (u.type === 29) this.radioactiveCloud(u.id, u.autoTarget, p.id);
+      else if (u.type === 30) this.incineratorBeam(u.id, u.autoTarget.id, p.id);
       else this.activate(u);
     }
     const force = owned.filter(

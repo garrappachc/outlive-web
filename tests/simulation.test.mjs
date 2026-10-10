@@ -798,5 +798,39 @@ test('Airstrike drops three half-splash bombs; Incubation hatches a Vampire from
   const ticks = abominable.incubation.ticks;
   for (let i = 0; i < ticks; i++) s.incubationTick(abominable);
   assert.equal(abominable.hp, 0);
-  assert.ok(s.entities.some(e => e.type === 11 && e.owner === 0 && e.hp > 0), 'Vampire for the incubator');
+  assert.ok(
+    s.entities.some(e => e.type === 11 && e.owner === 0 && e.hp > 0),
+    'Vampire for the incubator',
+  );
+});
+test('Radioactive Cloud pulses in its disc; Incinerator Beam hits for 1200; Energy Steal leeches power', () => {
+  const s = duel(29, 6),
+    [chaos, tank] = s.entities;
+  s.initResearch(researchRecords);
+  s.players[0].research.push(117, 119, 112);
+  tank.order = { kind: 'hold' };
+  chaos.energy = type(29).ability.max * 65536;
+  assert.equal(s.radioactiveCloud(chaos.id, tank), true);
+  for (let i = 0; i < 300 && s.projectiles.length; i++) s.moveProjectiles();
+  assert.equal(s.clouds.length, 1);
+  const before = tank.hp;
+  for (let i = 0; i < 5; i++) s.cloudTick();
+  const perPulse = Math.max(1, Math.floor((40 * type(6).weight) / 3000) - s.armorOf(tank));
+  assert.equal(before - tank.hp, 5 * perPulse);
+  assert.equal(s.clouds.length, 0);
+
+  const inc = s.add(30, 0, tank.x - 2, tank.y);
+  inc.energy = type(30).ability.max * 65536;
+  const hp = tank.hp;
+  assert.equal(s.incineratorBeam(inc.id, tank.id), true);
+  for (let i = 0; i < 300 && s.projectiles.length; i++) s.moveProjectiles();
+  assert.equal(hp - tank.hp, 1200 - s.armorOf(tank));
+
+  const hq = s.add(12, 1, 25, 25),
+    electro = s.add(27, 0, 22, 25);
+  assert.equal(s.energySteal(electro.id, hq.id), true);
+  for (let i = 0; i < 60; i++) s.slowTick(), s.travel(electro);
+  assert.equal(hq.leeches, 1);
+  s.updatePower();
+  assert.ok(s.players[1].demand >= 1280, 'the grid carries the stolen demand');
 });

@@ -21,6 +21,8 @@ export const ABILITIES = {
   4: { name: 'Fast Repetition', research: 39, drain: 0x266 },
   26: { name: 'Camouflage', research: 108, drain: 0x265 },
   27: { name: 'Nova', research: 113, drain: 0, targeted: true },
+  29: { name: 'Radioactive Cloud', research: 117, drain: 0, targeted: true },
+  30: { name: 'Incinerator Beam', research: 119, drain: 0, targeted: true },
   32: { name: 'Teleport', research: 111, drain: 0, targeted: true },
   5: { name: 'Napalm', research: 38, drain: 0x26b },
   7: { name: 'Invulnerability', research: 45, drain: 0x265 },

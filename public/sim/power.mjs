@@ -43,12 +43,14 @@ export const power = {
         g = grids.get(root(e.id)) || { supply: 0, demand: 0 };
       const supply = (t.powerSupply || 0) + this.researchBonus(e, 'power');
       g.supply += supply;
-      g.demand += t.powerDemand || 0;
+      // Each plugged-in Electro adds 1280 demand (0x4e06b0: leeches · Electro u16 payload 0x224).
+      const demand = (t.powerDemand || 0) + (e.leeches ?? 0) * 1280;
+      g.demand += demand;
       grids.set(root(e.id), g);
       const p = this.players[e.owner];
       if (p) {
         p.energy += supply;
-        p.demand += t.powerDemand || 0;
+        p.demand += demand;
       }
     }
     for (const e of done) {

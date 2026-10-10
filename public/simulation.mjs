@@ -337,6 +337,7 @@ export class Simulation {
     const scan = this.slowCount++ & 3;
     this.updatePower();
     if (this.slowCount % 2 === 0) this.refreshFog();
+    this.cloudTick();
     // Fires and incubations run on every entity, neutral creatures included.
     for (const e of this.entities) {
       if (e.hp > 0 && e.burn) this.burnTick(e);
@@ -370,6 +371,8 @@ export class Simulation {
       if (e.type === 63 || e.order?.kind === 'plantBomb') this.bombTick(e);
       if (e.order?.kind === 'layMine') this.mineTick(e);
       if (e.order?.kind === 'airstrike') this.airstrikeTick(e);
+      if (e.order?.kind === 'energySteal') this.energyStealTick(e);
+      else if (e.plugged) this.unplug(e);
       if (INTEL_CENTERS.includes(e.type) && this.intelInfo) this.advanceIntelligence(e);
       if (DEPOTS.has(e.type) && e.stock > 0) this.refine(e, t, p);
       if (PROCESSORS.has(e.type)) this.process(e, t, p);

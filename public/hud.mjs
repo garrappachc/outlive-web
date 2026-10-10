@@ -270,6 +270,16 @@ export function createHud({ manifest, load }) {
         disabled: sim.energy(e) < sim.energyMax(e),
       });
     if (e.type === 8 && sim.researched(sim.player, 34)) add(hot(62), { order: 'airstrike' });
+    // Radioactive Cloud (99), Incinerator Beam (100), Energy Steal (94).
+    if (e.type === 29 && sim.ability(e))
+      add(hot(99), { order: 'radioactiveCloud' }, undefined, {
+        disabled: sim.energy(e) < sim.energyMax(e),
+      });
+    if (e.type === 30 && sim.ability(e))
+      add(hot(100), { order: 'incineratorBeam' }, undefined, {
+        disabled: sim.energy(e) < sim.energyMax(e),
+      });
+    if (e.type === 27 && sim.researched(sim.player, 112)) add(hot(94), { order: 'energySteal' });
     if (e.type === 3 && sim.researched(sim.player, 35)) add(hot(53), { order: 'incubate' });
     const ability = { 2: 51, 4: 138, 5: 55, 7: 58, 10: 63, 26: 91, 28: 97, 34: 98 }[e.type];
     if (ability && sim.ability(e))

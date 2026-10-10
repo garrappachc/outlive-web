@@ -232,8 +232,16 @@ or 0x60/0x61, smoke 0x62–0x64 on buildings.
   it bursts and a Vampire emerges for the incubating player. A camouflaged Raider only loses its
   disguise.
 
-Not modelled yet: Radioactive Cloud (0x4eb120), Incinerator Beam (0x4ec700),
-Force Field (0x4d99c0), and the
+- Radioactive Cloud (Chaos, research 117; 0x4eae60): a full meter fires 0xa0; it leaves cloud
+  0xa2 (state 0x89) that hits everything (both sides) in a radius payload 0x269 (2) disc every
+  5 Hz tick for payload 0x267 (5) ticks, for payload 0x265 (40) · weight / 3000.
+- Incinerator Beam (Incinerator, research 119; 0x4ec410): a full meter fires 0xa6 at a ground
+  target with payload 0x269 attack (1200).
+- Energy Steal (Electro, research 112; 0x4eba40 plug-in, 0x4ebb40 at 5 Hz): plugged into an enemy
+  building (cable 0xa4, leech count +0xba), the Electro adds `leeches · u16 payload 0x224` (read as
+  1280) to that grid's demand (0x4e06b0) and recharges by payload 0x26e · grid ratio / 256.
+
+Not modelled yet: Force Field (0x4d99c0), and the
 other placed or targeted abilities.
 
 ## AI

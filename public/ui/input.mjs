@@ -29,7 +29,14 @@ function hitTest(x, y) {
 function command(x, y, explicit = null) {
   if (game.exploring) return;
   if (explicit === 'sell') return sellTo(hitTest(x, y));
-  if (['incendiary', 'airstrike', 'incubate'].includes(explicit)) {
+  if (['incineratorBeam', 'energySteal'].includes(explicit)) {
+    const target = hitTest(x, y),
+      result = target ? game.sim[explicit](game.selected[0], target.id) : 'Choose a target.';
+    if (result !== true) notify(result);
+    game.action = null;
+    return updateUI();
+  }
+  if (['incendiary', 'airstrike', 'incubate', 'radioactiveCloud'].includes(explicit)) {
     const target = hitTest(x, y),
       at = target ?? cellAt(x, y),
       id = game.selected[0],

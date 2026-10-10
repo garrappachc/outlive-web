@@ -112,6 +112,107 @@ export const specials = {
     this.sound(kind.sound, e, kind.soundVariants);
     if (++o.dropped >= 3) e.order = null;
   },
+  // Radioactive Cloud (Chaos, research 117; 0x4eae60): a full meter fires 0xa0 at a cell; it leaves
+  // cloud 0xa2 (state 0x89) that hits everything in a radius payload 0x269 disc every 5 Hz tick for
+  // payload 0x267 ticks, for payload 0x265 · weight / 3000 (0x4127b0 case 0xa2).
+  radioactiveCloud(chaosId, at, owner = this.player) {
+    const e = this.entity(chaosId);
+    if (!e || e.owner !== owner || e.type !== 29 || !this.researched(owner, 117))
+      return 'Select a Chaos with Radioactive Cloud.';
+    if ((e.energy ?? 0) < this.type(e).ability.max * FIXED) return 'Radioactive Cloud is not charged.';
+    e.energy = 0;
+    const t = this.type(e),
+      kind = this.types.get(0xa0).projectile;
+    this.projectiles.push({
+      type: 0xa0,
+      owner,
+      sourceId: e.id,
+      sourceType: e.type,
+      targetId: null,
+      attack: word(t, 0x265),
+      x: e.x,
+      y: e.y,
+      tx: Math.round(at.x),
+      ty: Math.round(at.y),
+      dir: e.dir ?? 0,
+      speed: kind.speed,
+      travelled: 0,
+      start: this.tickCount,
+      cloud: { ticks: word(t, 0x267), radius: t.ability.data[0x269 - 0x265] },
+    });
+    this.sound(kind.sound, e, kind.soundVariants);
+    return true;
+  },
+  cloudTick() {
+    if (!this.clouds?.length) return;
+    this.clouds = this.clouds.filter(c => {
+      for (const v of this.entities) {
+        if (v.hp <= 0 || v.carriedBy || v.type >= 0xf4 && v.type <= 0xfe) continue;
+        if (!this.inRange(c, v, c.radius)) continue;
+        const weight = BUILDINGS.has(v.type) ? 3000 : this.type(v).weight || 3000;
+        this.applyDamage(v, Math.floor((c.attack * weight) / 3000), c.owner);
+      }
+      return --c.ticks > 0;
+    });
+  },
+  // Incinerator Beam (Incinerator, research 119; 0x4ec410): a full meter fires 0xa6 at a ground
+  // unit or building with payload 0x269 attack (1200).
+  incineratorBeam(incineratorId, targetId, owner = this.player) {
+    const e = this.entity(incineratorId),
+      t = this.entity(targetId);
+    if (!e || e.owner !== owner || e.type !== 30 || !this.researched(owner, 119))
+      return 'Select an Incinerator with Incinerator Beam.';
+    if ((e.energy ?? 0) < this.type(e).ability.max * FIXED) return 'Incinerator Beam is not charged.';
+    if (!t || t.hp <= 0 || t.owner === owner || this.airborne(t)) return 'Choose a ground target.';
+    if (!this.inRange(e, t, this.attackRange(e))) return 'Out of range.';
+    e.energy = 0;
+    this.launch(e, t, { projectile: 0xa6 }, word(this.type(e), 0x269));
+    return true;
+  },
+  // Energy Steal (Electro, research 112; 0x4eba40 / 0x4ebb40): the Electro plugs into an enemy
+  // building, adding 1280 demand to its grid, and recharges by payload 0x26e · the grid's power
+  // ratio / 256 per 5 Hz tick.
+  energySteal(electroId, buildingId, owner = this.player) {
+    const e = this.entity(electroId),
+      b = this.entity(buildingId);
+    if (!e || e.owner !== owner || e.type !== 27 || !this.researched(owner, 112))
+      return 'Select an Electro with Energy Steal.';
+    if (!b || !BUILDINGS.has(b.type) || b.owner === owner || b.owner >= 8) return 'Choose an enemy building.';
+    this.unplug(e);
+    e.order = { kind: 'energySteal', targetId: b.id, x: b.x, y: b.y };
+    this.pathTo(e, b);
+    return true;
+  },
+  unplug(e) {
+    const b = e.plugged && this.entity(e.plugged);
+    if (b) b.leeches = Math.max(0, (b.leeches ?? 1) - 1);
+    delete e.plugged;
+  },
+  energyStealTick(e) {
+    const b = this.entity(e.order.targetId);
+    if (!b || b.hp <= 0) {
+      this.unplug(e);
+      return (e.order = null);
+    }
+    if (!e.plugged) {
+      if (distance(e, b) > (this.type(b).footprint || 1) / 2 + 2) {
+        if (!e.path.length) this.pathTo(e, b);
+        return;
+      }
+      e.plugged = b.id;
+      b.leeches = (b.leeches ?? 0) + 1;
+      e.path = [];
+      this.spawnEffect(0xa4, e.x, e.y);
+    }
+    const t = this.type(e),
+      gain = Math.floor((this.wordAt(t, 0x26e) * (b.power ?? 256)) / 256);
+    e.energy = Math.min(t.ability.max * FIXED, (e.energy ?? 0) + gain);
+  },
+  wordAt(t, offset) {
+    const d = t.ability?.data ?? [],
+      i = offset - 0x265;
+    return ((d[i] ?? 0) | ((d[i + 1] ?? 0) << 8) | ((d[i + 2] ?? 0) << 16) | ((d[i + 3] ?? 0) << 24)) >>> 0;
+  },
   // Incubation (Dominator, research 35; 0x4ea220): payload 0x267 energy plants a parasite (0x5b) in
   // an Abominable; after the Abominable's payload 0x265 ticks (0x4ed1e0) it bursts and a Vampire
   // emerges for the incubating player. A camouflaged Raider only loses its disguise.
