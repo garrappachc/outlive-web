@@ -946,3 +946,29 @@ test('an ICBM charges, flies its native time and devastates a radius-2 disc; spi
   for (let i = 0; i < 150; i++) s.icbmTick();
   assert.ok(factory.hp <= 0, 'destroyed');
 });
+test('research effects: Builder Improvement, Extra Plating, Create Abominable, Radar for the Mines', () => {
+  const s = duel(6, 12),
+    [tank] = s.entities;
+  s.initResearch(researchRecords);
+  const p = s.players[0];
+  const lab = s.add(19, 0, 20, 20);
+  assert.equal(s.buildTicks(lab), type(19).productionTicks);
+  p.research.push(27);
+  assert.equal(s.buildTicks(lab), (type(19).productionTicks * 12) >> 4);
+
+  p.research.push(42);
+  for (let i = 0; i < 2000; i++) s.platingTick(tank);
+  assert.equal(Math.floor(tank.plating / 65536), 150);
+  const hp = tank.hp;
+  s.applyDamage(tank, 100 + s.armorOf(tank), 1);
+  assert.equal(tank.hp, hp, 'plating takes it');
+
+  assert.equal(s.unlocked(0, 50), false, 'Abominables need Create Abominable');
+  p.research.push(25);
+  assert.equal(s.unlocked(0, 50), true);
+
+  s.mines = [{ owner: 0, x: 5, y: 5, damage: 300 }];
+  assert.equal(s.intelVision(0).length, 0);
+  p.research.push(29);
+  assert.equal(s.intelVision(0)[0].r, 3);
+});

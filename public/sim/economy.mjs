@@ -133,7 +133,7 @@ export const economy = {
       builder.craneAnim = [3, 2, 3, 2][q];
       builder.workTick = this.tickCount;
     }
-    e.progress = Math.min(1, e.progress + 1 / Math.max(1, t.productionTicks));
+    e.progress = Math.min(1, e.progress + 1 / this.buildTicks(e));
     e.hp = Math.max(e.hp, Math.floor(e.maxHp * e.progress));
     if (e.progress === 1) {
       if (builder) {
@@ -230,7 +230,7 @@ export const economy = {
     const tt = this.type(target),
       gain = Math.min(
         target.maxHp - target.hp,
-        Math.max(1, Math.floor(target.maxHp / Math.max(1, tt.productionTicks))),
+        Math.max(1, Math.floor(target.maxHp / this.buildTicks(target))),
       ),
       cost = Math.floor((tt.cost * gain) / target.maxHp);
     if (cost > p.credits) return;

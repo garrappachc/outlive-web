@@ -46,8 +46,12 @@ export const transport = {
   board(u) {
     const c = this.entity(u.order.targetId);
     if (!c || !this.canCarry(c, u)) return (u.order = null);
-    if (distance(u, c) > 1.5) {
-      if (!u.path.length) this.pathTo(u, c);
+    // A Twister without Twister Improvement (110) takes units only at the cell two rows above it
+    // (0x41a270); otherwise any cell next to the carrier will do.
+    const dock =
+      c.type === 32 && !this.researched(c.owner, 110) ? { x: Math.round(c.x), y: Math.round(c.y) - 2 } : null;
+    if (dock ? Math.round(u.x) !== dock.x || Math.round(u.y) !== dock.y : distance(u, c) > 1.5) {
+      if (!u.path.length) this.pathTo(u, dock ?? c);
       return;
     }
     (c.passengers ??= []).push(u.id);

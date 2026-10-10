@@ -269,7 +269,19 @@ or 0x60/0x61, smoke 0x62–0x64 on buildings.
   counter-intelligence) disarms it (humans) or redirects it (robots; we send it back onto the
   launcher's base, the original asks for a new target).
 
-Not modelled yet: the other placed or targeted abilities listed in STATUS.md.
+Research effects on work and units:
+- Builder Improvement (27): human building work (construction, repair, demolition) takes payload
+  0x232 · value / 16 ticks (0x4e38c0, 0x4ee180).
+- Extra Plating (Tank, 42; 0x4e7dc0): a second pool of payload 0x265 (150), refilled by payload
+  0x267 · maintenance% per 5 Hz tick, takes damage before HP.
+- Cheaper / Faster Repair (121 / 122; 0x4ee180): Recycle Facility repairs cost value 8 instead of
+  the facility's 12, and take value / 16 of the time.
+- Create Abominable (25) unlocks Abominables at the Headquarters.
+- Radar for the Mines (29): own land mines watch a radius of the value (3) around them.
+- Twister Improvement (110; 0x41a270): without it units board a Twister only from the cell two rows
+  above it.
+
+All special abilities in the original's order table (0x407860) are now modelled.
 
 ## AI
 

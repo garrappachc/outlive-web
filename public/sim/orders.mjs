@@ -8,8 +8,7 @@ export const RECYCLE_FACILITY = 45;
 
 export const orders = {
   hpStep(e) {
-    const t = this.type(e);
-    return Math.max(1, Math.floor(e.maxHp / Math.max(1, t.productionTicks)));
+    return Math.max(1, Math.floor(e.maxHp / this.buildTicks(e)));
   },
   // Demolish: the building loses HP at the repair rate and returns its cost in proportion.
   demolish(id, owner = this.player) {
@@ -47,9 +46,9 @@ export const orders = {
     e.refundCarry = total - whole;
   },
   // Restores HP at the repair rate for credits ∝ HP (stalls without credits).
-  restore(e, p) {
-    const gain = Math.min(e.maxHp - e.hp, this.hpStep(e)),
-      cost = Math.floor((this.type(e).cost * gain) / e.maxHp);
+  restore(e, p, speed = 1, price = 1) {
+    const gain = Math.min(e.maxHp - e.hp, Math.floor(this.hpStep(e) * speed)),
+      cost = Math.floor((this.type(e).cost * gain * price) / e.maxHp);
     if (cost > p.credits) return;
     p.credits -= cost;
     e.hp += gain;
@@ -77,8 +76,14 @@ export const orders = {
         this.refund(u, p, loss);
         if (u.hp <= 0) u.sold = true;
       } else if (u.order.kind === 'repairUnit') {
+        // Faster Repair (122) shortens the time by value / 16, Cheaper Repair (121) costs value
+        // 8 instead of the Recycle Facility's 12 (0x4ee180).
         if (u.hp >= u.maxHp) u.order = null;
-        else this.restore(u, p);
+        else {
+          const faster = this.researchInfo && this.researched(f.owner, 122) ? 16 / this.researchInfo.get(122).value : 1,
+            cheaper = this.researchInfo && this.researched(f.owner, 121) ? this.researchInfo.get(121).value / 12 : 1;
+          this.restore(u, p, faster, cheaper);
+        }
       }
     }
   },

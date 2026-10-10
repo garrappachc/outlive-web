@@ -206,6 +206,10 @@ export const intelligence = {
     const cells = [];
     this.reveals = (this.reveals ?? []).filter(r => r.until > this.tickCount);
     for (const r of this.reveals) if (r.owner === owner) cells.push(r);
+    // Radar for the Mines (29): own mines watch a radius of the research's value around them.
+    if (this.researchInfo && this.researched(owner, 29))
+      for (const m of this.mines ?? [])
+        if (m.owner === owner && !m.freeze) cells.push({ x: m.x, y: m.y, r: this.researchInfo.get(29).value });
     for (const [target, until] of Object.entries(this.players[owner]?.monitoring ?? {}))
       if (until > this.tickCount)
         for (const e of this.owned(Number(target))) cells.push({ x: e.x, y: e.y, r: 1 });

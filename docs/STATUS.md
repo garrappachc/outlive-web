@@ -35,7 +35,6 @@ The search fallback is our own A* (native node budget not mirrored), wind fixed 
 
 - Deferred: campaign selection, tutorials, briefings, mission triggers, story progression, scripted allies/enemies and mission victory conditions.
 - Diplomacy and transfers; ICBM espionage missions.
-- Unit special abilities: domination, incubation, nitro, napalm, invulnerability, energy theft, teleportation and other unit-specific actions.
 - Nuclear consequences and variable wind/solar effects.
 - Original AI decisions (structure follows native modules), formations, retreat/escort/harass/explore behavior.
 - All animation state transitions, full direction mappings, construction overlays, original HUD/hotspots/fonts/cursors, video playback and ability event sounds.

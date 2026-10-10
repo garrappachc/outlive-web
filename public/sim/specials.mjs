@@ -294,8 +294,25 @@ export const specials = {
     const rate = this.researched(e.owner, 137) ? info.get(137).value : t.ability.recharge;
     e.energy = Math.min(t.ability.max * FIXED, (e.energy ?? 0) + Math.floor(((e.maint ?? 100) * rate) / 100));
   },
-  // Damage first comes off the shield's energy (0x415270).
+  // Extra Plating (Tank, research 42; 0x4e7dc0): a second pool of payload 0x265 (150) points,
+  // refilled by payload 0x267 · maintenance% per 5 Hz tick, takes damage before HP.
+  platingTick(e) {
+    if (!this.researched(e.owner, 42) || !this.researchInfo) return;
+    const t = this.type(e),
+      cap = word(t, 0x265) * FIXED;
+    e.plating = Math.min(cap, (e.plating ?? 0) + Math.floor(((e.maint ?? 100) * this.wordAt(t, 0x267)) / 100));
+  },
+  // Damage first comes off Extra Plating, then the shield's energy (0x415270).
   shieldAbsorb(e, damage) {
+    if (e.plating > 0) {
+      const stored = Math.floor(e.plating / FIXED);
+      if (stored >= damage) {
+        e.plating -= damage * FIXED;
+        return 0;
+      }
+      e.plating = 0;
+      damage -= stored;
+    }
     if (!e.shield) return damage;
     const stored = Math.floor((e.energy ?? 0) / FIXED);
     if (stored < damage) {

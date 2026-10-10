@@ -43,7 +43,7 @@ export const research = {
     return !this.researchInfo || !!this.players[owner]?.research?.includes(id);
   },
   unlocked(owner, type) {
-    const id = TYPE_RESEARCH[type];
+    const id = type === 50 ? 25 : TYPE_RESEARCH[type];
     return id === undefined || id < 0 || this.researched(owner, id);
   },
   // Native 0x5071b0 bit 4: available, not researched, every prerequisite researched.
@@ -132,6 +132,15 @@ export const research = {
         if (this.researchInfo?.get(id)?.types.includes(e.type) && this.researched(e.owner, id))
           return this.researchInfo.get(id).value / 16;
     return 1;
+  },
+  // Builder Improvement (27): human building work (construction, repair, demolition) takes
+  // payload 0x232 · value / 16 ticks (0x4e38c0 / 0x4ee180).
+  buildTicks(e) {
+    const t = this.type(e),
+      r = this.researchInfo?.get(27);
+    return t.faction === 0 && BUILDINGS.has(e.type) && r && this.researched(e.owner, 27)
+      ? Math.max(1, (t.productionTicks * r.value) >> 4)
+      : Math.max(1, t.productionTicks);
   },
   attackRange(e) {
     return this.type(e).attackRange + this.researchBonus(e, 'range');

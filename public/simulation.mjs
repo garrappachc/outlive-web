@@ -370,6 +370,7 @@ export class Simulation {
       if (e.type >= 33 && e.type <= 35) this.forceFieldTick(e);
       if (e.type === 36 && e.progress >= 1 && this.researchInfo) this.copyCharge(e);
       if (e.type === 12 && e.progress >= 1 && this.researchInfo) this.icbmCharge(e);
+      if (e.type === 6) this.platingTick(e);
       if (e.dominatedBy !== undefined) this.releaseDomination(e);
       if (e.type === 2) this.chargeBombs(e);
       if (e.type === 63 || e.order?.kind === 'plantBomb') this.bombTick(e);
