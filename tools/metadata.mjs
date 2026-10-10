@@ -76,6 +76,8 @@ export function parseUnitMetadata(buffer) {
         sound: buffer.readInt16LE(p + 366),
         soundVariants: buffer[p + 368],
       },
+      // Transport weight of a unit (payload 0x25f, native load check 0x40c550).
+      weight: buffer.readUInt16LE(p + 4 + 0x25f),
       // Ability energy (native 0x4db5e0, 16.16 fixed point): maximum (payload 0x220), recharge
       // per 5 Hz tick (0x234), and the type's ability bytes (payload 0x265–0x272: drains,
       // speed boost, fire delay factor; meanings depend on the ability).

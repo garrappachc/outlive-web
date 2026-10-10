@@ -35,6 +35,11 @@ export const projectiles = {
       defence = BUILDINGS.has(target.type) ? armor : maintained(armor, target.maint ?? 100);
     target.hp -= Math.max(1, attack - defence);
     if (target.hp > 0) return;
+    // Units inside a destroyed carrier are lost with it.
+    for (const id of target.passengers ?? []) {
+      const u = this.entities.find(c => c.id === id);
+      if (u) u.hp = 0;
+    }
     for (const effect of this.deathEffects(target)) this.spawnEffect(effect, target.x, target.y);
     if (target.owner === this.player) this.notify(`${this.type(target).name} lost.`);
     this.refreshObstacles();

@@ -182,6 +182,11 @@ CONST 0x460 on / 0x464 off (Invulnerability 0x478, Stealth off 0x474).
 | Tempest | Quad Damage (115) | 0x265 | projectile 140 · value/256 (×4) |
 | Thunder | Amplifier (118) | 0x269 from a separate 0–100 meter recharged by 0x265 | projectile 169 · value/256 (×2) |
 
+Transport (0x40c550, 0x4cc650): Transporter and Twister carry at most payload byte 0x267 (6) ground
+units whose weights (payload 0x25f: Builder 1000, Tank 4000, Heavy Tank 6000, …) fit payload
+0x265 (6000, +3000 with Extra Load / Twister Load Increase); above half capacity the carrier
+moves one MOVE step slower. Cargo is lost with its carrier.
+
 The computer uses abilities in combat once full (auto mode 0x4dc1d0).
 
 Not modelled yet: Napalm (0x4ea600), Incendiary Missile (0x4e86b0), Domination/Incubation

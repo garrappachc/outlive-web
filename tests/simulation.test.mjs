@@ -621,3 +621,19 @@ test('abilities charge to full, then drain while active; invulnerability blocks 
   assert.ok(tank.hp < tank.maxHp);
   assert.ok(enemy);
 });
+test('transporters carry up to their weight capacity and unload on free ground', () => {
+  const s = duel(8, 6),
+    [carrier] = s.entities,
+    tanks = [s.add(6, 0, 12, 14), s.add(6, 0, 13, 14)],
+    heavy = s.add(7, 0, 14, 14);
+  assert.equal(s.capacity(carrier), 6000);
+  assert.equal(s.loadUnits(carrier.id, [tanks[0].id]), true);
+  for (let i = 0; i < 400 && !tanks[0].carriedBy; i++) s.tick();
+  assert.equal(tanks[0].carriedBy, carrier.id);
+  assert.equal(s.seen(tanks[0]), false);
+  assert.equal(s.canCarry(carrier, tanks[1]), false, '4000 + 4000 exceeds 6000');
+  assert.equal(s.canCarry(carrier, heavy), false);
+  assert.equal(s.unloadAll(carrier.id), true);
+  assert.equal(tanks[0].carriedBy, undefined);
+  assert.equal(carrier.passengers.length, 0);
+});

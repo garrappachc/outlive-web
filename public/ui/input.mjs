@@ -29,6 +29,13 @@ function hitTest(x, y) {
 function command(x, y, explicit = null) {
   if (game.exploring) return;
   if (explicit === 'sell') return sellTo(hitTest(x, y));
+  if (explicit === 'load') {
+    const target = hitTest(x, y),
+      result = target ? game.sim.loadUnits(game.selected[0], [target.id]) : 'Choose a unit to load.';
+    if (result !== true) notify(result);
+    game.action = null;
+    return updateUI();
+  }
   if (explicit?.startsWith('spy:')) return spyAt(Number(explicit.slice(4)), cellAt(x, y));
   const target = hitTest(x, y),
     cell = cellAt(x, y),
@@ -130,6 +137,10 @@ function runHud(r) {
     game.hudMenu = null;
   }
   if (r.cancelSpy && e) game.sim.cancelMission(e);
+  if (r.unload && e) {
+    const result = game.sim.unloadAll(e.id);
+    if (result !== true) notify(result);
+  }
   if (r.ability)
     for (const u of game.selected.map(id => game.sim.entity(id)).filter(u => u?.type === e?.type))
       if (u.active && [2, 10].includes(u.type)) game.sim.deactivate(u);

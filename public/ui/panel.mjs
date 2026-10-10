@@ -3,7 +3,7 @@ import { BUILDINGS } from '../simulation.mjs';
 import { $, game } from './state.mjs';
 import { notify } from './feedback.mjs';
 
-const ACTIONS = { 'spy:1': 'Open Sight', 'spy:4': 'Lock Buildings', sell: 'Sell Units' };
+const ACTIONS = { 'spy:1': 'Open Sight', 'spy:4': 'Lock Buildings', sell: 'Sell Units', load: 'Load Unit' };
 const twoDigits = n => String(Math.floor(n)).padStart(2, '0');
 
 export function updateReadouts() {
@@ -14,7 +14,7 @@ export function updateReadouts() {
   $('power').style.color = player.energy < player.demand ? '#f09c79' : '';
   $('army-count').textContent = sim.owned().filter(e => !BUILDINGS.has(e.type)).length;
   $('time').textContent = `${twoDigits(sim.time / 60)}:${twoDigits(sim.time % 60)}`;
-  game.selected = game.selected.filter(id => sim.entity(id));
+  game.selected = game.selected.filter(id => sim.entity(id) && !sim.entity(id).carriedBy);
   const event = sim.events.at(-1);
   if (event && !event.shown) {
     event.shown = true;

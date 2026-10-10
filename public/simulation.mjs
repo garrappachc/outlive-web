@@ -25,6 +25,7 @@ import { projectiles } from './sim/projectiles.mjs';
 import { research } from './sim/research.mjs';
 import { market } from './sim/market.mjs';
 import { abilities, ABILITIES } from './sim/abilities.mjs';
+import { transport } from './sim/transport.mjs';
 import { intelligence, INTEL_CENTERS } from './sim/intelligence.mjs';
 
 export * from './sim/rules.mjs';
@@ -216,7 +217,7 @@ export class Simulation {
   refreshFog() {
     this.visible.fill(this.fog ? 0 : 1);
     if (this.fog)
-      for (const e of this.owned()) {
+      for (const e of this.owned().filter(u => !u.carriedBy)) {
         const r = this.type(e).sightRange ?? 0,
           cx = Math.round(e.x),
           cy = Math.round(e.y);
@@ -241,6 +242,7 @@ export class Simulation {
     for (let i = 0; i < this.visible.length; i++) if (this.visible[i]) this.explored[i] = 1;
   }
   seen(e) {
+    if (e.carriedBy) return false;
     if (this.hidden(e, this.player)) return false;
     return (
       e.owner === this.player ||
@@ -280,7 +282,7 @@ export class Simulation {
     if (this.tickCount % SLOW_EVERY === 0) this.slowTick();
     if (this.ai && this.tickCount % 60 === 0) this.think();
     for (const e of this.entities) {
-      if (e.hp <= 0 || e.owner === 8) continue;
+      if (e.hp <= 0 || e.owner === 8 || e.carriedBy) continue;
       e.cooldowns = e.cooldowns.map(c => Math.max(0, c - 1));
       this.turn(e);
       if (e.progress < 1 || this.locked(e)) continue;
@@ -332,7 +334,7 @@ export class Simulation {
     this.updatePower();
     if (this.slowCount % 2 === 0) this.refreshFog();
     for (const e of this.entities) {
-      if (e.hp <= 0 || e.owner === 8) continue;
+      if (e.hp <= 0 || e.owner === 8 || e.carriedBy) continue;
       const t = this.type(e),
         p = this.players[e.owner];
       if (!p) continue;
@@ -350,6 +352,7 @@ export class Simulation {
       if (e.queue.length) this.manufacture(e, t, p);
       if (e.researching && this.researchInfo) this.advanceResearch(e, p);
       if (e.order?.kind === 'sell') this.deliver(e);
+      if (e.order?.kind === 'board') this.board(e);
       if (ABILITIES[e.type]) this.chargeAbility(e);
       if (INTEL_CENTERS.includes(e.type) && this.intelInfo) this.advanceIntelligence(e);
       if (DEPOTS.has(e.type) && e.stock > 0) this.refine(e, t, p);
@@ -382,6 +385,7 @@ Object.assign(
   research,
   market,
   abilities,
+  transport,
   intelligence,
   power,
   economy,

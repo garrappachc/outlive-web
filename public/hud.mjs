@@ -239,6 +239,11 @@ export function createHud({ manifest, load }) {
         active: e.active,
         disabled: !e.active && sim.energy(e) < sim.energyMax(e),
       });
+    // Transporter / Twister (HOT 59–60 human, 103–104 robot).
+    if ([8, 32].includes(e.type)) {
+      add(hot(e.type === 8 ? 59 : 103), { order: 'load' });
+      if (e.passengers?.length) add(hot(e.type === 8 ? 60 : 104), { unload: true });
+    }
     for (const i of [17, 18, 19, 20, 21])
       if (i !== 20 || own.some(u => sim.weapons(u).length)) add(hot(i), { order: ORDERS[i] });
     if (state.buildList(e)) {
@@ -321,6 +326,12 @@ export function createHud({ manifest, load }) {
         ctx.fillStyle = '#58c048';
         ctx.fillRect(250, 396, 80 * done, 2);
       }
+      e.passengers?.forEach((id, k) => {
+        const u = state.sim.entities.find(c => c.id === id),
+          ic = u && sides[side].symbols.commands[byName(state.sim.types.get(u.type).name)?.i];
+        if (ic !== undefined)
+          drawSprite(ctx, ic, 284 + (k % 4) * 28, 380 + Math.floor(k / 4) * 28, tint());
+      });
       e.queue?.forEach((q, k) => {
         const ic = sides[side].symbols.commands[byName(state.sim.types.get(q.type).name)?.i];
         if (ic !== undefined)

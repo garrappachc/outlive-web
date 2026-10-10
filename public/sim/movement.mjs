@@ -63,7 +63,8 @@ export const movement = {
   refreshUnitCells() {
     this.unitCells = new Map();
     for (const e of this.entities) {
-      if (e.hp <= 0 || BUILDINGS.has(e.type) || e.owner === 8 || this.airborne(e)) continue;
+      if (e.hp <= 0 || BUILDINGS.has(e.type) || e.owner === 8 || e.carriedBy || this.airborne(e))
+        continue;
       this.unitCells.set(Math.round(e.y) * this.map.width + Math.round(e.x), e.id);
       if (e.next) this.unitCells.set(e.next.y * this.map.width + e.next.x, e.id);
     }
@@ -123,7 +124,11 @@ export const movement = {
       if (!this.startStep(e, target)) return;
     }
     const cells = Math.max(Math.abs(target.x - e.from.x), Math.abs(target.y - e.from.y), 1);
-    const speed = this.type(e).speed + this.researchBonus(e, 'speed') + this.abilitySpeed(e);
+    const speed =
+      this.type(e).speed +
+      this.researchBonus(e, 'speed') +
+      this.abilitySpeed(e) +
+      this.cargoSpeed(e);
     e.seg += 1 / MOVE_TICKS[Math.min(15, speed)] / cells;
     if (e.seg >= 1 - 1e-9) {
       e.x = target.x;

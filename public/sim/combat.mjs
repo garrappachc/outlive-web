@@ -18,6 +18,7 @@ export const combat = {
     return (
       target &&
       target.hp > 0 &&
+      !target.carriedBy &&
       target.owner < 8 &&
       target.owner !== e.owner &&
       this.weapons(e, target).length > 0
