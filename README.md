@@ -31,7 +31,10 @@ The battle screen uses the original interface graphics and button layout (HOT/SI
 - Arrow keys or middle-drag pan. Wheel changes zoom. Home returns to your starting base. Click the minimap to navigate.
 - Ctrl+1–9 assigns control groups; 1–9 recalls them. Space pauses.
 - Save stores one game in this browser's local storage. Load it from the menu. Saves from earlier builds (guessed timings) are rejected. Original `.SAV` files are not supported.
-- The music button enables an extracted original track. Gameplay sound assignments are not yet recovered; menu clicks use an original menu effect.
+- The music button enables an extracted original track. Weapons, impacts and explosions play their original positional sounds; units answer with their original voices.
+- Research at a Research Lab / Tech Center (category buttons, Auto-Research); combat units and upgrades need research as in the original. Intelligence centres run spy missions; the Market buys and sells vehicles.
+- Ability buttons appear once researched (Nitro, Invulnerability, Stealth, Domination, Time Bomb, Land Mine, Teleport, Camouflage, Nova, …). Transporters and Twisters load and unload units.
+- F9–F12 switch the console between Information, Paths, Messages and Diplomacy. Options (game speed, scroll speed, volumes) are in the main menu and the battle Menu.
 
 Desktop mouse and keyboard are the primary supported controls.
 
@@ -57,8 +60,8 @@ Browser verification covers loading, selection, movement, save/load, pause, weap
 ## Project layout
 
 - `tools/`: extraction from the installed game (archive, sprites, palettes, units, maps, terrain, interface, audio), the local HTTP server, browser QA and the Ghidra export scripts (`tools/ghidra/`).
-- `public/simulation.mjs`: the skirmish simulation core (entities, 15 Hz / 5 Hz loop). Each concern lives in `public/sim/`: `rules`, `pathfinding`, `movement`, `combat`, `weapons`, `power`, `economy`, `ai`, `save`.
-- `public/app.mjs`: browser entry point (menus, battle start/stop, frame loop). The client lives in `public/ui/`: `state` (shared game state), `assets`, `view` (camera, rendering, minimap), `sprites`, `animation`, `input`, `panel`, `feedback`, `reference`. `public/hud.mjs` draws the original in-game interface.
+- `public/simulation.mjs`: the skirmish simulation core (entities, 15 Hz / 5 Hz loop). Each concern lives in `public/sim/`: `rules`, `pathfinding`, `movement`, `combat`, `weapons`, `projectiles`, `power`, `economy`, `research`, `market`, `intelligence`, `abilities`, `transport`, `orders`, `ai`, `save`.
+- `public/app.mjs`: browser entry point (menus, battle start/stop, frame loop). The client lives in `public/ui/`: `state` (shared game state), `assets`, `view` (camera, rendering, minimap), `sprites`, `animation`, `input`, `panel`, `feedback`, `reference`, `audio`, `settings`. `public/hud.mjs` draws the original in-game interface.
 - `public/assets/manifest.json`: source hash, section offsets and hashes, asset indexes.
 - `docs/MECHANICS.md`: game rules recovered from the executable, with addresses.
 - `docs/FORMATS.md`: recovered binary layouts and evidence.
