@@ -295,17 +295,19 @@ export const economy = {
   // slow tick; when credits run short the player's maintenance level falls.
   upkeep() {
     for (const p of this.players) {
+      // The player's maintenance setting (+0xdcfa, default 100) scales the bill and caps unit levels.
+      const setting = p.maintenanceSetting ?? 100;
       const owed = this.owned(p.id)
         .filter(e => !BUILDINGS.has(e.type) && ![11, 49, 50].includes(e.type) && e.type < 52)
-        .reduce((s, e) => s + (this.type(e).cost * 100) / 900000, 0);
+        .reduce((s, e) => s + (this.type(e).cost * setting) / 900000, 0);
       p.upkeep = (p.upkeep || 0) + owed;
       const due = Math.floor(p.upkeep);
       if (due <= p.credits) {
         p.credits -= due;
         p.upkeep -= due;
-        p.maintenance = 100;
+        p.maintenance = setting;
       } else {
-        p.maintenance = due ? Math.floor((100 * p.credits) / due) : 100;
+        p.maintenance = due ? Math.floor((setting * p.credits) / due) : setting;
         p.credits = 0;
         p.upkeep = 0;
       }

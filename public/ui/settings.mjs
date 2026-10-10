@@ -1,6 +1,6 @@
 // Player options: game speed (native speed table, default Normal), scroll speed and volumes.
 // Kept in this browser only.
-import { $ } from './state.mjs';
+import { $, game } from './state.mjs';
 import { volume } from './audio.mjs';
 import { setMusicVolume } from './feedback.mjs';
 
@@ -28,7 +28,8 @@ export function initSettings() {
   }
   apply();
   const form = $('options-form');
-  for (const input of form.querySelectorAll('input')) {
+  for (const input of form.querySelectorAll('label > input')) {
+    if (input.closest('#battle-options')) continue;
     input.value = settings[input.name];
     input.nextElementSibling.value = label(input.name, settings[input.name]);
     input.oninput = () => {
@@ -42,5 +43,22 @@ export function initSettings() {
       }
     };
   }
-  for (const id of ['settings-menu', 'options-battle']) $(id).onclick = () => $('options-dialog').showModal();
+  // Player settings stored in the simulation: maintenance (+0xdcfa) and research investment (+0xdcfe).
+  for (const input of $('battle-options').querySelectorAll('input'))
+    input.oninput = () => {
+      const p = game.sim?.players[game.sim.player];
+      if (p) p[input.name] = Number(input.value);
+      input.nextElementSibling.value = `${input.value}%`;
+    };
+  for (const id of ['settings-menu', 'options-battle'])
+    $(id).onclick = () => {
+      const inBattle = game.sim && !$('battle').classList.contains('hidden'),
+        p = inBattle ? game.sim.players[game.sim.player] : null;
+      $('battle-options').disabled = !p;
+      for (const input of $('battle-options').querySelectorAll('input')) {
+        input.value = p?.[input.name] ?? 100;
+        input.nextElementSibling.value = `${input.value}%`;
+      }
+      $('options-dialog').showModal();
+    };
 }

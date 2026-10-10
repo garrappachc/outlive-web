@@ -285,7 +285,7 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
 ## Maintenance and upkeep
 
 - Player maintenance setting defaults to 100 (0x41db40, player record +0xdcfa). CONST_HUM_640 values: 9000 (+0x300), 30 (+0x304), 6 (+0x308).
-- Each non-building unit costs `cost · maintenance / 900000` credits per slow tick (0x435360, billed in 0x4355e0). If credits fall short, the effective level drops to what is affordable; unit levels drift up 1 per 30 slow ticks, down 1 per 6.
+- Each non-building unit costs `cost · setting / 900000` credits per slow tick (0x435360, billed in 0x4355e0). If credits fall short, the effective level drops to what is affordable; unit levels drift up 1 per 30 slow ticks, down 1 per 6.
 
 ## Rendering facts
 

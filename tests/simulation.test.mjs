@@ -751,3 +751,14 @@ test('Nova spends energy and hits enemies on the expanding native rings', () => 
   for (let i = 0; i < 60; i++) s.novaTick(s.tickCount++);
   assert.equal(tank.maxHp - tank.hp, Math.max(1, 5 * 10 - type(6).armor), 'ring 1 (×5) only');
 });
+test('the maintenance setting scales upkeep and caps unit maintenance', () => {
+  const s = duel(6, 12),
+    p = s.players[0];
+  p.maintenanceSetting = 50;
+  s.upkeep();
+  assert.equal(p.maintenance, 50);
+  const [tank] = s.entities;
+  tank.maint = 100;
+  for (let i = 0; i < 60; i++) s.slowTick();
+  assert.ok(tank.maint < 100, 'drifts down toward the setting');
+});
