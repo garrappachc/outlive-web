@@ -917,3 +917,32 @@ test('Eject System sets cargo down; a Vampire with Corrosive Gas leaves a damagi
   s.cloudTick();
   assert.equal(hp - tank.hp, Math.max(1, 25 - s.armorOf(tank)), 'one pulse');
 });
+test('an ICBM charges, flies its native time and devastates a radius-2 disc; spies can disarm it', () => {
+  const map = fixture();
+  map.objects = [
+    { type: 12, owner: 0, x: 8, y: 8 },
+    { type: 13, owner: 1, x: 24, y: 24 },
+    { type: 21, owner: 1, x: 24, y: 14 },
+  ];
+  const s = new Simulation(map, types, {
+      ai: false,
+      rangeMask,
+      research: researchRecords,
+      intelligence: intelData,
+    }),
+    [hq, factory, center] = s.entities;
+  s.players[0].research.push(26);
+  assert.equal(s.launchIcbm(hq.id, factory), 'The ICBM is not ready.');
+  hq.icbmCharge = 100 * 65536;
+  assert.equal(s.launchIcbm(hq.id, factory), true);
+  assert.equal(s.icbms[0].ticks, 150);
+  assert.equal(s.startMission(center.id, 5, null, null, 1), true, 'Disarm ICBM');
+  Object.assign(center.spy, { success: true, captured: false });
+  s.resolveMission(center);
+  assert.equal(s.icbms.length, 0, 'disarmed');
+
+  hq.icbmCharge = 100 * 65536;
+  s.launchIcbm(hq.id, factory);
+  for (let i = 0; i < 150; i++) s.icbmTick();
+  assert.ok(factory.hp <= 0, 'destroyed');
+});

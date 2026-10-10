@@ -262,6 +262,13 @@ or 0x60/0x61, smoke 0x62–0x64 on buildings.
   0x267 = 60 pulses) on the 3×3 cells, hitting ground and air but sparing Vampires; the order ';'
   (state 0x4e, 0x417670) makes it burst on purpose.
 
+- ICBM (Headquarters, research 26; order '<', 0x4d7fe0, charge 0x4eeca0): one missile charges by
+  payload 0x37d (1092) · efficiency / 256 per 5 Hz tick to 100 (about 20 minutes). Launched (all
+  players told, CONST 0x498), it flies payload 0x383 (150) ticks and hits everything in a radius
+  payload 0x385 (2) disc for payload 0x381 (10000). Spy mission 5 (chance uses the missile owner's
+  counter-intelligence) disarms it (humans) or redirects it (robots; we send it back onto the
+  launcher's base, the original asks for a new target).
+
 Not modelled yet: the other placed or targeted abilities listed in STATUS.md.
 
 ## AI

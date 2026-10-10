@@ -83,6 +83,10 @@ export function parseUnitMetadata(buffer) {
         hologramRate: buffer.readInt32LE(p + 4 + 0x381),
         clones: buffer[p + 4 + 0x385],
         holograms: buffer[p + 4 + 0x386],
+        // On the Headquarters the same block holds the ICBM (0x4d7fe0): damage, flight, radius.
+        icbmDamage: buffer.readUInt16LE(p + 4 + 0x381),
+        icbmTime: buffer.readUInt16LE(p + 4 + 0x383),
+        icbmRadius: buffer[p + 4 + 0x385],
       },
       // Transport weight of a unit (payload 0x25f, native load check 0x40c550).
       weight: buffer.readUInt16LE(p + 4 + 0x25f),

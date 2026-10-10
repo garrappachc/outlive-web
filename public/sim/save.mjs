@@ -15,6 +15,7 @@ export const save = {
       })),
       projectiles: this.projectiles,
       mines: this.mines ?? [],
+      icbms: this.icbms ?? [],
       market: this.market,
       seed: this.seed,
       nextId: this.nextId,
@@ -85,6 +86,7 @@ export const save = {
     this.players = s.players;
     this.entities = s.entities;
     this.projectiles = shots;
+    this.icbms = Array.isArray(s.icbms) ? s.icbms.filter(m => Number.isFinite(m.ticks)) : [];
     this.mines = Array.isArray(s.mines) ? s.mines.filter(m => Number.isInteger(m.x) && Number.isInteger(m.y)) : [];
     if (s.market && this.marketInfo) this.market = s.market;
     if (Number.isInteger(s.seed)) this.seed = s.seed;

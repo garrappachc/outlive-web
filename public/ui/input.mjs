@@ -63,6 +63,12 @@ function command(x, y, explicit = null) {
     game.action = null;
     return updateUI();
   }
+  if (explicit === 'icbm') {
+    const result = game.sim.launchIcbm(game.selected[0], cellAt(x, y));
+    if (result !== true) notify(result);
+    game.action = null;
+    return updateUI();
+  }
   if (explicit === 'freezeDevices') {
     const result = game.sim.freezeDevices(game.selected[0], cellAt(x, y));
     if (result !== true) notify(result);

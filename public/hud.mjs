@@ -204,6 +204,8 @@ export function createHud({ manifest, load }) {
       else
         for (let m = 0; m < 5; m++)
           add(hot(first + m), [1, 4].includes(m) ? { order: `spy:${m}` } : { menu: `spy:${m}` });
+      // Disarm (145) / Redirect (151) ICBM while an enemy missile flies.
+      if (!e.spy && sim.enemyIcbm(sim.player)) add(hot(first + 5), { spy: 5, target: null });
       if (e.type === 46 && !e.spy) add(hot(152), { createVirus: true });
       add({ ...hot(440), x: 482, y: 400 }, { menu: 'research:' });
       add(hot(491), { autoResearch: true }, undefined, { active: e.autoResearch });
@@ -220,6 +222,9 @@ export function createHud({ manifest, load }) {
           disabled: (e.cloneCharge ?? 0) < 100 * 65536,
         });
     }
+    // Headquarters: ICBM (HOT 61).
+    if (e.type === 12 && e.progress >= 1 && sim.researched(sim.player, 26))
+      add(hot(61), { order: 'icbm' }, undefined, { disabled: (e.icbmCharge ?? 0) < 100 * 65536 });
     // Recycle Facility: Repair Unit / Recycle Unit (HOT 125–126).
     if (e.type === 45 && e.progress >= 1) {
       add(hot(125), { order: 'repairUnit' });

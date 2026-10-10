@@ -163,6 +163,10 @@ export const ai = {
     const force = owned.filter(
       e => !BUILDINGS.has(e.type) && !BUILDERS.has(e.type) && !GATHERERS.has(e.type) && this.weapons(e).length && !e.order,
     );
+    for (const hq of owned.filter(e => e.type === 12 && (e.icbmCharge ?? 0) >= 100 * 65536)) {
+      const site = this.nearest(hq, n => n.owner < 8 && n.owner !== p.id && BUILDINGS.has(n.type));
+      if (site) this.launchIcbm(hq.id, site, p.id);
+    }
     const wave = 4 + Math.min(12, Math.floor(this.time / 180));
     if (this.time < 90 || force.length < wave) return;
     const target =
