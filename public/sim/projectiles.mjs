@@ -33,6 +33,12 @@ export const projectiles = {
   // Native 0x415270: damage = attack − maintained armor, never below 1.
   applyDamage(target, attack, by = null) {
     if (target.hp <= 0 || this.invulnerable(target)) return;
+    // A hologram is only a projection: any hit dispels it.
+    if (target.hologram) {
+      target.hp = 0;
+      target.sold = true;
+      return;
+    }
     // Attack event for the computer player (native AI event callbacks 0x45ca60).
     const victim = this.players[target.owner];
     if (target.type === 26 && target.active && by !== target.owner) this.deactivate(target);
@@ -72,6 +78,7 @@ export const projectiles = {
         owner: e.owner,
         sourceId: e.id,
         sourceType: e.type,
+        hologram: !!e.hologram,
         targetId: target.id,
         attack,
         x: e.x,
@@ -123,6 +130,12 @@ export const projectiles = {
     return BUILDINGS.has(target.type) ? armor : maintained(armor, target.maint ?? 100);
   },
   impact(p) {
+    // Holograms fire harmless shots.
+    if (p.hologram) {
+      const fx = this.types.get(p.type)?.projectile?.impact;
+      if (fx) this.spawnEffect(fx, p.tx, p.ty);
+      return;
+    }
     const target = this.entity(p.targetId),
       hit = new Set(),
       damage = (cell, attack) => {

@@ -367,6 +367,7 @@ export class Simulation {
       if (e.order?.kind === 'board') this.board(e);
       if (ABILITIES[e.type]) this.chargeAbility(e);
       if (e.type >= 33 && e.type <= 35) this.forceFieldTick(e);
+      if (e.type === 36 && e.progress >= 1 && this.researchInfo) this.copyCharge(e);
       if (e.dominatedBy !== undefined) this.releaseDomination(e);
       if (e.type === 2) this.chargeBombs(e);
       if (e.type === 63 || e.order?.kind === 'plantBomb') this.bombTick(e);

@@ -209,6 +209,17 @@ export function createHud({ manifest, load }) {
       add(hot(491), { autoResearch: true }, undefined, { active: e.autoResearch });
       return list;
     }
+    // Control Center: Hologram (112) / Clone (113).
+    if (e.type === 36 && e.progress >= 1) {
+      if (sim.researched(sim.player, 105))
+        add(hot(112), { order: 'hologram' }, undefined, {
+          disabled: (e.hologramCharge ?? 0) < 100 * 65536,
+        });
+      if (sim.researched(sim.player, 106))
+        add(hot(113), { order: 'clone' }, undefined, {
+          disabled: (e.cloneCharge ?? 0) < 100 * 65536,
+        });
+    }
     // Recycle Facility: Repair Unit / Recycle Unit (HOT 125–126).
     if (e.type === 45 && e.progress >= 1) {
       add(hot(125), { order: 'repairUnit' });

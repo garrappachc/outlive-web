@@ -76,6 +76,14 @@ export function parseUnitMetadata(buffer) {
         sound: buffer.readInt16LE(p + 366),
         soundVariants: buffer[p + 368],
       },
+      // Control Center charges (0x4eedf0 / 0x4eef60): clone and hologram recharge per 5 Hz tick
+      // (payload 0x37d / 0x381, 16.16) and capacity in uses (bytes 0x385 / 0x386, ×100).
+      copies: {
+        cloneRate: buffer.readInt32LE(p + 4 + 0x37d),
+        hologramRate: buffer.readInt32LE(p + 4 + 0x381),
+        clones: buffer[p + 4 + 0x385],
+        holograms: buffer[p + 4 + 0x386],
+      },
       // Transport weight of a unit (payload 0x25f, native load check 0x40c550).
       weight: buffer.readUInt16LE(p + 4 + 0x25f),
       // Ability energy (native 0x4db5e0, 16.16 fixed point): maximum (payload 0x220), recharge

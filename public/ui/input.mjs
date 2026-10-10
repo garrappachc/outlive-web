@@ -29,6 +29,13 @@ function hitTest(x, y) {
 function command(x, y, explicit = null) {
   if (game.exploring) return;
   if (explicit === 'sell') return sellTo(hitTest(x, y));
+  if (explicit === 'clone' || explicit === 'hologram') {
+    const target = hitTest(x, y),
+      result = target ? game.sim.makeCopy(game.selected[0], target.id, explicit) : 'Choose a unit.';
+    if (result !== true) notify(result);
+    game.action = null;
+    return updateUI();
+  }
   if (['incineratorBeam', 'energySteal'].includes(explicit)) {
     const target = hitTest(x, y),
       result = target ? game.sim[explicit](game.selected[0], target.id) : 'Choose a target.';

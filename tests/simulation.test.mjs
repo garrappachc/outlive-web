@@ -850,3 +850,33 @@ test('Force Field soaks damage from energy first and recharges faster with the a
   assert.equal(avenger.shield, false, 'collapses when energy runs out');
   assert.ok(avenger.hp < hp);
 });
+test('the Control Center clones real units and projects harmless holograms', () => {
+  const map = fixture();
+  map.objects = [
+    { type: 36, owner: 0, x: 10, y: 10 },
+    { type: 47, owner: 0, x: 16, y: 10 },
+    { type: 6, owner: 1, x: 20, y: 14 },
+  ];
+  const s = new Simulation(map, types, {
+      ai: false,
+      rangeMask,
+      research: researchRecords,
+      fog: false,
+    }),
+    [cc, , tank] = s.entities;
+  s.players[0].research.push(105, 106);
+  assert.equal(s.makeCopy(cc.id, tank.id, 'clone'), 'No clone ready.');
+  cc.cloneCharge = cc.hologramCharge = 100 * 65536;
+  assert.equal(s.makeCopy(cc.id, tank.id, 'clone'), true);
+  assert.equal(s.makeCopy(cc.id, tank.id, 'hologram'), true);
+  const [clone, holo] = s.entities.slice(-2);
+  assert.equal(clone.type, 6);
+  assert.equal(clone.owner, 0);
+  assert.equal(holo.hologram, true);
+  const hp = tank.hp;
+  s.shoot(holo, tank, type(6).weapons[0]);
+  for (let i = 0; i < 300 && s.projectiles.length; i++) s.moveProjectiles();
+  assert.equal(tank.hp, hp, 'holograms deal no damage');
+  s.applyDamage(holo, 1, 1);
+  assert.equal(holo.hp, 0, 'dispelled by any hit');
+});

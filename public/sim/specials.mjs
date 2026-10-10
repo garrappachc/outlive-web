@@ -258,6 +258,38 @@ export const specials = {
     e.energy -= damage * FIXED;
     return 0;
   },
+  // Clone and Hologram (Control Center, research 106 / 105; orders 0x49 / 0x4a, 0x4ef0d0 /
+  // 0x4ef400): each use spends 100 of a charge that refills by payload 0x37d / 0x381 · building
+  // efficiency / 256 per 5 Hz tick up to bytes 0x385 / 0x386 × 100 (0x4eedf0 / 0x4eef60). A copy of
+  // the chosen unit appears at the exit; a hologram (flag 0x80000000) deals no damage and vanishes
+  // when hit.
+  copyCharge(e) {
+    const c = this.type(e).copies,
+      eff = this.efficiency(e);
+    if (this.researched(e.owner, 106))
+      e.cloneCharge = Math.min(c.clones * 100 * FIXED, (e.cloneCharge ?? 0) + Math.floor((c.cloneRate * eff) / 256));
+    if (this.researched(e.owner, 105))
+      e.hologramCharge = Math.min(c.holograms * 100 * FIXED, (e.hologramCharge ?? 0) + Math.floor((c.hologramRate * eff) / 256));
+  },
+  makeCopy(centerId, targetId, kind, owner = this.player) {
+    const c = this.entity(centerId),
+      u = this.entity(targetId),
+      research = kind === 'clone' ? 106 : 105,
+      key = kind === 'clone' ? 'cloneCharge' : 'hologramCharge';
+    if (!c || c.owner !== owner || c.type !== 36 || c.progress < 1 || !this.researched(owner, research))
+      return 'Select a Control Center.';
+    if (!u || u.hp <= 0 || BUILDINGS.has(u.type) || u.owner >= 8 || !this.canSee(owner, u)) return 'Choose a unit.';
+    if ((c[key] ?? 0) < 100 * FIXED) return `No ${kind} ready.`;
+    if (this.owned(owner).filter(e => !BUILDINGS.has(e.type)).length >= 150) return 'Unit limit reached.';
+    const t = this.type(c),
+      spot = this.freeCellNear(Math.round(c.x) + (t.spawnX || 0), Math.round(c.y) + (t.spawnY || 0));
+    if (!spot) return 'The exit is blocked.';
+    c[key] -= 100 * FIXED;
+    // A camouflaged Raider is copied as the Abominable it appears to be (0x4ef400).
+    const copy = this.add(u.type === 51 ? 50 : u.type, owner, spot.x, spot.y, { maint: u.maint });
+    if (kind === 'hologram') copy.hologram = true;
+    return true;
+  },
   // Incubation (Dominator, research 35; 0x4ea220): payload 0x267 energy plants a parasite (0x5b) in
   // an Abominable; after the Abominable's payload 0x265 ticks (0x4ed1e0) it bursts and a Vampire
   // emerges for the incubating player. A camouflaged Raider only loses its disguise.

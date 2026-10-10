@@ -247,6 +247,11 @@ or 0x60/0x61, smoke 0x62–0x64 on buildings.
   payload 0x234, or by Advanced Force Field's value (137) once researched (0x4db5e0). The
   Thunder's Amplifier keeps its separate 0–100 meter.
 
+- Clone / Hologram (Control Center, research 106 / 105; orders 0x49 / 0x4a, 0x4ef0d0 / 0x4ef400):
+  each use spends 100 of a charge (+0xcf / +0xd3) refilled by payload 0x37d / 0x381 (5461 / 7282,
+  16.16) · efficiency / 256 per 5 Hz tick up to bytes 0x385 / 0x386 (5) × 100. The copy of the
+  chosen unit appears at the exit; holograms (flag 0x80000000) deal no damage and vanish when hit.
+
 Not modelled yet: the other placed or targeted abilities listed in STATUS.md.
 
 ## AI
