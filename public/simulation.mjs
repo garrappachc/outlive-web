@@ -372,6 +372,7 @@ export class Simulation {
       if (e.type === 2) this.chargeBombs(e);
       if (e.type === 63 || e.order?.kind === 'plantBomb') this.bombTick(e);
       if (e.order?.kind === 'layMine') this.mineTick(e);
+      if (e.order?.kind === 'freezeDevices') this.freezeTick(e);
       if (e.order?.kind === 'airstrike') this.airstrikeTick(e);
       if (e.order?.kind === 'energySteal') this.energyStealTick(e);
       else if (e.plugged) this.unplug(e);

@@ -262,6 +262,8 @@ export function createHud({ manifest, load }) {
     }
     // Toggled abilities (0x4db5e0): Nitro, Invulnerability, Stealth, Quad Damage, Amplifier,
     // Fast Repetition; usable with a full meter.
+    // Freeze Devices (HOT 50 on the robot console) for Morphers.
+    if (e.type === 25 && sim.researched(sim.player, 107)) add(hot(50), { order: 'freezeDevices' });
     // Land Mine (HOT 50) for Builders.
     if (e.type === 0 && sim.researched(sim.player, 28)) add(hot(50), { order: 'landMine' });
     // Time Bomb (HOT 49) needs a charged bomb.

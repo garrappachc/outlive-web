@@ -252,6 +252,11 @@ or 0x60/0x61, smoke 0x62–0x64 on buildings.
   16.16) · efficiency / 256 per 5 Hz tick up to bytes 0x385 / 0x386 (5) × 100. The copy of the
   chosen unit appears at the exit; holograms (flag 0x80000000) deal no damage and vanish when hit.
 
+- Freeze Devices (Morpher, research 107; order 0x5c, 0x4e6160 / 0x4f2940): the Morpher turns
+  into up to five devices (0xcd) on the cross of cells around the target (table 0x55eacc), capped
+  with land mines at 100 per player (+0xdcb2). An enemy ground unit stepping on one is paralysed
+  (+0x85) for research 107's value (80 ticks), with no damage.
+
 Not modelled yet: the other placed or targeted abilities listed in STATUS.md.
 
 ## AI

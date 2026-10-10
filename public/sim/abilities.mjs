@@ -220,7 +220,8 @@ export const abilities = {
     }
     const p = this.players[e.owner],
       cost = byte(t, 0x265) | (byte(t, 0x266) << 8);
-    if (this.mines?.some(m => m.x === o.x && m.y === o.y)) return (e.order = null);
+    if (this.mines?.some(m => m.x === o.x && m.y === o.y) || this.mineCount(e.owner) >= 100)
+      return (e.order = null);
     if (o.progress === 0) {
       if (p.credits < cost) return (e.order = null);
       p.credits -= cost;
@@ -231,13 +232,54 @@ export const abilities = {
     (this.mines ??= []).push({ owner: e.owner, x: o.x, y: o.y, damage: byte(t, 0x269) | (byte(t, 0x26a) << 8) });
     e.order = null;
   },
+  // Each player may own at most 100 mines (player record +0xdcb2).
+  mineCount(owner) {
+    return (this.mines ?? []).filter(m => m.owner === owner).length;
+  },
+  // Freeze Devices (Morpher, research 107; order 0x5c, 0x4e6160): the Morpher goes to the cell and
+  // turns into up to five devices on the cross around it (table 0x55eacc), skipping buildings,
+  // blocked and already mined cells.
+  freezeDevices(morpherId, at, owner = this.player) {
+    const e = this.entity(morpherId);
+    if (!e || e.owner !== owner || e.type !== 25 || !this.researched(owner, 107))
+      return 'Select a Morpher with Freeze Device.';
+    e.order = { kind: 'freezeDevices', x: Math.round(at.x), y: Math.round(at.y) };
+    this.pathTo(e, e.order);
+    return true;
+  },
+  freezeTick(e) {
+    const o = e.order;
+    if (Math.round(e.x) !== o.x || Math.round(e.y) !== o.y) {
+      if (!e.path.length) this.pathTo(e, o);
+      return;
+    }
+    for (const [dx, dy] of [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]]) {
+      const x = o.x + dx,
+        y = o.y + dy;
+      if (this.blocked(x, y) || this.mines?.some(m => m.x === x && m.y === y)) continue;
+      if (this.mineCount(e.owner) >= 100) break;
+      (this.mines ??= []).push({ owner: e.owner, x, y, freeze: true });
+    }
+    e.hp = 0;
+    e.sold = true;
+    this.refreshUnitCells();
+  },
   checkMines() {
     if (!this.mines?.length) return;
     this.mines = this.mines.filter(m => {
       const victims = this.entities.filter(
         v => v.hp > 0 && !v.carriedBy && !BUILDINGS.has(v.type) && !this.airborne(v) && Math.round(v.x) === m.x && Math.round(v.y) === m.y,
       );
-      if (!victims.some(v => v.owner !== m.owner && v.owner < 8)) return true;
+      const enemy = victims.find(v => v.owner !== m.owner && v.owner < 8);
+      if (!enemy) return true;
+      if (m.freeze) {
+        // Freeze Device (0x4f2940): paralyses the unit for research 107's value, no damage.
+        enemy.lockedUntil = this.tickCount + this.researchInfo.get(107).value * 3;
+        if (enemy.type === 26 && enemy.active) this.deactivate(enemy);
+        this.spawnEffect(0xce, m.x, m.y);
+        this.sound(70, m);
+        return false;
+      }
       for (const v of victims) this.applyDamage(v, m.damage, m.owner);
       this.spawnEffect(82, m.x, m.y);
       return false;

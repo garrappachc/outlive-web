@@ -880,3 +880,21 @@ test('the Control Center clones real units and projects harmless holograms', () 
   s.applyDamage(holo, 1, 1);
   assert.equal(holo.hp, 0, 'dispelled by any hit');
 });
+test('a Morpher turns into five Freeze Devices that paralyse an enemy unit', () => {
+  const s = duel(25, 6),
+    [morpher, tank] = s.entities;
+  tank.x = 28;
+  tank.y = 28;
+  s.initResearch(researchRecords);
+  s.players[0].research.push(107);
+  assert.equal(s.freezeDevices(morpher.id, { x: 8, y: 10 }), true);
+  for (let i = 0; i < 600 && !s.mines?.length; i++) s.tick();
+  assert.equal(s.mines.length, 5);
+  assert.equal(morpher.sold, true, 'the Morpher is used up');
+  Object.assign(tank, { x: 8, y: 9, path: [], order: { kind: 'hold' } });
+  const hp = tank.hp;
+  s.checkMines();
+  assert.equal(s.mines.length, 4);
+  assert.equal(tank.hp, hp, 'no damage');
+  assert.ok(s.locked(tank), 'paralysed');
+});
