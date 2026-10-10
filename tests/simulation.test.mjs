@@ -719,3 +719,21 @@ test('a Builder lays a hidden land mine that an enemy ground unit sets off', () 
   assert.equal(s.mines.length, 0);
   assert.equal(tank.maxHp - tank.hp, Math.max(1, 300 - type(6).armor));
 });
+test('Teleport spends energy and moves the Twister; Camouflage hides a Raider from targeting', () => {
+  const s = duel(32, 26),
+    [twister, raider] = s.entities;
+  s.initResearch(researchRecords);
+  s.players[0].research.push(111);
+  s.players[1].research.push(108);
+  twister.energy = 300 * 65536;
+  assert.equal(s.teleport(twister.id, { x: 25, y: 25 }), true);
+  assert.ok(Math.abs(twister.x - 25) <= 1 && Math.abs(twister.y - 25) <= 1);
+  assert.equal(s.energy(twister), 50);
+  raider.energy = s.energyMax(raider) * 65536;
+  assert.equal(s.activate(raider), true);
+  const tank = s.add(6, 0, raider.x - 2, raider.y);
+  assert.equal(s.canAttack(tank, raider), false, 'disguised');
+  s.applyDamage(raider, 10, 0);
+  assert.equal(raider.active, false, 'being attacked ends it');
+  assert.equal(s.canAttack(tank, raider), true);
+});

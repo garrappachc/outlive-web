@@ -29,6 +29,12 @@ function hitTest(x, y) {
 function command(x, y, explicit = null) {
   if (game.exploring) return;
   if (explicit === 'sell') return sellTo(hitTest(x, y));
+  if (explicit === 'teleport') {
+    const result = game.sim.teleport(game.selected[0], cellAt(x, y));
+    if (result !== true) notify(result);
+    game.action = null;
+    return updateUI();
+  }
   if (explicit === 'landMine') {
     const result = game.sim.layMine(game.selected[0], cellAt(x, y));
     if (result !== true) notify(result);
@@ -184,7 +190,7 @@ function runHud(r) {
   }
   if (r.ability)
     for (const u of game.selected.map(id => game.sim.entity(id)).filter(u => u?.type === e?.type))
-      if (u.active && [2, 10].includes(u.type)) game.sim.deactivate(u);
+      if (u.active && [2, 10, 26].includes(u.type)) game.sim.deactivate(u);
       else game.sim.activate(u);
   if (r.createVirus && e) {
     const result = game.sim.createVirus(e.id);

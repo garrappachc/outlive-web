@@ -261,7 +261,8 @@ export function createHud({ manifest, load }) {
       add(hot(52), { order: 'dominate' }, undefined, {
         disabled: sim.energy(e) < sim.energyMax(e),
       });
-    const ability = { 2: 51, 4: 138, 7: 58, 10: 63, 28: 97, 34: 98 }[e.type];
+    if (e.type === 32 && sim.ability(e)) add(hot(105), { order: 'teleport' });
+    const ability = { 2: 51, 4: 138, 7: 58, 10: 63, 26: 91, 28: 97, 34: 98 }[e.type];
     if (ability && sim.ability(e))
       add(hot(ability), { ability: true }, undefined, {
         active: e.active,

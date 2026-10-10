@@ -183,7 +183,9 @@ export function render() {
       ctx.ellipse(o.x, o.y, o.rx, o.ry, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
-    const rect = drawObject(e),
+    // A camouflaged Raider looks like a native Abominable to other players.
+    const shown = game.sim.disguised(e, game.sim.player) ? { ...e, type: 50, owner: 8 } : e,
+      rect = drawObject(shown),
       top = rect ? rect.y : o.y - 30;
     if (e.owner < 8 && (game.selected.includes(e.id) || e.hp < e.maxHp || e.progress < 1)) {
       const w = building ? 60 : 32,

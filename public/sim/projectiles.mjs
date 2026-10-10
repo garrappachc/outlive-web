@@ -33,6 +33,7 @@ export const projectiles = {
     if (target.hp <= 0 || this.invulnerable(target)) return;
     // Attack event for the computer player (native AI event callbacks 0x45ca60).
     const victim = this.players[target.owner];
+    if (target.type === 26 && target.active && by !== target.owner) this.deactivate(target);
     if (victim && by !== null && by !== target.owner)
       victim.attackedAt = { x: target.x, y: target.y, tick: this.tickCount };
     const armor = (this.type(target).armor || 0) + this.researchBonus(target, 'armor'),

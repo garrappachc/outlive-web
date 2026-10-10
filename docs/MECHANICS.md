@@ -208,8 +208,13 @@ Land Mines (Builder, research 28; lay 0x4e5bf0, trigger 0x4f24e0): the Builder p
 cell gets flag 0x20000000; fire on an empty mined cell reveals it (0x40000000, 0x4151b0). An
 enemy on the cell sets it off for payload 0x269 (300) damage; a friendly building clears it.
 
+Teleport (Twister, research 111; 0x4e7350/0x4e7150): costs payload 0x268 (250) energy, moves
+the Twister and its cargo, effect 0x90 at both ends. Camouflage (Raider, research 108): a
+toggled ability draining payload 0x265 (0.6/tick); others see an Abominable and do not target
+it; attacking or being attacked ends it.
+
 Not modelled yet: Napalm (0x4ea600), Incendiary Missile (0x4e86b0), Incubation (0x4e9be0), Nova (0x4eb9a0), Radioactive Cloud (0x4eb120), Incinerator Beam (0x4ec700),
-Teleport (0x4e7350), Force Field (0x4d99c0), and the
+Force Field (0x4d99c0), and the
 other placed or targeted abilities.
 
 ## AI

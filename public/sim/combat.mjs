@@ -21,6 +21,7 @@ export const combat = {
       !target.carriedBy &&
       target.owner < 8 &&
       target.owner !== e.owner &&
+      !this.disguised(target, e.owner) &&
       this.weapons(e, target).length > 0
     );
   },
@@ -37,6 +38,7 @@ export const combat = {
   // Native 0x4da650: fires a weapon (cooldown in 15 Hz ticks) by launching its projectile.
   shoot(e, target, weapon) {
     if (e.cooldowns[weapon.slot] > 0) return;
+    if (e.type === 26 && e.active) this.deactivate(e);
     e.cooldowns[weapon.slot] = this.abilityDelay(e, this.fireDelay(e, weapon));
     e.fired = { tick: this.tickCount, slot: weapon.slot };
     if (!BUILDINGS.has(e.type))

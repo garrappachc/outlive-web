@@ -10,6 +10,8 @@ export const ABILITIES = {
   2: { name: 'Nitro', research: 30, drain: 0x266, moving: true },
   3: { name: 'Domination', research: 37, drain: 0, targeted: true },
   4: { name: 'Fast Repetition', research: 39, drain: 0x266 },
+  26: { name: 'Camouflage', research: 108, drain: 0x265 },
+  32: { name: 'Teleport', research: 111, drain: 0, targeted: true },
   7: { name: 'Invulnerability', research: 45, drain: 0x265 },
   10: { name: 'Stealth', research: 44, drain: 0x265 },
   28: { name: 'Quad Damage', research: 115, drain: 0x265 },
@@ -225,6 +227,28 @@ export const abilities = {
   },
   mineVisible(m, viewer) {
     return m.owner === viewer || !!m.revealed;
+  },
+  // Teleport (Twister, research 111; 0x4e7350 / 0x4e7150): costs payload 0x268 energy, moves
+  // the Twister and its cargo, with effect 0x90 at both ends.
+  teleport(twisterId, at, owner = this.player) {
+    const e = this.entity(twisterId);
+    if (!e || e.owner !== owner || e.type !== 32 || !this.researched(owner, 111))
+      return 'Select a Twister with Teleport.';
+    const cost = u32(this.type(e), 0x268);
+    if (this.energy(e) < cost) return 'Teleport is not charged.';
+    const spot = this.freeCellNear(at.x, at.y);
+    if (!spot) return 'No room there.';
+    e.energy -= cost * FIXED;
+    this.spawnEffect(0x90, e.x, e.y);
+    Object.assign(e, { x: spot.x, y: spot.y, path: [], seg: 0, from: null, next: null, order: null });
+    this.spawnEffect(0x90, e.x, e.y);
+    this.refreshUnitCells();
+    return true;
+  },
+  // Camouflage (Raider, research 108): other players see an Abominable and their units ignore it;
+  // attacking or being attacked ends it.
+  disguised(e, viewer) {
+    return e.type === 26 && !!e.active && e.owner !== viewer;
   },
   hidden(e, viewer) {
     return e.type === 10 && !!e.active && e.owner !== viewer;
