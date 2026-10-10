@@ -25,11 +25,11 @@ Current scope is skirmish: **campaign work is deferred at the user's request**.
 
 ## Recovered from the gameplay executable
 
-See [MECHANICS.md](MECHANICS.md) for addresses and formulas. Now implemented from native code: 15 Hz simulation with a 5 Hz economy/state tick; MOVE-table movement timing; GUARD_MSK range and sight discs; firing delays in ticks; damage − armor (min 1) with maintenance scaling; pro-rata construction payment and stalls; production time and power/HP efficiency; power grids by sight-range connectivity; extractor/processor yield from mine richness, gatherer capacity/unload rates, refinery 40 ore per credit; unit upkeep; native sprite origins and shadows. Visual placement was checked against the original running under Wine on Duel.
+See [MECHANICS.md](MECHANICS.md) for addresses and formulas. Now implemented from native code: 15 Hz simulation with a 5 Hz economy/state tick; MOVE-table movement timing; GUARD_MSK range and sight discs; firing delays in ticks; damage − armor (min 1) with maintenance scaling; pro-rata construction payment and stalls; production time and power/HP efficiency; power grids by sight-range connectivity; extractor/processor yield from mine richness, gatherer capacity/unload rates, refinery 40 ore per credit; unit upkeep; native sprite origins and shadows; terrain passability (water/cliff) and high ground (uphill −25%); straight-line pathing with search fallback, turn-before-move and cell reservation; projectile flight, splash/cone impacts, impact and death effects. Visual placement was checked against the original running under Wine on Duel.
 
 ## Still provisional
 
-Pathfinding/steering (own A*), terrain passability and high ground (uphill −25% damage and wind/solar bonuses are therefore inactive), wind fixed at 50, projectiles are instant, AI is a simple heuristic. Animations tied to unimplemented systems (research, espionage, recycling, power-transmission events, paralysis) stay idle. In the original HUD, only the order, build and produce buttons, the minimap, credits and Menu tab work; the Paths/Messages/Diplomacy modes and advanced options do not.
+The search fallback is our own A* (native node budget not mirrored), wind fixed at 50 (wind/solar bonuses inactive), AI is a simple heuristic. Animations tied to unimplemented systems (research, espionage, recycling, power-transmission events, paralysis) stay idle. In the original HUD, only the order, build and produce buttons, the minimap, credits and Menu tab work; the Paths/Messages/Diplomacy modes and advanced options do not.
 
 ## Not implemented
 
@@ -38,7 +38,7 @@ Pathfinding/steering (own A*), terrain passability and high ground (uphill −25
 - Espionage, diplomacy, shared market stock/prices and transfers.
 - Unit special abilities: domination, incubation, nitro, land/time bombs, napalm, invulnerability, energy theft, camouflage, transport loading/unloading, recycling, teleportation and other unit-specific actions.
 - Maintenance settings UI, nuclear consequences and variable wind/solar effects.
-- Original AI, projectiles and splash damage, formations, retreat/escort/harass/explore behavior.
+- Original AI, formations, retreat/escort/harass/explore behavior.
 - All animation state transitions, full direction mappings, construction overlays, original HUD/hotspots/fonts/cursors, video playback and full audio event routing.
 - Multiplayer, networking, replays, original saves and editor functionality.
 
@@ -57,8 +57,7 @@ Pathfinding/steering (own A*), terrain passability and high ground (uphill −25
 
 ## Next fidelity work
 
-1. Decode terrain/cell flags (passability, high ground) from the map's trailing data and the 0x595994 layers.
-2. Recover pathfinding and the MOVE sub-cell paths; projectile types (payload 0x1e9).
-3. Decode RESEARCH and wire research effects (the multipliers referenced in MECHANICS.md).
-4. Recover the building overlay anchor and animation timing; sound event mapping.
-5. Resume campaigns only when requested.
+1. Sound event mapping (projectile sound ids, unit voices).
+2. Decode RESEARCH and wire research effects (the multipliers referenced in MECHANICS.md).
+3. Special abilities, market, intelligence, native AI.
+4. Resume campaigns only when requested.

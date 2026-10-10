@@ -3,7 +3,7 @@ import { BUILDINGS, BUILD_LIST, FACTORIES, GATHERERS, clamp } from '../simulatio
 import { $, game } from './state.mjs';
 import { canvas, ctx } from './canvas.mjs';
 import { teamColor } from './assets.mjs';
-import { drawObject, outline } from './sprites.mjs';
+import { drawEffect, drawObject, drawProjectile, outline } from './sprites.mjs';
 
 // The minimap is drawn offscreen and copied into the HUD's minimap window.
 const minimap = document.createElement('canvas');
@@ -199,22 +199,9 @@ export function render() {
       }
     }
   }
-  for (const fx of game.sim.effects) {
-    if (!game.sim.seen({ owner: 8, x: fx.x, y: fx.y })) continue;
-    if (fx.explosion) {
-      ctx.fillStyle = `rgba(230,133,37,${fx.time})`;
-      ctx.beginPath();
-      ctx.arc((fx.x + 0.5) * 48, (fx.y + 0.5) * 24, (1 - fx.time) * 26 + 5, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.strokeStyle = '#e8c278';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo((fx.x + 0.5) * 48, (fx.y + 0.5) * 24 - 10);
-      ctx.lineTo((fx.tx + 0.5) * 48, (fx.ty + 0.5) * 24 - 8);
-      ctx.stroke();
-    }
-  }
+  const seen = o => game.sim.seen({ owner: 8, x: o.x, y: o.y });
+  for (const fx of game.sim.effects) if (seen(fx)) drawEffect(fx);
+  for (const p of game.sim.projectiles) if (seen(p)) drawProjectile(p);
   if (game.placement) {
     const p = cellAt(game.pointer.x, game.pointer.y),
       x = Math.round(p.x),

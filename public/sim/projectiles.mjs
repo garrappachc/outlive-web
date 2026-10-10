@@ -1,0 +1,144 @@
+// Projectiles, impacts and visual effects (native 0x4d53d0 spawn, 0x4f1c30 flight,
+// 0x4127b0 impact). Methods of Simulation (mixed into its prototype in simulation.mjs).
+import { BUILDINGS, maintained } from './rules.mjs';
+
+const HEAVY_TANK_SHELL = 81,
+  FLAMES = 112;
+// Splash cells around an impact: centre first (tables 0x55b040 / 0x55b064).
+const AROUND_DX = [0, 0, 1, 1, 1, 0, -1, -1, -1],
+  AROUND_DY = [0, -1, -1, 0, 1, 1, 1, 0, -1];
+// Flamethrower cone per attacker facing: 3 cells and a damage multiplier ×½ each
+// (tables 0x55b088, 0x55b148, 0x55b208).
+const CONE_STRAIGHT = { dx: [2, 1, 0], mul: [2, 2, 0] },
+  CONE_DIAGONAL = { mul: [2, 1, 1] };
+const CONE_DX = [[0,0,0],[1,1,0],[2,1,0],[2,1,1],[2,1,0],[2,1,1],[2,1,0],[1,1,0],[0,0,0],[-1,-1,0],[-2,-1,0],[-2,-1,-1],[-2,-1,0],[-2,-1,-1],[-2,-1,0],[-1,-1,0]],
+  CONE_DY = [[-2,-1,0],[-2,-1,-1],[-2,-1,0],[-1,-1,0],[0,0,0],[1,1,0],[2,1,0],[2,1,1],[2,1,0],[2,1,1],[2,1,0],[1,1,0],[0,0,0],[-1,-1,0],[-2,-1,0],[-2,-1,-1]],
+  CONE_MUL = Array.from({ length: 16 }, (_, d) => (d % 2 ? CONE_DIAGONAL.mul : CONE_STRAIGHT.mul));
+
+export const projectiles = {
+  // Native 0x4da650: maintained weapon damage; ground fire uphill loses 25%.
+  attackValue(e, target, weapon) {
+    let attack = BUILDINGS.has(e.type) ? weapon.damage : maintained(weapon.damage, e.maint ?? 100);
+    if (!this.airborne(e) && !this.airborne(target) && this.highGround(target.x, target.y) && !this.highGround(e.x, e.y))
+      attack -= attack >> 2;
+    return attack;
+  },
+  // Native 0x415270: damage = attack − maintained armor, never below 1.
+  applyDamage(target, attack) {
+    if (target.hp <= 0) return;
+    const armor = this.type(target).armor || 0,
+      defence = BUILDINGS.has(target.type) ? armor : maintained(armor, target.maint ?? 100);
+    target.hp -= Math.max(1, attack - defence);
+    if (target.hp > 0) return;
+    for (const effect of this.deathEffects(target)) this.spawnEffect(effect, target.x, target.y);
+    if (target.owner === this.player) this.notify(`${this.type(target).name} lost.`);
+    this.refreshObstacles();
+  },
+  // Native 0x4dc7a0: explosion effects by kind and faction (robots use the +0x26 variants).
+  deathEffects(e) {
+    const t = this.type(e),
+      robot = t.faction === 1 ? 0x26 : 0;
+    if (e.type === 256) return [0x55];
+    if (!BUILDINGS.has(e.type)) {
+      if (e.type === 11) return [0x74];
+      if (e.type === 49) return [0xc4];
+      if (e.type === 50) return [0x71];
+      return [(this.airborne(e) ? 0x56 : 0x55) + robot];
+    }
+    if ([18, 24, 42, 43].includes(e.type)) return [0x8e + (t.faction === 1 ? 1 : 0), 0x87];
+    return [0x57 + robot, 0x86];
+  },
+  // Spawns the weapon's projectile; instant weapons (speed 0, e.g. machine guns) hit now.
+  // Instant ones without an impact effect (flames 112, 83, beam 165) are their own animation.
+  launch(e, target, weapon, attack) {
+    const kind = (weapon.projectile && this.types.get(weapon.projectile)?.projectile) || { speed: 0 },
+      shot = {
+        type: weapon.projectile,
+        owner: e.owner,
+        sourceId: e.id,
+        targetId: target.id,
+        attack,
+        x: e.x,
+        y: e.y,
+        tx: Math.round(target.x),
+        ty: Math.round(target.y),
+        dir: e.dir1 ?? e.dir ?? 0,
+        speed: kind.speed,
+        travelled: 0,
+        start: this.tickCount,
+      };
+    if (kind.speed) return void this.projectiles.push(shot);
+    if (weapon.projectile && !kind.impact) {
+      const at = weapon.projectile === 165 ? target : e;
+      this.spawnEffect(weapon.projectile, at.x, at.y, { dir: shot.dir });
+    }
+    this.impact(shot);
+  },
+  // Native 0x4f1c30: speed is spent in half pixels per tick along the pixel line.
+  moveProjectiles() {
+    this.projectiles = this.projectiles.filter(p => {
+      const dx = (p.tx - p.x) * 48,
+        dy = (p.ty - p.y) * 24,
+        dist = Math.hypot(dx, dy),
+        step = p.speed / 2;
+      if (dist <= step) {
+        p.x = p.tx;
+        p.y = p.ty;
+        this.impact(p);
+        return false;
+      }
+      p.x += (dx / dist) * (step / 48);
+      p.y += (dy / dist) * (step / 24);
+      const kind = this.types.get(p.type)?.projectile;
+      p.travelled += p.speed;
+      if (kind?.trail && kind.trailEvery && p.travelled >= kind.trailEvery * 2) {
+        p.travelled = 0;
+        if (p.type === 140 || p.type === 148) this.spawnEffect(kind.trail, p.x, p.y);
+      }
+      return true;
+    });
+  },
+  // Native 0x4127b0: most shots hit only what is in the impact cell; some splash.
+  impact(p) {
+    const target = this.entity(p.targetId),
+      hit = new Set(),
+      damage = (cell, attack) => {
+        for (const v of this.victimsAt(cell.x, cell.y, p, target)) {
+          if (hit.has(v.id)) continue;
+          hit.add(v.id);
+          this.applyDamage(v, attack);
+        }
+      };
+    if (p.type === HEAVY_TANK_SHELL)
+      AROUND_DX.forEach((dx, i) => damage({ x: p.tx + dx, y: p.ty + AROUND_DY[i] }, i ? p.attack >> 2 : p.attack));
+    else if (p.type === FLAMES) {
+      const src = this.entity(p.sourceId) ?? p;
+      for (let k = 0; k < 3; k++)
+        if (CONE_MUL[p.dir][k])
+          damage({ x: Math.round(src.x) + CONE_DX[p.dir][k], y: Math.round(src.y) + CONE_DY[p.dir][k] }, (CONE_MUL[p.dir][k] * p.attack) >> 1);
+    } else damage({ x: p.tx, y: p.ty }, p.attack);
+    const effect = this.types.get(p.type)?.projectile?.impact;
+    if (effect) this.spawnEffect(effect, p.tx, p.ty);
+  },
+  // Entities in a cell that a shot can hurt: the intended target, enemies and neutrals.
+  victimsAt(x, y, p, target) {
+    const air = target ? this.airborne(target) : false;
+    return this.entities.filter(
+      v =>
+        v.hp > 0 &&
+        this.airborne(v) === air &&
+        (v === target || v.owner === 8 || v.owner !== p.owner) &&
+        (BUILDINGS.has(v.type)
+          ? this.cells(v.type, v.x, v.y).some(c => c.x === x && c.y === y)
+          : Math.round(v.x) === x && Math.round(v.y) === y),
+    );
+  },
+  // Effects play animation 0 of their type once (until the table's hold/stop marker).
+  spawnEffect(type, x, y, extra = {}) {
+    const t = this.types.get(type);
+    if (!t?.animFrames) return;
+    let length = 0;
+    for (let i = t.animStart[0]; i < t.animFrames.length && t.animFrames[i] < 0xfd; i++) length++;
+    this.effects.push({ type, x, y, start: this.tickCount, end: this.tickCount + Math.max(1, length), ...extra });
+  },
+};

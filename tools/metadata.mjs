@@ -64,6 +64,17 @@ export function parseUnitMetadata(buffer) {
       footprintMask: [...buffer.subarray(p + 704, p + 752)],
       // Animation (native 0x4d8810/0x4d8390): start index per anim id, frame table (sprite offsets;
       // 0xfe loop, 0xff stop, 0xfd hold), per-action anim ids per part in groups of 6 (idle, move, fire 0, fire 1…).
+      // Projectile/effect fields (native 0x4f1c30 flight, 0x4127b0 impact): speed in half-pixels
+      // per tick, trail effect every N, trail/impact effect types, hit box, firing sound id.
+      projectile: {
+        speed: buffer[p + 370],
+        trailEvery: buffer[p + 371],
+        trail: buffer.readUInt16LE(p + 372),
+        impact: buffer.readUInt16LE(p + 374),
+        hitW: buffer[p + 359],
+        hitH: buffer[p + 360],
+        sound: buffer[p + 366],
+      },
       parts: buffer[p + 357],
       animStart: [...buffer.subarray(p + 88, p + 96)],
       animFrames: [...buffer.subarray(p + 96, p + 356)],

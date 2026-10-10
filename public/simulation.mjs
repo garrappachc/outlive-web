@@ -21,6 +21,7 @@ import { power } from './sim/power.mjs';
 import { economy } from './sim/economy.mjs';
 import { ai } from './sim/ai.mjs';
 import { save } from './sim/save.mjs';
+import { projectiles } from './sim/projectiles.mjs';
 
 export * from './sim/rules.mjs';
 export { findPath } from './sim/pathfinding.mjs';
@@ -51,6 +52,7 @@ export class Simulation {
     this.accumulator = 0;
     this.events = [];
     this.effects = [];
+    this.projectiles = [];
     this.result = null;
     this.paused = false;
     this.visible = new Uint8Array(map.width * map.height);
@@ -221,7 +223,8 @@ export class Simulation {
   tick() {
     this.time += STEP_SECONDS;
     this.tickCount++;
-    this.effects = this.effects.filter(f => (f.time -= STEP_SECONDS) > 0);
+    this.effects = this.effects.filter(f => f.end > this.tickCount);
+    this.moveProjectiles();
     this.refreshUnitCells();
     if (this.tickCount % SLOW_EVERY === 0) this.slowTick();
     if (this.ai && this.tickCount % 60 === 0) this.think();
@@ -314,4 +317,4 @@ export class Simulation {
   }
 }
 
-Object.assign(Simulation.prototype, movement, combat, power, economy, ai, save);
+Object.assign(Simulation.prototype, movement, combat, projectiles, power, economy, ai, save);

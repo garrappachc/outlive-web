@@ -15,11 +15,11 @@ export function stageOf(e, info) {
   return [9, 8, 8, 7, 7][Math.floor((e.hp * 4) / e.maxHp)];
 }
 // Native draw origin (0x4d3ce0): cell·(48,24) + INFOTIPO offset; parts add their record (x,y).
-export function drawParts(e, t, info, color, { bob = 0, dir = 0 } = {}) {
+export function drawParts(e, t, info, color, { bob = 0, dir = 0, state } = {}) {
   if (!info.parts?.length) return;
   const im = atlas(e.type, color, '-p');
   if (!im?.complete || !im.naturalWidth) return;
-  const st = e.id ? animate(e, t, info) : { parts: {} },
+  const st = state ?? (e.id ? animate(e, t, info) : { parts: {} }),
     body = info.parts[0];
   for (const part of [...info.parts].sort((a, b) => b.shadow - a.shadow)) {
     // Creation (native 0x4d1870) shows part 0, plus part 1 for the game.types below; the Builder crane shows while working.
@@ -88,6 +88,26 @@ export function drawObject(e, { color = game.sim.players[e.owner]?.color ?? 0, a
   }
   ctx.globalAlpha = 1;
   return rect;
+}
+// Effects and projectiles are centred on their cell and play animation 0 (projectiles loop it).
+function drawFlying(o, idx) {
+  const info = game.manifest.unitImages[o.type],
+    t = game.sim.types.get(o.type);
+  if (!info?.parts?.length || !t?.animFrames) return;
+  const state = { parts: { 0: { anim: 0, idx } } };
+  drawParts({ type: o.type, x: o.x + 0.5, y: o.y + 0.5 }, t, info, 0, { dir: o.dir ?? 0, state });
+}
+export function drawEffect(fx) {
+  drawFlying(fx, game.sim.tickCount - fx.start);
+}
+export function drawProjectile(p) {
+  const t = game.sim.types.get(p.type),
+    frames = t?.animFrames ?? [],
+    start = t?.animStart?.[0] ?? 0;
+  let length = 0;
+  while (frames[start + length] !== undefined && frames[start + length] < 0xfd) length++;
+  const dir = (Math.round(Math.atan2(p.ty - p.y, p.tx - p.x) / (Math.PI / 8)) + 20) % 16;
+  drawFlying({ ...p, dir }, (game.sim.tickCount - p.start) % Math.max(1, length));
 }
 // Selection centre and radii: unit cell centre, or the building's footprint (payload 700 mask).
 export function outline(e) {

@@ -33,6 +33,10 @@ const ticks = (s, n) => {
   for (let i = 0; i < n; i++) s.tick();
 };
 const slowTicks = (s, n) => ticks(s, n * SLOW_EVERY);
+// Lets every projectile in flight reach its target without advancing anything else.
+const flush = s => {
+  for (let i = 0; i < 500 && s.projectiles.length; i++) s.moveProjectiles();
+};
 
 test('facings step one sixteenth every (flags & 0x3e0) >> 5 ticks; turrets turn independently', () => {
   const s = game(),
@@ -69,6 +73,7 @@ test('water and cliffs (tile flags 0x3000) block ground units; high ground costs
   s.shoot(a, c, type(6).weapons[0]);
   a.cooldowns[0] = 0;
   s.shoot(a, b, type(6).weapons[0]);
+  flush(s);
   const flat = c.maxHp - c.hp,
     uphill = b.maxHp - b.hp;
   assert.equal(
@@ -316,6 +321,7 @@ test('compatible weapons hit aircraft and buildings; towers accept explicit targ
     assert.equal(s.issue([unit.id], 'attack', target), 1);
     assert.equal(unit.order.kind, 'attack');
     s.tick();
+    flush(s);
     assert.ok(target.hp < target.maxHp);
   }
 });
@@ -324,6 +330,7 @@ test('damage is base damage minus armor, at least 1', () => {
     [tank, heavy] = s.entities;
   s.issue([tank.id], 'attack', heavy);
   s.tick();
+  flush(s);
   assert.equal(heavy.hp, heavy.maxHp - Math.max(1, type(6).weapons[0].damage - type(7).armor));
 });
 test('Fighter switches between its default ground and air weapons', () => {
@@ -335,11 +342,12 @@ test('Fighter switches between its default ground and air weapons', () => {
       [fighter, target] = s.entities;
     s.issue([fighter.id], 'attack', target);
     s.tick();
+    flush(s);
     assert.equal(
       target.hp,
       target.maxHp - Math.max(1, type(10).weapons[slot].damage - type(targetType).armor),
     );
-    assert.equal(s.effects[0].weaponSlot, slot);
+    assert.equal(fighter.fired.slot, slot);
     assert.equal(fighter.cooldowns[slot], type(10).weapons[slot].delayTicks);
   }
 });
@@ -366,11 +374,13 @@ test('firing delay counts 15 Hz ticks and range uses the GUARD_MSK disc', () => 
     hit = type(6).weapons[0].damage;
   s.issue([tank.id], 'attack', target);
   s.tick();
-  const after = target.hp;
+  const first = tank.fired.tick;
   ticks(s, delay - 1);
-  assert.equal(target.hp, after);
+  assert.equal(tank.fired.tick, first, 'no second shot before the delay');
   ticks(s, 1);
-  assert.equal(target.hp, after - hit);
+  assert.equal(tank.fired.tick, first + delay);
+  flush(s);
+  assert.equal(target.hp, target.maxHp - 2 * Math.max(1, hit - type(12).armor));
   const r = type(6).attackRange;
   assert.equal(s.inRange(tank, { x: 10 + r, y: 10 }, r), true);
   assert.equal(s.inRange(tank, { x: 10 + r, y: 10 + r }, r), false);
@@ -380,6 +390,7 @@ test('auto-targeting ignores incompatible closer enemies and does not reveal uns
     [tank, chopper] = s.entities,
     ground = s.add(12, 1, 13, 10);
   slowTicks(s, 4);
+  flush(s);
   assert.equal(chopper.hp, chopper.maxHp);
   assert.ok(ground.hp < ground.maxHp);
   const hidden = s.add(12, 1, 25, 25);
@@ -433,4 +444,31 @@ test('map-specified zero starting credits remain zero', () => {
   const s = new Simulation(map, types, { ai: false });
   assert.equal(s.players[0].credits, 0);
   assert.equal(s.produce(s.entities[1].id, 0), 'Not enough credits.');
+});
+test('travelling shots land after their flight time; heavy tank shells splash a quarter', () => {
+  const s = duel(6, 12),
+    [shooter, target] = s.entities,
+    weapon = s.weapons(shooter, target)[0],
+    kind = type(weapon.projectile).projectile;
+  assert.ok(kind.speed > 0, 'a travelling projectile');
+  s.shoot(shooter, target, weapon);
+  assert.equal(target.hp, target.maxHp);
+  assert.equal(s.projectiles.length, 1);
+  const restored = new Simulation(s.map, types, { ai: false, rangeMask });
+  restored.load(s.save());
+  assert.equal(restored.projectiles.length, 1);
+  flush(s);
+  assert.ok(target.hp < target.maxHp);
+  assert.ok(s.effects.some(f => f.type === kind.impact));
+
+  const h = duel(7, 6),
+    [tank, centre] = h.entities,
+    side = h.add(6, 1, centre.x + 1, centre.y),
+    friend = h.add(6, 0, centre.x, centre.y + 1),
+    attack = h.attackValue(tank, centre, type(7).weapons[0]);
+  h.shoot(tank, centre, type(7).weapons[0]);
+  assert.equal(h.projectiles.length, 0, 'heavy tank shells are instant');
+  assert.equal(centre.maxHp - centre.hp, Math.max(1, attack - type(6).armor));
+  assert.equal(side.maxHp - side.hp, Math.max(1, (attack >> 2) - type(6).armor));
+  assert.equal(friend.hp, friend.maxHp, 'no friendly splash');
 });

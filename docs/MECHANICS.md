@@ -63,7 +63,8 @@ Firing, 0x4da650 (15 Hz path):
 1. Cooldown = payload 0x1e5 + slot (`delayTicks`), decremented once per tick (0x402730).
 2. Damage = payload 0x1ef + slot·2, times research multipliers `(x · factor) >> 8`.
 3. Units (not buildings): `maintained(damage, +0x9c)`, where **`maintained(v, m) = ⌊v·25/100⌋ + ⌊(v − ⌊v·25/100⌋)·m/100⌋`** (0x435880).
-4. Ground attacker on low ground vs. ground target on high ground (map flag 0x80): damage −25%. *Open: high-ground flags are not decoded.*
+4. Ground attacker on low ground vs. ground target on high ground (tile flag 0x8000): damage −25%.
+5. The weapon's projectile (an INFOTIPO type) is spawned by 0x4d53d0; damage lands on impact.
 
 Impact, 0x415270:
 
@@ -71,6 +72,27 @@ Impact, 0x415270:
 - **`final = max(1, damage − armor)`**; certain attackers (types 0x46, 0x5d, 0xa2, 0xab) ignore armor.
 - ×10 damage for some states (e.g. state 0x4f; buildings in states 12/17 with payload 0x238 = 1). Shields (+0x35 / +0x5c) absorb first.
 - Damaged units below the retreat threshold receive order 0x10 (retreat); idle units return fire (order 0x54).
+
+## Projectiles
+
+Projectile types are INFOTIPO records; fields (payload offsets): 0x16e speed in half pixels per tick,
+0x16f trail interval, 0x170 trail type, 0x172 impact effect, 0x163/0x164 hit box, 0x16a sound id.
+
+- Spawn 0x4d53d0, by type: machine guns (64, 163, 202, 203) and other speed-0 shots hit at once
+  (state 0x80); travelling shots (state 0x81) fly the pixel line at `speed / 2` px per tick
+  (0x4f1c30). Flames 0x70 and 0x53 are drawn at the shooter with its facing; beam 0xa5 spans
+  shooter → target.
+- Trails are spawned only for types 140 and 148, every `trailInterval` half-pixel steps.
+- Impact 0x4127b0: by default only entities in the impact cell (0x4151b0) — enemies, neutrals or
+  the intended target, same air/ground layer. Heavy Tank shell 0x51: 3×3, centre full, the other
+  eight cells `attack >> 2`, each victim once. Flamethrower 0x70: a 3-cell cone per facing
+  (tables 0x55b088 / 0x55b148 / 0x55b208), damage `mul · attack >> 1`.
+- Death effects 0x4dc7a0: ground unit 0x55, aircraft 0x56 (robots +0x26), type 11 0x74, 49 0xc4,
+  50 0x71, towers (18, 24, 42, 43) 0x8e (+1 robot) and 0x87, other buildings 0x57 (+0x26) and 0x86.
+- Effects play animation 0 of their type once, one frame-table step per tick.
+
+Not modelled: the flame's muzzle offset (shooter payload 0x223+), hit-box collision with
+units crossing the flight line.
 
 ## Construction, production, repair
 
@@ -145,4 +167,4 @@ Impact, 0x415270:
 
 ## Still open
 
-Pathfinding and steering (we use our own A*), terrain passability/high ground, projectile flight, special abilities, research tree effects (RESEARCH section), market, intelligence, AI behaviour, animation timing, sound event mapping.
+Special abilities, research tree effects (RESEARCH section), market, intelligence, AI behaviour, animation timing, sound event mapping.

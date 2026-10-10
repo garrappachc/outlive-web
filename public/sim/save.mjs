@@ -13,6 +13,7 @@ export const save = {
         ...e,
         autoTargetId: autoTarget?.id,
       })),
+      projectiles: this.projectiles,
       nextId: this.nextId,
       time: this.time,
       tickCount: this.tickCount,
@@ -54,11 +55,24 @@ export const save = {
         !e.cooldowns.every(c => Number.isInteger(c) && c >= 0)
       )
         throw new Error('Invalid save cooldown');
+    const shots = s.projectiles ?? [];
+    if (
+      !Array.isArray(shots) ||
+      !shots.every(
+        p =>
+          this.types.has(p.type) &&
+          ['x', 'y', 'tx', 'ty', 'speed', 'attack'].every(k => Number.isFinite(p[k])) &&
+          p.speed > 0,
+      )
+    )
+      throw new Error('Invalid save projectile');
     if (!Number.isFinite(s.accumulator) || s.accumulator < 0 || s.accumulator >= STEP_SECONDS)
       throw new Error('Invalid save clock');
     this.player = s.player;
     this.players = s.players;
     this.entities = s.entities;
+    this.projectiles = shots;
+    this.effects = [];
     this.nextId = s.nextId;
     this.time = s.time;
     this.tickCount = s.tickCount;
