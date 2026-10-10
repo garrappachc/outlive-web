@@ -73,7 +73,17 @@ export function parseUnitMetadata(buffer) {
         impact: buffer.readUInt16LE(p + 374),
         hitW: buffer[p + 359],
         hitH: buffer[p + 360],
-        sound: buffer[p + 366],
+        sound: buffer.readInt16LE(p + 366),
+        soundVariants: buffer[p + 368],
+      },
+      // Voices (native 0x44b040 select, 0x44b200 order, 0x456200 attack, 0x4e0900 ready):
+      // SOUND id = base + sequence[i], cycling i through each sequence's count.
+      voice: {
+        base: buffer.readInt16LE(p + 577),
+        ready: buffer.readInt16LE(p + 579),
+        select: [...buffer.subarray(p + 581, p + 581 + buffer[p + 605])],
+        order: [...buffer.subarray(p + 589, p + 589 + buffer[p + 606])],
+        attack: [...buffer.subarray(p + 597, p + 597 + buffer[p + 607])],
       },
       parts: buffer[p + 357],
       animStart: [...buffer.subarray(p + 88, p + 96)],

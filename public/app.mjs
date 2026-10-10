@@ -6,6 +6,7 @@ import { $, game } from './ui/state.mjs';
 import { canvas } from './ui/canvas.mjs';
 import { loadImage, readyImage, getJSON, atlas } from './ui/assets.mjs';
 import { notify, updateNotice, clearNotice, toggleMusic } from './ui/feedback.mjs';
+import { playQueued } from './ui/audio.mjs';
 import {
   resize,
   watchViewportSize,
@@ -171,6 +172,7 @@ function frame(now) {
   game.camera.x = clamp(game.camera.x, 0, game.map.width * 48);
   game.camera.y = clamp(game.camera.y, 0, game.map.height * 24);
   if (!game.exploring) game.sim.step(dt);
+  playQueued();
   render();
   uiTimer += dt;
   if (uiTimer > 0.2) {

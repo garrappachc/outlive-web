@@ -94,6 +94,27 @@ Projectile types are INFOTIPO records; fields (payload offsets): 0x16e speed in 
 Not modelled: the flame's muzzle offset (shooter payload 0x223+), hit-box collision with
 units crossing the flight line.
 
+## Sounds
+
+- Positional player 0x501f40 (cell coordinates): distance `d = max(|dx|, |dy|)` from the screen
+  centre; volume full for `d < 4`, `(3170 − 90d) / 2900` up to 32, a tenth beyond. The channel
+  away from the sound gets `(10 − |dx|)·100/700` for `3 < |dx| < 11`, silence beyond. A sound
+  already playing this frame is only made louder, not restarted. Sounds of hidden entities are
+  skipped (0x4d8ef0).
+- Every INFOTIPO spawn (0x4d53d0: projectiles, impacts, explosions, trails) plays payload 0x16a
+  (+ random(payload 0x16c) variants) unless it is −1.
+- Voices (non-positional 0x502200, voice volume): payload 0x23d base; selection
+  `base + seq[0x241 + i]` (count 0x259, 0x44b040); move-type orders seq 0x249 (count 0x25a,
+  0x44b200); attack-type orders seq 0x251 (count 0x25b, 0x456200); `i` cycles per unit type.
+  Units that are not the player's give the generic CONST 0x3a8 (sound 2).
+- Payload 0x23f is the "ready" voice for finished production (0x4e0900) and construction
+  (0x4e1210, 0x4e38c0), own player only.
+- The CONST_{HUM,ROB}_{640,800,1024} sections are `u32 count` + u32 values read as
+  `*(DAT_00596ed0) + offset`; 0x390–0x3c4 and 0x448–0x4ac hold UI and event sound ids
+  (0x3a4 = HUD click, sound 0); 0x3c8–0x444 are interface graphics.
+
+Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at 0x4e6bf0–0x4f2940).
+
 ## Construction, production, repair
 
 - Both factions pay the **full cost upfront**, refused when credits < cost. The building starts at 1/8 HP and is flagged prepaid (+0x28 bit 0x1000000). The pro-rata charge in 0x4e38c0 applies only to buildings without that flag.

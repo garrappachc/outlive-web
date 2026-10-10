@@ -67,6 +67,8 @@ export const projectiles = {
         travelled: 0,
         start: this.tickCount,
       };
+    // Native 0x4d53d0 plays the spawned type's sound (+ random variant) at its position.
+    if (weapon.projectile) this.sound(kind.sound, e, kind.soundVariants);
     if (kind.speed) return void this.projectiles.push(shot);
     if (weapon.projectile && !kind.impact) {
       const at = weapon.projectile === 165 ? target : e;
@@ -137,6 +139,7 @@ export const projectiles = {
   spawnEffect(type, x, y, extra = {}) {
     const t = this.types.get(type);
     if (!t?.animFrames) return;
+    this.sound(t.projectile?.sound, { x, y }, t.projectile?.soundVariants);
     let length = 0;
     for (let i = t.animStart[0]; i < t.animFrames.length && t.animFrames[i] < 0xfd; i++) length++;
     this.effects.push({ type, x, y, start: this.tickCount, end: this.tickCount + Math.max(1, length), ...extra });

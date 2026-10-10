@@ -53,6 +53,7 @@ export class Simulation {
     this.events = [];
     this.effects = [];
     this.projectiles = [];
+    this.sounds = [];
     this.result = null;
     this.paused = false;
     this.visible = new Uint8Array(map.width * map.height);
@@ -126,6 +127,11 @@ export class Simulation {
   }
   owned(owner = this.player) {
     return this.entities.filter(e => e.owner === owner && e.hp > 0);
+  }
+  // Sound events for the client: SOUND id (+ random variant), positional when `at` is given.
+  sound(id, at = null, variants = 1) {
+    if (id === undefined || id < 0 || this.sounds.length >= 64) return;
+    this.sounds.push({ id, variants, x: at?.x, y: at?.y });
   }
   notify(text) {
     this.events.push({ text, time: this.time });

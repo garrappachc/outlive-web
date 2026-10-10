@@ -122,7 +122,10 @@ export const economy = {
         builder.order = null;
         builder.path = [];
       }
-      if (e.owner === this.player) this.notify(`${t.name} complete.`);
+      if (e.owner === this.player) {
+        this.notify(`${t.name} complete.`);
+        this.sound(t.voice?.ready);
+      }
     }
   },
   produce(factoryId, type, owner = this.player) {
@@ -160,7 +163,10 @@ export const economy = {
     const unit = this.add(q.type, e.owner, spawn.x, spawn.y, { maint: p.maintenance });
     e.queue.shift();
     if (e.rally) this.issue([unit.id], 'move', e.rally, e.owner);
-    if (e.owner === this.player) this.notify(`${qt.name} ready.`);
+    if (e.owner === this.player) {
+      this.notify(`${qt.name} ready.`);
+      this.sound(qt.voice?.ready);
+    }
   },
   // Native 0x4ee180: oreRate·efficiency/256 ore per slow tick; 40 ore = 1 credit.
   refine(e, t, p) {

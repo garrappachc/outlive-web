@@ -452,6 +452,12 @@ test('travelling shots land after their flight time; heavy tank shells splash a 
     kind = type(weapon.projectile).projectile;
   assert.ok(kind.speed > 0, 'a travelling projectile');
   s.shoot(shooter, target, weapon);
+  assert.deepEqual(s.sounds.at(-1), {
+    id: kind.sound,
+    variants: kind.soundVariants,
+    x: shooter.x,
+    y: shooter.y,
+  });
   assert.equal(target.hp, target.maxHp);
   assert.equal(s.projectiles.length, 1);
   const restored = new Simulation(s.map, types, { ai: false, rangeMask });

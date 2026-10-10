@@ -4,7 +4,8 @@ import { $, game } from './state.mjs';
 import { canvas } from './canvas.mjs';
 import { outline } from './sprites.mjs';
 import { toWorld, cellAt, screenOf, centerBase, zoom } from './view.mjs';
-import { notify, clickSound } from './feedback.mjs';
+import { notify } from './feedback.mjs';
+import { click, voice } from './audio.mjs';
 import { updateUI } from './panel.mjs';
 
 const MINE_BUILDINGS = [16, 17, 40, 41]; // must be placed on an ore mine
@@ -56,7 +57,7 @@ function command(x, y, explicit = null) {
   if (kind === 'gather') ids = own.filter(e => GATHERERS.has(e.type)).map(e => e.id);
   game.sim.issue(ids, kind, target || cell);
   game.action = null;
-  clickSound();
+  voice(kind === 'attack' || kind === 'attackMove' ? 'attack' : 'order');
   updateUI();
 }
 
@@ -101,7 +102,7 @@ function runHud(r) {
     const result = game.sim.produce(e.id, r.produce);
     notify(result === true ? `${game.sim.types.get(r.produce).name} queued.` : result);
   }
-  clickSound();
+  click();
   updateUI();
 }
 
@@ -193,7 +194,7 @@ export function initInput() {
     game.drag = null;
     game.hudMenu = null;
     updateUI();
-    clickSound();
+    if (game.selected.length) voice('select');
   });
   canvas.addEventListener('pointercancel', () => (game.drag = null));
   canvas.addEventListener(
