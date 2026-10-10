@@ -26,6 +26,7 @@ import { research } from './sim/research.mjs';
 import { market } from './sim/market.mjs';
 import { abilities, ABILITIES } from './sim/abilities.mjs';
 import { transport } from './sim/transport.mjs';
+import { orders } from './sim/orders.mjs';
 import { intelligence, INTEL_CENTERS } from './sim/intelligence.mjs';
 
 export * from './sim/rules.mjs';
@@ -297,7 +298,8 @@ export class Simulation {
       } else if (
         e.autoTarget &&
         this.canAttack(e, e.autoTarget) &&
-        (!order || ['hold', 'patrol', 'attackMove'].includes(order.kind))
+        (!order ||
+          ['hold', 'patrol', 'attackMove', 'escort', 'harass', 'explore'].includes(order.kind))
       )
         enemy = e.autoTarget;
       if (e.dir1 !== undefined && !enemy) e.wantDir1 = e.wantDir ?? e.dir;
@@ -349,6 +351,8 @@ export class Simulation {
           n => this.canAttack(e, n) && this.inRange(e, n, t.sightRange) && this.canSee(e.owner, n),
         );
       if (BUILDINGS.has(e.type) && this.locked(e)) continue;
+      if (BUILDINGS.has(e.type)) this.serviceBuilding(e, p);
+      if (['escort', 'harass', 'explore'].includes(e.order?.kind)) this.followOrder(e);
       if (e.queue.length) this.manufacture(e, t, p);
       if (e.researching && this.researchInfo) this.advanceResearch(e, p);
       if (e.order?.kind === 'sell') this.deliver(e);
@@ -386,6 +390,7 @@ Object.assign(
   market,
   abilities,
   transport,
+  orders,
   intelligence,
   power,
   economy,

@@ -187,6 +187,10 @@ units whose weights (payload 0x25f: Builder 1000, Tank 4000, Heavy Tank 6000, â€
 0x265 (6000, +3000 with Extra Load / Twister Load Increase); above half capacity the carrier
 moves one MOVE step slower. Cargo is lost with its carrier.
 
+Building actions: Demolish returns the cost in proportion as HP falls at the repair rate; robot
+buildings' Self-Repair runs the repair routine on themselves (0x4db5e0 â†’ 0x4e20d0, flag
+0x2000000); the Recycle Facility repairs units or recycles them for credits at the same rate.
+
 The computer uses abilities in combat once full (auto mode 0x4dc1d0).
 
 Not modelled yet: Napalm (0x4ea600), Incendiary Missile (0x4e86b0), Domination/Incubation

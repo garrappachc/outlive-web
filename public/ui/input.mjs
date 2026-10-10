@@ -29,6 +29,15 @@ function hitTest(x, y) {
 function command(x, y, explicit = null) {
   if (game.exploring) return;
   if (explicit === 'sell') return sellTo(hitTest(x, y));
+  if (explicit === 'repairUnit' || explicit === 'recycle') {
+    const target = hitTest(x, y),
+      result = target
+        ? game.sim.sendToFacility([target.id], game.selected[0], explicit)
+        : 'Choose a unit.';
+    if (result !== true) notify(result);
+    game.action = null;
+    return updateUI();
+  }
   if (explicit === 'load') {
     const target = hitTest(x, y),
       result = target ? game.sim.loadUnits(game.selected[0], [target.id]) : 'Choose a unit to load.';
@@ -141,6 +150,15 @@ function runHud(r) {
     game.hudMenu = null;
   }
   if (r.cancelSpy && e) game.sim.cancelMission(e);
+  if (r.demolish && e) game.sim.demolish(e.id);
+  if (r.selfRepair && e) game.sim.toggleSelfRepair(e.id);
+  if (r.scatter) game.sim.scatter(game.selected);
+  if (r.retreat) game.sim.retreat(game.selected);
+  if (r.explore)
+    for (const id of game.selected) {
+      const u = game.sim.entity(id);
+      if (u) game.sim.issue([id], 'explore', { x: u.x, y: u.y });
+    }
   if (r.unload && e) {
     const result = game.sim.unloadAll(e.id);
     if (result !== true) notify(result);

@@ -209,6 +209,11 @@ export function createHud({ manifest, load }) {
       add(hot(491), { autoResearch: true }, undefined, { active: e.autoResearch });
       return list;
     }
+    // Recycle Facility: Repair Unit / Recycle Unit (HOT 125–126).
+    if (e.type === 45 && e.progress >= 1) {
+      add(hot(125), { order: 'repairUnit' });
+      add(hot(126), { order: 'recycle' });
+    }
     const options = sim.researchOptions(e);
     if (options.length) {
       if (menu?.startsWith('research')) {
@@ -237,7 +242,13 @@ export function createHud({ manifest, load }) {
       if (e.researching) add(hot(327), { stopResearch: true });
       return list;
     }
-    if (state.isBuilding(e)) return list;
+    if (state.isBuilding(e)) {
+      // Demolish (HOT 111); robot buildings repair themselves (HOT 109 on / 110 off).
+      if (e.progress >= 1 && sim.type(e).faction === 1)
+        add(hot(e.selfRepair ? 110 : 109), { selfRepair: true });
+      add(hot(111), { demolish: true });
+      return list;
+    }
     // Toggled abilities (0x4db5e0): Nitro, Invulnerability, Stealth, Quad Damage, Amplifier,
     // Fast Repetition; usable with a full meter.
     const ability = { 2: 51, 4: 138, 7: 58, 10: 63, 28: 97, 34: 98 }[e.type];
@@ -253,6 +264,12 @@ export function createHud({ manifest, load }) {
     }
     for (const i of [17, 18, 19, 20, 21])
       if (i !== 20 || own.some(u => sim.weapons(u).length)) add(hot(i), { order: ORDERS[i] });
+    // Scatter, Retreat, Escort, Harass, Explore (HOT 22–26).
+    add(hot(22), { scatter: true });
+    add(hot(23), { retreat: true });
+    add(hot(24), { order: 'escort' });
+    if (own.some(u => sim.weapons(u).length)) add(hot(25), { order: 'harass' });
+    add(hot(26), { explore: true });
     if (state.buildList(e)) {
       const robot = e.type === 25;
       add(hot(robot ? 77 : 31), { menu: 'basic' });

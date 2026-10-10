@@ -640,3 +640,24 @@ test('transporters carry up to their weight capacity and unload on free ground',
   assert.equal(tanks[0].carriedBy, undefined);
   assert.equal(carrier.passengers.length, 0);
 });
+test('demolishing returns the cost as HP falls; the Recycle Facility recycles units for credits', () => {
+  const map = fixture();
+  map.objects = [
+    { type: 13, owner: 0, x: 10, y: 10 },
+    { type: 45, owner: 0, x: 20, y: 10 },
+    { type: 26, owner: 0, x: 20, y: 13 },
+  ];
+  const s = new Simulation(map, types, { ai: false, rangeMask }),
+    [factory, facility, raider] = s.entities,
+    p = s.players[0],
+    start = p.credits;
+  s.demolish(factory.id);
+  for (let i = 0; i < 2000 && !factory.sold; i++) s.serviceBuilding(factory, p);
+  assert.equal(factory.sold, true);
+  assert.ok(p.credits - start > type(13).cost * 0.95, 'about the full cost back');
+  const before = p.credits;
+  assert.equal(s.sendToFacility([raider.id], facility.id, 'recycle'), true);
+  for (let i = 0; i < 2000 && !raider.sold; i++) s.serviceBuilding(facility, p);
+  assert.equal(raider.sold, true);
+  assert.ok(p.credits - before > type(26).cost * 0.95);
+});
