@@ -3,7 +3,8 @@ import { BUILDINGS, BUILDERS, GATHERERS } from '../simulation.mjs';
 import { $, game } from './state.mjs';
 import { canvas } from './canvas.mjs';
 import { outline } from './sprites.mjs';
-import { toWorld, cellAt, screenOf, centerBase, zoom } from './view.mjs';
+import { toWorld, cellAt, screenOf, centerBase, zoom, hudState } from './view.mjs';
+import { setSetting } from './settings.mjs';
 import { notify } from './feedback.mjs';
 import { click, voice } from './audio.mjs';
 import { updateUI } from './panel.mjs';
@@ -202,6 +203,31 @@ function runHud(r) {
     click();
     return;
   }
+  if (r.menuSound) {
+    click();
+    return;
+  }
+  if (r.setting) {
+    setSetting(...r.setting);
+    click();
+    return;
+  }
+  if (r.menuGame) {
+    // In-game menu actions (0x459530) on the battle's DOM controls.
+    click();
+    if (r.menuGame === 'save') $('save').click();
+    else if (r.menuGame === 'load') $('resume').click();
+    else if (r.menuGame === 'deleteSave')
+      try {
+        localStorage.removeItem('outlive-save-v1');
+      } catch {
+        // ponytail: storage unavailable; nothing to delete.
+      }
+    else if (r.menuGame === 'restart') $('play').click();
+    else if (r.menuGame === 'surrender') game.sim.result = 'Defeat';
+    else if (r.menuGame === 'exit') $('back').click();
+    return;
+  }
   if (r.pause) {
     $('pause').click();
     return;
@@ -312,7 +338,7 @@ export function initInput() {
     const r = canvas.getBoundingClientRect();
     game.pointer = { x: e.clientX - r.left, y: e.clientY - r.top };
     if (game.hud?.inside(game.pointer.x, game.pointer.y)) {
-      if (e.button === 0) runHud(game.hud.click(game.pointer.x, game.pointer.y));
+      if (e.button === 0) runHud(game.hud.click(game.pointer.x, game.pointer.y, hudState()));
       else if (e.button === 2) {
         game.hudMenu = null;
         game.placement = null;
@@ -422,13 +448,15 @@ export function initInput() {
       e.preventDefault();
       runHud({ mode });
     }
-    if (e.key === 'Escape') {
-      if (game.hudMenu || game.placement || game.action) {
+    if (e.key === 'Escape' || (e.altKey && e.key.toLowerCase() === 'm')) {
+      // ESC first cancels a pending command; otherwise it opens or closes the menu (HOT 175).
+      if (e.key === 'Escape' && (game.hudMenu || game.placement || game.action)) {
         game.hudMenu = null;
         game.action = null;
         game.placement = null;
-      } else game.selected = [];
+      } else game.hud?.toggleMenu();
       updateUI();
+      return;
     }
     const hudRun = !e.ctrlKey && e.key.length === 1 && game.hud?.key(e.key);
     if (hudRun) {

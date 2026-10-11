@@ -446,8 +446,9 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
   selected: title "Squad", "Units N", up to five type groups (small type icon = the type's SIMBOLO
   field +0xf) and "Others". Locked buildings show only the lock time.
 - Production queue / cargo: HOT 159–164 / 165–170 (20×20 at y 446), the types' small icons.
-- Console top: Pause / Resume (HOT 171, pressed while paused) and Help "?" (HOT 172), labels in
-  font 2; there is no clock there. Mode buttons HOT 13–16 have no normal tile (the console art
+- Console top: HOT 171 shows the game time (`%d:%02d:%02d`), "Pause" while paused, and toggles
+  pause; Help "?" is HOT 172. Labels (0x526d50) are font 2, centred, normal ramp, active ramp on
+  hover / press (pressed shifts 1 px), disabled ramp in state 3. Mode buttons HOT 13–16 have no normal tile (the console art
   shows through); F9 Information is the selection panel and is pressed by default.
 - Tooltips (0x53f010…0x53f480): after 60 ticks of a 1/120 s clock on one HOT (kept 120 ticks after
   leaving), font 0 lines split at `\x02`, `\x03…\x03` and the `\x01` hotkey letter in yellow, white
@@ -461,6 +462,16 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
   player's maintenance setting and research percentage. HOTs and text sit 9 px left of the art,
   which is flush with the screen edge. Bars (0x5272c0): 4 px segments every 6 px, red→yellow
   (robots blue→cyan), segments past the value at ¼ brightness.
+- In-game menu (0x458620 states, 0x459530 clicks, 0x5263b0 panel): the Menu tab (HOT 175, label
+  "Menu" / "Close" at +CONST 0x35c) raises a panel at screen x 0 from CONST 0x2a (314) to the
+  page's top (0x2e + 4·(page−1)) at 4 px per 1/120 s; tile 0x64 then 0x64+1 every 0x62 px down to
+  0x5e. Changing page lowers it and raises it again. Pages: 1 main (176–180 Save, Load, Options,
+  Objectives, Exit), 2/3 save/load lists (rows 188–192 / 204–208 on tiles 0x6c, Save/Load, Delete,
+  Previous), 4 Options (215–219 Resolutions, Gamma, Speeds, Sounds, Previous), 5 Exit (181–184
+  Restart, Surrender, Exit Game, Previous), 6–8 Yes / No / Previous confirmations titled "Restart
+  Game?" / "Surrender?" / "Exit Game?", 9 Resolutions, 10 Gamma (9 steps), 11 Speeds (game 5,
+  mouse 5, scroll 6 steps), 12 Sounds (narration, SFX, music, 17 steps). Titles are STRING 60–70 at
+  CONST 0x84–0x96. ESC / Alt+M toggle it.
 - Fonts (0x536250): a glyph advances its width plus the record's spacing byte (+7).
 - Command panel (0x43a000 builds the list, 0x439cb0 applies it): INFOTIPO payload 0x168 + 24·page
   holds up to 12 HOT ids per page, counts at 0x1c8 + page. Page 0 is the main panel, 1 target

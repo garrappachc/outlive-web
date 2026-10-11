@@ -397,6 +397,136 @@ const TIPS = {
 const TIP_DELAY = 0.5,
   TIP_LINGER = 1;
 
+// In-game menu (0x458620 states, 0x459530 clicks, 0x526d50 labels, 0x5263b0 panel): the left
+// panel rises from CONST 0x2a to the page's top; each page lists its HOTs, button labels are
+// STRING indices, titles [STRING, CONST position].
+const MENU_PAGES = {
+  1: { top: 0x2e, hots: [176, 177, 178, 179, 180] },
+  2: { top: 0x32, hots: [186, 187, 188, 189, 190, 191, 192, 200], list: 188 },
+  3: { top: 0x36, hots: [202, 203, 204, 205, 206, 207, 208, 214], list: 204 },
+  4: { top: 0x3a, hots: [215, 216, 217, 218, 219] },
+  5: { top: 0x3e, hots: [181, 182, 183, 184] },
+  6: { top: 0x42, hots: [246, 247, 248], titles: [[68, 0x94]] },
+  7: { top: 0x46, hots: [220, 221, 222], titles: [[69, 0x94]] },
+  8: { top: 0x4a, hots: [223, 224, 225], titles: [[70, 0x94]] },
+  9: { top: 0x4e, hots: [226, 227, 228, 229, 230], titles: [[60, 0x94]] },
+  10: { top: 0x52, hots: [231, 232, 233, 234, 235], titles: [[61, 0x84]] },
+  11: {
+    top: 0x56,
+    hots: [236, 237, 238, 239, 240, 241, 242, 243, 244, 245],
+    titles: [
+      [62, 0x88],
+      [63, 0x8c],
+      [64, 0x90],
+    ],
+  },
+  12: {
+    top: 0x5a,
+    hots: [249, 250, 251, 252, 253, 254, 255, 256, 257, 258],
+    titles: [
+      [65, 0x88],
+      [66, 0x8c],
+      [67, 0x90],
+    ],
+  },
+};
+const MENU_LABELS = {
+  176: 40,
+  186: 40,
+  177: 41,
+  202: 41,
+  178: 42,
+  179: 43,
+  180: 44,
+  181: 45,
+  182: 46,
+  183: 47,
+  187: 53,
+  203: 53,
+  215: 48,
+  216: 49,
+  217: 50,
+  218: 51,
+  226: 54,
+  227: 55,
+  228: 56,
+  229: 57,
+  234: 57,
+  196: 71,
+  198: 71,
+  212: 71,
+  220: 71,
+  223: 71,
+  246: 71,
+  197: 72,
+  199: 72,
+  213: 72,
+  221: 72,
+  224: 72,
+  247: 72,
+  ...Object.fromEntries([184, 200, 214, 219, 222, 225, 230, 235, 245, 248, 258].map(i => [i, 52])),
+};
+// Menu clicks: a page to go to, or an action the input layer runs.
+const MENU_RUN = {
+  176: { page: 2 },
+  177: { page: 3 },
+  178: { page: 4 },
+  179: { page: 0 },
+  180: { page: 5 },
+  181: { page: 6 },
+  182: { page: 7 },
+  183: { page: 8 },
+  184: { page: 1 },
+  200: { page: 1 },
+  214: { page: 1 },
+  215: { page: 9 },
+  216: { page: 10 },
+  217: { page: 11 },
+  218: { page: 12 },
+  219: { page: 1 },
+  222: { page: 5 },
+  225: { page: 5 },
+  248: { page: 5 },
+  230: { page: 4 },
+  235: { page: 4 },
+  245: { page: 4 },
+  258: { page: 4 },
+  221: { page: 0 },
+  224: { page: 0 },
+  247: { page: 0 },
+  229: { page: 0 },
+  186: { game: 'save', page: 0 },
+  202: { game: 'load', page: 0 },
+  187: { game: 'deleteSave' },
+  203: { game: 'deleteSave' },
+  246: { game: 'restart', page: 0 },
+  220: { game: 'surrender', page: 0 },
+  223: { game: 'exit', page: 0 },
+  234: { page: 4 },
+};
+// Option bars: [setting, steps, minus, bar, plus] (0x5272c0 steps; scroll keeps 1–10 as 0–5).
+const MENU_BARS = [
+  ['gamma', 9, 232, 233, 231],
+  ['speed', 5, 237, 238, 236],
+  ['mouse', 5, 240, 241, 239],
+  ['scroll', 6, 243, 244, 242],
+  ['voices', 17, 250, 251, 249],
+  ['effects', 17, 253, 254, 252],
+  ['music', 17, 256, 257, 255],
+];
+const toStep = (name, v, steps) =>
+  name === 'scroll'
+    ? Math.round(v / 2)
+    : ['voices', 'effects', 'music'].includes(name)
+      ? Math.round((v * (steps - 1)) / 100)
+      : v;
+const fromStep = (name, k, steps) =>
+  name === 'scroll'
+    ? Math.max(1, k * 2)
+    : ['voices', 'effects', 'music'].includes(name)
+      ? Math.round((k * 100) / (steps - 1))
+      : k;
+
 export function createHud({ manifest, load, researchButtons = {} }) {
   const sides = {};
   let side = 'hum',
@@ -413,6 +543,7 @@ export function createHud({ manifest, load, researchButtons = {} }) {
     hotspots = [],
     tip = { hot: null, since: 0, shown: false, left: 0 },
     budget = { open: false, y: null, at: 0 },
+    menu = { page: 0, next: 0, top: null, at: 0, row: 0 },
     buffer = null;
   const groupsOf = s => manifest.interfaces[`GRAPH_INT_${s.toUpperCase()}_640`].groups;
   async function init() {
@@ -957,26 +1088,142 @@ export function createHud({ manifest, load, researchButtons = {} }) {
     }
     return null;
   }
+  // Menu panel: tile 0x64 then 0x64 + 1 every CONST 0x62 px down to 0x5e, at screen x 0.
+  const menuShift = () => menu.top - L(0x2a);
+  const menuHot = i => ({ ...hot(i), y: hot(i).y + menuShift() });
+  const menuReady = () =>
+    menu.page && menu.page === menu.next && menu.top === L(MENU_PAGES[menu.page].top);
+  function stepMenu() {
+    const now = performance.now() / 1000,
+      rest = L(0x2a);
+    menu.top ??= rest;
+    const target = menu.page && menu.page === menu.next ? L(MENU_PAGES[menu.page].top) : rest,
+      step = Math.round((now - menu.at) * 480);
+    if (menu.top !== target && step > 0) {
+      menu.top += Math.sign(target - menu.top) * Math.min(step, Math.abs(target - menu.top));
+      menu.at = now;
+    } else if (menu.top === target) menu.at = now;
+    if (menu.top === rest && menu.page !== menu.next) {
+      menu.page = menu.next;
+      menu.row = 0;
+    }
+  }
+  function openPage(page) {
+    menu.next = page;
+    if (!menu.page) menu.page = page;
+    menu.at = performance.now() / 1000;
+  }
+  function drawMenu(ctx, state) {
+    stepMenu();
+    if (menu.top >= L(0x2a)) return;
+    const x0 = -left;
+    drawTile(ctx, L(0x64), x0, menu.top);
+    for (let y = menu.top + L(0x62); y < L(0x5e); y += L(0x62)) drawTile(ctx, L(0x64) + 1, x0, y);
+    const page = MENU_PAGES[menu.page],
+      off = menuShift();
+    if (page.list) {
+      for (let k = 0; k < 3; k++) drawTile(ctx, L(0x6c) + k, L(0x68), L(0x6a) + off + k * L(0x62));
+      state.saves.forEach((name, k) => {
+        const h = menuHot(page.list + k);
+        if (k === menu.row) drawTile(ctx, 430, h.x, h.y);
+        text(ctx, name, h.x + 2, h.y + 3, 0, 'left', k === menu.row ? TINTS[side][2] : WHITE);
+      });
+    }
+    for (const [str, at] of page.titles ?? [])
+      text(ctx, strings[str], L(at), L(at + 2) + off, 2, 'center', TINTS[side][0]);
+    if (!menuReady()) return;
+    for (const i of page.hots) {
+      const h = menuHot(i),
+        over = pointer && within(pointer, h),
+        res = [227, 228].includes(i);
+      if (page.list && i >= page.list && i < page.list + 5) continue;
+      const st = res ? 3 : i === 226 ? 2 : over ? 1 : 0;
+      drawTile(ctx, h.tiles[st] ?? h.tiles[0], h.x, h.y);
+      if (MENU_LABELS[i] !== undefined)
+        text(
+          ctx,
+          strings[MENU_LABELS[i]],
+          h.x + h.w / 2 + (st === 2 ? 1 : 0),
+          h.y + ((h.h - sides[side].fonts[2].height) >> 1) + (st === 2 ? 1 : 0),
+          2,
+          'center',
+          st === 3 ? GREY : TINTS[side][st ? 2 : 0],
+        );
+    }
+    for (const [name, steps, , bar] of MENU_BARS)
+      if (page.hots.includes(bar))
+        drawBar(ctx, menuHot(bar), toStep(name, state.settings[name], steps), steps);
+  }
+  function menuClick(p, state) {
+    const tab = hot(menu.page ? 259 : 175),
+      th = menu.page ? { ...tab, y: tab.y + menuShift() } : tab;
+    if (within(p, th) || (!menu.page && within(p, hot(173)))) {
+      openPage(menu.page ? 0 : 1);
+      return { menuSound: true };
+    }
+    if (!menuReady()) return null;
+    const page = MENU_PAGES[menu.page];
+    for (const i of page.hots) {
+      const h = menuHot(i);
+      if (!within(p, h)) continue;
+      if (page.list && i >= page.list && i < page.list + 5) {
+        if (i - page.list < state.saves.length) menu.row = i - page.list;
+        return { menuSound: true };
+      }
+      for (const [name, steps, minus, bar, plus] of MENU_BARS) {
+        const k = toStep(name, state.settings[name], steps);
+        if (i === minus) return { setting: [name, fromStep(name, Math.max(0, k - 1), steps)] };
+        if (i === plus)
+          return { setting: [name, fromStep(name, Math.min(steps - 1, k + 1), steps)] };
+        if (i === bar)
+          return {
+            setting: [
+              name,
+              fromStep(name, Math.round(((p.x - h.x) * (steps - 1)) / (h.w - 1)), steps),
+            ],
+          };
+      }
+      const run = MENU_RUN[i];
+      if (!run) return { menuSound: true };
+      if ('page' in run) openPage(run.page);
+      return run.game ? { menuGame: run.game } : { menuSound: true };
+    }
+    return within(p, { x: 0, y: menu.top, w: L(0x60), h: 480 }) ? {} : null;
+  }
   function drawFrameUnits(ctx, state) {
     buttons = layout(state);
     hotspots = [];
     drawCredits(ctx, state);
     ctx.translate(left, top);
     drawGroup(ctx, 1, 8, 312);
-    // Minimize Interface (HOT 173) and the Open Menu plate (HOT 175, "Menu").
-    for (const i of [173, 175]) {
-      const h = hot(i);
-      drawTile(ctx, h.tiles[hoverHot === i ? 1 : 0], h.x, h.y);
+    drawMenu(ctx, state);
+    // Minimize Interface (HOT 173, hidden while the menu is up) and the Menu / Close tab (HOT 175 /
+    // 259, label at CONST 0x35c), which rides on the menu panel.
+    const tab = menu.page ? { ...hot(259), y: hot(259).y + menuShift() } : hot(175),
+      overTab = pointer && within(pointer, tab);
+    if (!menu.page) {
+      const h = hot(173);
+      drawTile(ctx, h.tiles[hoverHot === 173 ? 1 : 0], h.x, h.y);
       hotspots.push({ h, text: tipOf(h) });
     }
-    text(ctx, strings[38], 58, 316, 0, 'center', TINTS[side][hoverHot === 175 ? 1 : 0]);
-    // Pause / Resume (HOT 171, pressed while paused) and Help (HOT 172).
-    for (const [i, label, on] of [
-      [171, strings[75], state.paused],
-      [172, strings[73], false],
+    drawTile(ctx, tab.tiles[overTab ? 1 : 0], tab.x, tab.y);
+    hotspots.push({ h: tab, text: tipOf(tab) });
+    text(
+      ctx,
+      strings[menu.page ? 39 : 38],
+      tab.x + L(0x35c),
+      tab.y + L(0x35e),
+      0,
+      'center',
+      TINTS[side][overTab ? 2 : 0],
+    );
+    // HOT 171 shows the game time, "Pause" while paused (0x526d50 case 0xab); Help "?" is HOT 172.
+    for (const [i, label] of [
+      [171, state.paused ? strings[75] : state.clock],
+      [172, strings[73]],
     ]) {
       const h = hot(i),
-        s = on ? 2 : hoverHot === i ? 1 : 0;
+        s = hoverHot === i ? 1 : 0;
       drawTile(ctx, h.tiles[s], h.x, h.y);
       text(
         ctx,
@@ -985,7 +1232,7 @@ export function createHud({ manifest, load, researchButtons = {} }) {
         h.y + ((h.h - sides[side].fonts[2].height) >> 1),
         2,
         'center',
-        TINTS[side][s],
+        TINTS[side][s ? 2 : 0],
       );
       hotspots.push({ h, text: tipOf(h) });
     }
@@ -1073,6 +1320,7 @@ export function createHud({ manifest, load, researchButtons = {} }) {
     const p = toFrame(x, y);
     if (p.y >= 312 && p.x >= 8 && p.x < 632) return true;
     if (p.y >= 296 && p.y < 312 && p.x >= 8 && p.x < 80) return true;
+    if (menu.top !== null && p.y >= menu.top - 16 && p.x < L(0x60) - left) return true;
     return x / scale >= width / scale - 192 && y / scale < (budget.y ?? 22) + 2;
   }
   function at(x, y) {
@@ -1084,14 +1332,15 @@ export function createHud({ manifest, load, researchButtons = {} }) {
     hover = at(x, y);
     hoverHot = [13, 14, 15, 16, 171, 172, 173, 175].find(i => within(pointer, hot(i))) ?? null;
   }
-  function click(x, y) {
+  function click(x, y, state) {
     const budgetRun = budgetClick(corner(x, y));
     if (budgetRun) return budgetRun;
     const p = toFrame(x, y);
+    const menuRun = state && menuClick(p, state);
+    if (menuRun) return menuRun;
     const mode = MODES.findIndex((_, k) => within(p, hot(13 + k)));
     if (mode !== -1) return { mode: MODES[mode] };
     if (within(p, hot(171))) return { pause: true };
-    if (within(p, hot(173)) || within(p, hot(175))) return { menuTab: true };
     if (p.x >= 20 && p.x < 148 && p.y >= 372 && p.y < 468)
       return { minimap: { x: (p.x - 20) / 128, y: (p.y - 372) / 96 } };
     const b = at(x, y);
@@ -1103,5 +1352,6 @@ export function createHud({ manifest, load, researchButtons = {} }) {
     );
     return b && !b.disabled ? b.run : null;
   }
-  return { init, draw, resize, inside, move, click, key };
+  const toggleMenu = () => openPage(menu.page ? 0 : 1);
+  return { init, draw, resize, inside, move, click, key, toggleMenu };
 }

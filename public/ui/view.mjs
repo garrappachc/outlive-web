@@ -4,6 +4,17 @@ import { $, game } from './state.mjs';
 import { canvas, ctx } from './canvas.mjs';
 import { teamColor } from './assets.mjs';
 import { drawEffect, drawObject, drawProjectile, outline } from './sprites.mjs';
+import { settings } from './settings.mjs';
+
+// The browser save slot's map name, or null.
+function savedGame() {
+  try {
+    const id = JSON.parse(localStorage.getItem('outlive-save-v1') ?? 'null')?.mapId;
+    return id ? (game.manifest.maps.find(m => m.id === id)?.name ?? id) : null;
+  } catch {
+    return null;
+  }
+}
 
 // The minimap is drawn offscreen and copied into the HUD's minimap window.
 const minimap = document.createElement('canvas');
@@ -253,7 +264,7 @@ export function render() {
 }
 
 // Everything the HUD needs to draw one frame (see hud.mjs).
-function hudState() {
+export function hudState() {
   const p = game.sim.players[game.sim.player],
     w = game.map.width * 48,
     h = game.map.height * 24;
@@ -272,7 +283,10 @@ function hudState() {
     credits: p.credits,
     player: p,
     paused: game.sim.paused,
-    clock: `${String(Math.floor(game.sim.time / 3600)).padStart(2, '0')}:${String(Math.floor(game.sim.time / 60) % 60).padStart(2, '0')}:${String(Math.floor(game.sim.time % 60)).padStart(2, '0')}`,
+    settings,
+    // ponytail: one browser save slot, listed by its map name.
+    saves: savedGame() ? [savedGame()] : [],
+    clock: `${Math.floor(game.sim.time / 3600)}:${String(Math.floor(game.sim.time / 60) % 60).padStart(2, '0')}:${String(Math.floor(game.sim.time % 60)).padStart(2, '0')}`,
     minimap,
     view: {
       x: (game.camera.x - game.width / 2 / game.camera.zoom) / w,

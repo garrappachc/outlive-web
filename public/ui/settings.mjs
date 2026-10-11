@@ -8,7 +8,8 @@ import { setMusicVolume } from './feedback.mjs';
 const PERIODS = [16, 12, 8, 6, 4],
   SPEED_NAMES = ['Slowest', 'Slow', 'Normal', 'Fast', 'Fastest'],
   KEY = 'outlive-options';
-export const settings = { speed: 2, scroll: 5, music: 25, effects: 60, voices: 80 };
+// gamma / mouse: the in-game Options pages' Gamma Correction (0–8) and Mouse Speed (0–4).
+export const settings = { speed: 2, scroll: 5, music: 25, effects: 60, voices: 80, gamma: 4, mouse: 2 };
 
 export const speedFactor = () => 8 / PERIODS[settings.speed];
 export const scrollFactor = () => settings.scroll / 5;
@@ -17,6 +18,18 @@ function apply() {
   volume.effects = settings.effects / 100;
   volume.voices = settings.voices / 100;
   setMusicVolume(settings.music / 100);
+  // ponytail: gamma as a CSS brightness ramp over the battlefield canvas.
+  document.getElementById('world').style.filter = `brightness(${0.6 + settings.gamma * 0.1})`;
+}
+// Changes one option from the in-game menu (hud.mjs) and keeps it.
+export function setSetting(name, value) {
+  settings[name] = value;
+  apply();
+  try {
+    localStorage.setItem(KEY, JSON.stringify(settings));
+  } catch {
+    // ponytail: storage unavailable; the change lasts this session.
+  }
 }
 const label = (name, v) => (name === 'speed' ? SPEED_NAMES[v] : name === 'scroll' ? v : `${v}%`);
 
