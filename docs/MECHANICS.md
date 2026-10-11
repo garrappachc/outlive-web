@@ -335,12 +335,12 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
 ## Construction, production, repair
 
 - Both factions pay the **full cost upfront**, refused when credits < cost. The building starts at 1/8 HP and is flagged prepaid (+0x28 bit 0x1000000). The pro-rata charge in 0x4e38c0 applies only to buildings without that flag.
-  - **Humans** (Builder, 0x4e3060): the Builder walks to the site, pays on arrival and creates the building. The building then grows by maxHP·256/buildTicks per slow tick (0x4e38c0, state 0xb) **only while the Builder stays**. Leaving suspends it; a repair order resumes it at no further cost.
+  - **Humans** (Builder, 0x4e3060): the Builder walks to the site, pays on arrival and creates the building. The building then grows by maxHP·256/buildTicks per slow tick (0x4e38c0, state 0xb) **only while the Builder stays**. Leaving suspends it; a repair order resumes it at no further cost. 0x4e38c0 runs once per Builder on site (state 0xe repair of a site in state 0xc falls through to 0xb), so every helping Builder adds its own step.
   - **Robots** (Morpher, 0x4e2730): the Morpher pays, is removed, and the building (state 0xc) **completes itself** at the same rate (0x4e1210). No builder is needed.
 - Production 0x4e0900 (5 Hz): progress += maxHP · efficiency / buildTicks; done after `productionTicks` slow ticks at full efficiency. Units are paid when queued (UI path 0x484320). Finished units appear at the factory's exit cell, payload 0x358/0x35a (`spawnX/Y`), or the nearest free cell around it.
 - Repair 0x4e20d0: same HP rate as construction, cost ∝ HP restored.
 - Building efficiency (0x500260): `power ratio`, floored at 64/256 and capped by HP quarter `[64,192,192,256,256]` (table 0x55f070).
-- Footprint: payload 700 is a 6×8 occupancy mask (`footprintMask`); mask cell (c,r) covers map cell (x+c−3, y+r−4) (0x4d3ec0).
+- Footprint: payload 700 is a 6×8 mask (`footprintMask`); mask cell (c,r) covers map cell (x+c−3, y+r−4) (0x4d3ec0). Only value 1 blocks (0x4cbc60); 2–4 are walkable work cells (0x417eb0), e.g. the four corner outputs (3) of Ore Extractors, Mining Facilities and Refineries, where gatherers dock.
 
 ## Power
 

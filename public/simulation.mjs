@@ -176,13 +176,8 @@ export class Simulation {
       if (e.order?.kind === 'sell') this.cancelSale(e);
       if (kind === 'attack' && (!this.canAttack(e, target) || !this.canSee(owner, target))) return;
       if (kind === 'repair' && target?.progress < 1) {
+        // Builders sent to an unfinished site help build it (0x401000 state 0xe → 0xb).
         if (target.owner !== owner || !BUILD_LIST[e.type]?.includes(target.type)) return;
-        const previous = this.entity(target.builderId);
-        if (previous?.order?.targetId === target.id) {
-          previous.order = null;
-          previous.path = [];
-        }
-        target.builderId = e.id;
         e.order = { kind: 'build', targetId: target.id };
         this.pathTo(e, target);
         accepted++;

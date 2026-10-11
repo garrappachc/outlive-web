@@ -1040,3 +1040,33 @@ test('Advanced Options: retreat below the level once, factories pass them on; bu
   slowTicks(s, 200);
   assert.ok(hq.demolishing);
 });
+test('extractor corners (footprint 3) are walkable outputs; helping builders add their own step', () => {
+  const s = game(),
+    ex = s.add(16, 0, 20, 20);
+  s.refreshObstacles();
+  assert.equal(s.blocked(21, 21), false, 'corner output');
+  assert.equal(s.blocked(21, 20), true);
+  const timed = helpers => {
+    const t = game();
+    t.players[0].credits = 99999;
+    const builders = Array.from({ length: helpers }, (_, k) => t.add(0, 0, 10 + k * 2, 14));
+    assert.equal(t.build(builders[0].id, 18, 12, 18), true);
+    let site;
+    while (!(site = t.entities.find(e => e.type === 18))) t.tick();
+    t.issue(
+      builders.slice(1).map(b => b.id),
+      'repair',
+      site,
+    );
+    let n = 0;
+    while (site.progress < 1 && n < 20000) {
+      t.tick();
+      n++;
+    }
+    return n;
+  };
+  const one = timed(1),
+    two = timed(2);
+  assert.ok(two < one * 0.7, `two builders (${two}) beat one (${one})`);
+  assert.ok(ex);
+});

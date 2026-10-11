@@ -85,7 +85,7 @@ export const economy = {
   },
   // Ground units caught inside a new building's footprint step to the nearest free cell.
   clearFootprint(building) {
-    const inside = new Set(this.cells(building.type, building.x, building.y).map(c => `${c.x},${c.y}`));
+    const inside = new Set(this.cells(building.type, building.x, building.y, true).map(c => `${c.x},${c.y}`));
     for (const u of this.entities) {
       if (u.hp <= 0 || BUILDINGS.has(u.type) || this.airborne(u) || u.owner === 8) continue;
       if (!inside.has(`${Math.round(u.x)},${Math.round(u.y)}`)) continue;
@@ -123,26 +123,32 @@ export const economy = {
   },
   // Native 0x4e38c0 / 0x4e1210: HP rises by maxHP/buildTicks per slow tick, while the
   // Builder stays on site (human) or unattended (robot; selfBuild). Already paid upfront.
+  // Every Builder on site runs 0x4e38c0 for itself, so helpers multiply the speed.
   construct(e, t, p) {
-    const builder = e.selfBuild ? null : this.entity(e.builderId);
-    if (
-      !e.selfBuild &&
-      (builder?.order?.kind !== 'build' ||
-        builder.order.targetId !== e.id ||
-        distance(builder, e) >= (t.footprint || 1) / 2 + 2)
-    )
-      return;
-    if (builder) {
+    const builders = e.selfBuild
+      ? []
+      : this.entities.filter(
+          b =>
+            b.hp > 0 &&
+            b.owner === e.owner &&
+            b.order?.kind === 'build' &&
+            b.order.targetId === e.id &&
+            distance(b, e) < (t.footprint || 1) / 2 + 2,
+        );
+    let steps = e.selfBuild ? 1 : 0;
+    for (const builder of builders) {
       // 0x4e3060: the Builder first turns to 0x55eab4[q], then works with the crane 0x55eab8[q].
       const q = (e.x >= builder.x ? 2 : 0) + (e.y >= builder.y ? 1 : 0);
-      if (!this.dock(builder, [14, 10, 2, 6][q])) return;
+      if (!this.dock(builder, [14, 10, 2, 6][q])) continue;
       builder.craneAnim = [3, 2, 3, 2][q];
       builder.workTick = this.tickCount;
+      steps++;
     }
-    e.progress = Math.min(1, e.progress + 1 / this.buildTicks(e));
+    if (!steps) return;
+    e.progress = Math.min(1, e.progress + steps / this.buildTicks(e));
     e.hp = Math.max(e.hp, Math.floor(e.maxHp * e.progress));
     if (e.progress === 1) {
-      if (builder) {
+      for (const builder of builders) {
         builder.order = null;
         builder.path = [];
       }

@@ -35,12 +35,14 @@ export const movement = {
     return x >= 0 && y >= 0 && x < this.map.width && y < this.map.height;
   },
   // Native 0x4d3ec0: payload 700 is a 6×8 occupancy mask; mask cell (c,r) is map cell (x+c−3, y+r−4).
-  cells(type, x, y) {
+  // Footprint (payload 700, 6×8 bytes): 1 blocks (0x4cbc60); 2–4 are walkable work cells, e.g.
+  // the Ore Extractor's four corner outputs (3) the gatherers dock on.
+  cells(type, x, y, blocking = false) {
     const m = this.types.get(type)?.footprintMask,
       out = [];
     if (!m?.some(Boolean)) return [{ x: Math.round(x), y: Math.round(y) }];
     m.forEach((v, i) => {
-      if (v) out.push({ x: Math.round(x) + Math.floor(i / 8) - 3, y: Math.round(y) + (i % 8) - 4 });
+      if (blocking ? v === 1 : v) out.push({ x: Math.round(x) + Math.floor(i / 8) - 3, y: Math.round(y) + (i % 8) - 4 });
     });
     return out;
   },
@@ -49,7 +51,7 @@ export const movement = {
     this.obstacles = new Uint8Array(this.map.width * this.map.height);
     for (const e of this.entities) {
       if (e.hp <= 0 || e.type === SCRAPS || (!BUILDINGS.has(e.type) && e.owner !== 8)) continue;
-      for (const c of this.cells(e.type, e.x, e.y))
+      for (const c of this.cells(e.type, e.x, e.y, true))
         if (this.inMap(c.x, c.y)) this.obstacles[c.y * this.map.width + c.x] = 1;
     }
   },
