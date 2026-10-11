@@ -65,6 +65,7 @@ for (const side of ['HUM', 'ROB'])
       byName.get(`[HOT_${side}_640]`),
       byName.get(`[SIMBOLO_${side}_640]`),
       byName.get(`[FONT_${side}_640]`),
+      byName.get(`[CONST_${side}_640]`),
     ),
   );
 

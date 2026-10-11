@@ -110,8 +110,10 @@ export async function extractInterfaces(byName, write) {
 //   +0x19 four i32 tile ids (states), +0x29 i32 x, y, w, h in 640×480 screen space.
 // SIMBOLO 0x4b1580: u32 count, 19-byte records {u8, i32 typeIcon, u16 typeId, i32 commandIcon, i32 hotIndex, i32}.
 //   Icon ids continue GRAPH_SPR numbering, so GRAPH_INT sprite = id − 13121.
-// FONT 0x536020: u32 count, 244-byte records {u32 firstSprite, u8 height, u8 line, u16 glyphs, 12 runtime bytes, u8 widths[224]} for chars 32–255.
-export function parseHud(hot, simbolo, font, spriteBase = 13121) {
+// FONT 0x536020: u32 count, 244-byte records {u32 firstSprite, u8 height, u8 line, u8 glyphs, u8 spacing, 12 runtime bytes, u8 widths[224]} for chars 32–255; a glyph advances width + spacing (0x536250).
+// CONST 0x52bef0: u32 count, count × i32 — screen positions (i16 pairs), sizes and sprite ids
+//   the interface code reads at fixed byte offsets (kept as raw i16s, `layout[offset / 2]`).
+export function parseHud(hot, simbolo, font, layout, spriteBase = 13121) {
   const n = hot.readUInt32LE(0),
     blobSize = hot.readUInt32LE(4),
     blob = hot.subarray(8 + n * 57, 8 + n * 57 + blobSize);
@@ -131,10 +133,14 @@ export function parseHud(hot, simbolo, font, spriteBase = 13121) {
       h: r.readInt32LE(53),
       tiles: [0, 1, 2, 3].map(j => r.readInt32LE(25 + j * 4)),
       text: t.replace(/[\x01]/g, '').split('\x02')[0],
+      // Raw tooltip: \x01 marks the hotkey letter, \x02 breaks lines, \x03 brackets highlights.
+      tip: t,
       hotkey: k >= 0 ? t[k + 1] : null,
     };
   });
-  const symbols = { types: {}, commands: {} },
+  // stats: the selection panel's stat icons by record index (0x4b1ce0); small: a type's 20×20
+  // icon in the same field of its record (group slots, 0x4b1de0).
+  const symbols = { types: {}, commands: {}, stats: [], small: {} },
     m = simbolo.readUInt32LE(0);
   for (let i = 0; i < m; i++) {
     const p = 4 + i * 19,
@@ -144,6 +150,9 @@ export function parseHud(hot, simbolo, font, spriteBase = 13121) {
       cmd = simbolo.readInt32LE(p + 11);
     if (typeIcon >= 0) symbols.types[type] = typeIcon - spriteBase;
     if (cmdIcon >= 0) symbols.commands[cmd] = cmdIcon - spriteBase;
+    const stat = simbolo.readInt32LE(p + 15);
+    symbols.stats[i] = stat >= 0 ? stat - spriteBase : null;
+    if (typeIcon >= 0 && stat >= 0) symbols.small[type] = stat - spriteBase;
   }
   const fonts = Array.from({ length: font.readUInt32LE(0) }, (_, i) => {
     const p = 4 + i * 244;
@@ -151,8 +160,12 @@ export function parseHud(hot, simbolo, font, spriteBase = 13121) {
       first: font.readUInt32LE(p) - spriteBase,
       height: font[p + 4],
       line: font[p + 5],
+      spacing: font[p + 7],
       widths: [...font.subarray(p + 20, p + 244)],
     };
   });
-  return { hotspots, symbols, fonts };
+  const consts = Array.from({ length: layout.readUInt32LE(0) * 2 }, (_, i) =>
+    layout.readInt16LE(4 + i * 2),
+  );
+  return { hotspots, symbols, fonts, layout: consts, spriteBase };
 }

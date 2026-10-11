@@ -1,5 +1,7 @@
 // Original in-game interface, drawn from GRAPH_INT tiles/sprites with the
 // HOT (hotspots), SIMBOLO (icons) and FONT layouts (tools/interface-images.mjs).
+import { maintained } from './sim/rules.mjs';
+
 const FRAME_W = 640,
   FRAME_H = 480;
 // Command buttons by HOT id (the ids INFOTIPO lists per type, payload 0x168). Production
@@ -130,7 +132,6 @@ function ready(sim, id, own, on) {
   if (id === 112) return (e.hologramCharge ?? 0) >= 100 * 65536;
   if (id === 113) return (e.cloneCharge ?? 0) >= 100 * 65536;
   if (id === 145 || id === 151) return !!sim.enemyIcbm(sim.player);
-  if (id === 60 || id === 104) return !!e.passengers?.length;
   return true;
 }
 // Builder / Morpher menus (help 20–21, 66–67).
@@ -156,23 +157,271 @@ const RESEARCH_MENUS = {
 const LIST_ROWS = 4;
 export const MODES = ['info', 'paths', 'messages', 'diplomacy'];
 
+// Selection-panel stat slots (0x4bc730 → 0x4b4370): HOT 312–317 in order, each a SIMBOLO stat
+// icon, a tooltip and a value; a null value draws the slot disabled (research not done yet).
+// Weapons [icon, tooltip] (0x4b71e0); second weapons wait for a research (0x4b71e0 param 1).
+const WEAPON = {
+  0: [1, 'Machine Gun Damage'],
+  1: [1, 'Machine Gun Damage'],
+  2: [1, 'Machine Gun Damage'],
+  3: [6, 'Cannon Damage'],
+  4: [9, 'Anti-Aerial Missile Damage'],
+  5: [12, 'Flame Damage'],
+  6: [6, 'Cannon Damage'],
+  7: [15, 'High Impact Gun Damage'],
+  8: [2, 'Machine Gun Damage'],
+  9: [2, 'Machine Gun Damage'],
+  10: [19, 'Missile Damage'],
+  11: [22, 'Bite Damage'],
+  18: [37, 'Cannon Damage'],
+  25: [58, 'Plasma Damage'],
+  26: [59, 'Plasma Damage'],
+  27: [60, 'Lightning Bolt Damage'],
+  28: [61, 'Gamma Gun Damage'],
+  29: [62, 'Cannon Damage'],
+  30: [63, 'Laser Damage'],
+  31: [58, 'Plasma Damage'],
+  32: [58, 'Plasma Damage'],
+  33: [64, 'Laser Damage'],
+  34: [65, 'Sonic Wave Damage'],
+  35: [66, 'Missile Damage'],
+  42: [67, 'Laser Damage'],
+  43: [67, 'Laser Damage'],
+  49: [56, 'Pistol Damage'],
+  50: [36, 'Rock Damage'],
+  51: [59, 'Plasma Damage'],
+};
+const WEAPON2 = {
+  9: [18, 41, 'Air-Ground Missile'],
+  10: [20, 43, 'Air-Air Guided Missile'],
+  28: [43, 114, 'Auto-Tracking Gun'],
+  33: [45, 116, 'Photon Torpedo'],
+};
+// Special abilities with an energy meter: [icon, research, tooltip, format] (0x4b7d70 …).
+const ABILITY = {
+  2: [5, 30, 'Nitro'],
+  4: [10, 39, 'Fast Repetition'],
+  5: [13, 38, 'Napalm'],
+  7: [16, 45, 'Invulnerability'],
+  8: [17, 34, 'Airstrike'],
+  9: [11, 40, 'Incendiary Missile'],
+  10: [21, 44, 'Stealth'],
+  26: [39, 108, 'Camouflage'],
+  51: [39, 108, 'Camouflage'],
+  28: [44, 115, 'Quad Damage'],
+  29: [46, 117, 'Radioactive Cloud'],
+  30: [49, 119, 'Incinerator Beam'],
+  27: [42, 113, 'Nova Energy', 'of'],
+  32: [40, 111, 'Teleport Energy', 'of'],
+  34: [47, 118, 'Amplifier Energy'],
+};
+const FORCE_FIELD = new Set([33, 34, 35]);
+const CONSUMERS = new Set([
+  12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46,
+]);
+const clock = s =>
+  `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+export function statSlots(sim, e, isBuilding) {
+  const t = sim.type(e),
+    own = e.owner === sim.player,
+    list = [],
+    slot = (icon, tip, value) => list.push({ icon, tip, value }),
+    available = r => sim.researchInfo?.get(r)?.available !== false,
+    done = r => sim.researched(e.owner, r),
+    percent = (v, max) => `${max ? Math.floor((100 * v) / max) : 0}%`;
+  if (sim.locked?.(e)) {
+    slot(25, 'Time Remaining in Locked State', clock((e.locked ?? 0) / 5));
+    return list;
+  }
+  const weapon = (icon, tip, k = 0) => {
+    const w = t.weapons?.[k],
+      base = Math.floor((w?.damage ?? 0) * (w ? sim.damageFactor(e, w.projectile) : 1));
+    slot(icon, tip, String(isBuilding ? base : maintained(base, e.maint ?? 100)));
+  };
+  if (WEAPON[e.type]) {
+    weapon(...WEAPON[e.type]);
+    const w2 = WEAPON2[e.type];
+    if (w2 && available(w2[1]))
+      if (done(w2[1])) weapon(w2[0], `${w2[2]} Damage`, 1);
+      else if (own) slot(w2[0], w2[2], null);
+    const armor = sim.armorOf(e);
+    if ([11, 50].includes(e.type)) slot(54, 'Keratin Scales', String(armor));
+    else if (e.type === 49) slot(55, 'Armor', String(armor));
+    else slot(0, 'Plating', String(armor));
+  }
+  if (isBuilding) {
+    const demand = t.powerDemand || 0,
+      supply = (t.powerSupply || 0) + sim.researchBonus(e, 'power') + sim.windSupply(e),
+      network = () => slot(27, 'Network Energy', `${Math.floor(((e.power ?? 256) * 100) / 256)}%`);
+    if (CONSUMERS.has(e.type) && ![21, 46].includes(e.type))
+      slot(
+        26,
+        'Energy Received/Necessary',
+        `${Math.floor((demand * Math.min(e.power ?? 256, 256)) / 256)}/${demand}`,
+      );
+    if ([12, 15, 36, 39].includes(e.type) && own)
+      slot(24, 'Credits Not Refined', String(Math.floor((e.stock ?? 0) / 40)));
+    if (e.type === 45 && own)
+      slot(24, 'Credits Not Recycled', String(Math.floor((e.stock ?? 0) / 40)));
+    if ([16, 17, 40, 41].includes(e.type)) {
+      slot(57, 'Purity', `${e.richness ?? 0}%`);
+      if (own) slot(24, 'Credits Already Extracted', String(Math.floor((e.oreMined ?? 0) / 40)));
+    }
+    if (e.type === 12 && available(26))
+      slot(32, 'ICBM', done(26) ? percent(e.icbmCharge ?? 0, 100 * 65536) : null);
+    if (e.type === 36) {
+      if (available(105))
+        slot(51, 'Hologram', done(105) ? percent(e.hologramCharge ?? 0, 100 * 65536) : null);
+      if (available(106))
+        slot(52, 'Clone', done(106) ? percent(e.cloneCharge ?? 0, 100 * 65536) : null);
+    }
+    if ([19, 44].includes(e.type) && own) {
+      slot(28, 'Research Priority', `${sim.players[e.owner].researchPercent ?? 100}%`);
+      if (e.researching) {
+        const r = sim.researchInfo.get(e.researching.id);
+        slot(24, 'Cost Remaining', String(Math.ceil(r.cost - sim.researchPaid(e.owner, r.id))));
+      }
+    }
+    if ([21, 46].includes(e.type)) {
+      slot(29, 'Intelligence Level', String(e.intelLevel ?? 0));
+      slot(30, 'Counter-Intelligence Level', String(e.counterLevel ?? 0));
+      slot(
+        26,
+        'Energy Received/Necessary',
+        `${Math.floor((demand * Math.min(e.power ?? 256, 256)) / 256)}/${demand}`,
+      );
+      if (e.spy) slot(25, 'Espionage Time Remaining', `${100 - Math.floor(e.spy.progress / 256)}%`);
+      if (e.type === 46) slot(34, 'Viruses Available', String(e.viruses ?? 0));
+    }
+    if ([22, 23, 47, 48].includes(e.type)) slot(26, 'Energy Produced', String(supply));
+    if ([22, 23, 24, 47, 48].includes(e.type)) network();
+    return list;
+  }
+  if (!own) return list;
+  const ab = ABILITY[e.type];
+  if (e.type === 0 && available(28))
+    slot(68, 'Land Mine', done(28) ? String(sim.mineCount(e.owner)) : null);
+  if ([1, 31].includes(e.type)) slot(e.type === 1 ? 3 : 38, 'Load', percent(e.cargo ?? 0, t.cargo));
+  if ([8, 32].includes(e.type)) slot(3, 'Load (kg)', `${sim.cargoWeight(e)}/${sim.capacity(e)}`);
+  if (e.type === 3) slot(7, 'Internal Energy', `${Math.floor(sim.energy(e))}/${sim.energyMax(e)}`);
+  if (e.type === 6 && available(42))
+    slot(14, 'Extra Plating', done(42) ? String(Math.floor((e.plating ?? 0) / 65536)) : null);
+  if (e.type === 27 && available(112))
+    slot(41, 'Energy Steal', done(112) ? String(Math.floor(sim.energy(e))) : null);
+  if (ab && available(ab[1]))
+    slot(
+      ab[0],
+      ab[2],
+      !done(ab[1])
+        ? null
+        : ab[3] === 'of'
+          ? `${Math.floor(sim.energy(e))}/${sim.energyMax(e)}`
+          : percent(sim.energy(e), sim.energyMax(e)),
+    );
+  if (e.type === 2 && available(31))
+    slot(4, 'Time Bomb', done(31) ? `${Math.floor(sim.bombCharge(e))}%` : null);
+  if (e.type === 11 && available(36)) slot(23, 'Corrosive Gas', done(36) ? '' : null);
+  if (e.type === 25 && available(107)) slot(69, 'Freeze Devices', done(107) ? '' : null);
+  if (FORCE_FIELD.has(e.type) && available(136))
+    slot(
+      48,
+      'Force Field',
+      done(136) ? `${Math.floor((e.energy ?? 0) / 65536)}/${t.ability.max}` : null,
+    );
+  if (e.incubation) slot(25, 'Remaining Incubation Time', clock(e.incubation.ticks / 5));
+  if (e.dominatedBy !== undefined) slot(8, 'Domination Remaining', '');
+  if (e.orders?.length) slot(53, 'Queued Orders', String(e.orders.length));
+  return list;
+}
+
+// Icon palettes (0x441010): greyscale sprites tinted by state — normal, hover, active (also the
+// stat icons and every "on" toggle), and grey when disabled; text uses white or the same tints.
+const TINTS = {
+  hum: [
+    [200, 140, 0],
+    [255, 172, 0],
+    [255, 255, 0],
+  ],
+  rob: [
+    [32, 188, 200],
+    [32, 240, 255],
+    [172, 255, 255],
+  ],
+};
+const GREY = [112, 108, 88],
+  WHITE = [255, 255, 255],
+  YELLOW = [255, 255, 0];
+// "On" toggles always draw with the active palette (0x4b1a80).
+const ALWAYS_ACTIVE = new Set([51, 58, 63, 92, 97, 98, 107, 110, 127, 138]);
+// Ability tooltips set at runtime from STRING (0x5061f0); toggles show their status.
+const TIPS = {
+  33: 483,
+  49: 488,
+  50: 486,
+  51: 486,
+  52: 490,
+  53: 492,
+  54: 496,
+  138: 496,
+  55: 498,
+  56: 494,
+  127: 494,
+  57: 500,
+  58: 500,
+  61: 502,
+  62: 504,
+  63: 504,
+  64: 481,
+  91: 510,
+  92: 510,
+  93: 512,
+  94: 514,
+  95: 516,
+  97: 516,
+  99: 518,
+  100: 520,
+  105: 522,
+  106: 524,
+  107: 524,
+  108: 526,
+  98: 526,
+  112: 506,
+  113: 508,
+  137: 528,
+  145: 531,
+  151: 531,
+  156: 533,
+  348: 275,
+};
+// Tooltip (0x53f010…0x53f480): shown after 60 ticks of 1/120 s, kept 120 ticks after leaving.
+const TIP_DELAY = 0.5,
+  TIP_LINGER = 1;
+
 export function createHud({ manifest, load, researchButtons = {} }) {
   const sides = {};
   let side = 'hum',
+    strings = [],
     scale = 1,
     left = 0,
     top = 0,
     width = 0,
     height = 0,
     hover = null,
-    modeHover = -1,
+    hoverHot = null,
+    pointer = null,
     buttons = [],
-    tooltip = '';
+    hotspots = [],
+    tip = { hot: null, since: 0, shown: false, left: 0 },
+    buffer = null;
   const groupsOf = s => manifest.interfaces[`GRAPH_INT_${s.toUpperCase()}_640`].groups;
   async function init() {
     for (const s of ['hum', 'rob'])
       sides[s] = await (await fetch(`/assets/interface/hud-${s}.json`)).json();
+    strings = await (await fetch('/assets/string.json')).json();
   }
+  // CONST_<side>_640 values by the byte offset the native code reads them at.
+  const L = o => sides[side].layout[o / 2];
+  const sprite = o => L(o) - sides[side].spriteBase;
   const img = (s, kind, id) => load(`/assets/interface/graph_int_${s}_640-${kind}${id}.png`);
   // Tiles are numbered across the bitmap groups in order, row-major inside each group.
   function tile(id) {
@@ -190,7 +439,7 @@ export function createHud({ manifest, load, researchButtons = {} }) {
     return null;
   }
   function drawTile(ctx, id, x, y) {
-    const t = tile(id);
+    const t = id >= 0 && tile(id);
     if (!t) return;
     const im = img(side, '', t.g.id);
     if (im.complete && im.naturalWidth)
@@ -210,22 +459,24 @@ export function createHud({ manifest, load, researchButtons = {} }) {
     const im = img(side, '', id);
     if (im.complete && im.naturalWidth) ctx.drawImage(im, x, y);
   }
-  function drawSprite(ctx, id, x, y, tint) {
+  const tinted = new Map();
+  function drawSprite(ctx, id, x, y, rgb) {
     const im = img(side, 'sprite-', id);
     if (!im.complete || !im.naturalWidth) return null;
-    if (!tint) {
+    if (!rgb || rgb === WHITE) {
       ctx.drawImage(im, x, y);
       return im;
     }
-    const key = id + tint,
-      c = tinted.get(key) || document.createElement('canvas');
-    if (!tinted.has(key)) {
+    const key = `${side}${id}:${rgb}`;
+    let c = tinted.get(key);
+    if (!c) {
+      c = document.createElement('canvas');
       c.width = im.width;
       c.height = im.height;
       const g = c.getContext('2d');
       g.drawImage(im, 0, 0);
       g.globalCompositeOperation = 'multiply';
-      g.fillStyle = tint;
+      g.fillStyle = `rgb(${rgb})`;
       g.fillRect(0, 0, c.width, c.height);
       g.globalCompositeOperation = 'destination-in';
       g.drawImage(im, 0, 0);
@@ -234,33 +485,49 @@ export function createHud({ manifest, load, researchButtons = {} }) {
     ctx.drawImage(c, x, y);
     return im;
   }
-  const tinted = new Map();
-  function text(ctx, str, x, y, font = 0, align = 'left') {
+  const glyph = (f, ch) => (f.widths[ch.charCodeAt(0) - 32] ?? 4) + f.spacing;
+  // FONT text; \x01 draws the next character in the highlight colour, \x03 is dropped.
+  const plain = s => s.replace(/[\x01\x03]/g, '');
+  function textWidth(str, font = 0) {
     const f = sides[side].fonts[font];
     let w = 0;
+    for (const ch of plain(str)) w += glyph(f, ch);
+    return w;
+  }
+  function text(ctx, str, x, y, font = 0, align = 'left', rgb = WHITE, hi = YELLOW) {
+    const f = sides[side].fonts[font],
+      w = textWidth(str, font);
+    let cx = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x,
+      lit = false;
     for (const ch of str) {
+      if (ch === '\x01') {
+        lit = true;
+        continue;
+      }
+      if (ch === '\x03') continue;
       const c = ch.charCodeAt(0) - 32;
-      w += (f.widths[c] ?? 4) + 1;
-    }
-    let cx = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
-    for (const ch of str) {
-      const c = ch.charCodeAt(0) - 32;
-      if (c > 0 && c < 224) drawSprite(ctx, f.first + c, Math.round(cx), y);
-      cx += (f.widths[c] ?? 4) + 1;
+      if (c > 0 && c < 224) drawSprite(ctx, f.first + c, Math.round(cx), y, lit ? hi : rgb);
+      lit = false;
+      cx += glyph(f, ch);
     }
   }
+  const tint = state => (state === 3 ? GREY : TINTS[side][state]);
   const hot = i => sides[side].hotspots[i];
-  const modeAt = p =>
-    MODES.findIndex((_, k) => {
-      const h = hot(13 + k);
-      return p.x >= h.x && p.x < h.x + h.w && p.y >= h.y && p.y < h.y + h.h;
-    });
+  const within = (p, h) => p.x >= h.x && p.x < h.x + h.w && p.y >= h.y && p.y < h.y + h.h;
   // Several HOT records share a name (one per factory layout); take the first whose slot is free.
   const byName = (name, taken = new Set()) =>
     sides[side].hotspots.find(
       h => h.text === name && h.tiles[0] === 258 && !taken.has(h.x + ',' + h.y),
     );
-  const tint = () => (side === 'rob' ? '#3cc4d4' : '#eeaa18'); // sampled from original screenshots
+  // Tooltip text of a HOT: the record's own, or the STRING it is filled from at runtime.
+  // A production or build button's second line is its price ("%s\x02$%d", 0x5061f0).
+  function tipOf(h, on, cost) {
+    const s = TIPS[h.i] !== undefined ? strings[TIPS[h.i]] : h.tip;
+    if (!s || s.startsWith('XXX')) return '';
+    if (cost !== undefined) return `${s.split('\x02')[0]}\x02$${cost}`;
+    return on ? s.replace('Deactivated', strings[277]) : s;
+  }
+
   // Buttons for the current selection: [{hot, run, icon}] in original positions.
   function layout(state) {
     const { sim, selected, menu } = state,
@@ -310,7 +577,8 @@ export function createHud({ manifest, load, researchButtons = {} }) {
         }
         const g = gate(id),
           type = [...sim.types.values()].find(k => k.name === hot(id).text)?.id;
-        if (g && type !== undefined) add(hot(id), { build: type }, undefined, g);
+        if (g && type !== undefined)
+          add(hot(id), { build: type }, undefined, { ...g, cost: sim.types.get(type).cost });
       }
       return list;
     }
@@ -392,26 +660,18 @@ export function createHud({ manifest, load, researchButtons = {} }) {
         g = gate(shown);
       if (!run || !g || !hot(shown)) continue;
       add(hot(shown), run, undefined, {
+        cost: made !== undefined ? sim.types.get(made).cost : undefined,
         active: flag,
         disabled: g.disabled || !ready(sim, id, own, flag),
       });
     }
     return list;
   }
-  // Information (F9), Messages (F11) and Diplomacy (F12) panels in the console's centre.
+  // Messages (F11) and Diplomacy (F12) panels in the console's centre.
   function drawMode(ctx, state) {
     const { sim } = state,
-      p = sim.players[sim.player],
       lines = [];
-    if (state.mode === 'info') {
-      const own = sim.owned();
-      lines.push(
-        'Information',
-        `Credits ${Math.floor(p.credits)}   Energy ${p.energy} / ${p.demand}`,
-        `Units ${own.filter(e => !state.isBuilding(e)).length}   Buildings ${own.filter(e => state.isBuilding(e)).length}`,
-        `Researches ${p.research?.length ?? 0}   Maintenance ${p.maintenance ?? 100}%`,
-      );
-    } else if (state.mode === 'messages') {
+    if (state.mode === 'messages') {
       lines.push('Messages', ...sim.events.slice(-5).map(m => m.text.slice(0, 48)));
     } else if (state.mode === 'diplomacy') {
       lines.push('Diplomacy');
@@ -421,8 +681,144 @@ export function createHud({ manifest, load, researchButtons = {} }) {
         );
     }
     lines.forEach((line, k) =>
-      text(ctx, line, k ? 280 : 401, 366 + k * 16, 0, k ? 'left' : 'center'),
+      text(ctx, line, k ? 190 : L(0x100), L(0x102) + k * 16, 0, k ? 'left' : 'center'),
     );
+  }
+  // The selection frame (0x4c00d0): a 48×24 nine-slice at CONST 0x11c; wide (0x124…0x144) with
+  // nothing or several types selected and on full-width pages, narrow (0x148…0x168) otherwise.
+  function drawFrame(ctx, wide) {
+    const b = wide ? 0x124 : 0x148,
+      x0 = L(0x11c),
+      y0 = L(0x11e),
+      cw = L(0x120),
+      ch = L(0x122),
+      cols = L(b) - 1,
+      rows = L(b + 2) - 1,
+      [topEdge, bottomEdge, leftEdge, rightEdge, tl, bl, tr, br] = [
+        4, 8, 12, 16, 20, 24, 28, 32,
+      ].map(o => sprite(b + o));
+    drawSprite(ctx, tl, x0, y0);
+    drawSprite(ctx, bl, x0, y0 + ch * rows);
+    drawSprite(ctx, tr, x0 + cw * cols, y0);
+    drawSprite(ctx, br, x0 + cw * cols, y0 + ch * rows);
+    for (let k = 1; k < cols; k++) {
+      drawSprite(ctx, topEdge, x0 + cw * k, y0);
+      drawSprite(ctx, bottomEdge, x0 + cw * k, y0 + ch * rows);
+    }
+    for (let k = 1; k < rows; k++) {
+      drawSprite(ctx, leftEdge, x0, y0 + ch * k);
+      drawSprite(ctx, rightEdge, x0 + cw * cols, y0 + ch * k);
+    }
+  }
+  // Stat slot k: HOT 312 + k with its icon, the value at CONST 0xdc + 4k (0x4be6e0).
+  function drawSlot(ctx, k, icon, value, tipText) {
+    const h = hot(312 + k);
+    drawTile(ctx, h.tiles[value === null ? 3 : 0], h.x, h.y);
+    if (icon !== null && icon !== undefined)
+      drawSprite(ctx, icon, h.x, h.y, value === null ? GREY : TINTS[side][2]);
+    if (value) text(ctx, value, L(0xdc + 4 * k), L(0xde + 4 * k));
+    hotspots.push({ h, text: tipText });
+  }
+  function miniature(ctx, e, state) {
+    const mini = load(`/assets/interface/mini-${side}-${e.type}-${state.colorOf(e)}.png`);
+    if (mini.complete && mini.naturalWidth)
+      ctx.drawImage(
+        mini,
+        L(0xc0) + Math.round((L(0xc4) - mini.width) / 2),
+        L(0xc2) + Math.round((L(0xc6) - mini.height) / 2),
+      );
+  }
+  // Information mode (F9): the selection panel (0x4b46f0 title, 0x4bc730 slots, 0x4be6e0 draw).
+  function drawSelection(ctx, state) {
+    const { sim } = state,
+      ents = state.selected.map(id => sim.entity(id)).filter(Boolean),
+      e = ents[0],
+      wideTitle = [L(0xf8), L(0xfa)],
+      narrowTitle = [L(0x100), L(0x102)];
+    if (!e) {
+      drawFrame(ctx, true);
+      text(ctx, strings[78], ...wideTitle, 2, 'center');
+      return;
+    }
+    const types = [...new Set(ents.map(u => u.type))];
+    if (ents.length > 1) {
+      drawFrame(ctx, false);
+      text(ctx, strings[91], ...narrowTitle, 2, 'center');
+      if (types.length === 1) miniature(ctx, e, state);
+      else drawSprite(ctx, sprite(0x380), L(0xc0), L(0xc2));
+      text(ctx, `${strings[96]} ${ents.length}`, L(0xd4), L(0xd6), 0, 'center');
+      // Up to five groups by type, the rest under "Others" (HOT 317).
+      const groups = types.map(t => ({ t, n: ents.filter(u => u.type === t).length }));
+      groups
+        .slice(0, groups.length > 6 ? 5 : 6)
+        .forEach(({ t, n }, k) =>
+          drawSlot(ctx, k, sides[side].symbols.small[t], String(n), sim.types.get(t).name),
+        );
+      if (groups.length > 6)
+        drawSlot(ctx, 5, null, String(groups.slice(5).reduce((s, g) => s + g.n, 0)), strings[135]);
+      return;
+    }
+    const t = sim.type(e),
+      building = state.isBuilding(e),
+      wide = /^(research|spy:)/.test(state.menu ?? '');
+    drawFrame(ctx, wide);
+    text(
+      ctx,
+      e.hologram && e.owner !== sim.player ? strings[90] : t.name,
+      ...(wide ? wideTitle : narrowTitle),
+      2,
+      'center',
+    );
+    if (wide) return;
+    miniature(ctx, e, state);
+    text(ctx, `${Math.ceil(e.hp)}/${e.maxHp}`, L(0xd4), L(0xd6), 0, 'center');
+    const status =
+      e.progress < 1
+        ? `${strings[95]} ${Math.floor(e.progress * 100)}%`
+        : building
+          ? ''
+          : `${strings[92]} ${e.maint ?? 100}%`;
+    if (status) text(ctx, status, L(0xd0), L(0xca), 0, 'center');
+    if (e.progress < 1) return;
+    statSlots(sim, e, building).forEach((s, k) =>
+      drawSlot(ctx, k, sides[side].symbols.stats[s.icon], s.value, s.tip),
+    );
+    // Production queue (HOT 159–164) or cargo (HOT 165–170): the types' small icons.
+    const queue = e.queue?.length ? e.queue : null,
+      items = queue
+        ? queue.map(q => q.type)
+        : (e.passengers ?? []).map(id => sim.entities.find(c => c.id === id)?.type);
+    items.slice(0, 6).forEach((type, k) => {
+      const h = hot((queue ? 159 : 165) + k),
+        name = sim.types.get(type)?.name ?? '';
+      drawTile(ctx, h.tiles[0], h.x, h.y);
+      drawSprite(ctx, sides[side].symbols.small[type], h.x, h.y);
+      hotspots.push({
+        h,
+        text: queue && k === 0 ? `${name} (${Math.floor(queue[0].progress * 100)}%)` : name,
+      });
+    });
+  }
+  // Tooltip box (0x53f380 / 0x53f480): font 0 lines split at \x02, 3 px padding, white border on
+  // 0x2104, centred over the hotspot and dropped below it when there is no room above.
+  function drawTip(ctx, h, str) {
+    const f = sides[side].fonts[0],
+      lines = str
+        .replace(/\x03([^\x03]*)\x03/g, (_, m) => [...m].map(c => `\x01${c}`).join(''))
+        .split('\x02'),
+      w = Math.max(...lines.map(s => textWidth(s))) + 6,
+      lh = f.line + 2,
+      bh = lines.length * lh + 4,
+      right = width / scale - left - 8;
+    let x = Math.max(8 - left, Math.min(h.x + (h.w >> 1) - (w >> 1), right - w)),
+      y = h.y - lines.length * lh - 8;
+    if (y < -top) y = h.y + h.h + 4;
+    ctx.fillStyle = '#212021';
+    ctx.fillRect(x, y, w, bh);
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, bh - 1);
+    lines.forEach((s, k) => text(ctx, s, x + 4, y + 3 + k * lh));
   }
   function resize(w, h) {
     width = w;
@@ -432,146 +828,162 @@ export function createHud({ manifest, load, researchButtons = {} }) {
     top = Math.round(h / scale - FRAME_H);
   }
   const toFrame = (x, y) => ({ x: x / scale - left, y: y / scale - top });
+  // Draws at a whole multiple of the 640×480 frame with nearest-neighbour pixels, then scales
+  // that down smoothly, so icons and glyphs stay even at any window size.
   function draw(ctx, state) {
     side = state.faction === 1 ? 'rob' : 'hum';
     if (!sides[side]) return;
-    buttons = layout(state);
+    const dpr = ctx.getTransform().a,
+      k = Math.max(1, Math.ceil(scale * dpr)),
+      bw = Math.ceil((width / scale) * k),
+      bh = Math.ceil((height / scale) * k);
+    buffer ??= document.createElement('canvas');
+    if (buffer.width !== bw || buffer.height !== bh) {
+      buffer.width = bw;
+      buffer.height = bh;
+    }
+    const g = buffer.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, bw, bh);
+    g.imageSmoothingEnabled = false;
+    g.setTransform(k, 0, 0, k, 0, 0);
+    drawFrameUnits(g, state);
     ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    ctx.scale(scale, scale);
-    // Credits box (group 4) anchored to the screen's top-right corner.
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(buffer, 0, 0, (bw * scale) / k, (bh * scale) / k);
+    ctx.restore();
+  }
+  function drawFrameUnits(ctx, state) {
+    buttons = layout(state);
+    hotspots = [];
+    // Credits box (group 4) anchored to the screen's top-right corner; font 2, right-aligned.
     const right = width / scale;
     drawGroup(ctx, 4, right - 192, 0);
-    text(ctx, Math.floor(state.credits).toLocaleString('en-US'), right - 14, 7, 0, 'right');
+    text(
+      ctx,
+      String(Math.floor(state.credits)),
+      right - (FRAME_W - L(0x1d0)),
+      L(0x1d2),
+      2,
+      'right',
+      TINTS[side][1],
+    );
     ctx.translate(left, top);
     drawGroup(ctx, 1, 8, 312);
-    // Minimize Interface (HOT 173, tile 265) and the Open Menu plate (HOT 175, tile 269).
-    drawTile(ctx, 265, 8, 314);
-    drawTile(ctx, 269, 34, 314);
-    text(ctx, 'Menu', 58, 316, 0, 'center');
+    // Minimize Interface (HOT 173) and the Open Menu plate (HOT 175, "Menu").
+    for (const i of [173, 175]) {
+      const h = hot(i);
+      drawTile(ctx, h.tiles[hoverHot === i ? 1 : 0], h.x, h.y);
+      hotspots.push({ h, text: tipOf(h) });
+    }
+    text(ctx, strings[38], 58, 316, 0, 'center', TINTS[side][hoverHot === 175 ? 1 : 0]);
+    // Pause / Resume (HOT 171, pressed while paused) and Help (HOT 172).
+    for (const [i, label, on] of [
+      [171, strings[75], state.paused],
+      [172, strings[73], false],
+    ]) {
+      const h = hot(i),
+        s = on ? 2 : hoverHot === i ? 1 : 0;
+      drawTile(ctx, h.tiles[s], h.x, h.y);
+      text(
+        ctx,
+        label,
+        h.x + h.w / 2,
+        h.y + ((h.h - sides[side].fonts[2].height) >> 1),
+        2,
+        'center',
+        TINTS[side][s],
+      );
+      hotspots.push({ h, text: tipOf(h) });
+    }
     // Minimap window: console-local (12,60), 128×96.
     if (state.minimap) ctx.drawImage(state.minimap, 20, 372, 128, 96);
     const v = state.view;
     if (v) {
       ctx.strokeStyle = '#f2edbd';
-      ctx.lineWidth = 1 / scale;
-      ctx.strokeRect(20 + v.x * 128, 372 + v.y * 96, v.w * 128, v.h * 96);
+      ctx.lineWidth = 1;
+      ctx.strokeRect(20 + v.x * 128 + 0.5, 372 + v.y * 96 + 0.5, v.w * 128, v.h * 96);
     }
-    text(ctx, state.clock, 28, 348);
-    // Mode buttons (HOT 13–16, F9–F12): tiles are [background, normal, pressed, disabled].
-    MODES.forEach((mode, k) => {
+    // Mode buttons (HOT 13–16, F9–F12): tiles [none, hover, pressed, disabled]; F9 by default.
+    const mode = state.mode ?? 'info';
+    MODES.forEach((m, k) => {
       const h = hot(13 + k);
-      drawTile(ctx, h.tiles[state.mode === mode || modeHover === k ? 2 : 1], h.x, h.y);
+      drawTile(ctx, h.tiles[mode === m ? 2 : hoverHot === h.i ? 1 : 0], h.x, h.y);
+      hotspots.push({ h, text: tipOf(h) });
     });
-    // Selection panel, or the Information / Messages / Diplomacy display.
-    const e = state.selected.map(id => state.sim.entity(id)).find(Boolean);
-    if (state.mode && state.mode !== 'paths') drawMode(ctx, state);
-    else if (e) {
-      const t = state.sim.type(e);
-      text(
-        ctx,
-        state.selected.length > 1 ? `${state.selected.length} units` : t.name,
-        290,
-        366,
-        0,
-        'center',
-      );
-      // Miniature: the SIMBOLO type icon in the owner's team palette (extracted as mini-*.png).
-      const mini = load(`/assets/interface/mini-${side}-${e.type}-${state.colorOf(e)}.png`);
-      if (mini.complete && mini.naturalWidth)
-        ctx.drawImage(mini, 186 + Math.round((60 - mini.width) / 2), 376);
-      text(ctx, `${Math.ceil(e.hp)}/${e.maxHp}`, 216, 440, 0, 'center');
-      if (!state.isBuilding(e)) text(ctx, `Maintenance ${e.maint ?? 100}%`, 186, 452);
-      if (state.sim.ability?.(e)) {
-        ctx.fillStyle = '#1a2a40';
-        ctx.fillRect(186, 446, 60, 3);
-        ctx.fillStyle = '#5aa0f0';
-        ctx.fillRect(186, 446, (60 * state.sim.energy(e)) / state.sim.energyMax(e), 3);
-      }
-      if (e.progress < 1) text(ctx, `${Math.floor(e.progress * 100)}%`, 290, 426, 0, 'center');
-      if (e.spy) {
-        const left = 100 - Math.floor(e.spy.progress / 256);
-        text(ctx, `Espionage Time Remaining ${left}%`, 290, 382, 0, 'center');
-      }
-      if (e.type === 46) text(ctx, `Viruses Available ${e.viruses ?? 0}`, 290, 394, 0, 'center');
-      if (e.researching) {
-        const r = state.sim.researchInfo.get(e.researching.id),
-          done = state.sim.researchPaid(e.owner, r.id) / r.cost;
-        text(ctx, `${r.name} ${Math.floor(done * 100)}%`, 290, 382, 0, 'center');
-        ctx.fillStyle = '#58c048';
-        ctx.fillRect(250, 396, 80 * done, 2);
-      }
-      e.passengers?.forEach((id, k) => {
-        const u = state.sim.entities.find(c => c.id === id),
-          ic = u && sides[side].symbols.commands[byName(state.sim.types.get(u.type).name)?.i];
-        if (ic !== undefined)
-          drawSprite(ctx, ic, 284 + (k % 4) * 28, 380 + Math.floor(k / 4) * 28, tint());
-      });
-      e.queue?.forEach((q, k) => {
-        const ic = sides[side].symbols.commands[byName(state.sim.types.get(q.type).name)?.i];
-        if (ic !== undefined)
-          drawSprite(ctx, ic, 284 + (k % 4) * 28, 380 + Math.floor(k / 4) * 28, tint());
-        if (k === 0) {
-          ctx.fillStyle = '#58c048';
-          ctx.fillRect(284, 408, 26 * q.progress, 2);
-        }
-      });
-    }
+    if (mode === 'info') drawSelection(ctx, state);
+    else if (mode !== 'paths') drawMode(ctx, state);
     for (const b of buttons) {
       if (b.label !== undefined) {
-        if (hover === b) {
-          ctx.fillStyle = '#ffffff22';
-          ctx.fillRect(b.h.x, b.h.y, b.h.w, b.h.h);
-        }
         if (b.h.tiles[0] >= 0) {
           drawTile(ctx, b.h.tiles[hover === b ? 1 : 0], b.h.x, b.h.y);
           text(ctx, b.label, b.h.x + b.h.w / 2, b.h.y + 5, 0, 'center');
-        } else text(ctx, b.label, b.h.x + 2, b.h.y + 2);
+        } else
+          text(ctx, b.label, b.h.x + 2, b.h.y + 2, 0, 'left', hover === b ? TINTS[side][1] : WHITE);
         continue;
       }
       const active = b.active || (state.action && b.run.order === state.action),
-        id = b.h.tiles[b.disabled ? 3 : active ? 2 : hover === b ? 1 : 0];
-      drawTile(ctx, id, b.h.x, b.h.y);
-      if (b.icon === undefined || b.icon === null) continue;
-      const im = img(side, 'sprite-', b.icon);
-      if (im.complete)
+        s = b.disabled ? 3 : active ? 2 : hover === b ? 1 : 0;
+      drawTile(ctx, b.h.tiles[s], b.h.x, b.h.y);
+      if (b.icon !== undefined && b.icon !== null)
         drawSprite(
           ctx,
           b.icon,
-          b.h.x + Math.round((b.h.w - im.width) / 2),
-          b.h.y + Math.round((b.h.h - im.height) / 2),
-          tint(),
+          b.h.x + 1,
+          b.h.y + 1,
+          tint(s !== 3 && ALWAYS_ACTIVE.has(b.h.i) ? 2 : s),
         );
     }
-    if (tooltip) text(ctx, tooltip, 290, 466, 0, 'center');
-    ctx.restore();
+    const shown = tooltipNow(performance.now() / 1000);
+    if (shown) drawTip(ctx, shown.h, shown.text);
+  }
+  // Hover tracking for the tooltip: the same hotspot for TIP_DELAY shows it; it lingers TIP_LINGER
+  // after the pointer leaves, and moving straight to another hotspot swaps it at once.
+  function tooltipNow(now) {
+    const target = hover
+      ? { h: hover.h, text: hover.tip ?? tipOf(hover.h, hover.active, hover.cost) }
+      : hotspots.find(s => pointer && within(pointer, s.h));
+    if (target?.text) {
+      if (tip.hot !== target.h.i) {
+        tip = {
+          hot: target.h.i,
+          since: tip.shown ? now - TIP_DELAY : now,
+          shown: tip.shown,
+          left: 0,
+        };
+      }
+      tip.shown = now - tip.since >= TIP_DELAY;
+      tip.last = target;
+      tip.left = now;
+      return tip.shown ? target : null;
+    }
+    if (tip.shown && now - tip.left < TIP_LINGER) return tip.last;
+    tip = { hot: null, since: now, shown: false, left: 0 };
+    return null;
   }
   // Returns true when the point belongs to the HUD (so the map ignores it).
   function inside(x, y) {
-    const p = toFrame(x, y),
-      r = width / scale - left;
+    const p = toFrame(x, y);
     if (p.y >= 312 && p.x >= 8 && p.x < 632) return true;
     if (p.y >= 296 && p.y < 312 && p.x >= 8 && p.x < 80) return true;
     return x / scale >= width / scale - 192 && y / scale < 24;
   }
   function at(x, y) {
     const p = toFrame(x, y);
-    return (
-      buttons.find(
-        b => p.x >= b.h.x && p.x < b.h.x + b.h.w && p.y >= b.h.y && p.y < b.h.y + b.h.h,
-      ) || null
-    );
+    return buttons.find(b => within(p, b.h)) || null;
   }
   function move(x, y) {
-    modeHover = modeAt(toFrame(x, y));
+    pointer = toFrame(x, y);
     hover = at(x, y);
-    tooltip = hover?.tip ?? hover?.h.text ?? '';
+    hoverHot = [13, 14, 15, 16, 171, 172, 173, 175].find(i => within(pointer, hot(i))) ?? null;
   }
   function click(x, y) {
     const p = toFrame(x, y);
-    const mode = modeAt(p);
+    const mode = MODES.findIndex((_, k) => within(p, hot(13 + k)));
     if (mode !== -1) return { mode: MODES[mode] };
-    if (p.y >= 314 && p.y < 332 && p.x >= 8 && p.x < 86) return { menuTab: true };
+    if (within(p, hot(171))) return { pause: true };
+    if (within(p, hot(173)) || within(p, hot(175))) return { menuTab: true };
     if (p.x >= 20 && p.x < 148 && p.y >= 372 && p.y < 468)
       return { minimap: { x: (p.x - 20) / 128, y: (p.y - 372) / 96 } };
     const b = at(x, y);

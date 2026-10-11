@@ -425,6 +425,36 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
 - Interface bitmaps use two colour keys: 0xf81f (magenta) and 0x07ff (cyan).
 - Minimize Interface (HOT 173, tile 265) and the Open Menu plate (HOT 175, tile 269) sit at
   (8, 314) / (34, 314), on the console's transparent top band.
+- CONST_<side>_640 (0x52bef0): u32 count, then i16 pairs the interface reads at fixed offsets
+  (extracted as `layout`). The selection frame is a 48×24 nine-slice at 0x11c (wide 0x124…0x144
+  with nothing or several types selected and on the lab / intelligence list pages, narrow
+  0x148…0x168 otherwise, 0x4b3480 / 0x4c00d0); title in font 2 at 0x100 (narrow) or 0xf8 (wide);
+  miniature at 0xc0 in a 0xc4 box; HP `%d/%d` centred at 0xd4; "Maintenance %d%%" (or "Built
+  %d%%") centred at 0xd0/0xca; credits in font 2, palette +0 (hover), right-aligned at 0x1d0.
+- Icon palettes (0x441010): the greyscale icons go through 255-entry ramps of a colour — normal
+  (200,140,0) / robots (32,188,200), hover (255,172,0) / (32,240,255), active (255,255,0) /
+  (172,255,255), disabled (112,108,88). Buttons tint by HOT state (0x4b1a80, icon at x+1, y+1);
+  the "on" toggles 51, 58, 63, 92, 97, 98, 107, 110, 127, 138 always use the active ramp.
+- Stat slots (0x4bc730 → 0x4b4370): HOT 312–317, tile 262, icon = SIMBOLO record field +0xf
+  (active ramp, disabled ramp while the research is missing, 0x4b1ce0), value in font 0 at CONST
+  0xdc + 4k. Every unit: weapon (0x4b71e0, base damage × research × maintenance), armor
+  (0x4b77c0: Plating, Keratin Scales for Vampire/Abominable, Armor for the Soldier), then — own
+  units only — load, ability meters (%, research-gated and hidden when the research is not in the
+  game), Time Bomb, Force Field, Domination, Queued Orders. Buildings show energy received /
+  necessary, credits not refined / recycled / extracted, purity, ICBM / Hologram / Clone charge,
+  research priority and cost, intelligence levels, energy produced and network energy. Several
+  selected: title "Squad", "Units N", up to five type groups (small type icon = the type's SIMBOLO
+  field +0xf) and "Others". Locked buildings show only the lock time.
+- Production queue / cargo: HOT 159–164 / 165–170 (20×20 at y 446), the types' small icons.
+- Console top: Pause / Resume (HOT 171, pressed while paused) and Help "?" (HOT 172), labels in
+  font 2; there is no clock there. Mode buttons HOT 13–16 have no normal tile (the console art
+  shows through); F9 Information is the selection panel and is pressed by default.
+- Tooltips (0x53f010…0x53f480): after 60 ticks of a 1/120 s clock on one HOT (kept 120 ticks after
+  leaving), font 0 lines split at `\x02`, `\x03…\x03` and the `\x01` hotkey letter in yellow, white
+  1 px border on 0x2104, 3 px padding, centred over the HOT, below it when there is no room. The
+  ability buttons' texts come from STRING 481–533 (toggles read "Status: Activated" when on);
+  production and build buttons add "$cost" (`%s\x02$%d`, 0x5061f0).
+- Fonts (0x536250): a glyph advances its width plus the record's spacing byte (+7).
 - Command panel (0x43a000 builds the list, 0x439cb0 applies it): INFOTIPO payload 0x168 + 24·page
   holds up to 12 HOT ids per page, counts at 0x1c8 + page. Page 0 is the main panel, 1 target
   selection (Cancel 158), 2–3 the Builder / Morpher build menus. Labs, Market and intelligence

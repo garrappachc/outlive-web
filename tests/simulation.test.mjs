@@ -996,6 +996,34 @@ test('command panels follow the INFOTIPO button lists; holograms and mixed selec
   builder.hologram = true;
   assert.deepEqual(ids(builder), [17, 18, 19, 20, 21, 23, 24, 25, 28, 26]);
 });
+test('selection stat slots follow 0x4bc730: weapon, armor, then the type extras', async () => {
+  const { statSlots } = await import('../public/hud.mjs');
+  const s = game(),
+    slots = e => statSlots(s, e, false).map(({ icon, value }) => [icon, value]);
+  const transporter = s.add(8, 0, 10, 10);
+  s.researchInfo = new Map([[34, { available: true }]]);
+  assert.deepEqual(
+    slots(transporter),
+    [
+      [2, '5'],
+      [0, '0'],
+      [3, '0/6000'],
+      [17, null],
+    ],
+    'Airstrike waits for research 34',
+  );
+  (s.players[0].research ??= []).push(34);
+  assert.deepEqual(slots(transporter).at(-1), [17, '0%']);
+  const enemy = s.add(8, 1, 12, 10);
+  assert.deepEqual(
+    slots(enemy),
+    [
+      [2, '5'],
+      [0, '0'],
+    ],
+    'only weapon and armor for others',
+  );
+});
 test('gatherers back onto depots and extractors, face scraps, and take the scrap rate', () => {
   const s = game(),
     g = s.add(1, 0, 9, 4),

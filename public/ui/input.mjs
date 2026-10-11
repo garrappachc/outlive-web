@@ -192,6 +192,10 @@ function runHud(r) {
     game.hudMode = game.hudMode === r.mode ? null : r.mode;
     return;
   }
+  if (r.pause) {
+    $('pause').click();
+    return;
+  }
   if (r.menuTab) {
     $('battle').classList.toggle('menu-open');
     return;
