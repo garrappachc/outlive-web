@@ -357,7 +357,11 @@ export class Simulation {
       if ((e.id & 3) === scan && this.weapons(e).length)
         e.autoTarget = this.nearest(
           e,
-          n => this.canAttack(e, n) && this.inRange(e, n, t.sightRange) && this.canSee(e.owner, n),
+          // Advanced Options' help radius widens the search (+0x70, acquisition 0x406aa0).
+          n =>
+            this.canAttack(e, n) &&
+            this.inRange(e, n, t.sightRange + this.helpRadius(e)) &&
+            this.canSee(e.owner, n),
         );
       if (BUILDINGS.has(e.type) && this.locked(e)) continue;
       if (BUILDINGS.has(e.type)) this.serviceBuilding(e, p);
@@ -385,6 +389,8 @@ export class Simulation {
       if (e.order?.kind === 'construct') this.startConstruction(e, p);
       if (e.order?.kind === 'repair') this.repair(e, p);
       if (e.order?.kind === 'gather' && GATHERERS.has(e.type)) this.gather(e, t, p);
+      if (e.order?.kind === 'demolish') this.demolishTick(e);
+      if (e.options?.auto && e.autoTarget && !e.hologram) this.autoAbility(e);
       // Unit maintenance drifts toward the player's affordable level (native 0x435360).
       if (!BUILDINGS.has(e.type)) {
         if (e.maint < p.maintenance && this.slowCount % 30 === 0) e.maint++;

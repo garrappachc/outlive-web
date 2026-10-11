@@ -105,8 +105,14 @@ count with ids at +22; +42 icon; +44 effect value; +48 category (0 building, 1 u
 - Per player and research (0x4b05 + (player·256 + id)·6): bit 0 available, bit 1 researched,
   bit 4 researchable now (0x5071b0: available, not researched, all prerequisites researched).
   New games take the bits from the map's player record or the record defaults (0x506040).
-- Table 0x5604c4 gives the research that unlocks each type; production/build buttons are gated by
-  RESEARCH_BUTTON (16-byte records of up to four research ids per HOT button index, 0x506150).
+- Table 0x5604c4 gives the research that unlocks each type. Every command button is gated by
+  RESEARCH_BUTTON (`u32 count`, then 16-byte records of up to four research ids per HOT button
+  index): disabled until all are researched (0x506150), hidden when one is unavailable in the game
+  (0x5061a0). E.g. 33 Land Mine (28), 49 Time Bomb (31), 50/51 Nitro (30), 64 ICBM (26), 65
+  Abominable (25), 156 Freeze Device (107).
+- Only the Research Lab and Tech Center open research pages (panel modes 8–14, 0x50ae90; the
+  pages list the buildings and units, then that type's research), so all research, building
+  upgrades and intelligence included, runs at the faction's laboratory.
 - Laboratory tick 0x4ef6c0 (5 Hz): progress (16.16 credits, kept per player and research) grows by
   `cost · efficiency · percent / 100 / time`, whole credits are charged as they accrue, and the
   lab stalls while the player cannot pay. Percent is the player's research investment (+0xdcfe,
@@ -349,7 +355,12 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
 - Richness (25–45) and ore type come from map object bytes `raw[4]`, `raw[8]`; the extractor replaces the mine and carries them. Richness drops by 1 per `depletion` ore (payload 0x379, 600 000), never below 25.
 - Gatherer capacity payload 0x269 (`cargo`, 20 000 ore); unloads payload 0x265 (`unloadRate`, 900) per slow tick into a depot (0x4e6a90), up to depot capacity payload 0x371 (500 000).
 - Refining (0x4ee180): oreRate · efficiency / 256 ore per slow tick (HQ 250, Refinery 750); **40 ore = 1 credit** (0x55f7a0). Processors convert directly with divisor `[60, 90, 40][oreType]` (0x55f79c).
-- Scraps: HP × payload 0x375 (200) ore, loaded at once.
+- Scraps: HP × payload 0x375 (200) ore; a gatherer takes the scraps' payload 0x36d (600) per slow
+  tick (0x4ed6f0 with richness 100), HP = remaining / 0x375.
+- Docking (0x4e6470 extractor/scraps, 0x4e6990 depot): the gatherer first turns, then switches to
+  loading (state 0x13) or unloading (0x17). Extractors and depots: facing `[6,2,10,14][(x<tx)·2 +
+  (y<ty)]` (0x55eaf4 / 0x55eb08), its back to the building. Scraps: `0x55eaf8[col·4 + row]` with
+  col 0/1/2 for x >, =, < and row 0/1/2 for y >, =, <, its front to the scraps.
 
 ## Maintenance and upkeep
 
@@ -366,8 +377,13 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
 - Animation (0x4d8810 draw, 0x4d8390 advance): each graphics part has a state word with a 3-bit animation id and a frame index. Part sprite = record base + `animFrames[animStart[id] + frame]` (+ facing 0–8 when flag bit 0; 9–15 mirrored). Tables: payload 0x54 (`animStart`) and 0x5c (`animFrames`); entries 0xfe loop, 0xff stop, 0xfd hold, 0xfc hide. One entry per tick for units (5 Hz for building parts).
 - Per-action ids, payload 0x1cc (`animGroups`), 6 bytes per action (one per part, 0xff = none): idle, move, fire slot 0, fire slot 1 (set by 0x4da650 when firing; one-shot).
 - Work animations are set in code:
-  - Builder (0x4e3060): faces the site by quadrant `[14,10,2,6]`; part 1 (crane, hidden otherwise) plays `[3,2,3,2]`.
-  - Gatherers: anim 2 while loading/unloading.
+  - Builder (0x4e3060): first turns to the site by quadrant `[14,10,2,6]` (0x55eab4, index
+    `(x ≤ site.x)·2 + (y ≤ site.y)`), then hides part 0 (bit 0x2000 cleared) and shows part 1, the
+    crane with its crates, at that facing playing `[3,2,3,2]` (0x55eab8).
+  - Gatherers: anim 2 (lights) only on scraps; at an extractor each part takes payload 0x1cc
+    (0xff, none) and unloading changes nothing.
+- 0x4d8810 mirrors every part whose facing is past south (9–15), directional or not; only
+  directional parts add the facing column.
   - Buildings (0x4fd570, by type; parts not listed stay still):
     | Building | Part animations |
     | --- | --- |
@@ -396,6 +412,28 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
 - SIMBOLO_<side>_640 (0x4b1580): 19-byte records `{u8, i32 typeIcon, u16 typeId, i32 commandIcon, i32 hotIndex, i32}`; icon ids continue after GRAPH_SPR (GRAPH_INT sprite = id − 13121).
 - FONT_<side>_640 (0x536020): 244-byte records `{u32 firstSprite, u8 height, u8 lineHeight, u16 glyphs, 12 runtime bytes, u8 widths[224]}` for characters 32–255.
 - Interface bitmaps use two colour keys: 0xf81f (magenta) and 0x07ff (cyan).
+- Minimize Interface (HOT 173, tile 265) and the Open Menu plate (HOT 175, tile 269) sit at
+  (8, 314) / (34, 314), on the console's transparent top band.
+- Command panel (0x43a000 builds the list, 0x439cb0 applies it): INFOTIPO payload 0x168 + 24·page
+  holds up to 12 HOT ids per page, counts at 0x1c8 + page. Page 0 is the main panel, 1 target
+  selection (Cancel 158), 2–3 the Builder / Morpher build menus. Labs, Market and intelligence
+  centres switch to their own pages. Buildings 15–17, 19, 22–24 and 44 list nothing (no human
+  Demolish); robot buildings list Self-Repair 109 and Demolish 111. Only Explorer, Transporter,
+  Chopper, Fighter, Raider, Twister, Avenger, Thunder, Apocalypse and Abominable have Explore (26).
+  - A mixed selection keeps the ids every type has, Patrol 21 becomes Scatter 22, and 77, 78, 156
+    go.
+  - Toggles swap to their "on" id when more than half of the selection has the state (+0x83, the
+    force field and self-repair +0x84): 50→51, 54→138, 56→127, 57→58, 62→63, 91→92, 95→97,
+    108→98, 106→107, 109→110.
+  - Holograms only (flag 0x80000000): Explore is added, work buttons become Escort / Harass,
+    abilities and build menus go.
+- Advanced Options (HOT 28, page 6, HOT 342–351, 0x4c07e0): retreat level 0–100 step 5, help
+  range 0–200 step 25, automatic special ability (348, not for holograms), Retreat Point, Apply,
+  Cancel; the page opens on the selection's averages (0x4c05d0). Order 0x1a stores them per unit
+  (+0x75 help range, +0x76 level, +0x77/+0x78 point, flag 0x100000 auto) and derives +0x70 help
+  radius = range·5/100 cells (0 for Builder, Gatherer, Morpher, Marauder; added to the target
+  search, 0x406aa0) and +0x71 = level·maxHP/100. Damage below +0x71 orders one retreat (flag
+  0x200000, 0x415270). Factories keep the options and pass them to their units.
 
 ## Still open
 

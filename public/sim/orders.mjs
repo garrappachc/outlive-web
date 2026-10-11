@@ -2,7 +2,7 @@
 // (Scatter, Retreat, Escort, Harass, Explore). Rates follow repair 0x4e20d0: maxHP / build ticks
 // per 5 Hz tick, credits in proportion to the HP.
 // Methods of Simulation (mixed into its prototype in simulation.mjs).
-import { BUILDINGS, distance } from './rules.mjs';
+import { BUILDINGS, BUILD_LIST, distance } from './rules.mjs';
 
 export const RECYCLE_FACILITY = 45;
 
@@ -97,11 +97,76 @@ export const orders = {
       this.issue([id], 'move', { x: u.x + dx, y: u.y + dy }, owner);
     }
   },
-  // Retreat goes to the retreat point (Advanced Options) or the main base.
+  // Retreat goes to each unit's retreat point (Advanced Options) or the main base.
   retreat(ids, owner = this.player) {
-    const p = this.players[owner],
-      home = p.retreatPoint ?? this.owned(owner).find(e => BUILDINGS.has(e.type)) ?? p;
-    this.issue(ids, 'move', { x: home.x, y: home.y }, owner);
+    const base = this.owned(owner).find(e => BUILDINGS.has(e.type)) ?? this.players[owner];
+    for (const id of ids) {
+      const home = this.entity(id)?.options?.point ?? base;
+      this.issue([id], 'move', { x: home.x, y: home.y }, owner);
+    }
+  },
+  // Advanced Options (0x4c05d0): the selection's averages, retreat level rounded to 5 and help
+  // range to 25, the automatic ability when most have it.
+  advancedOptions(ids) {
+    const all = ids.map(id => this.entity(id)).filter(Boolean),
+      avg = key => all.reduce((sum, e) => sum + (e.options?.[key] ?? 0), 0) / (all.length || 1),
+      retreat = Math.floor(avg('retreat')) + 2,
+      help = Math.floor(avg('help')) + 12;
+    return {
+      retreat: retreat - (retreat % 5),
+      help: help - (help % 25),
+      auto: all.filter(e => e.options?.auto).length * 2 > all.length,
+      point: all[0]?.options?.point ?? null,
+    };
+  },
+  // Order 0x1a (0x40d140): factories keep the options for the units they make.
+  setAdvancedOptions(ids, o, owner = this.player) {
+    for (const id of ids) {
+      const e = this.entity(id);
+      if (e?.owner === owner) e.options = { ...o, point: o.point && { ...o.point } };
+    }
+  },
+  // +0x70: help radius in cells (range · 5 / 100); none for Builders, Gatherers, Morphers, Marauders.
+  helpRadius(e) {
+    return [0, 1, 25, 31].includes(e.type) ? 0 : Math.floor(((e.options?.help ?? 0) * 5) / 100);
+  },
+  // 0x415270 (damage): below +0x71 = retreat level · max HP / 100 a unit retreats once (flag 0x200000).
+  checkRetreat(e) {
+    if (BUILDINGS.has(e.type) || !e.options?.retreat || e.hp <= 0) return;
+    const below = e.hp < Math.floor((e.options.retreat * e.maxHp) / 100);
+    if (below && !e.retreating) this.retreat([e.id], e.owner);
+    e.retreating = below;
+  },
+  // Return Ore (HOT 48 / 102): gatherers carrying ore head for a depot now.
+  returnOre(ids, owner = this.player) {
+    for (const id of ids) {
+      const u = this.entity(id);
+      if (u?.owner !== owner || !(u.cargo > 0)) continue;
+      u.order = { kind: 'gather', sourceId: u.order?.sourceId ?? null, unloading: true };
+      u.path = [];
+    }
+  },
+  // Demolish Buildings (Builder, HOT 30): the Builder goes to one of its buildings and takes it down.
+  demolishWith(ids, targetId, owner = this.player) {
+    const b = this.entity(targetId);
+    if (!b || b.owner !== owner || !BUILDINGS.has(b.type)) return 'Choose a building.';
+    let n = 0;
+    for (const id of ids) {
+      const u = this.entity(id);
+      if (u?.owner !== owner || !BUILD_LIST[u.type]) continue;
+      u.order = { kind: 'demolish', targetId: b.id, x: b.x, y: b.y };
+      this.pathTo(u, b);
+      n++;
+    }
+    return n ? true : 'Select a Builder.';
+  },
+  demolishTick(u) {
+    const b = this.entity(u.order.targetId);
+    if (!b || b.hp <= 0) return (u.order = null);
+    if (distance(u, b) < (this.type(b).footprint || 1) / 2 + 2) {
+      b.demolishing = true;
+      u.order = null;
+    } else if (!u.path.length) this.pathTo(u, b);
   },
   // Called from the 5 Hz update for units with an ongoing escort, harass or explore order.
   followOrder(e) {

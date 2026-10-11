@@ -84,7 +84,8 @@ export const movement = {
       e.path = [goal];
       return;
     }
-    // A blocked goal (a building, a tree) is approached at the nearest open cell around it.
+    // A blocked goal (a building, a tree) is approached at the nearest open cell around it,
+    // skipping cells other units stand on.
     if (this.blocked(goal.x, goal.y)) {
       let best = null;
       for (let r = 1; r <= 6 && !best; r++)
@@ -93,6 +94,7 @@ export const movement = {
             const x = goal.x + dx,
               y = goal.y + dy;
             if ((Math.abs(dx) !== r && Math.abs(dy) !== r) || this.blocked(x, y)) continue;
+            if (this.occupiedByOther(e, x, y)) continue;
             const d = (x - e.x) ** 2 + (y - e.y) ** 2;
             if (!best || d < best.d) best = { x, y, d };
           }

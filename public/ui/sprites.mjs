@@ -3,7 +3,7 @@ import { BUILDINGS, BUILDERS } from '../simulation.mjs';
 import { game } from './state.mjs';
 import { ctx } from './canvas.mjs';
 import { atlas } from './assets.mjs';
-import { NONE, PART1_SHOWN, animate, offsetOf } from './animation.mjs';
+import { PART1_SHOWN, animate, offsetOf } from './animation.mjs';
 
 // Native 0x4fd570: construction stage from percent (table 0x55f000), then 7 intact,
 // 8–9 damage by HP quarter (table 0x55f068).
@@ -22,14 +22,15 @@ export function drawParts(e, t, info, color, { bob = 0, dir = 0, state } = {}) {
   const st = state ?? (e.id ? animate(e, t, info) : { parts: {} }),
     body = info.parts[0];
   for (const part of [...info.parts].sort((a, b) => b.shadow - a.shadow)) {
-    // Creation (native 0x4d1870) shows part 0, plus part 1 for the game.types below; the Builder crane shows while working.
-    const shown =
-      BUILDINGS.has(e.type) || e.owner === 8
-        ? part.visible
-        : part.shadow ||
-          part.slot === 0 ||
-          (part.slot === 1 &&
-            (PART1_SHOWN.has(e.type) || (BUILDERS.has(e.type) && st.parts[1]?.anim !== NONE)));
+    // Creation (native 0x4d1870) shows part 0, plus part 1 for the game.types below; while
+    // building, the Builder hides its body and shows the crane part instead (0x4e3060).
+    const craning = BUILDERS.has(e.type) && e.craneAnim !== undefined && st.parts[1]?.anim === e.craneAnim,
+      shown =
+        BUILDINGS.has(e.type) || e.owner === 8
+          ? part.visible
+          : part.shadow ||
+            (part.slot === 0 && !craning) ||
+            (part.slot === 1 && (PART1_SHOWN.has(e.type) || craning));
     if (!shown) continue;
     const a = part.shadow && part.count === body.count ? st.parts[body.slot] : st.parts[part.slot],
       off = offsetOf(t, a);
@@ -40,7 +41,7 @@ export function drawParts(e, t, info, color, { bob = 0, dir = 0, state } = {}) {
     if (k >= part.count) continue;
     const x = e.x * 48 + t.drawX + part.x,
       y = e.y * 24 + t.drawY + part.y + (part.shadow ? 0 : bob),
-      mirror = part.directional && d > 8;
+      mirror = d > 8; // 0x4d8810 mirrors every part past south, directional or not
     ctx.save();
     ctx.translate(mirror ? x + part.cw : x, y);
     if (mirror) ctx.scale(-1, 1);

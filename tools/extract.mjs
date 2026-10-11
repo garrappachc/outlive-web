@@ -15,6 +15,7 @@ import {
   parseUnitMetadata,
   parseResearch,
   parseMarket,
+  parseResearchButtons,
   parseIntelligence,
 } from './metadata.mjs';
 import { encodePNG } from './png.mjs';
@@ -71,6 +72,7 @@ const units = parseUnitMetadata(byName.get('[INFOTIPO]'));
 await json('units.json', units);
 await json('research.json', parseResearch(byName.get('[RESEARCH]')));
 await json('market.json', parseMarket(byName.get('[MARKET]')));
+await json('research_button.json', parseResearchButtons(byName.get('[RESEARCH_BUTTON]')));
 await json('intelligence.json', parseIntelligence(byName.get('[INTELLIGENCE]')));
 for (const name of ['STRING', 'HELP', 'HELP_KEY', 'STRING_MENU', 'MAPED_STRING'])
   await json(`${name.toLowerCase()}.json`, parseStringTable(byName.get(`[${name}]`)));

@@ -150,16 +150,7 @@ export const ai = {
   // nearest known enemy building; abilities are used in combat when full.
   ai_attack(ctx) {
     const { p, owned, home } = ctx;
-    for (const u of owned) {
-      if (!u.autoTarget || !this.ability(u)) continue;
-      if (u.type === 3) this.dominate(u.id, u.autoTarget.id, p.id);
-      else if (u.type === 27) this.nova(u.id, p.id);
-      else if (u.type === 9) this.incendiary(u.id, u.autoTarget, p.id);
-      else if (u.type === 29) this.radioactiveCloud(u.id, u.autoTarget, p.id);
-      if ([33, 34, 35].includes(u.type) && !u.shield) this.toggleForceField(u.id, p.id);
-      else if (u.type === 30) this.incineratorBeam(u.id, u.autoTarget.id, p.id);
-      else this.activate(u);
-    }
+    for (const u of owned) if (u.autoTarget) this.autoAbility(u);
     const force = owned.filter(
       e => !BUILDINGS.has(e.type) && !BUILDERS.has(e.type) && !GATHERERS.has(e.type) && this.weapons(e).length && !e.order,
     );

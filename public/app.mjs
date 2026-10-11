@@ -215,6 +215,7 @@ try {
     game.market,
     game.intelligence,
     game.help,
+    game.researchButtons,
     game.rangeMask,
   ] = await Promise.all([
     getJSON('/assets/manifest.json'),
@@ -223,11 +224,16 @@ try {
     getJSON('/assets/market.json'),
     getJSON('/assets/intelligence.json'),
     getJSON('/assets/help.json'),
+    getJSON('/assets/research_button.json'),
     fetch('/assets/raw/GUARD_MSK.bin')
       .then(r => r.arrayBuffer())
       .then(b => new Uint8Array(b, 0, 16384)),
   ]);
-  game.hud = createHud({ manifest: game.manifest, load: loadImage });
+  game.hud = createHud({
+    manifest: game.manifest,
+    load: loadImage,
+    researchButtons: game.researchButtons,
+  });
   await game.hud.init();
   $('map-select').replaceChildren(
     ...game.manifest.maps.map(m => new Option(`${m.name} · ${m.players} armies`, m.id)),
@@ -259,6 +265,14 @@ window.outlive = {
     return game.map;
   },
   screenOf,
+  select(ids) {
+    game.selected = [...ids];
+    game.hudMenu = null;
+  },
+  set menu(menu) {
+    game.hudMenu = menu;
+    if (menu === 'advanced') game.hudOptions = game.sim.advancedOptions(game.selected);
+  },
   view(x, y, zoom = game.camera.zoom) {
     game.camera.x = x;
     game.camera.y = y;

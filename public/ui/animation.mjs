@@ -44,7 +44,8 @@ function wanted(e, t, slot) {
   }
   if (BUILDERS.has(e.type) && recent(e.workTick) && e.craneAnim !== undefined)
     return slot === 1 ? e.craneAnim : NONE;
-  if (GATHERERS.has(e.type) && recent(e.workTick)) return slot === 0 ? 2 : NONE;
+  // Gatherer lights only while it picks up scraps (0x4e6470); docking leaves 0x1cc's NONE.
+  if (GATHERERS.has(e.type) && recent(e.scrapTick)) return slot === 0 ? 2 : NONE;
   if (e.type === 9 && slot === 1) return 1; // Chopper rotor runs from creation (0x4d1870)
   return e.path?.length ? group(1) : group(0);
 }

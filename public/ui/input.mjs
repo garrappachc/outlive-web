@@ -111,6 +111,19 @@ function command(x, y, explicit = null) {
     return updateUI();
   }
   if (explicit?.startsWith('spy:')) return spyAt(Number(explicit.slice(4)), cellAt(x, y));
+  if (explicit === 'retreatPoint') {
+    const cell = cellAt(x, y);
+    game.hudOptions.point = { x: Math.round(cell.x), y: Math.round(cell.y) };
+    game.action = null;
+    return updateUI();
+  }
+  if (explicit === 'demolish') {
+    const target = hitTest(x, y),
+      result = target ? game.sim.demolishWith(game.selected, target.id) : 'Choose a building.';
+    if (result !== true) notify(result);
+    game.action = null;
+    return updateUI();
+  }
   const target = hitTest(x, y),
     cell = cellAt(x, y),
     own = game.selected.map(id => game.sim.entity(id)).filter(e => e?.owner === game.sim.player);
@@ -193,7 +206,23 @@ function runHud(r) {
     game.hudMenu = r.menu;
     game.hudScroll = 0;
     game.placement = null;
+    if (r.menu === 'advanced') game.hudOptions = game.sim.advancedOptions(game.selected);
   }
+  if (r.cancelAction) {
+    game.action = null;
+    updateUI();
+  }
+  if (r.option) {
+    const [key, step] = r.option,
+      o = game.hudOptions;
+    if (key === 'auto') o.auto = !o.auto;
+    else o[key] = Math.max(0, Math.min(key === 'help' ? 200 : 100, o[key] + step));
+  }
+  if (r.applyOptions) {
+    game.sim.setAdvancedOptions(game.selected, game.hudOptions);
+    game.hudMenu = null;
+  }
+  if (r.returnOre) game.sim.returnOre(game.selected);
   if (r.scroll) game.hudScroll = Math.max(0, (game.hudScroll ?? 0) + r.scroll);
   if ('research' in r && e) {
     const result = game.sim.startResearch(e.id, r.research);

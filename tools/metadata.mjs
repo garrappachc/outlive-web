@@ -88,6 +88,13 @@ export function parseUnitMetadata(buffer) {
         icbmTime: buffer.readUInt16LE(p + 4 + 0x383),
         icbmRadius: buffer[p + 4 + 0x385],
       },
+      // Command panel pages (0x43a000): HOT button ids, 12 per page at payload 0x168 + 24·page,
+      // counts at 0x1c8 + page. Page 0 is the main panel, 1 target selection, 2–3 build menus.
+      buttons: [0, 1, 2, 3].map(m =>
+        Array.from({ length: buffer[p + 4 + 0x1c8 + m] }, (_, k) =>
+          buffer.readUInt16LE(p + 4 + 0x168 + m * 24 + k * 2),
+        ),
+      ),
       // Transport weight of a unit (payload 0x25f, native load check 0x40c550).
       weight: buffer.readUInt16LE(p + 4 + 0x25f),
       // Ability energy (native 0x4db5e0, 16.16 fixed point): maximum (payload 0x220), recharge
@@ -214,4 +221,16 @@ export function parseIntelligence(buffer) {
     captureChance: ints(7),
     missions: time.map((t, i) => ({ time: t, cost: cost[i], chance: chance[i] })),
   };
+}
+
+// RESEARCH_BUTTON (0x506150 / 0x5061a0): up to four research ids per HOT button index. A button
+// is disabled until all are researched and hidden when one is unavailable in the game.
+export function parseResearchButtons(buffer) {
+  const count = buffer.readUInt32LE(0),
+    out = {};
+  for (let i = 0; i < count; i++) {
+    const ids = [0, 1, 2, 3].map(k => buffer.readInt32LE(4 + i * 16 + k * 4)).filter(id => id >= 0);
+    if (ids.length) out[i] = ids;
+  }
+  return out;
 }

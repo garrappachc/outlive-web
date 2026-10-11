@@ -57,11 +57,10 @@ export const research = {
       !this.entities.some(e => e.owner === owner && e.hp > 0 && e.researching?.id === id)
     );
   },
-  // Laboratories research categories 0, 1, 2 and 4; buildings improve themselves (3) and
-  // intelligence centres research intelligence (5).
+  // Every research runs at the faction's laboratory: only the Research Lab and Tech Center
+  // open the research pages (0x43a000 modes 8–14, 0x50ae90), listed per building or unit.
   researchSite(r, type) {
-    const category = r.category & 0xff;
-    return category === 3 || category === 5 ? r.types.includes(type) : type === LABS[r.faction];
+    return type === LABS[r.faction];
   },
   researchOptions(e) {
     if (!this.researchInfo || !BUILDINGS.has(e.type) || e.progress < 1) return [];

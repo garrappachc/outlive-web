@@ -45,7 +45,7 @@ export const projectiles = {
     if (victim && by !== null && by !== target.owner)
       victim.attackedAt = { x: target.x, y: target.y, tick: this.tickCount };
     target.hp -= this.shieldAbsorb(target, Math.max(1, attack - this.armorOf(target)));
-    if (target.hp > 0) return;
+    if (target.hp > 0) return this.checkRetreat(target);
     this.onDeath(target);
     for (const effect of this.deathEffects(target)) this.spawnEffect(effect, target.x, target.y);
     if (target.owner === this.player) this.notify(`${this.type(target).name} lost.`);

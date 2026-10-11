@@ -2,17 +2,137 @@
 // HOT (hotspots), SIMBOLO (icons) and FONT layouts (tools/interface-images.mjs).
 const FRAME_W = 640,
   FRAME_H = 480;
-const ORDERS = {
-  17: 'move',
-  18: 'stop',
-  19: 'hold',
-  20: 'attackMove',
-  21: 'patrol',
-  29: 'repair',
-  47: 'gather',
-  101: 'gather',
+// Command buttons by HOT id (the ids INFOTIPO lists per type, payload 0x168). Production
+// buttons are matched to the factory's types by name instead.
+const COMMANDS = {
+  17: { order: 'move' },
+  18: { order: 'stop' },
+  19: { order: 'hold' },
+  20: { order: 'attackMove' },
+  21: { order: 'patrol' },
+  22: { scatter: true },
+  23: { retreat: true },
+  24: { order: 'escort' },
+  25: { order: 'harass' },
+  26: { explore: true },
+  27: { order: 'rally' },
+  28: { menu: 'advanced' },
+  29: { order: 'repair' },
+  30: { order: 'demolish' },
+  31: { menu: 'basic' },
+  32: { menu: 'resource' },
+  33: { order: 'landMine' },
+  47: { order: 'gather' },
+  48: { returnOre: true },
+  49: { order: 'timeBomb' },
+  50: { ability: true },
+  52: { order: 'dominate' },
+  53: { order: 'incubate' },
+  54: { ability: true },
+  55: { order: 'incendiary' },
+  56: { ability: true },
+  57: { ability: true },
+  59: { order: 'load' },
+  60: { unload: true },
+  61: { order: 'airstrike' },
+  62: { ability: true },
+  64: { order: 'icbm' },
+  77: { menu: 'basic' },
+  78: { menu: 'resource' },
+  91: { ability: true },
+  93: { nova: true },
+  94: { order: 'energySteal' },
+  95: { ability: true },
+  99: { order: 'radioactiveCloud' },
+  100: { order: 'incineratorBeam' },
+  101: { order: 'gather' },
+  102: { returnOre: true },
+  103: { order: 'load' },
+  104: { unload: true },
+  105: { order: 'teleport' },
+  106: { forceField: true },
+  108: { ability: true },
+  109: { selfRepair: true },
+  111: { demolish: true },
+  112: { order: 'hologram' },
+  113: { order: 'clone' },
+  125: { order: 'repairUnit' },
+  126: { order: 'recycle' },
+  137: { corrosiveGas: true },
+  140: { menu: 'spy:0' },
+  141: { order: 'spy:1' },
+  142: { menu: 'spy:2' },
+  143: { menu: 'spy:3' },
+  144: { order: 'spy:4' },
+  145: { spy: 5, target: null },
+  146: { menu: 'spy:0' },
+  147: { order: 'spy:1' },
+  148: { menu: 'spy:2' },
+  149: { menu: 'spy:3' },
+  150: { order: 'spy:4' },
+  151: { order: 'spy:5' },
+  152: { createVirus: true },
+  156: { order: 'freezeDevices' },
 };
-const CATEGORY = { 31: 'basic', 32: 'resource', 77: 'basic', 78: 'resource' };
+// [off] → on HOT pairs, swapped when most of the selection has the state on (0x43a000).
+const TOGGLES = {
+  50: 51,
+  54: 138,
+  56: 127,
+  57: 58,
+  62: 63,
+  91: 92,
+  95: 97,
+  108: 98,
+  106: 107,
+  109: 110,
+};
+// Holograms (flag 0x80000000) get Explore, Escort / Harass for their work orders, no abilities.
+const HOLO_ESCORT = [29, 47, 59, 77, 101, 103],
+  HOLO_HARASS = [30, 48, 60, 78, 102, 104],
+  HOLO_DROP = [
+    31, 32, 33, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 61, 62, 63, 91, 92, 93, 94, 95, 97, 98, 99,
+    100, 105, 106, 107, 108, 127, 138, 156,
+  ];
+export function panelIds(sim, own) {
+  const lists = [...new Set(own.map(u => u.type))].map(k => sim.types.get(k).buttons?.[0] ?? []);
+  let ids = lists[0].filter(id => lists.every(l => l.includes(id)));
+  // Mixed types: Patrol becomes Scatter; no build or freeze menus.
+  if (lists.length > 1)
+    ids = ids.map(id => (id === 21 ? 22 : id)).filter(id => ![77, 78, 156].includes(id));
+  if (own.every(u => u.hologram)) {
+    if (!ids.includes(26)) ids.push(26);
+    ids = ids
+      .map(id => (HOLO_ESCORT.includes(id) ? 24 : HOLO_HARASS.includes(id) ? 25 : id))
+      .filter((id, k, a) => !HOLO_DROP.includes(id) && a.indexOf(id) === k);
+  }
+  return ids;
+}
+// Most of the non-hologram selection has the toggle on (+0x83 ability, +0x84 force field / repair).
+function toggled(id, own) {
+  const real = own.filter(u => !u.hologram),
+    on = real.filter(u => (id === 106 ? u.shield : id === 109 ? u.selfRepair : u.active)).length;
+  return on > real.length >> 1;
+}
+// Charges a button waits for (full energy, a bomb, a missile, a copy).
+function ready(sim, id, own, on) {
+  const e = own[0],
+    full = u => sim.energy(u) >= sim.energyMax(u);
+  if (TOGGLES[id] !== undefined && id !== 109)
+    return (
+      on ||
+      own.some(u => (id === 106 ? (u.energy ?? 0) >= sim.type(u).ability.max * 65536 : full(u)))
+    );
+  if ([52, 55, 99, 100].includes(id)) return own.some(full);
+  if (id === 93) return own.some(u => sim.energy(u) >= 200);
+  if (id === 49) return own.some(u => sim.bombCharge(u) >= 100);
+  if (id === 64) return (e.icbmCharge ?? 0) >= 100 * 65536;
+  if (id === 112) return (e.hologramCharge ?? 0) >= 100 * 65536;
+  if (id === 113) return (e.cloneCharge ?? 0) >= 100 * 65536;
+  if (id === 145 || id === 151) return !!sim.enemyIcbm(sim.player);
+  if (id === 60 || id === 104) return !!e.passengers?.length;
+  return true;
+}
 // Builder / Morpher menus (help 20–21, 66–67).
 export const BUILDING_GROUPS = {
   basic: [12, 13, 14, 18, 19, 20, 21, 36, 37, 38, 42, 43, 44, 45, 46],
@@ -36,7 +156,7 @@ const RESEARCH_MENUS = {
 const LIST_ROWS = 4;
 export const MODES = ['info', 'paths', 'messages', 'diplomacy'];
 
-export function createHud({ manifest, load }) {
+export function createHud({ manifest, load, researchButtons = {} }) {
   const sides = {};
   let side = 'hum',
     scale = 1,
@@ -149,27 +269,49 @@ export function createHud({ manifest, load }) {
     if (!e || state.exploring) return [];
     const t = sim.type(e),
       list = [],
-      taken = new Set(),
       add = (h, run, icon, extra = {}) => {
-        if (h) {
-          taken.add(h.x + ',' + h.y);
-          list.push({ h, run, icon: icon ?? sides[side].symbols.commands[h.i], ...extra });
-        }
+        if (h) list.push({ h, run, icon: icon ?? sides[side].symbols.commands[h.i], ...extra });
       },
-      // Native button gate (RESEARCH_BUTTON): locked types show a disabled button.
-      locked = type => !sim.unlocked(sim.player, type);
-    if (menu && state.buildList(e)) {
-      for (const type of state.buildList(e).filter(id => BUILDING_GROUPS[menu].includes(id)))
-        add(byName(sim.types.get(type).name, taken), { build: type }, undefined, {
-          disabled: locked(type),
-        });
+      // Research gate (RESEARCH_BUTTON, 0x5061a0 / 0x506150): hidden when a required research
+      // is unavailable in this game, disabled until every one is researched.
+      gate = id => {
+        const ids = researchButtons[id] ?? [];
+        if (sim.researchInfo && ids.some(r => !sim.researchInfo.get(r)?.available)) return null;
+        return { disabled: !ids.every(r => sim.researched(sim.player, r)) };
+      };
+    if (state.action) {
+      // Page 1 (choosing a target): Cancel only.
+      add(hot(158), { cancelAction: true });
       return list;
     }
-    if (state.factory(e)) {
-      for (const type of state.factory(e))
-        add(byName(sim.types.get(type).name, taken), { produce: type }, undefined, {
-          disabled: locked(type),
-        });
+    if (menu === 'advanced') {
+      // Advanced Options, page 6 (HOT 342–351; 0x4c04d0 / 0x4c07e0).
+      const o = state.options;
+      add(hot(343), { option: ['retreat', -5] }, null, { label: '-' });
+      add(hot(344), {}, null, { label: `Retreat ${o.retreat}%` });
+      add(hot(342), { option: ['retreat', 5] }, null, { label: '+' });
+      add(hot(346), { option: ['help', -25] }, null, { label: '-' });
+      add(hot(347), {}, null, { label: `Help ${o.help}` });
+      add(hot(345), { option: ['help', 25] }, null, { label: '+' });
+      // Holograms have no automatic special ability (0x15c removed).
+      if (!own.every(u => u.hologram))
+        add(hot(348), { option: ['auto'] }, undefined, { active: o.auto });
+      add(hot(349), { order: 'retreatPoint' }, undefined, { active: !!o.point });
+      add(hot(350), { applyOptions: true });
+      add(hot(351), { menu: null });
+      return list;
+    }
+    if (menu === 'basic' || menu === 'resource') {
+      // Build pages 2 and 3 of the Builder / Morpher.
+      for (const id of t.buttons?.[menu === 'basic' ? 2 : 3] ?? []) {
+        if (id === 158) {
+          add(hot(id), { menu: null });
+          continue;
+        }
+        const g = gate(id),
+          type = [...sim.types.values()].find(k => k.name === hot(id).text)?.id;
+        if (g && type !== undefined) add(hot(id), { build: type }, undefined, g);
+      }
       return list;
     }
     if (e.type === 20 && sim.market && e.progress >= 1) {
@@ -183,12 +325,12 @@ export function createHud({ manifest, load }) {
       add(hot(128), { order: 'sell' });
       if (sim.owned().some(u => u.order?.kind === 'sell' && u.order.targetId === e.id))
         add(hot(139), { cancelSales: true });
+      add(hot(27), { order: 'rally' });
       return list;
     }
     if ([21, 46].includes(e.type) && sim.intelInfo && e.progress >= 1) {
-      // Intelligence (HOT 140–145 human spies, 146–151 robot viruses; players 159…).
-      const first = side === 'rob' ? 146 : 140;
       if (menu?.startsWith('spy:')) {
+        // The player a mission targets (HOT 159…).
         const mission = Number(menu.slice(4));
         sim.players.forEach((p, k) => {
           if (k === sim.player || p.defeated) return;
@@ -200,39 +342,15 @@ export function createHud({ manifest, load }) {
         add(hot(155), { menu: null });
         return list;
       }
-      if (e.spy) add(hot(154), { cancelSpy: true });
-      else
-        for (let m = 0; m < 5; m++)
-          add(hot(first + m), [1, 4].includes(m) ? { order: `spy:${m}` } : { menu: `spy:${m}` });
-      // Disarm (145) / Redirect (151) ICBM while an enemy missile flies.
-      if (!e.spy && sim.enemyIcbm(sim.player))
-        add(hot(first + 5), side === 'rob' ? { order: 'spy:5' } : { spy: 5, target: null });
-      if (e.type === 46 && !e.spy) add(hot(152), { createVirus: true });
-      add({ ...hot(440), x: 482, y: 400 }, { menu: 'research:' });
-      add(hot(491), { autoResearch: true }, undefined, { active: e.autoResearch });
-      return list;
+      if (e.spy) {
+        add(hot(154), { cancelSpy: true });
+        return list;
+      }
     }
-    // Control Center: Hologram (112) / Clone (113).
-    if (e.type === 36 && e.progress >= 1) {
-      if (sim.researched(sim.player, 105))
-        add(hot(112), { order: 'hologram' }, undefined, {
-          disabled: (e.hologramCharge ?? 0) < 100 * 65536,
-        });
-      if (sim.researched(sim.player, 106))
-        add(hot(113), { order: 'clone' }, undefined, {
-          disabled: (e.cloneCharge ?? 0) < 100 * 65536,
-        });
-    }
-    // Headquarters: ICBM (HOT 61).
-    if (e.type === 12 && e.progress >= 1 && sim.researched(sim.player, 26))
-      add(hot(61), { order: 'icbm' }, undefined, { disabled: (e.icbmCharge ?? 0) < 100 * 65536 });
-    // Recycle Facility: Repair Unit / Recycle Unit (HOT 125–126).
-    if (e.type === 45 && e.progress >= 1) {
-      add(hot(125), { order: 'repairUnit' });
-      add(hot(126), { order: 'recycle' });
-    }
-    const options = sim.researchOptions(e);
-    if (options.length) {
+    if ([19, 44].includes(e.type) && e.progress >= 1 && sim.researchInfo) {
+      // Laboratories only (0x50ae90): research lists, Auto-Research, and on the Tech Center
+      // Self-Repair / Demolish.
+      const options = sim.researchOptions(e);
       if (menu?.startsWith('research')) {
         const group = menu.slice(9),
           items = options.filter(
@@ -251,90 +369,34 @@ export function createHud({ manifest, load }) {
         add(hot(495), { menu: null });
         return list;
       }
-      if ([19, 44].includes(e.type))
-        for (const [i, group] of Object.entries(RESEARCH_MENUS[side]))
-          add(hot(Number(i)), { menu: `research:${group}` });
+      for (const [i, group] of Object.entries(RESEARCH_MENUS[side]))
+        add(hot(Number(i)), { menu: `research:${group}` });
       add(hot(440), { menu: 'research:' });
       add(hot(491), { autoResearch: true }, undefined, { active: e.autoResearch });
       if (e.researching) add(hot(327), { stopResearch: true });
+      if (e.type === 44) {
+        add(hot(e.selfRepair ? 110 : 109), { selfRepair: true }, undefined, {
+          active: e.selfRepair,
+        });
+        add(hot(111), { demolish: true });
+      }
       return list;
     }
-    if (state.isBuilding(e)) {
-      // Demolish (HOT 111); robot buildings repair themselves (HOT 109 on / 110 off).
-      if (e.progress >= 1 && sim.type(e).faction === 1)
-        add(hot(e.selfRepair ? 110 : 109), { selfRepair: true });
-      add(hot(111), { demolish: true });
-      return list;
+    // Page 0: the type's INFOTIPO list, intersected over a mixed selection (0x43a000).
+    for (const id of panelIds(sim, own)) {
+      const on = TOGGLES[id],
+        flag = on !== undefined && toggled(id, own),
+        shown = flag ? on : id,
+        made = (state.factory(e) || []).find(k => sim.types.get(k).name === hot(id)?.text),
+        run = made !== undefined ? { produce: made } : COMMANDS[id],
+        g = gate(shown);
+      if (!run || !g || !hot(shown)) continue;
+      add(hot(shown), run, undefined, {
+        active: flag,
+        disabled: g.disabled || !ready(sim, id, own, flag),
+      });
     }
-    // Toggled abilities (0x4db5e0): Nitro, Invulnerability, Stealth, Quad Damage, Amplifier,
-    // Fast Repetition; usable with a full meter.
-    // Freeze Devices (HOT 50 on the robot console) for Morphers.
-    if (e.type === 25 && sim.researched(sim.player, 107)) add(hot(50), { order: 'freezeDevices' });
-    // Corrosive Gas (HOT 56) for Vampires.
-    if (e.type === 11 && sim.researched(sim.player, 36)) add(hot(56), { corrosiveGas: true });
-    // Land Mine (HOT 50) for Builders.
-    if (e.type === 0 && sim.researched(sim.player, 28)) add(hot(50), { order: 'landMine' });
-    // Time Bomb (HOT 49) needs a charged bomb.
-    if (e.type === 2 && sim.researched(sim.player, 31))
-      add(hot(49), { order: 'timeBomb' }, undefined, { disabled: sim.bombCharge(e) < 100 });
-    // Domination (HOT 52) picks a target.
-    if (e.type === 3 && sim.ability(e))
-      add(hot(52), { order: 'dominate' }, undefined, {
-        disabled: sim.energy(e) < sim.energyMax(e),
-      });
-    if (e.type === 32 && sim.ability(e)) add(hot(105), { order: 'teleport' });
-    if (e.type === 27 && sim.ability(e))
-      add(hot(93), { nova: true }, undefined, { disabled: sim.energy(e) < 200 });
-    // Incendiary Missile (54), Airstrike (62), Incubation (53) take a target.
-    if (e.type === 9 && sim.ability(e))
-      add(hot(54), { order: 'incendiary' }, undefined, {
-        disabled: sim.energy(e) < sim.energyMax(e),
-      });
-    if (e.type === 8 && sim.researched(sim.player, 34)) add(hot(62), { order: 'airstrike' });
-    // Radioactive Cloud (99), Incinerator Beam (100), Energy Steal (94).
-    if (e.type === 29 && sim.ability(e))
-      add(hot(99), { order: 'radioactiveCloud' }, undefined, {
-        disabled: sim.energy(e) < sim.energyMax(e),
-      });
-    if (e.type === 30 && sim.ability(e))
-      add(hot(100), { order: 'incineratorBeam' }, undefined, {
-        disabled: sim.energy(e) < sim.energyMax(e),
-      });
-    if (e.type === 27 && sim.researched(sim.player, 112)) add(hot(94), { order: 'energySteal' });
-    // Force Field on (HOT 107) / off (108).
-    if ([33, 34, 35].includes(e.type) && sim.researched(sim.player, 136))
-      add(hot(107), { forceField: true }, undefined, {
-        active: e.shield,
-        disabled: !e.shield && (e.energy ?? 0) < sim.type(e).ability.max * 65536,
-      });
-    if (e.type === 3 && sim.researched(sim.player, 35)) add(hot(53), { order: 'incubate' });
-    const ability = { 2: 51, 4: 138, 5: 55, 7: 58, 10: 63, 26: 91, 28: 97, 34: 98 }[e.type];
-    if (ability && sim.ability(e))
-      add(hot(ability), { ability: true }, undefined, {
-        active: e.active,
-        disabled: !e.active && sim.energy(e) < sim.energyMax(e),
-      });
-    // Transporter / Twister (HOT 59–60 human, 103–104 robot).
-    if ([8, 32].includes(e.type)) {
-      add(hot(e.type === 8 ? 59 : 103), { order: 'load' });
-      if (e.passengers?.length) add(hot(e.type === 8 ? 60 : 104), { unload: true });
-    }
-    for (const i of [17, 18, 19, 20, 21])
-      if (i !== 20 || own.some(u => sim.weapons(u).length)) add(hot(i), { order: ORDERS[i] });
-    // Scatter, Retreat, Escort, Harass, Explore (HOT 22–26).
-    add(hot(22), { scatter: true });
-    add(hot(23), { retreat: true });
-    add(hot(24), { order: 'escort' });
-    if (own.some(u => sim.weapons(u).length)) add(hot(25), { order: 'harass' });
-    add(hot(26), { explore: true });
-    if (state.buildList(e)) {
-      const robot = e.type === 25;
-      add(hot(robot ? 77 : 31), { menu: 'basic' });
-      add(hot(robot ? 78 : 32), { menu: 'resource' });
-      if (!robot) add(hot(29), { order: 'repair' });
-    }
-    if (state.gatherer(e)) add(hot(side === 'rob' ? 101 : 47), { order: 'gather' });
-    return list.filter((b, i, a) => a.findIndex(o => o.h.x === b.h.x && o.h.y === b.h.y) === i);
+    return list;
   }
   // Information (F9), Messages (F11) and Diplomacy (F12) panels in the console's centre.
   function drawMode(ctx, state) {
@@ -382,9 +444,11 @@ export function createHud({ manifest, load }) {
     drawGroup(ctx, 4, right - 192, 0);
     text(ctx, Math.floor(state.credits).toLocaleString('en-US'), right - 14, 7, 0, 'right');
     ctx.translate(left, top);
-    drawTile(ctx, 265, 8, 296);
-    text(ctx, 'Menu', 32, 299);
     drawGroup(ctx, 1, 8, 312);
+    // Minimize Interface (HOT 173, tile 265) and the Open Menu plate (HOT 175, tile 269).
+    drawTile(ctx, 265, 8, 314);
+    drawTile(ctx, 269, 34, 314);
+    text(ctx, 'Menu', 58, 316, 0, 'center');
     // Minimap window: console-local (12,60), 128×96.
     if (state.minimap) ctx.drawImage(state.minimap, 20, 372, 128, 96);
     const v = state.view;
@@ -507,7 +571,7 @@ export function createHud({ manifest, load }) {
     const p = toFrame(x, y);
     const mode = modeAt(p);
     if (mode !== -1) return { mode: MODES[mode] };
-    if (p.y >= 296 && p.y < 312 && p.x >= 8 && p.x < 80) return { menuTab: true };
+    if (p.y >= 314 && p.y < 332 && p.x >= 8 && p.x < 86) return { menuTab: true };
     if (p.x >= 20 && p.x < 148 && p.y >= 372 && p.y < 468)
       return { minimap: { x: (p.x - 20) / 128, y: (p.y - 372) / 96 } };
     const b = at(x, y);

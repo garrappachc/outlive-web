@@ -979,3 +979,64 @@ test('research effects: Builder Improvement, Extra Plating, Create Abominable, R
   p.research.push(29);
   assert.equal(s.intelVision(0)[0].r, 3);
 });
+test('command panels follow the INFOTIPO button lists; holograms and mixed selections adapt', async () => {
+  const { panelIds } = await import('../public/hud.mjs');
+  const s = game(),
+    ids = (...units) => panelIds(s, units);
+  const builder = s.add(0, 0, 10, 10),
+    explorer = s.add(2, 0, 11, 10),
+    tank = s.add(6, 0, 12, 10);
+  assert.deepEqual(ids(builder), [17, 18, 19, 20, 21, 23, 29, 30, 31, 32, 33, 28]);
+  assert.ok(!ids(builder).includes(26), 'Builders cannot explore');
+  assert.ok(ids(explorer).includes(26));
+  for (const type of [15, 16, 17, 19, 22, 23, 24, 44])
+    assert.deepEqual(ids(s.add(type, 0, 2, 2)), [], `${type} has no buttons`);
+  assert.deepEqual(ids(s.add(47, 0, 2, 2)), [109, 111], 'robot buildings repair and demolish');
+  assert.deepEqual(ids(tank, explorer), [17, 18, 19, 20, 22, 23, 24, 25, 28], 'Patrol → Scatter');
+  builder.hologram = true;
+  assert.deepEqual(ids(builder), [17, 18, 19, 20, 21, 23, 24, 25, 28, 26]);
+});
+test('gatherers back onto depots and extractors, face scraps, and take the scrap rate', () => {
+  const s = game(),
+    g = s.add(1, 0, 9, 4),
+    scraps = s.add(256, 8, 11, 6);
+  s.refreshObstacles();
+  s.issue([g.id], 'gather', scraps);
+  slowTicks(s, 40);
+  assert.ok(g.cargo > 0 && g.cargo < type(1).cargo);
+  assert.equal(g.cargo % type(256).oreRate, 0, 'scraps give their ore rate per slow tick');
+  assert.ok(g.scrapTick, 'lights on while picking up scraps');
+  g.order = null;
+  g.cargo = 900;
+  s.returnOre([g.id]);
+  slowTicks(s, 200);
+  assert.equal(g.cargo, 0);
+  const hq = s.entities.find(e => e.type === 12 && e.owner === 0);
+  assert.equal(g.dir, [6, 2, 10, 14][(g.x < hq.x) * 2 + (g.y < hq.y)], 'backs onto the depot');
+});
+test('Advanced Options: retreat below the level once, factories pass them on; builders demolish', () => {
+  const s = game(),
+    tank = s.add(6, 0, 12, 12),
+    hq = s.entities.find(e => e.type === 12 && e.owner === 0);
+  s.setAdvancedOptions([tank.id], { retreat: 50, help: 100, auto: false, point: { x: 20, y: 20 } });
+  assert.deepEqual(s.advancedOptions([tank.id]), {
+    retreat: 50,
+    help: 100,
+    auto: false,
+    point: { x: 20, y: 20 },
+  });
+  assert.equal(s.helpRadius(tank), 5);
+  s.applyDamage(tank, tank.maxHp * 0.6, 1);
+  assert.equal(tank.order?.kind, 'move');
+  assert.deepEqual([tank.order.x, tank.order.y], [20, 20]);
+  s.setAdvancedOptions([hq.id], { retreat: 30, help: 0, auto: true, point: null });
+  hq.queue.push({ type: 1, progress: 0.999 });
+  s.players[0].credits = 99999;
+  slowTicks(s, 5);
+  const made = s.entities.find(e => e.type === 1 && e.owner === 0);
+  assert.equal(made?.options.retreat, 30);
+  const builder = s.entities.find(e => e.type === 0 && e.owner === 0);
+  assert.equal(s.demolishWith([builder.id], hq.id), true);
+  slowTicks(s, 200);
+  assert.ok(hq.demolishing);
+});

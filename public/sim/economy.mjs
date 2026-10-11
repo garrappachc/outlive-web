@@ -2,6 +2,11 @@
 // Methods of Simulation (mixed into its prototype in simulation.mjs).
 import { BUILDINGS, FACTORIES, BUILD_LIST, DEPOTS, EXTRACTORS, PROCESSORS, MINE, SCRAPS, distance, ORE_DIVISOR, REFINE_DIVISOR } from './rules.mjs';
 
+// Docking facings: backwards onto extractors (0x55eaf4) and depots (0x55eb08) by
+// (x < target)·2 + (y < target); front towards scraps by column·4 + row (0x55eaf8).
+const DOCK = [6, 2, 10, 14],
+  SCRAP_DOCK = [14, 12, 10, 0, 0, 0, 8, 0, 2, 4, 6];
+
 export const economy = {
   canPlace(type, x, y, owner = this.player) {
     if (!BUILDINGS.has(type) || !this.players[owner]) return false;
@@ -128,8 +133,9 @@ export const economy = {
     )
       return;
     if (builder) {
+      // 0x4e3060: the Builder first turns to 0x55eab4[q], then works with the crane 0x55eab8[q].
       const q = (e.x >= builder.x ? 2 : 0) + (e.y >= builder.y ? 1 : 0);
-      builder.wantDir = [14, 10, 2, 6][q];
+      if (!this.dock(builder, [14, 10, 2, 6][q])) return;
       builder.craneAnim = [3, 2, 3, 2][q];
       builder.workTick = this.tickCount;
     }
@@ -180,6 +186,7 @@ export const economy = {
     const spawn = this.freeCellNear(sx, sy);
     if (!spawn) return;
     const unit = this.add(q.type, e.owner, spawn.x, spawn.y, { maint: p.maintenance });
+    if (e.options) this.setAdvancedOptions([unit.id], e.options, e.owner);
     e.queue.shift();
     if (e.rally) this.issue([unit.id], 'move', e.rally, e.owner);
     if (e.owner === this.player) {
@@ -237,6 +244,12 @@ export const economy = {
     p.credits -= cost;
     target.hp += gain;
   },
+  // A docking unit finishes its path, then turns to the native facing; true once it faces it.
+  dock(e, facing) {
+    if (e.path.length) return false;
+    e.wantDir = facing;
+    return e.dir === facing;
+  },
   // Gatherers load at the extractor, unload unloadRate ore per slow tick (native 0x4e6670 / 0x4e6a90).
   gather(e, t, p) {
     const order = e.order,
@@ -258,10 +271,11 @@ export const economy = {
         this.pathTo(e, depot);
       }
       if (distance(e, depot) < (this.type(depot).footprint || 1) / 2 + 2) {
+        if (!this.dock(e, DOCK[(e.x < depot.x) * 2 + (e.y < depot.y)])) return;
         const moved = Math.min(e.cargo, t.unloadRate, this.type(depot).oreCapacity - depot.stock);
         e.cargo -= moved;
         depot.stock += moved;
-        depot.receivingTick = e.workTick = this.tickCount;
+        depot.receivingTick = this.tickCount;
         if (e.cargo <= 0) {
           e.cargo = 0;
           order.unloading = false;
@@ -276,7 +290,13 @@ export const economy = {
       return;
     }
     if (source.type === SCRAPS) {
-      const amount = Math.min(source.resource, t.cargo - e.cargo);
+      // Facing 0x55eaf8 points the front at the scraps; the lights (animation 2) run while
+      // it takes the scraps' ore rate per slow tick (0x4e6470 / 0x4ed6f0).
+      const col = e.x < source.x ? 8 : e.x === source.x ? 4 : 0,
+        row = e.y < source.y ? 2 : e.y === source.y ? 1 : 0;
+      if (!this.dock(e, SCRAP_DOCK[col + row])) return;
+      e.scrapTick = this.tickCount;
+      const amount = Math.min(source.resource, t.cargo - e.cargo, this.type(source).oreRate);
       e.cargo += amount;
       source.resource -= amount;
       if (source.resource <= 0) {
@@ -286,8 +306,9 @@ export const economy = {
       } else
         source.hp = Math.max(1, Math.ceil(source.resource / (this.type(source).scrapPerHp || 200)));
     } else if (source.owner === e.owner && source.progress >= 1 && EXTRACTORS.has(source.type)) {
+      if (!this.dock(e, DOCK[(e.x < source.x) * 2 + (e.y < source.y)])) return;
       e.cargo = Math.min(t.cargo, e.cargo + this.mine(source, this.type(source)).ore);
-      source.loadingTick = e.workTick = this.tickCount;
+      source.loadingTick = this.tickCount;
     }
     if (e.cargo >= t.cargo) order.unloading = false;
   },

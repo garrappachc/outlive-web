@@ -54,6 +54,19 @@ export const abilities = {
   energy(e) {
     return (e[this.energyKey(e)] ?? 0) / FIXED;
   },
+  // Automatic special ability (computer players; Advanced Options flag 0x100000): used in
+  // combat once charged (0x4dc1d0).
+  autoAbility(u) {
+    if (!this.ability(u)) return;
+    const owner = u.owner;
+    if (u.type === 3) this.dominate(u.id, u.autoTarget.id, owner);
+    else if (u.type === 27) this.nova(u.id, owner);
+    else if (u.type === 9) this.incendiary(u.id, u.autoTarget, owner);
+    else if (u.type === 29) this.radioactiveCloud(u.id, u.autoTarget, owner);
+    if ([33, 34, 35].includes(u.type) && !u.shield) this.toggleForceField(u.id, owner);
+    else if (u.type === 30) this.incineratorBeam(u.id, u.autoTarget.id, owner);
+    else this.activate(u);
+  },
   energyMax(e) {
     return ABILITIES[e.type]?.meter ? 100 : (this.type(e).ability?.max ?? 0);
   },
