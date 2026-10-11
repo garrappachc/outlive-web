@@ -342,9 +342,17 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
 - Building efficiency (0x500260): `power ratio`, floored at 64/256 and capped by HP quarter `[64,192,192,256,256]` (table 0x55f070).
 - Footprint: payload 700 is a 6×8 mask (`footprintMask`); mask cell (c,r) covers map cell (x+c−3, y+r−4) (0x4d3ec0). Only value 1 blocks (0x4cbc60); 2–4 are walkable work cells (0x417eb0), e.g. the four corner outputs (3) of Ore Extractors, Mining Facilities and Refineries, where gatherers dock.
 
+## Tree fires
+
+- Trees 224–243 start in state 4, dead trees 244–254 in state 8 with HP payload 0x36f (0x4d1870).
+- Below payload 0x36d (130) HP a tree burns (state 5). Every other 5 Hz tick it spreads fire (0x4171d0): each object on the 3×3 cells (itself included, dead trees and mines excluded) takes the value of table 0x55b724 for its cell once, armor applying, and the others get a flame. The row is 0 in calm air (wind < 10), else wind direction + 1, so fire runs downwind. The tree also puts flames or smoke 0x62–0x64 up at its payload (0x22b, 0x22d) point.
+- Below payload 0x36f (25) it turns into a random type of its payload 0x371 list (count 0x379), a dead tree (0x4d5090), burns on for that type's 0x37a ticks (state 6), smokes (7) and goes out (8).
+- Smoke 0x62–0x64 drifts every tick (0x417b40): calm air lifts it 4–6 px, wind moves it by tables 0x55b840 / 0x55b880 (wind 10–49) or 0x55b7c0 / 0x55b800 (50+) per direction, ±1 px jitter.
+
 ## Power
 
-- Supply payload 0x360 (`powerSupply`), demand payload 0x362 (`powerDemand`). Wind +(wind − 50) and +high-ground bonus; Solar +high-ground bonus (0x4d4180). *Wind is fixed at 50 and high ground is not decoded.*
+- Supply payload 0x360 (`powerSupply`), demand payload 0x362 (`powerDemand`). 0x478360: the Wind Power Plant adds wind speed − 50; on high ground (terrain flag 0x8000) it adds research 12's value (50), the Solar Collector research 92's.
+- Wind (0x412650, every 5 Hz tick; starts at a random direction 0–15 and speed 0–99): each steps by one toward a target, the direction the shorter way round. A reached direction picks a new target 20% of the time and waits 10–49 ticks between steps; a reached speed waits 10–49 ticks 80% of the time, else picks a new target; speed steps wait 0–4 ticks.
 - Humans (faction byte payload 0x238 = 0) use wired grids (0x42dd10): a new building joins every grid with a building inside both buildings' sight discs, and grids merge. Transmission Substations extend them.
 - Robots (faction 1) use a single wireless grid per player (0x42dc90, grid id 0xf0 + owner).
 - A building's ratio is grid supply / grid demand (0x42e690).
@@ -387,18 +395,21 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
   - Buildings (0x4fd570, by type; parts not listed stay still):
     | Building | Part animations |
     | --- | --- |
-    | HQ (12) | radar 0 and flag 1 always; intake 2 while ore is dumped; exit lights 3 while producing |
+    | HQ (12) | radar 0 (facing the wind direction) and flag 1 always; intake 2 on dock bit 4; exit lights 3 while producing |
     | Vehicles/Aircraft/Advanced Factory (13/14/38) | part 0 anim 0 while producing |
     | Basic Factory (37) | parts 0/1 anims 0/1 while producing |
-    | Control Center (36) | part 0 while producing; part 1 anim 1 while ore is dumped |
-    | Refinery / Purification Plant (15/39) | part 0 while ore is dumped; part 1 while refining |
-    | Ore Extractor (16) | only while a gatherer loads: part 0 anim 0/1/2 by richness (≥51 / ≥26 / lower), parts 1–2 anim 3 |
-    | Mining Facility (40) | each pad part animates by richness while in use |
+    | Control Center (36) | part 0 while producing; part 1 anim 1 on dock bit 4 |
+    | Refinery / Purification Plant (15/39) | part 0 anim 0 on dock bit 4, part 1 anim 0 on dock bit 1 |
+    | Ore Extractor (16) | part 0 anim 0/1/2 by richness (≥51 / ≥26 / lower) while any dock works; parts 1 / 2 anim 3 on dock bits 4 / 1 |
+    | Mining Facility (40) | parts 0–3 by richness on dock bits 4, 1, 8, 2 |
     | Ore Processor / Assimilator (17/41) | continuously, anim by richness |
     | Wind Power Plant (22) | rotor anim 4 − min(4, wind/20) |
     | Nuclear (23), Information Center (46), Solar (47) | anim 0 always; Radioactive Generator (48) parts 0/1/2 anims 0/1/2 |
     | Research Lab (19), Tech Center (44), Intelligence Center (21), Recycle Facility (45) | only while researching / on a mission / recycling (not implemented) |
     | Towers and cannons (18/42/43), Transmission Substation (24) | none |
+    Dock bits (+0xce, set by 0x4e6470 / 0x4e6990, cleared when the gatherer leaves): `1 << ((x < b.x)·2 + (y < b.y))` of each gatherer loading or unloading there. A paralysed building (+0x85) stops these parts.
+    Below three quarters HP (`HP·4/max < 3`) buildings hide broken parts: HQ 0–1, Ore Extractor, Intelligence Center, Nuclear, Substation, Ore Assimilator, cannons, Tech Center and Recycle Facility 0, Basic Factory 1, Mining Facility 2–3, Radioactive Generator 1–2. Parts stay on the damaged grids.
+    Single-part objects: a mine shows part `(richness > 25) + (ore type ? 2 : 0)`, scraps part 0–3 by remaining HP quarter (> ¾, > ½, > ¼, else), trees their two flame parts (anim 0) only while burning.
     The units-per-player cap (unit counts summed against 150 or 100) also stops the production animations; that cap isn't enforced here.
 - Turning (0x4d8290, every tick): each part steps its facing one sixteenth the shorter way every `max(1, (graphics flags & 0x3e0) >> 5)` ticks (0x4d9830; Explorer on nitro `(flags & 0x3c0) >> 6`). The Tank hull turns every 2 ticks, most bodies and turrets every tick. Turrets (part 1) aim at the target independently. Units spawn with a random facing (native RNG; an id hash here).
 - Part visibility (0x4d1870): part 0 of every mobile unit; part 1 only for Rocket Launcher, Flamethrower, Tank, Chopper (rotor, anim 1 from creation), Tempest and types 11/30. The Heavy Tank's part 1 is its invulnerability glow and the Builder's is its crane. Building parts show once complete.

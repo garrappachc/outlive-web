@@ -2,7 +2,48 @@
 // Methods of Simulation (mixed into its prototype in simulation.mjs).
 import { BUILDINGS, HP_EFFICIENCY } from './rules.mjs';
 
+export const WIND_PLANT = 22,
+  SOLAR = 47;
+
 export const power = {
+  // Wind (0x412650, every 5 Hz tick): direction 0–15 and speed 0–99, each stepping by one toward
+  // a target. A reached direction picks a new target 20% of the time and waits 10–49 ticks; a
+  // reached speed waits 10–49 ticks 80% of the time, else picks a new target; speed steps wait 0–4.
+  windTick() {
+    if (!this.wind) {
+      const dir = this.random(16),
+        speed = this.random(100);
+      this.wind = { dir, speed, dirTarget: dir, speedTarget: speed, dirWait: 0, speedWait: 0 };
+    }
+    const w = this.wind;
+    if (w.dirWait) w.dirWait--;
+    else {
+      if (w.dir === w.dirTarget) {
+        if (this.random(1000) < 200) w.dirTarget = this.random(16);
+      } else if (w.dirTarget < w.dir) w.dir = (w.dir - w.dirTarget < 8 ? w.dir - 1 : w.dir + 1) & 15;
+      else w.dir = (w.dirTarget - w.dir < 8 ? w.dir + 1 : w.dir - 1) & 15;
+      w.dirWait = this.random(40) + 10;
+    }
+    if (w.speedWait) {
+      w.speedWait--;
+      return;
+    }
+    if (w.speed === w.speedTarget) {
+      if (this.random(1000) >= 200) {
+        w.speedWait = this.random(40) + 10;
+        return;
+      }
+      w.speedTarget = this.random(100);
+    } else w.speed += w.speedTarget < w.speed ? -1 : 1;
+    w.speedWait = this.random(5);
+  },
+  // 0x478360: the Wind Power Plant adds wind speed − 50; on high ground (terrain flag 0x8000)
+  // it adds research 12's value and the Solar Collector research 92's.
+  windSupply(e) {
+    const high = { [WIND_PLANT]: 12, [SOLAR]: 92 }[e.type],
+      bonus = high && this.highGround(Math.round(e.x), Math.round(e.y)) ? (this.researchInfo?.get(high)?.value ?? 0) : 0;
+    return (e.type === WIND_PLANT ? (this.wind?.speed ?? 50) - 50 : 0) + bonus;
+  },
   // Humans, native 0x42dd10: a building joins every grid whose building lies inside both
   // sight discs; grids merge transitively. Ratio = grid supply / grid demand.
   updatePower() {
@@ -41,7 +82,7 @@ export const power = {
     for (const e of done) {
       const t = this.type(e),
         g = grids.get(root(e.id)) || { supply: 0, demand: 0 };
-      const supply = (t.powerSupply || 0) + this.researchBonus(e, 'power');
+      const supply = (t.powerSupply || 0) + this.researchBonus(e, 'power') + this.windSupply(e);
       g.supply += supply;
       // Each plugged-in Electro adds its u16 payload 0x26c (500) of demand (0x4e06b0).
       const demand = (t.powerDemand || 0) + (e.leeches ?? 0) * this.leechDemand();

@@ -1070,3 +1070,40 @@ test('extractor corners (footprint 3) are walkable outputs; helping builders add
   assert.ok(two < one * 0.7, `two builders (${two}) beat one (${one})`);
   assert.ok(ex);
 });
+test('wind drifts within its bounds and drives the Wind Power Plant; docks flag their quadrant', () => {
+  const s = game();
+  for (let i = 0; i < 3000; i++) {
+    s.windTick();
+    assert.ok(s.wind.dir >= 0 && s.wind.dir < 16 && s.wind.speed >= 0 && s.wind.speed < 100);
+  }
+  const plant = s.add(22, 0, 12, 12);
+  s.wind.speed = 80;
+  s.updatePower();
+  const strong = s.players[0].energy;
+  s.wind.speed = 20;
+  s.updatePower();
+  assert.equal(strong - s.players[0].energy, 60, 'supply follows wind speed − 50');
+  assert.ok(plant);
+  const ex = s.add(16, 0, 20, 20),
+    g = s.add(1, 0, 21, 21);
+  g.dir = 6;
+  assert.equal(s.dockAt(g, ex), true);
+  assert.equal(s.docks(ex), 1, 'south-east corner is dock bit 1');
+});
+test('a damaged tree burns, spreads fire downwind and becomes a dead tree', () => {
+  const map = fixture();
+  map.objects.push(
+    { type: 224, owner: 8, x: 15, y: 15 },
+    { type: 225, owner: 8, x: 16, y: 15 },
+    { type: 226, owner: 8, x: 14, y: 15 },
+  );
+  const s = new Simulation(map, types, { ai: false, rangeMask }),
+    [a, east, west] = s.entities.filter(e => e.type >= 224 && e.type <= 226);
+  s.wind = { dir: 4, speed: 30, dirTarget: 4, speedTarget: 30, dirWait: 1e9, speedWait: 1e9 };
+  a.hp = type(224).fire.burnAt - 1;
+  slowTicks(s, 400);
+  assert.ok(a.type >= 244 && a.type <= 254, 'burnt into a dead tree');
+  assert.equal(a.fire, 8);
+  assert.ok(east.hp < type(225).hp, 'the eastern neighbour caught the wind-blown fire');
+  assert.equal(west.hp, type(226).hp, 'nothing spreads upwind');
+});

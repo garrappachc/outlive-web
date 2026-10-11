@@ -14,28 +14,56 @@ export function stageOf(e, info) {
   if (e.owner === 8 || info.intact !== 7) return info.intact;
   return [9, 8, 8, 7, 7][Math.floor((e.hp * 4) / e.maxHp)];
 }
+// Parts a building hides while below three quarters of its HP (0x4fd570, HP quarter < 3).
+const DAMAGED_HIDE = {
+  12: [0, 1],
+  16: [0],
+  21: [0],
+  23: [0],
+  24: [0],
+  37: [1],
+  40: [2, 3],
+  41: [0],
+  42: [0],
+  43: [0],
+  44: [0],
+  45: [0],
+  48: [1, 2],
+};
+// Objects that show exactly one part (0x4fd570): trees only their flames while burning, a mine
+// its richness (> 25) and ore type, scraps their remaining quarter.
+function singlePart(e) {
+  if (e.type >= 224 && e.type <= 254) return e.fire === 5 || e.fire === 6 ? undefined : -1;
+  if (e.type === 255) return (e.richness > 25 ? 1 : 0) + (e.oreType ? 2 : 0);
+  if (e.type === 256 && e.maxHp) {
+    const q = e.hp / e.maxHp;
+    return q > 0.75 ? 0 : q > 0.5 ? 1 : q > 0.25 ? 2 : 3;
+  }
+}
 // Native draw origin (0x4d3ce0): cell·(48,24) + INFOTIPO offset; parts add their record (x,y).
-export function drawParts(e, t, info, color, { bob = 0, dir = 0, state } = {}) {
+export function drawParts(e, t, info, color, { bob = 0, dir = 0, state, partDir = {} } = {}) {
   if (!info.parts?.length) return;
   const im = atlas(e.type, color, '-p');
   if (!im?.complete || !im.naturalWidth) return;
   const st = state ?? (e.id ? animate(e, t, info) : { parts: {} }),
-    body = info.parts[0];
+    body = info.parts[0],
+    only = singlePart(e);
   for (const part of [...info.parts].sort((a, b) => b.shadow - a.shadow)) {
     // Creation (native 0x4d1870) shows part 0, plus part 1 for the game.types below; while
     // building, the Builder hides its body and shows the crane part instead (0x4e3060).
     const craning = BUILDERS.has(e.type) && e.craneAnim !== undefined && st.parts[1]?.anim === e.craneAnim,
+      damaged = BUILDINGS.has(e.type) && Math.floor((e.hp * 4) / e.maxHp) < 3,
       shown =
         BUILDINGS.has(e.type) || e.owner === 8
-          ? part.visible
+          ? part.visible && !(damaged && DAMAGED_HIDE[e.type]?.includes(part.slot))
           : part.shadow ||
             (part.slot === 0 && !craning) ||
             (part.slot === 1 && (PART1_SHOWN.has(e.type) || craning));
-    if (!shown) continue;
+    if (only !== undefined ? part.slot !== only : !shown) continue;
     const a = part.shadow && part.count === body.count ? st.parts[body.slot] : st.parts[part.slot],
       off = offsetOf(t, a);
     if (off === 0xfc) continue;
-    const d = part.slot === 1 && e.dir1 !== undefined ? e.dir1 : dir,
+    const d = partDir[part.slot] ?? (part.slot === 1 && e.dir1 !== undefined ? e.dir1 : dir),
       col = d > 8 ? 16 - d : d,
       k = off + (part.directional ? col : 0);
     if (k >= part.count) continue;
@@ -76,7 +104,10 @@ export function drawObject(e, { color = game.sim.players[e.owner]?.color ?? 0, a
       st = stage ?? stageOf(e, info);
     ctx.drawImage(im, 0, st * info.ch, info.cw, info.ch, x, y, info.cw, info.ch);
     rect = { x, y, w: info.cw, h: info.ch };
-    if (e.progress >= 1 && st === info.intact) drawParts(e, t, info, color);
+    // The HQ radar (part 0) points into the wind (0x4fd570 case 0xc).
+    const partDir = e.type === 12 ? { 0: game.sim.wind?.dir ?? 0 } : {};
+    // Parts stay on the damaged grids (8–9) too; DAMAGED_HIDE drops the broken ones.
+    if (e.progress >= 1 && st >= info.intact) drawParts(e, t, info, color, { partDir });
   } else {
     const p = info.parts[0];
     if (!p) {
@@ -96,7 +127,9 @@ function drawFlying(o, idx) {
     t = game.sim.types.get(o.type);
   if (!info?.parts?.length || !t?.animFrames) return;
   const state = { parts: { 0: { anim: 0, idx } } };
-  drawParts({ type: o.type, x: o.x + 0.5, y: o.y + 0.5 }, t, info, 0, { dir: o.dir ?? 0, state });
+  const x = o.x + 0.5 + (o.px ?? 0) / 48,
+    y = o.y + 0.5 + (o.py ?? 0) / 24;
+  drawParts({ type: o.type, x, y }, t, info, 0, { dir: o.dir ?? 0, state });
 }
 export function drawEffect(fx) {
   drawFlying(fx, game.sim.tickCount - fx.start);

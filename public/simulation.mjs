@@ -275,6 +275,7 @@ export class Simulation {
     this.tickCount++;
     this.effects = this.effects.filter(f => f.end > this.tickCount);
     this.moveProjectiles();
+    this.driftSmoke();
     this.novaTick();
     this.refreshUnitCells();
     if (this.tickCount % SLOW_EVERY === 0) this.slowTick();
@@ -330,6 +331,7 @@ export class Simulation {
   // 5 Hz update (native 0x401000).
   slowTick() {
     const scan = this.slowCount++ & 3;
+    this.windTick();
     this.updatePower();
     if (this.slowCount % 2 === 0) this.refreshFog();
     this.cloudTick();
@@ -338,6 +340,8 @@ export class Simulation {
     for (const e of this.entities) {
       if (e.hp > 0 && e.burn) this.burnTick(e);
       if (e.hp > 0 && e.incubation) this.incubationTick(e);
+      if (e.hp > 0 && e.owner === 8 && this.type(e).fire && e.type >= 224 && e.type <= 254)
+        this.treeTick(e);
     }
     for (const e of this.entities) {
       if (e.hp <= 0 || e.owner === 8 || e.carriedBy) continue;

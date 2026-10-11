@@ -256,6 +256,21 @@ export const economy = {
     e.wantDir = facing;
     return e.dir === facing;
   },
+  // Docking on an extractor or depot quadrant q = (x < b.x)·2 + (y < b.y): the building
+  // flags dock bit 1 << q (+0xce) while the gatherer works there, cleared when it leaves.
+  dockAt(e, b) {
+    const q = (e.x < b.x) * 2 + (e.y < b.y);
+    if (!this.dock(e, DOCK[q])) return false;
+    e.docked = { id: b.id, bit: 1 << q, tick: this.tickCount };
+    return true;
+  },
+  docks(b) {
+    let bits = 0;
+    for (const e of this.entities)
+      if (e.docked?.id === b.id && e.hp > 0 && this.tickCount - e.docked.tick < 6 && !e.path.length)
+        bits |= e.docked.bit;
+    return bits;
+  },
   // Gatherers load at the extractor, unload unloadRate ore per slow tick (native 0x4e6670 / 0x4e6a90).
   gather(e, t, p) {
     const order = e.order,
@@ -277,11 +292,10 @@ export const economy = {
         this.pathTo(e, depot);
       }
       if (distance(e, depot) < (this.type(depot).footprint || 1) / 2 + 2) {
-        if (!this.dock(e, DOCK[(e.x < depot.x) * 2 + (e.y < depot.y)])) return;
+        if (!this.dockAt(e, depot)) return;
         const moved = Math.min(e.cargo, t.unloadRate, this.type(depot).oreCapacity - depot.stock);
         e.cargo -= moved;
         depot.stock += moved;
-        depot.receivingTick = this.tickCount;
         if (e.cargo <= 0) {
           e.cargo = 0;
           order.unloading = false;
@@ -312,9 +326,8 @@ export const economy = {
       } else
         source.hp = Math.max(1, Math.ceil(source.resource / (this.type(source).scrapPerHp || 200)));
     } else if (source.owner === e.owner && source.progress >= 1 && EXTRACTORS.has(source.type)) {
-      if (!this.dock(e, DOCK[(e.x < source.x) * 2 + (e.y < source.y)])) return;
+      if (!this.dockAt(e, source)) return;
       e.cargo = Math.min(t.cargo, e.cargo + this.mine(source, this.type(source)).ore);
-      source.loadingTick = this.tickCount;
     }
     if (e.cargo >= t.cargo) order.unloading = false;
   },

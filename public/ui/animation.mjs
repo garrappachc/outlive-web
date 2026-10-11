@@ -6,8 +6,7 @@ import { game } from './state.mjs';
 // 0xff stop, 0xfd hold); 0x4d8810 draws part sprite = base + table offset (+ facing).
 export const NONE = 15,
   anims = new Map(),
-  WIND = 50,
-  PART1_SHOWN = new Set([4, 5, 6, 9, 11, 28, 30]); // ponytail: wind is fixed at 50 (see STATUS)
+  PART1_SHOWN = new Set([4, 5, 6, 9, 11, 28, 30]);
 const recent = tick => tick !== undefined && game.sim.tickCount - tick < 6;
 function wanted(e, t, slot) {
   const group = k => {
@@ -16,28 +15,34 @@ function wanted(e, t, slot) {
   };
   if (BUILDINGS.has(e.type)) {
     // Per-type rules from native 0x4fd570 (parts get NONE unless listed).
+    // Dock bits (+0xce, 1 << quadrant) of the gatherers working at the building; a paralysed
+    // building stops its dock parts.
     const making = e.queue?.length > 0,
-      dumping = recent(e.receivingTick),
-      loading = recent(e.loadingTick),
-      rich = e.richness >= 51 ? 0 : e.richness >= 26 ? 1 : 2;
+      locked = game.sim.locked(e),
+      docks = locked ? 0 : game.sim.docks(e),
+      at = (bit, anim) => (docks & bit ? anim : NONE),
+      rich = e.richness >= 51 ? 0 : e.richness >= 26 ? 1 : 2,
+      wind = game.sim.wind?.speed ?? 50;
     const rules = {
-      12: [0, 1, dumping ? 2 : NONE, making ? 3 : NONE], // HQ: radar, flag, intake, exit lights
+      // HQ: radar, flag, intake (south-west dock), exit lights while producing.
+      12: [0, locked ? NONE : 1, at(4, 2), making && !locked ? 3 : NONE],
       13: [making ? 0 : NONE],
       14: [making ? 0 : NONE],
       38: [making ? 0 : NONE], // factories: exit while producing
-      15: [dumping ? 0 : NONE, e.stock > 0 ? 0 : NONE],
-      39: [dumping ? 0 : NONE, e.stock > 0 ? 0 : NONE], // refineries
-      16: loading ? [rich, 3, 3] : [], // Ore Extractor while a gatherer loads
+      15: [at(4, 0), at(1, 0)],
+      39: [at(4, 0), at(1, 0)], // refineries: the two front intakes
+      // Ore Extractor: the drill by richness while any dock works, front arms per dock.
+      16: [docks ? rich : NONE, at(4, 3), at(1, 3)],
       17: [rich], // Ore Processor, by richness
-      22: [4 - Math.min(4, Math.floor(WIND / 20))], // Wind: rotor speed from wind
+      22: [locked ? NONE : 4 - Math.min(4, Math.floor(wind / 20))], // Wind: rotor speed
       23: [0],
       46: [0],
       47: [0],
       48: [0, 1, 2],
       44: [0, NONE], // always-on plants / centres
-      36: [making ? 0 : NONE, dumping ? 1 : NONE], // Control Center
+      36: [making ? 0 : NONE, at(4, 1)], // Control Center
       37: [making ? 0 : NONE, making ? 1 : NONE], // Basic Factory
-      40: loading ? [rich, rich, rich, rich] : [], // Mining Facility pads
+      40: [at(4, rich), at(1, rich), at(8, rich), at(2, rich)], // Mining Facility, a pad per dock
       41: [rich, rich === 0 ? 0 : rich], // Ore Assimilator
     }[e.type];
     return rules ? (rules[slot] ?? NONE) : NONE;
@@ -47,6 +52,7 @@ function wanted(e, t, slot) {
   // Gatherer lights only while it picks up scraps (0x4e6470); docking leaves 0x1cc's NONE.
   if (GATHERERS.has(e.type) && recent(e.scrapTick)) return slot === 0 ? 2 : NONE;
   if (e.type === 9 && slot === 1) return 1; // Chopper rotor runs from creation (0x4d1870)
+  if (e.fire === 5 || e.fire === 6) return 0; // a burning tree's flames (state 5 sets anim 0)
   return e.path?.length ? group(1) : group(0);
 }
 export function animate(e, t, info) {

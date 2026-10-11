@@ -95,6 +95,18 @@ export function parseUnitMetadata(buffer) {
           buffer.readUInt16LE(p + 4 + 0x168 + m * 24 + k * 2),
         ),
       ),
+      // Trees (0x401000 states 4–8): burn below u16 0x36d, turn into one of the u16 types at 0x371
+      // (count 0x379) below 0x36f, then smoulder 0x37a ticks; flames sit at (0x22b, 0x22d).
+      fire: {
+        burnAt: buffer.readUInt16LE(p + 4 + 0x36d),
+        burntAt: buffer.readUInt16LE(p + 4 + 0x36f),
+        deadTypes: Array.from({ length: Math.min(4, buffer[p + 4 + 0x379]) }, (_, k) =>
+          buffer.readUInt16LE(p + 4 + 0x371 + k * 2),
+        ),
+        smoulder: buffer[p + 4 + 0x37a],
+        x: buffer.readInt16LE(p + 4 + 0x22b),
+        y: buffer.readInt16LE(p + 4 + 0x22d),
+      },
       // Transport weight of a unit (payload 0x25f, native load check 0x40c550).
       weight: buffer.readUInt16LE(p + 4 + 0x25f),
       // Ability energy (native 0x4db5e0, 16.16 fixed point): maximum (payload 0x220), recharge

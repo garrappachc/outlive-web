@@ -29,13 +29,13 @@ See [MECHANICS.md](MECHANICS.md) for addresses and formulas. Now implemented fro
 
 ## Still provisional
 
-The search fallback is our own A* (native node budget not mirrored), wind fixed at 50 (wind/solar bonuses inactive), AI is a simple heuristic. Animations tied to unimplemented systems (research, espionage, power-transmission events, paralysis) stay idle. The original HUD's Information, Paths, Messages and Diplomacy modes (F9–F12) work; the advanced options panel does not.
+The search fallback is our own A* (native node budget not mirrored), AI is a simple heuristic. Animations tied to unimplemented systems (research, espionage, power-transmission events, paralysis) stay idle. The original HUD's Information, Paths, Messages and Diplomacy modes (F9–F12) work; so does Advanced Options.
 
 ## Not implemented
 
 - Deferred: campaign selection, tutorials, briefings, mission triggers, story progression, scripted allies/enemies and mission victory conditions.
 - Diplomacy and transfers.
-- Nuclear consequences and variable wind/solar effects.
+- Nuclear consequences.
 - Original AI decisions (structure follows native modules), formations, retreat/escort/harass/explore behavior.
 - All animation state transitions, full direction mappings, construction overlays, original HUD/hotspots/fonts/cursors, video playback and ability event sounds.
 - Multiplayer, networking, replays, original saves and editor functionality.

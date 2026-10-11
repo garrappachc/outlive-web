@@ -9,11 +9,121 @@ const word = (t, offset) => {
     i = offset - 0x265;
   return (d[i] ?? 0) | ((d[i + 1] ?? 0) << 8);
 };
+// 0x55b724: fire damage a burning tree deals around it, row 0 calm (wind < 10), then one row
+// per wind direction 0–15; each row is the 3×3 block, dy −1..1 then dx −1..1.
+// prettier-ignore
+const FIRE_SPREAD = [
+  2, 2, 2, 2, 5, 2, 2, 2, 2,  5, 6, 5, 0, 5, 0, 0, 0, 0,  3, 6, 5, 0, 5, 2, 0, 0, 0,
+  0, 5, 6, 0, 5, 5, 0, 0, 0,  0, 2, 5, 0, 5, 6, 0, 0, 3,  0, 0, 5, 0, 5, 6, 0, 0, 5,
+  0, 0, 3, 0, 5, 6, 0, 2, 5,  0, 0, 0, 0, 5, 5, 0, 5, 6,  0, 0, 0, 0, 5, 2, 3, 6, 5,
+  0, 0, 0, 0, 5, 0, 5, 6, 5,  0, 0, 0, 2, 5, 0, 5, 6, 3,  0, 0, 0, 5, 5, 0, 6, 5, 0,
+  3, 0, 0, 6, 5, 0, 5, 2, 0,  5, 0, 0, 6, 5, 0, 5, 0, 0,  5, 2, 0, 6, 5, 0, 3, 0, 0,
+  6, 5, 0, 5, 5, 0, 0, 0, 0,  5, 6, 3, 2, 5, 0, 0, 0, 0,
+];
+// 0x417b40: smoke (0x62–0x64) drifts by pixel per tick, x then y tables by wind direction
+// for wind 10–49 (0x55b840 / 0x55b880) and 50+ (0x55b7c0 / 0x55b800).
+const DRIFT = {
+  light: [
+    [0, 2, 3, 3, 4, 3, 3, 2, 0, -2, -3, -3, -4, -3, -3, -2],
+    [-2, -2, -1, -1, 0, 1, 1, 2, 2, 2, 1, 1, 0, -1, -1, -2],
+  ],
+  strong: [
+    [0, 3, 5, 6, 7, 6, 5, 3, 0, -3, -5, -6, -7, -6, -5, -3],
+    [-3, -3, -2, -1, 0, 1, 2, 3, 3, 3, 2, 1, 0, -1, -2, -3],
+  ],
+};
+export const LIVE_TREES = [224, 243],
+  DEAD_TREES = [244, 254],
+  MINE = 255,
+  SMOKE = [0x62, 0x63, 0x64];
+const isTree = (type, [lo, hi]) => type >= lo && type <= hi;
 const ABOMINABLE = 50,
   CAMOUFLAGED_RAIDER = 51,
   VAMPIRE = 11;
 
 export const specials = {
+  // Tree fires (0x401000 states 4–8). A live tree whose HP falls below payload 0x36d burns
+  // (state 5): every other slow tick it hits the 3×3 cells by FIRE_SPREAD (0x4171d0), itself
+  // included, and puts flames up. Below 0x36f it becomes one of its dead tree types (0x4d5090),
+  // still burning for the dead type's 0x37a ticks (6), then smoking (7) until it is out (8).
+  treeTick(e) {
+    const f = this.type(e).fire;
+    if (!e.fire) {
+      if (!isTree(e.type, LIVE_TREES) || e.hp >= f.burnAt) return;
+      e.fire = 5;
+    }
+    const odd = this.slowCount & 1;
+    if (e.fire === 5) {
+      if (odd) {
+        this.spreadFire(e);
+        this.flame(e);
+      }
+      if (e.hp < f.burntAt && e.hp > 0) {
+        const dead = f.deadTypes[this.random(f.deadTypes.length)] ?? DEAD_TREES[0];
+        e.type = dead;
+        e.fire = 6;
+        e.smoulder = this.types.get(dead).fire.smoulder;
+        this.refreshObstacles();
+      }
+    } else if (e.fire === 6 || e.fire === 7) {
+      const state = e.fire;
+      if (e.smoulder) e.smoulder--;
+      else e.fire++;
+      if (odd) {
+        if (state === 6) this.spreadFire(e);
+        this.flame(e);
+      }
+    }
+  },
+  // Flames / smoke 0x62–0x64 at the object's payload (0x22b, 0x22d) point.
+  flame(o) {
+    const t = this.type(o);
+    this.spawnEffect(SMOKE[this.random(3)], Math.round(o.x), Math.round(o.y), {
+      px: t.drawX + (t.fire?.x ?? 0) - 24,
+      py: t.drawY + (t.fire?.y ?? 0) - 12,
+    });
+  },
+  // 0x4171d0: every object on the 3×3 cells takes its cell's value once (armor applies, no
+  // attacker); dead trees are spared, others light up unless they already burn.
+  spreadFire(e) {
+    const w = this.wind,
+      row = !w || w.speed < 10 ? 0 : w.dir + 1,
+      cx = Math.round(e.x),
+      cy = Math.round(e.y),
+      hit = new Set();
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const v = FIRE_SPREAD[row * 9 + (dy + 1) * 3 + dx + 1];
+        if (!v) continue;
+        // ponytail: scans every entity per cell; fires are few.
+        for (const o of this.entities) {
+          if (o.hp <= 0 || hit.has(o) || o.carriedBy || this.airborne(o) || o.type === MINE) continue;
+          if (isTree(o.type, DEAD_TREES)) continue;
+          const on =
+            BUILDINGS.has(o.type) || o.owner === 8
+              ? this.cells(o.type, o.x, o.y, true).some(c => c.x === cx + dx && c.y === cy + dy)
+              : Math.round(o.x) === cx + dx && Math.round(o.y) === cy + dy;
+          if (!on) continue;
+          hit.add(o);
+          this.applyDamage(o, v, null);
+          if ((dx || dy) && o.fire !== 5) this.flame(o);
+        }
+      }
+  },
+  // Smoke drift (0x417b40, every tick): calm air lifts it, wind carries it.
+  driftSmoke() {
+    const w = this.wind ?? { speed: 0, dir: 0 };
+    for (const fx of this.effects) {
+      if (!SMOKE.includes(fx.type)) continue;
+      fx.px = (fx.px ?? 0) + this.random(3) - 1;
+      if (w.speed < 10) fx.py = (fx.py ?? 0) + this.random(3) - 6;
+      else {
+        const [tx, ty] = DRIFT[w.speed < 50 ? 'light' : 'strong'];
+        fx.px += tx[w.dir];
+        fx.py = (fx.py ?? 0) + this.random(3) + ty[w.dir] - 1;
+      }
+    }
+  },
   // Burning (0x4127b0 cases 0x6c / 0x70, fire object 0x4f1030): a fire on the target deals
   // attack · weight / 3000 per 5 Hz tick, ignoring armor, for the shooter's payload 0x267 ticks.
   // Re-igniting keeps the longer lifetime (fire spots are refreshed, not stacked).
