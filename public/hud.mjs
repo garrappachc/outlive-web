@@ -687,12 +687,12 @@ export function createHud({ manifest, load, researchButtons = {} }) {
     if (menu === 'advanced') {
       // Advanced Options, page 6 (HOT 342–351; 0x4c04d0 / 0x4c07e0).
       const o = state.options;
-      add(hot(343), { option: ['retreat', -5] }, null, { label: '-' });
-      add(hot(344), {}, null, { label: `Retreat ${o.retreat}%` });
-      add(hot(342), { option: ['retreat', 5] }, null, { label: '+' });
-      add(hot(346), { option: ['help', -25] }, null, { label: '-' });
-      add(hot(347), {}, null, { label: `Help ${o.help}` });
-      add(hot(345), { option: ['help', 25] }, null, { label: '+' });
+      add(hot(343), { option: ['retreat', -5] });
+      add(hot(344), { option: ['retreat'] }, null, { bar: [o.retreat, 101, 273, 0x31c] });
+      add(hot(342), { option: ['retreat', 5] });
+      add(hot(346), { option: ['help', -25] });
+      add(hot(347), { option: ['help'] }, null, { bar: [o.help, 201, 274, 0x324] });
+      add(hot(345), { option: ['help', 25] });
       // Holograms have no automatic special ability (0x15c removed).
       if (!own.every(u => u.hologram))
         add(hot(348), { option: ['auto'] }, undefined, { active: o.auto });
@@ -989,11 +989,13 @@ export function createHud({ manifest, load, researchButtons = {} }) {
   }
   // Segmented bar (0x5272c0): 4 px segments every 6 px inside the HOT, red→yellow (robots
   // blue→cyan); segments past value / steps are drawn at a quarter of their brightness.
-  function drawBar(ctx, h, value, steps) {
+  // capped: the Advanced Options variant (0x4c0e00) lights the last segment only at the maximum.
+  function drawBar(ctx, h, value, steps, capped = false) {
     const seg = ((h.h - 2) / 3) | 0,
       pitch = seg + (seg >> 1),
-      n = (h.w / pitch) | 0,
-      lit = Math.floor((n * value + (steps >> 1)) / (steps - 1));
+      n = (h.w / pitch) | 0;
+    let lit = Math.floor((n * value + (steps >> 1)) / (steps - 1));
+    if (capped && lit >= n && value < steps - 1) lit = n - 1;
     for (let i = 0; i < n; i++) {
       const f = n > 1 ? i / (n - 1) : 1,
         rgb = side === 'rob' ? [0, Math.round(f * 242), 247] : [255, 130 + Math.round(f * 125), 0],
@@ -1303,6 +1305,14 @@ export function createHud({ manifest, load, researchButtons = {} }) {
     if (mode === 'info') drawSelection(ctx, state);
     else if (mode !== 'paths') drawMode(ctx, state);
     for (const b of buttons) {
+      if (b.bar) {
+        // Advanced Options bars (0x4c0e00): label and value above, lit up to value / max.
+        const [value, max, label, at] = b.bar;
+        text(ctx, strings[label], L(at), L(at + 2));
+        text(ctx, b.h.i === 344 ? `${value}%` : String(value), L(at + 4), L(at + 6), 0, 'right');
+        drawBar(ctx, b.h, value, max, true);
+        continue;
+      }
       if (b.label !== undefined) {
         if (b.h.tiles[0] >= 0) {
           drawTile(ctx, b.h.tiles[hover === b ? 1 : 0], b.h.x, b.h.y);
@@ -1401,6 +1411,19 @@ export function createHud({ manifest, load, researchButtons = {} }) {
     if (p.x >= 20 && p.x < 148 && p.y >= 372 && p.y < 468)
       return { minimap: { x: (p.x - 20) / 128, y: (p.y - 372) / 96 } };
     const b = at(x, y);
+    if (b?.bar) {
+      // 0x4c07e0 cases 0x158 / 0x15b: the click position sets the value in steps of 5 / 25.
+      const pct = Math.floor(((p.x - b.h.x) * 100) / (b.h.w - 1));
+      return {
+        option: [
+          b.run.option[0],
+          null,
+          b.h.i === 344
+            ? pct + 2 - ((pct + 2) % 5)
+            : Math.min(200, pct * 2 + 12 - ((pct * 2 + 12) % 25)),
+        ],
+      };
+    }
     return b && !b.disabled ? b.run : null;
   }
   function key(k) {

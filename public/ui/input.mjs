@@ -256,7 +256,7 @@ function runHud(r) {
     const [key, step] = r.option,
       o = game.hudOptions;
     if (key === 'auto') o.auto = !o.auto;
-    else o[key] = Math.max(0, Math.min(key === 'help' ? 200 : 100, o[key] + step));
+    else o[key] = Math.max(0, Math.min(key === 'help' ? 200 : 100, r.option[2] ?? o[key] + step));
   }
   if (r.applyOptions) {
     game.sim.setAdvancedOptions(game.selected, game.hudOptions);
