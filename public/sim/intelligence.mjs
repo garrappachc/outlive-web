@@ -87,7 +87,7 @@ export const intelligence = {
       if (!this.players[target] || this.players[target].defeated) return "Can't spy this player";
       if (mission === 2 && this.players[target].faction !== p.faction)
         return "Can't steal research from another race";
-    } else if (!at && mission !== 5) return 'Choose a region.';
+    } else if (!at && (mission !== 5 || robot)) return 'Choose a region.';
     if (robot ? (c.viruses ?? 0) < info.cost : p.credits < info.cost)
       return robot ? 'Viruses not available' : 'Not enough credits.';
     if (robot) c.viruses -= info.cost;
@@ -186,14 +186,12 @@ export const intelligence = {
           distance(b, at) <= info.lockRadius
         )
           b.lockedUntil = until(info.lockTime);
-    // Disarm (human) removes the missile; Redirect (robot) turns it back on its launcher's base.
+    // Disarm (human, case 5) removes the missile; Redirect (robot, case 0xb) makes it the spy's and
+    // sends it to the region chosen for the mission.
     if (mission === 5) {
       const icbm = this.enemyIcbm(c.owner);
-      if (icbm && this.players[c.owner].faction === 1) {
-        // ponytail: the original lets the player pick the new target; we send it home.
-        const home = this.owned(icbm.owner).find(e => BUILDINGS.has(e.type)) ?? this.players[icbm.owner];
-        Object.assign(icbm, { x: Math.round(home.x), y: Math.round(home.y) });
-      } else if (icbm) this.icbms.splice(this.icbms.indexOf(icbm), 1);
+      if (icbm && this.players[c.owner].faction === 1) this.redirectIcbm(icbm, c.owner, at);
+      else if (icbm) this.removeIcbm(icbm);
     }
     if (mine && mission !== 0 && mission !== 2) this.notify('Espionage Completed');
   },

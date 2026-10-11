@@ -146,6 +146,7 @@ export const projectiles = {
       // 0x48: centre full, the other eight cells half.
       around.forEach(c => damage(c, c.centre ? p.attack : p.attack >> 1));
     else if (p.type === INCENDIARY) this.igniteCells(around, () => p.attack, p);
+    else if (p.icbm) this.icbmImpact(p);
     else if (p.cloud) (this.clouds ??= []).push({ owner: p.owner, x: p.tx, y: p.ty, attack: p.attack, ...p.cloud });
     else if (p.type === HEAVY_TANK_SHELL)
       AROUND_DX.forEach((dx, i) => damage({ x: p.tx + dx, y: p.ty + AROUND_DY[i] }, i ? p.attack >> 2 : p.attack));

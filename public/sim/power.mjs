@@ -43,8 +43,8 @@ export const power = {
         g = grids.get(root(e.id)) || { supply: 0, demand: 0 };
       const supply = (t.powerSupply || 0) + this.researchBonus(e, 'power');
       g.supply += supply;
-      // Each plugged-in Electro adds 1280 demand (0x4e06b0: leeches · Electro u16 payload 0x224).
-      const demand = (t.powerDemand || 0) + (e.leeches ?? 0) * 1280;
+      // Each plugged-in Electro adds its u16 payload 0x26c (500) of demand (0x4e06b0).
+      const demand = (t.powerDemand || 0) + (e.leeches ?? 0) * this.leechDemand();
       g.demand += demand;
       grids.set(root(e.id), g);
       const p = this.players[e.owner];

@@ -164,7 +164,7 @@ viruses 1/1/3/3/4/4) and base success (75/100/40/40/40/25; robots 100/100/40/40/
   buildings except intelligence centres within radius 3 for 300 ticks (+0x85, 0x486ab0). A
   captured human spy must be retrained.
 
-Not modelled: the shuffled success deck (a plain roll is used), ICBM missions.
+Not modelled: the shuffled success deck (a plain roll is used).
 
 ## Abilities
 
@@ -195,16 +195,18 @@ The computer uses abilities in combat once full (auto mode 0x4dc1d0).
 
 Domination (0x4e9920/0x4e9d80): with a full meter (payload 0x265 = 300) the Dominator attaches
 effect 0x5a (aircraft 0x59) to an enemy unit in range; the unit changes controller (+0x44,
-0x4dcd70, refused at 150 units) for the effect's payload 0x16d ticks (150) and returns when it
-expires (0x4f0c60). The release timer's tick rate is assumed to be 5 Hz.
+0x4dcd70, refused at 150 units). There is no timer: +0x53 is set to payload 0x16d (150) but never
+decremented, only zeroed. Control returns when the dominating or the original player is eliminated
+(15 Hz case 0x88), and the link ends when the unit dies (0x403c50) or changes control again.
 
 Time Bomb (Explorer, research 31): a separate charge (+0xa3, 0x4e8260) holds payload byte 0x272
 bombs ×100, recharged by payload 0x26e · maintenance% per 5 Hz tick. A planted bomb (type 63,
 state 0x2d) counts down and spawns 0x4e (0x4e8300), which damages every entity in the 3×3 cells
-once (0x4127b0) by payload 0x26a (2500). The fuse is payload 0x26c (15); we read it as seconds.
+once (0x4127b0) by payload 0x26a (2500). The fuse is payload 0x26c (15), set in 0x41b250 and decremented per 5 Hz tick: 3 s.
 
 Land Mines (Builder, research 28; lay 0x4e5bf0, trigger 0x4f24e0): the Builder pays payload
-0x265 (100) credits and lays a mine on its cell (payload 0x267 = 100 ticks; we read 15 Hz). The
+0x265 (100) credits and lays a mine on its cell (+0xa4 counts one per 5 Hz tick up to payload 0x267 = 100, scaled by Builder Improvement
+value / 16: 20 s). The
 cell gets flag 0x20000000; fire on an empty mined cell reveals it (0x40000000, 0x4151b0). An
 enemy on the cell sets it off for payload 0x269 (300) damage; a friendly building clears it.
 
@@ -238,8 +240,8 @@ or 0x60/0x61, smoke 0x62–0x64 on buildings.
 - Incinerator Beam (Incinerator, research 119; 0x4ec410): a full meter fires 0xa6 at a ground
   target with payload 0x269 attack (1200).
 - Energy Steal (Electro, research 112; 0x4eba40 plug-in, 0x4ebb40 at 5 Hz): plugged into an enemy
-  building (cable 0xa4, leech count +0xba), the Electro adds `leeches · u16 payload 0x224` (read as
-  1280) to that grid's demand (0x4e06b0) and recharges by payload 0x26e · grid ratio / 256.
+  building (cable 0xa4, leech count +0xba), the Electro adds `leeches · payload 0x26c` (500;
+  0x6215 = 27·907 + 620) to that grid's demand (0x4e06b0) and recharges by payload 0x26e · grid ratio / 256.
 
 - Force Field (Avenger/Thunder/Apocalypse, research 136; order 0x4d, 0x4d98e0, 0x415270): with a
   full meter the shield (0x92 Apocalypse, 0x93 others) takes damage from energy before HP and drains
@@ -264,10 +266,13 @@ or 0x60/0x61, smoke 0x62–0x64 on buildings.
 
 - ICBM (Headquarters, research 26; order '<', 0x4d7fe0, charge 0x4eeca0): one missile charges by
   payload 0x37d (1092) · efficiency / 256 per 5 Hz tick to 100 (about 20 minutes). Launched (all
-  players told, CONST 0x498), it flies payload 0x383 (150) ticks and hits everything in a radius
-  payload 0x385 (2) disc for payload 0x381 (10000). Spy mission 5 (chance uses the missile owner's
-  counter-intelligence) disarms it (humans) or redirects it (robots; we send it back onto the
-  launcher's base, the original asks for a new target).
+  players told, CONST 0x498), it counts payload 0x383 (150) 5 Hz ticks (0x401000 case 0x8b), then
+  falls as projectile 0x6e (speed 40) and hits everything in a radius payload 0x385 (2) disc for
+  payload 0x381 (10000). The HQ does not charge while its missile is in flight (+0xd3). Spy mission 5
+  (chance uses the missile owner's counter-intelligence) disarms the first non-allied,
+  non-redirected missile (humans, clears +0xd3) or redirects it (robots, case 0xb): the spy's player
+  takes the missile and it lands on the mission's region ± a random offset within the radius
+  (marked +0x152).
 
 Research effects on work and units:
 - Builder Improvement (27): human building work (construction, repair, demolition) takes payload

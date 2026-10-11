@@ -114,7 +114,8 @@ export const abilities = {
   },
   // Domination (0x4e9920 / 0x4e9d80): a Dominator with Domination researched and a full meter
   // takes control of an enemy unit in range (not a building; refused at 150 units, 0x4dcd70)
-  // for the effect's payload 0x16d ticks (150; 0x4f0af0 attach, 0x4f0c60 release).
+  // until the dominating or the original player is eliminated (case 0x88, 0x4f0c60): the effect's
+  // payload 0x16d (150) is stored at attach (0x4f0af0) but never counted down, only zeroed.
   dominate(dominatorId, targetId, owner = this.player) {
     const d = this.entity(dominatorId),
       u = this.entity(targetId);
@@ -129,7 +130,6 @@ export const abilities = {
     u.dominatedBy = owner;
     u.originalOwner = u.owner;
     u.owner = owner;
-    u.dominatedUntil = this.slowCount + 150;
     u.order = null;
     u.path = [];
     u.autoTarget = null;
@@ -137,11 +137,11 @@ export const abilities = {
     return true;
   },
   releaseDomination(u) {
-    if (u.dominatedBy === undefined || this.slowCount < u.dominatedUntil) return;
+    if (u.dominatedBy === undefined) return;
+    if (!this.players[u.dominatedBy]?.defeated && !this.players[u.originalOwner]?.defeated) return;
     u.owner = u.originalOwner;
     delete u.dominatedBy;
     delete u.originalOwner;
-    delete u.dominatedUntil;
     u.order = null;
     u.path = [];
     u.autoTarget = null;
@@ -179,8 +179,8 @@ export const abilities = {
       const t = this.type(e),
         cell = this.freeCellNear(e.x, e.y) ?? { x: Math.round(e.x), y: Math.round(e.y) },
         bomb = this.add(63, e.owner, cell.x, cell.y);
-      // ponytail: the fuse field is taken as seconds (×5 ticks); its native unit is unconfirmed.
-      bomb.fuse = (byte(t, 0x26c) | (byte(t, 0x26d) << 8)) * 5;
+      // The fuse (+0xbf) counts down once per 5 Hz tick (0x41b250 sets it, 0x4e8300 runs it).
+      bomb.fuse = byte(t, 0x26c) | (byte(t, 0x26d) << 8);
       bomb.blast = byte(t, 0x26a) | (byte(t, 0x26b) << 8);
       e.order = null;
       return;
@@ -226,9 +226,11 @@ export const abilities = {
       if (p.credits < cost) return (e.order = null);
       p.credits -= cost;
     }
-    // ponytail: the laying time (payload 0x267) is read as 15 Hz ticks, i.e. /3 at 5 Hz.
-    o.progress += 3;
-    if (o.progress < (byte(t, 0x267) | (byte(t, 0x268) << 8))) return;
+    // One step per 5 Hz tick up to payload 0x267, shortened by Builder Improvement (0x4e5bf0).
+    const steps = byte(t, 0x267) | (byte(t, 0x268) << 8),
+      improved = this.researchInfo && this.researched(e.owner, 27);
+    o.progress += 1;
+    if (o.progress < (improved ? (steps * this.researchInfo.get(27).value) >> 4 : steps)) return;
     (this.mines ??= []).push({ owner: e.owner, x: o.x, y: o.y, damage: byte(t, 0x269) | (byte(t, 0x26a) << 8) });
     e.order = null;
   },

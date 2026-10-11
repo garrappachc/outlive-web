@@ -205,7 +205,8 @@ export function createHud({ manifest, load }) {
         for (let m = 0; m < 5; m++)
           add(hot(first + m), [1, 4].includes(m) ? { order: `spy:${m}` } : { menu: `spy:${m}` });
       // Disarm (145) / Redirect (151) ICBM while an enemy missile flies.
-      if (!e.spy && sim.enemyIcbm(sim.player)) add(hot(first + 5), { spy: 5, target: null });
+      if (!e.spy && sim.enemyIcbm(sim.player))
+        add(hot(first + 5), side === 'rob' ? { order: 'spy:5' } : { spy: 5, target: null });
       if (e.type === 46 && !e.spy) add(hot(152), { createVirus: true });
       add({ ...hot(440), x: 482, y: 400 }, { menu: 'research:' });
       add(hot(491), { autoResearch: true }, undefined, { active: e.autoResearch });

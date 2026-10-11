@@ -218,7 +218,7 @@ export const specials = {
     return true;
   },
   // Energy Steal (Electro, research 112; 0x4eba40 / 0x4ebb40): the Electro plugs into an enemy
-  // building, adding 1280 demand to its grid, and recharges by payload 0x26e · the grid's power
+  // building, adding payload 0x26c (500) of demand to its grid, and recharges by payload 0x26e · the grid's power
   // ratio / 256 per 5 Hz tick.
   energySteal(electroId, buildingId, owner = this.player) {
     const e = this.entity(electroId),
@@ -230,6 +230,9 @@ export const specials = {
     e.order = { kind: 'energySteal', targetId: b.id, x: b.x, y: b.y };
     this.pathTo(e, b);
     return true;
+  },
+  leechDemand() {
+    return word(this.types.get(27), 0x26c);
   },
   unplug(e) {
     const b = e.plugged && this.entity(e.plugged);
@@ -355,45 +358,90 @@ export const specials = {
     if (kind === 'hologram') copy.hologram = true;
     return true;
   },
-  // ICBM (Headquarters, research 26; order '<', 0x4d7fe0 / 0x4eeca0): one missile charges by
-  // payload 0x37d · efficiency / 256 per 5 Hz tick to 100; launched, it flies payload 0x383 ticks
-  // and hits everything in a radius payload 0x385 disc for payload 0x381 (10000). Every player is
-  // told (CONST 0x498).
+  // ICBM (Headquarters, research 26; order '<', 0x4d7fe0 / 0x4eeca0): while no missile of its own is
+  // in flight (+0xd3) the HQ charges by payload 0x37d · efficiency / 256 per 5 Hz tick to 100.
+  // Launched (every player told, CONST 0x498), the missile counts down payload 0x383 (150) 5 Hz
+  // ticks (state 0x8b, 0x401000), then falls (state 0x81, projectile 0x6e) onto the target and hits
+  // everything in a radius payload 0x385 disc for payload 0x381 (10000).
   icbmCharge(e) {
-    if (!this.researched(e.owner, 26) || (e.icbmCharge ?? 0) >= 100 * FIXED) return;
-    e.icbmCharge = Math.min(100 * FIXED, (e.icbmCharge ?? 0) + Math.floor((this.type(e).copies.cloneRate * this.efficiency(e)) / 256));
+    if (e.icbmInFlight || !this.researched(e.owner, 26) || (e.icbmCharge ?? 0) >= 100 * FIXED) return;
+    e.icbmCharge = Math.min(
+      100 * FIXED,
+      (e.icbmCharge ?? 0) + Math.floor((this.type(e).copies.cloneRate * this.efficiency(e)) / 256),
+    );
     if (e.icbmCharge >= 100 * FIXED && e.owner === this.player) this.notify('ICBM ready.');
   },
   launchIcbm(hqId, at, owner = this.player) {
     const e = this.entity(hqId);
-    if (!e || e.owner !== owner || e.type !== 12 || !this.researched(owner, 26)) return 'Select a Headquarters with ICBM.';
-    if ((e.icbmCharge ?? 0) < 100 * FIXED) return 'The ICBM is not ready.';
+    if (!e || e.owner !== owner || e.type !== 12 || !this.researched(owner, 26))
+      return 'Select a Headquarters with ICBM.';
+    if (e.icbmInFlight || (e.icbmCharge ?? 0) < 100 * FIXED) return 'The ICBM is not ready.';
     e.icbmCharge = 0;
+    e.icbmInFlight = true;
     const raw = this.type(e).copies;
     (this.icbms ??= []).push({
       owner,
+      hqId: e.id,
       x: Math.round(at.x),
       y: Math.round(at.y),
       ticks: raw.icbmTime,
       damage: raw.icbmDamage,
       radius: raw.icbmRadius,
+      redirected: false,
     });
     this.notify(owner === this.player ? 'ICBM launched.' : 'Enemy ICBM launched!');
     this.sound(91);
     return true;
   },
+  // Missiles a player's spies can act on: not their own, not already redirected (0x484800 case 5).
   enemyIcbm(owner) {
-    return (this.icbms ?? []).find(m => m.owner !== owner);
+    return (this.icbms ?? []).find(m => m.owner !== owner && !m.redirected);
+  },
+  removeIcbm(m) {
+    this.icbms.splice(this.icbms.indexOf(m), 1);
+    const hq = this.entity(m.hqId);
+    if (hq) hq.icbmInFlight = false;
+  },
+  // Redirect (robot spy, case 0xb): the missile becomes the spy's and lands on the chosen cell,
+  // scattered by up to the ICBM radius.
+  redirectIcbm(m, owner, at) {
+    const r = m.radius;
+    Object.assign(m, {
+      owner,
+      redirected: true,
+      x: Math.max(1, Math.min(this.map.width - 2, Math.round(at.x) + this.random(2 * r + 1) - r)),
+      y: Math.max(1, Math.min(this.map.height - 2, Math.round(at.y) + this.random(2 * r + 1) - r)),
+    });
   },
   icbmTick() {
     if (!this.icbms?.length) return;
-    this.icbms = this.icbms.filter(m => {
-      if (--m.ticks > 0) return true;
-      this.spawnEffect(0x86, m.x, m.y);
-      for (const v of this.entities)
-        if (v.hp > 0 && !v.carriedBy && this.inRange(m, v, m.radius)) this.applyDamage(v, m.damage, m.owner);
-      return false;
-    });
+    for (const m of [...this.icbms]) {
+      if (--m.ticks > 0) continue;
+      this.removeIcbm(m);
+      const kind = this.types.get(0x6e).projectile;
+      this.projectiles.push({
+        type: 0x6e,
+        owner: m.owner,
+        targetId: null,
+        attack: m.damage,
+        x: m.x,
+        y: -2,
+        tx: m.x,
+        ty: m.y,
+        dir: 8,
+        speed: kind.speed,
+        travelled: 0,
+        start: this.tickCount,
+        icbm: { radius: m.radius },
+      });
+    }
+  },
+  // Impact of the falling missile (0x4127b0 case 0x6e): everything in the disc, each once.
+  icbmImpact(p) {
+    this.spawnEffect(0x86, p.tx, p.ty);
+    const centre = { x: p.tx, y: p.ty };
+    for (const v of this.entities)
+      if (v.hp > 0 && !v.carriedBy && this.inRange(centre, v, p.icbm.radius)) this.applyDamage(v, p.attack, p.owner);
   },
   // Incubation (Dominator, research 35; 0x4ea220): payload 0x267 energy plants a parasite (0x5b) in
   // an Abominable; after the Abominable's payload 0x265 ticks (0x4ed1e0) it bursts and a Vampire

@@ -661,9 +661,10 @@ test('demolishing returns the cost as HP falls; the Recycle Facility recycles un
   assert.equal(raider.sold, true);
   assert.ok(p.credits - before > type(26).cost * 0.95);
 });
-test('domination takes an enemy unit for 150 ticks, then it returns', () => {
+test('domination lasts until the dominating or the original player is eliminated', () => {
   const s = duel(3, 6),
     [dominator, tank] = s.entities;
+  s.add(13, 1, 25, 25); // keeps the original owner in the game
   s.initResearch(researchRecords);
   assert.notEqual(s.dominate(dominator.id, tank.id), true, 'needs the research');
   s.players[0].research.push(37);
@@ -672,10 +673,11 @@ test('domination takes an enemy unit for 150 ticks, then it returns', () => {
   assert.equal(s.dominate(dominator.id, tank.id), true);
   assert.equal(tank.owner, 0);
   assert.equal(s.energy(dominator), 0);
-  for (let i = 0; i < 149; i++) s.slowTick();
-  assert.equal(tank.owner, 0);
-  for (let i = 0; i < 2; i++) s.slowTick();
-  assert.equal(tank.owner, 1, 'control returns');
+  for (let i = 0; i < 600; i++) s.slowTick();
+  assert.equal(tank.owner, 0, 'no countdown (payload 0x16d is never decremented)');
+  s.players[0].defeated = true;
+  s.releaseDomination(tank);
+  assert.equal(tank.owner, 1, 'control returns when the dominator is eliminated');
 });
 test('an Explorer plants a charged Time Bomb that blasts the 3×3 cells after its fuse', () => {
   const s = duel(2, 6),
@@ -832,7 +834,7 @@ test('Radioactive Cloud pulses in its disc; Incinerator Beam hits for 1200; Ener
   for (let i = 0; i < 60; i++) (s.slowTick(), s.travel(electro));
   assert.equal(hq.leeches, 1);
   s.updatePower();
-  assert.ok(s.players[1].demand >= 1280, 'the grid carries the stolen demand');
+  assert.ok(s.players[1].demand >= 500, 'the grid carries the Electro payload 0x26c demand');
 });
 test('Force Field soaks damage from energy first and recharges faster with the advanced research', () => {
   const s = duel(33, 6),
@@ -942,9 +944,14 @@ test('an ICBM charges, flies its native time and devastates a radius-2 disc; spi
   assert.equal(s.icbms.length, 0, 'disarmed');
 
   hq.icbmCharge = 100 * 65536;
-  s.launchIcbm(hq.id, factory);
+  assert.equal(s.launchIcbm(hq.id, factory), true);
+  hq.icbmCharge = 100 * 65536;
+  assert.equal(s.launchIcbm(hq.id, factory), 'The ICBM is not ready.', 'one missile in flight');
   for (let i = 0; i < 150; i++) s.icbmTick();
+  assert.equal(s.icbms.length, 0, 'countdown over: the missile falls');
+  for (let i = 0; i < 600 && s.projectiles.length; i++) s.moveProjectiles();
   assert.ok(factory.hp <= 0, 'destroyed');
+  assert.equal(hq.icbmInFlight, false);
 });
 test('research effects: Builder Improvement, Extra Plating, Create Abominable, Radar for the Mines', () => {
   const s = duel(6, 12),
