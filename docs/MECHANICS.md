@@ -454,6 +454,13 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
   1 px border on 0x2104, 3 px padding, centred over the HOT, below it when there is no room. The
   ability buttons' texts come from STRING 481–533 (toggles read "Status: Activated" when on);
   production and build buttons add "$cost" (`%s\x02$%d`, 0x5061f0).
+- Credits display (0x42f800 draw, 0x42fe60 states, 0x430720 clicks): Open (HOT 285) slides the
+  top-right box down 4 px per 1/120 s from CONST 0x1d6 to 0x1da (group 3 art; closed it is group
+  4), revealing Maintenance (STRING 296) and Research (297) in font 2 with −/+ arrows (HOT 280 /
+  279 and 283 / 282, steps of 10) and bars (281, 284; a click rounds to tens). The values are the
+  player's maintenance setting and research percentage. HOTs and text sit 9 px left of the art,
+  which is flush with the screen edge. Bars (0x5272c0): 4 px segments every 6 px, red→yellow
+  (robots blue→cyan), segments past the value at ¼ brightness.
 - Fonts (0x536250): a glyph advances its width plus the record's spacing byte (+7).
 - Command panel (0x43a000 builds the list, 0x439cb0 applies it): INFOTIPO payload 0x168 + 24·page
   holds up to 12 HOT ids per page, counts at 0x1c8 + page. Page 0 is the main panel, 1 target

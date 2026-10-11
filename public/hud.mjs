@@ -412,6 +412,7 @@ export function createHud({ manifest, load, researchButtons = {} }) {
     buttons = [],
     hotspots = [],
     tip = { hot: null, since: 0, shown: false, left: 0 },
+    budget = { open: false, y: null, at: 0 },
     buffer = null;
   const groupsOf = s => manifest.interfaces[`GRAPH_INT_${s.toUpperCase()}_640`].groups;
   async function init() {
@@ -854,21 +855,112 @@ export function createHud({ manifest, load, researchButtons = {} }) {
     ctx.drawImage(buffer, 0, 0, (bw * scale) / k, (bh * scale) / k);
     ctx.restore();
   }
-  function drawFrameUnits(ctx, state) {
-    buttons = layout(state);
-    hotspots = [];
-    // Credits box (group 4) anchored to the screen's top-right corner; font 2, right-aligned.
-    const right = width / scale;
-    drawGroup(ctx, 4, right - 192, 0);
+  // Segmented bar (0x5272c0): 4 px segments every 6 px inside the HOT, red→yellow (robots
+  // blue→cyan); segments past value / steps are drawn at a quarter of their brightness.
+  function drawBar(ctx, h, value, steps) {
+    const seg = ((h.h - 2) / 3) | 0,
+      pitch = seg + (seg >> 1),
+      n = (h.w / pitch) | 0,
+      lit = Math.floor((n * value + (steps >> 1)) / (steps - 1));
+    for (let i = 0; i < n; i++) {
+      const f = n > 1 ? i / (n - 1) : 1,
+        rgb = side === 'rob' ? [0, Math.round(f * 242), 247] : [255, 130 + Math.round(f * 125), 0],
+        c = i < lit ? rgb : rgb.map(v => v >> 2);
+      ctx.fillStyle = `rgb(${c})`;
+      ctx.fillRect(h.x + (seg >> 1) + i * pitch, h.y + 2, seg, h.h - 4);
+    }
+  }
+  // Credits display (0x42f800 / 0x42fe60): HOT 285 slides the box down 4 px per 1/120 s to
+  // reveal the Maintenance and Research budgets (±10 arrows, bar clicks round to tens).
+  const BUDGET = [
+    ['maintenanceSetting', 296, 0x1e0, 0x1e8, 279, 280, 281],
+    ['researchPercent', 297, 0x1e4, 0x1ec, 282, 283, 284],
+  ];
+  const budgetOffset = () => budget.y - L(0x1d6);
+  // 640-frame coordinates of a point in the screen's top-right corner. The box art is flush with
+  // the screen edge, its HOT records and text 9 px left of it (measured on the original screen).
+  const CORNER_SHIFT = 9;
+  const corner = (x, y) => ({
+    x: x / scale - (width / scale - FRAME_W) - CORNER_SHIFT,
+    y: y / scale,
+  });
+  const shifted = i => ({ ...hot(i), y: hot(i).y + budgetOffset() });
+  function drawCredits(ctx, state) {
+    const now = performance.now() / 1000,
+      closed = L(0x1d6),
+      open = L(0x1da),
+      target = budget.open ? open : closed;
+    budget.y ??= closed;
+    const step = Math.round((now - budget.at) * 480);
+    if (budget.y !== target && step > 0) {
+      budget.y += Math.sign(target - budget.y) * Math.min(step, Math.abs(target - budget.y));
+      budget.at = now;
+    } else if (budget.y === target) budget.at = now;
+    const dx = width / scale - FRAME_W,
+      off = budgetOffset(),
+      p = pointer && corner((pointer.x + left) * scale, (pointer.y + top) * scale);
+    ctx.save();
+    ctx.translate(dx, 0);
+    if (budget.y === closed) drawGroup(ctx, 4, FRAME_W - 192, 0);
+    else drawGroup(ctx, 3, FRAME_W - 192, budget.y - open);
+    ctx.translate(CORNER_SHIFT, 0);
+    if (budget.y !== closed) {
+      for (const [key, label, at, valueAt, plus, minus, bar] of BUDGET) {
+        const value = state.player[key] ?? 100;
+        text(ctx, strings[label], L(at), L(at + 2) + off, 2, 'left', TINTS[side][0]);
+        text(ctx, `${value}%`, L(valueAt), L(valueAt + 2) + off, 2, 'right', TINTS[side][0]);
+        if (budget.y !== open) continue;
+        for (const i of [plus, minus]) {
+          const h = shifted(i);
+          drawTile(ctx, h.tiles[p && within(p, h) ? 1 : 0], h.x, h.y);
+        }
+        const h = shifted(bar);
+        drawTile(ctx, h.tiles[0], h.x, h.y);
+        drawBar(ctx, h, value, 101);
+      }
+    }
+    // The arrow rides on the box: Open Credits Display (285) or, once open, Close (286, tile 344).
+    const arrow = hot(budget.open ? 286 : 285),
+      ah = shifted(285);
+    if (budget.open || (p && within(p, ah)))
+      drawTile(ctx, arrow.tiles[p && within(p, ah) ? 1 : 0], ah.x, ah.y);
     text(
       ctx,
       String(Math.floor(state.credits)),
-      right - (FRAME_W - L(0x1d0)),
-      L(0x1d2),
+      L(0x1d0),
+      L(0x1d2) + off,
       2,
       'right',
       TINTS[side][1],
     );
+    ctx.restore();
+    for (const i of [278, 285])
+      hotspots.push({
+        h: shifted(i),
+        corner: true,
+        text: tipOf(hot(budget.open && i === 285 ? 286 : i)),
+      });
+  }
+  function budgetClick(p) {
+    if (within(p, shifted(285))) {
+      budget.open = !budget.open;
+      budget.at = performance.now() / 1000;
+      return { budget: null };
+    }
+    if (budget.y !== L(0x1da)) return null;
+    for (const [key, , , , plus, minus, bar] of BUDGET) {
+      if (within(p, shifted(plus))) return { budget: [key, 10] };
+      if (within(p, shifted(minus))) return { budget: [key, -10] };
+      const h = shifted(bar);
+      if (within(p, h))
+        return { budget: [key, null, Math.round(((p.x - h.x) * 100) / (h.w - 1) / 10) * 10] };
+    }
+    return null;
+  }
+  function drawFrameUnits(ctx, state) {
+    buttons = layout(state);
+    hotspots = [];
+    drawCredits(ctx, state);
     ctx.translate(left, top);
     drawGroup(ctx, 1, 8, 312);
     // Minimize Interface (HOT 173) and the Open Menu plate (HOT 175, "Menu").
@@ -936,14 +1028,28 @@ export function createHud({ manifest, load, researchButtons = {} }) {
         );
     }
     const shown = tooltipNow(performance.now() / 1000);
-    if (shown) drawTip(ctx, shown.h, shown.text);
+    if (shown)
+      drawTip(
+        ctx,
+        shown.corner
+          ? { ...shown.h, x: shown.h.x + width / scale - FRAME_W - left, y: shown.h.y - top }
+          : shown.h,
+        shown.text,
+      );
   }
   // Hover tracking for the tooltip: the same hotspot for TIP_DELAY shows it; it lingers TIP_LINGER
   // after the pointer leaves, and moving straight to another hotspot swaps it at once.
   function tooltipNow(now) {
     const target = hover
       ? { h: hover.h, text: hover.tip ?? tipOf(hover.h, hover.active, hover.cost) }
-      : hotspots.find(s => pointer && within(pointer, s.h));
+      : hotspots.find(
+          s =>
+            pointer &&
+            within(
+              s.corner ? corner((pointer.x + left) * scale, (pointer.y + top) * scale) : pointer,
+              s.h,
+            ),
+        );
     if (target?.text) {
       if (tip.hot !== target.h.i) {
         tip = {
@@ -967,7 +1073,7 @@ export function createHud({ manifest, load, researchButtons = {} }) {
     const p = toFrame(x, y);
     if (p.y >= 312 && p.x >= 8 && p.x < 632) return true;
     if (p.y >= 296 && p.y < 312 && p.x >= 8 && p.x < 80) return true;
-    return x / scale >= width / scale - 192 && y / scale < 24;
+    return x / scale >= width / scale - 192 && y / scale < (budget.y ?? 22) + 2;
   }
   function at(x, y) {
     const p = toFrame(x, y);
@@ -979,6 +1085,8 @@ export function createHud({ manifest, load, researchButtons = {} }) {
     hoverHot = [13, 14, 15, 16, 171, 172, 173, 175].find(i => within(pointer, hot(i))) ?? null;
   }
   function click(x, y) {
+    const budgetRun = budgetClick(corner(x, y));
+    if (budgetRun) return budgetRun;
     const p = toFrame(x, y);
     const mode = MODES.findIndex((_, k) => within(p, hot(13 + k)));
     if (mode !== -1) return { mode: MODES[mode] };

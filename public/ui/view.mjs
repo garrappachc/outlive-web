@@ -270,6 +270,7 @@ function hudState() {
     exploring: game.exploring,
     faction: p.faction,
     credits: p.credits,
+    player: p,
     paused: game.sim.paused,
     clock: `${String(Math.floor(game.sim.time / 3600)).padStart(2, '0')}:${String(Math.floor(game.sim.time / 60) % 60).padStart(2, '0')}:${String(Math.floor(game.sim.time % 60)).padStart(2, '0')}`,
     minimap,

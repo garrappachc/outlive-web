@@ -192,6 +192,16 @@ function runHud(r) {
     game.hudMode = game.hudMode === r.mode ? null : r.mode;
     return;
   }
+  if ('budget' in r) {
+    // Credits display: Maintenance / Research budgets in steps of ten (0x430720).
+    if (r.budget) {
+      const [key, step, set] = r.budget,
+        p = game.sim.players[game.sim.player];
+      p[key] = Math.max(0, Math.min(100, set ?? (p[key] ?? 100) + step));
+    }
+    click();
+    return;
+  }
   if (r.pause) {
     $('pause').click();
     return;
