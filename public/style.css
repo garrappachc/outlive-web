@@ -253,20 +253,10 @@ input:focus-visible {
 }
 #notification {
   position: absolute;
-  top: 15px;
-  left: 50%;
-  transform: translateX(-50%);
-  max-width: 80%;
-  padding: 7px 15px;
-  background: #0b140cd9;
-  color: #d1ddab;
-  border: 1px solid #708451;
-  pointer-events: none;
-  font-size: 12px;
-  display: none;
-}
-#notification.visible {
-  display: block;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 #mode-label {
   position: absolute;

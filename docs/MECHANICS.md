@@ -472,6 +472,11 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
   Game?" / "Surrender?" / "Exit Game?", 9 Resolutions, 10 Gamma (9 steps), 11 Speeds (game 5,
   mouse 5, scroll 6 steps), 12 Sounds (narration, SFX, music, 17 steps). Titles are STRING 60–70 at
   CONST 0x84–0x96. ESC / Alt+M toggle it.
+- Messages (0x429760 queue of 8, 0x429910 timing, 0x429ae0 draw): a repeat of the last message is
+  dropped; up to four lines in font 0, the newest at CONST 0x180 (186, 315), older ones 0x18a (15)
+  higher; each fades in through 7 white shade ramps every 4 ticks, holds 480 ticks and fades out.
+- Minimize Interface (HOT 173, PgDn; 0x45bd80) hides the console; Maximize (HOT 174, PgUp) restores
+  it.
 - Fonts (0x536250): a glyph advances its width plus the record's spacing byte (+7).
 - Command panel (0x43a000 builds the list, 0x439cb0 applies it): INFOTIPO payload 0x168 + 24·page
   holds up to 12 HOT ids per page, counts at 0x1c8 + page. Page 0 is the main panel, 1 target

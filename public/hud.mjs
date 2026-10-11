@@ -544,6 +544,7 @@ export function createHud({ manifest, load, researchButtons = {} }) {
     tip = { hot: null, since: 0, shown: false, left: 0 },
     budget = { open: false, y: null, at: 0 },
     menu = { page: 0, next: 0, top: null, at: 0, row: 0 },
+    minimized = false,
     buffer = null;
   const groupsOf = s => manifest.interfaces[`GRAPH_INT_${s.toUpperCase()}_640`].groups;
   async function init() {
@@ -1157,7 +1158,12 @@ export function createHud({ manifest, load, researchButtons = {} }) {
   function menuClick(p, state) {
     const tab = hot(menu.page ? 259 : 175),
       th = menu.page ? { ...tab, y: tab.y + menuShift() } : tab;
-    if (within(p, th) || (!menu.page && within(p, hot(173)))) {
+    if (minimized || (!menu.page && within(p, hot(173)))) {
+      if (minimized && !within(p, hot(174))) return null;
+      minimized = !minimized;
+      return { menuSound: true };
+    }
+    if (within(p, th)) {
       openPage(menu.page ? 0 : 1);
       return { menuSound: true };
     }
@@ -1190,11 +1196,54 @@ export function createHud({ manifest, load, researchButtons = {} }) {
     }
     return within(p, { x: 0, y: menu.top, w: L(0x60), h: 480 }) ? {} : null;
   }
+  // Message lines (0x429910 / 0x429ae0): up to four, the newest at CONST 0x180, older ones
+  // CONST 0x18a higher; each fades in over 7 steps of 4 ticks, stays 480 ticks (1/120 s) and fades
+  // out, through the white shade ramps (0x2200 + 0x200·step).
+  function drawMessages(ctx, messages) {
+    const now = performance.now() / 1000,
+      step = 4 / 120,
+      hold = 480 / 120,
+      life = hold + 14 * step;
+    while (messages.length && now - messages[0].at > life) messages.shift();
+    messages
+      .slice(-4)
+      .reverse()
+      .forEach((m, k) => {
+        const age = now - m.at,
+          shade =
+            age < 7 * step
+              ? 7 - Math.floor(age / step)
+              : age > life - 7 * step
+                ? Math.ceil((age - (life - 7 * step)) / step)
+                : 0,
+          v = Math.round((255 * (8 - Math.min(7, shade))) / 8);
+        text(
+          ctx,
+          m.text,
+          L(0x180),
+          L(0x182) - k * L(0x18a),
+          0,
+          'left',
+          m.text.startsWith('<') ? TINTS[side][2] : [v, v, v],
+        );
+      });
+  }
   function drawFrameUnits(ctx, state) {
     buttons = layout(state);
     hotspots = [];
     drawCredits(ctx, state);
     ctx.translate(left, top);
+    drawMessages(ctx, state.messages);
+    // Minimize Interface (0x45bd80) hides the whole console; only Maximize (HOT 174) stays.
+    if (minimized) {
+      const h = hot(174);
+      drawTile(ctx, h.tiles[hoverHot === 174 ? 1 : 0], h.x, h.y);
+      hotspots.push({ h, text: tipOf(h) });
+      buttons = [];
+      const shown = tooltipNow(performance.now() / 1000);
+      if (shown) drawTip(ctx, shown.h, shown.text);
+      return;
+    }
     drawGroup(ctx, 1, 8, 312);
     drawMenu(ctx, state);
     // Minimize Interface (HOT 173, hidden while the menu is up) and the Menu / Close tab (HOT 175 /
@@ -1318,6 +1367,11 @@ export function createHud({ manifest, load, researchButtons = {} }) {
   // Returns true when the point belongs to the HUD (so the map ignores it).
   function inside(x, y) {
     const p = toFrame(x, y);
+    if (minimized)
+      return (
+        within(p, hot(174)) ||
+        (x / scale >= width / scale - 192 && y / scale < (budget.y ?? 22) + 2)
+      );
     if (p.y >= 312 && p.x >= 8 && p.x < 632) return true;
     if (p.y >= 296 && p.y < 312 && p.x >= 8 && p.x < 80) return true;
     if (menu.top !== null && p.y >= menu.top - 16 && p.x < L(0x60) - left) return true;
@@ -1330,7 +1384,10 @@ export function createHud({ manifest, load, researchButtons = {} }) {
   function move(x, y) {
     pointer = toFrame(x, y);
     hover = at(x, y);
-    hoverHot = [13, 14, 15, 16, 171, 172, 173, 175].find(i => within(pointer, hot(i))) ?? null;
+    hoverHot =
+      (minimized ? [174] : [13, 14, 15, 16, 171, 172, 173, 175]).find(i =>
+        within(pointer, hot(i)),
+      ) ?? null;
   }
   function click(x, y, state) {
     const budgetRun = budgetClick(corner(x, y));
@@ -1353,5 +1410,6 @@ export function createHud({ manifest, load, researchButtons = {} }) {
     return b && !b.disabled ? b.run : null;
   }
   const toggleMenu = () => openPage(menu.page ? 0 : 1);
-  return { init, draw, resize, inside, move, click, key, toggleMenu };
+  const minimize = on => (minimized = on);
+  return { init, draw, resize, inside, move, click, key, toggleMenu, minimize };
 }

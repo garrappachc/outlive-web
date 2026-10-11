@@ -448,6 +448,7 @@ export function initInput() {
       e.preventDefault();
       runHud({ mode });
     }
+    if (e.key === 'PageDown' || e.key === 'PageUp') game.hud?.minimize(e.key === 'PageDown');
     if (e.key === 'Escape' || (e.altKey && e.key.toLowerCase() === 'm')) {
       // ESC first cancels a pending command; otherwise it opens or closes the menu (HOT 175).
       if (e.key === 'Escape' && (game.hudMenu || game.placement || game.action)) {

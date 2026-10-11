@@ -283,6 +283,7 @@ export function hudState() {
     credits: p.credits,
     player: p,
     paused: game.sim.paused,
+    messages: game.messages,
     settings,
     // ponytail: one browser save slot, listed by its map name.
     saves: savedGame() ? [savedGame()] : [],

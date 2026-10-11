@@ -1,24 +1,19 @@
 // Player feedback: on-screen notices, menu click sound and the music toggle.
-import { $ } from './state.mjs';
+import { $, game } from './state.mjs';
 
-let noticeTimer = 0;
-
+// Messages go to the HUD's message lines (hud.mjs); the hidden status element reads them out.
+// A repeat of the last message is dropped (0x429760).
 export function notify(text) {
   $('notification').textContent = text;
-  $('notification').classList.add('visible');
-  noticeTimer = 4;
+  if (game.messages.at(-1)?.text === text) return;
+  game.messages.push({ text, at: performance.now() / 1000 });
+  if (game.messages.length > 8) game.messages.shift();
 }
 
-// Hides the notice after it has been shown for a few seconds.
-export function updateNotice(dt) {
-  if (noticeTimer <= 0) return;
-  noticeTimer -= dt;
-  if (noticeTimer <= 0) $('notification').classList.remove('visible');
-}
+export function updateNotice() {}
 
 export function clearNotice() {
-  noticeTimer = 0;
-  $('notification').classList.remove('visible');
+  game.messages.length = 0;
 }
 
 const soundtrack = new Audio();
