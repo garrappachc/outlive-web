@@ -203,6 +203,8 @@ export function parseResearch(buffer) {
       id,
       name: text(r.readUInt32LE(0)),
       description: text(r.readUInt32LE(4)).replace(/[\x02\x03]/g, m => (m === '\x02' ? ' ' : '')),
+      // Appended to the scientist's suggestion (". The …", 0x431280).
+      help: text(r.readUInt32LE(8)),
       cost: r.readUInt16LE(12),
       time: r.readUInt32LE(14),
       prerequisites: [...r.subarray(22, 22 + Math.min(prereqs, 20))],

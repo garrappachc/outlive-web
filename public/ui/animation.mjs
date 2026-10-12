@@ -22,7 +22,10 @@ function wanted(e, t, slot) {
       docks = locked ? 0 : game.sim.docks(e),
       at = (bit, anim) => (docks & bit ? anim : NONE),
       rich = e.richness >= 51 ? 0 : e.richness >= 26 ? 1 : 2,
-      wind = game.sim.wind?.speed ?? 50;
+      wind = game.sim.wind?.speed ?? 50,
+      // Laboratories work while a research is set and the research budget is above zero.
+      researching =
+        !locked && !!e.researching && (game.sim.players[e.owner]?.researchPercent ?? 100) > 0;
     const rules = {
       // HQ: radar, flag, intake (south-west dock), exit lights while producing.
       12: [0, locked ? NONE : 1, at(4, 2), making && !locked ? 3 : NONE],
@@ -39,7 +42,8 @@ function wanted(e, t, slot) {
       46: [0],
       47: [0],
       48: [0, 1, 2],
-      44: [0, NONE], // always-on plants / centres
+      19: [researching ? 0 : NONE], // Research Lab: the lightning
+      44: [locked ? NONE : 0, researching ? 1 : NONE], // Tech Center
       36: [making ? 0 : NONE, at(4, 1)], // Control Center
       37: [making ? 0 : NONE, making ? 1 : NONE], // Basic Factory
       40: [at(4, rich), at(1, rich), at(8, rich), at(2, rich)], // Mining Facility, a pad per dock
@@ -100,4 +104,5 @@ export function animate(e, t, info) {
   }
   return st;
 }
-export const offsetOf = (t, a) => (!a || a.anim === NONE ? 0 : t.animFrames[t.animStart[a.anim] + a.idx]);
+export const offsetOf = (t, a) =>
+  !a || a.anim === NONE ? 0 : t.animFrames[t.animStart[a.anim] + a.idx];

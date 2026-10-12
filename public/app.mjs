@@ -6,7 +6,7 @@ import { $, game } from './ui/state.mjs';
 import { canvas } from './ui/canvas.mjs';
 import { loadImage, readyImage, getJSON, atlas } from './ui/assets.mjs';
 import { notify, updateNotice, clearNotice, toggleMusic } from './ui/feedback.mjs';
-import { playQueued } from './ui/audio.mjs';
+import { playQueued, uiSound } from './ui/audio.mjs';
 import { initSettings, speedFactor, scrollFactor } from './ui/settings.mjs';
 import {
   resize,
@@ -233,6 +233,7 @@ try {
     manifest: game.manifest,
     load: loadImage,
     researchButtons: game.researchButtons,
+    sound: uiSound,
   });
   await game.hud.init();
   $('map-select').replaceChildren(

@@ -113,7 +113,9 @@ export async function extractInterfaces(byName, write) {
 // FONT 0x536020: u32 count, 244-byte records {u32 firstSprite, u8 height, u8 line, u8 glyphs, u8 spacing, 12 runtime bytes, u8 widths[224]} for chars 32–255; a glyph advances width + spacing (0x536250).
 // CONST 0x52bef0: u32 count, count × i32 — screen positions (i16 pairs), sizes and sprite ids
 //   the interface code reads at fixed byte offsets (kept as raw i16s, `layout[offset / 2]`).
-export function parseHud(hot, simbolo, font, layout, spriteBase = 13121) {
+// MAPA_CEL (loader 0x4401d0): u32, then four 21×32 column-major i16 tile grids (−1 empty);
+//   the second is the communication display (0x4338e0), drawn at column·48, row·24.
+export function parseHud(hot, simbolo, font, layout, mapaCel, spriteBase = 13121) {
   const n = hot.readUInt32LE(0),
     blobSize = hot.readUInt32LE(4),
     blob = hot.subarray(8 + n * 57, 8 + n * 57 + blobSize);
@@ -167,5 +169,10 @@ export function parseHud(hot, simbolo, font, layout, spriteBase = 13121) {
   const consts = Array.from({ length: layout.readUInt32LE(0) * 2 }, (_, i) =>
     layout.readInt16LE(4 + i * 2),
   );
-  return { hotspots, symbols, fonts, layout: consts, spriteBase };
+  const commBox = Array.from({ length: 21 }, (_, c) =>
+    Array.from({ length: 32 }, (_, r) => mapaCel.readInt16LE(4 + 0x540 + c * 64 + r * 2)),
+  )
+    .map(col => col.slice(0, col.indexOf(-1) < 0 ? 32 : col.indexOf(-1)))
+    .filter(col => col.length);
+  return { hotspots, symbols, fonts, layout: consts, commBox, spriteBase };
 }

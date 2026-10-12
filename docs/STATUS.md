@@ -29,7 +29,7 @@ See [MECHANICS.md](MECHANICS.md) for addresses and formulas. Now implemented fro
 
 ## Still provisional
 
-The search fallback is our own A* (native node budget not mirrored), AI is a simple heuristic. Animations tied to unimplemented systems (research, espionage, power-transmission events, paralysis) stay idle. F9 Information is the selection panel; Messages and Diplomacy (F11–F12) are simple text lists, Paths (F10) draws nothing yet. Not yet native: the Help "?" mode and F1 shortcut list, the mission-objectives list (no selection), save names (one browser save slot), Resolutions (fixed), the top-left status box and the top communication panel.
+The search fallback is our own A* (native node budget not mirrored), AI is a simple heuristic. Animations tied to unimplemented systems (espionage, power-transmission events, paralysis) stay idle. F9 Information is the selection panel; Messages and Diplomacy (F11–F12) are simple text lists, Paths (F10) draws nothing yet. Not yet native: the Help "?" mode and F1 shortcut list, the mission-objectives list (no selection), save names (one browser save slot), Resolutions (fixed), the top-left status box, and the top communication panel's notices other than a completed research (and its Ctrl hotkeys).
 
 ## Not implemented
 

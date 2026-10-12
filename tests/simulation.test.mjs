@@ -186,6 +186,21 @@ test('production is prepaid; unpowered buildings work at 25% speed', () => {
   s.produce(hq.id, 0);
   s.cancel(hq.id);
   assert.equal(s.players[0].credits, credits);
+  // A queue slot click cancels that slot with its full cost back; the rest close up.
+  s.produce(hq.id, 0);
+  s.produce(hq.id, 1);
+  s.produce(hq.id, 0);
+  slowTicks(s, 3);
+  const queued = s.players[0].credits;
+  s.cancel(hq.id, 0);
+  assert.deepEqual(
+    hq.queue.map(q => [q.type, q.progress]),
+    [
+      [1, 0],
+      [0, 0],
+    ],
+  );
+  assert.equal(s.players[0].credits, queued + type(0).cost);
   assert.equal(typeof s.produce(hq.id, 7), 'string');
 });
 test('robot buildings share one wireless grid per player', () => {
@@ -508,6 +523,20 @@ test('research gates production and pays its cost over its time at a laboratory'
   assert.equal(s.researched(0, 18), true);
   assert.equal(before - p.credits, dominator.cost);
   assert.equal(s.produce(factory.id, 3), true);
+  // Without Auto-Research the lab stops and the communication display suggests the next one.
+  const [notice] = s.notices.splice(0);
+  assert.deepEqual(notice, { lab: lab.id, research: 18, suggest: s.suggestResearch(lab) });
+  assert.ok(notice.suggest && !lab.researching);
+  // With it the lab moves on and no notice is shown; Stop Research turns Auto-Research off.
+  lab.autoResearch = true;
+  s.startResearch(lab.id, notice.suggest);
+  p.researchPaid[notice.suggest] = researchRecords.find(r => r.id === notice.suggest).cost - 1e-9;
+  ticks(s, SLOW_EVERY);
+  assert.equal(s.notices.length, 0);
+  assert.ok(lab.researching);
+  s.stopResearch(lab.id);
+  assert.equal(lab.researching, null);
+  assert.equal(lab.autoResearch, false);
 
   // Light Plating adds its value to the listed types' armor; Cannon Improvement multiplies damage.
   p.research.push(53, 57);
@@ -1047,6 +1076,16 @@ test('Advanced Options: retreat below the level once, factories pass them on; bu
   const s = game(),
     tank = s.add(6, 0, 12, 12),
     hq = s.entities.find(e => e.type === 12 && e.owner === 0);
+  // createEntity's help range: 100%, the Vampire 150%, workers none.
+  const t = game();
+  assert.deepEqual(t.advancedOptions([t.add(6, 0, 12, 12).id]), {
+    retreat: 0,
+    help: 100,
+    auto: true,
+    point: null,
+  });
+  assert.equal(t.helpRadius(t.add(11, 0, 14, 12)), 7);
+  assert.equal(t.advancedOptions([t.add(1, 0, 16, 12).id]).help, 0);
   s.setAdvancedOptions([tank.id], { retreat: 50, help: 100, auto: false, point: { x: 20, y: 20 } });
   assert.deepEqual(s.advancedOptions([tank.id]), {
     retreat: 50,

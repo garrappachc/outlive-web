@@ -413,7 +413,7 @@ export class Simulation {
       if (e.order?.kind === 'repair') this.repair(e, p);
       if (e.order?.kind === 'gather' && GATHERERS.has(e.type)) this.gather(e, t, p);
       if (e.order?.kind === 'demolish') this.demolishTick(e);
-      if (e.options?.auto && e.autoTarget && !e.hologram) this.autoAbility(e);
+      if ((e.options?.auto ?? true) && e.autoTarget && !e.hologram) this.autoAbility(e);
       // Unit maintenance drifts toward the player's affordable level (native 0x435360).
       if (!BUILDINGS.has(e.type)) {
         if (e.maint < p.maintenance && this.slowCount % 30 === 0) e.maint++;

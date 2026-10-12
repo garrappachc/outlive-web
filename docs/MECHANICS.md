@@ -126,7 +126,8 @@ count with ids at +22; +42 icon; +44 effect value; +48 category (0 building, 1 u
   `cost · efficiency · percent / 100 / time`, whole credits are charged as they accrue, and the
   lab stalls while the player cannot pay. Percent is the player's research investment (+0xdcfe,
   default 100). On completion the next queued or (Auto-Research, 0x508700) next available research
-  starts; the player hears CONST 0x3bc (sound 419).
+  starts; the player hears CONST 0x3bc (sound 419, robots 420) and gets the message
+  "Research Completed: name" (STRING 299).
 - Effects read the record's value: damage `·value >> 8` by projectile (0x4da650: machine guns 56,
   cannons 57, missiles 63, tower 62, Heavy Tank 58, plasma 131, laser 132, Chaos 133, Apocalypse
   120); Fighter fires its first weapon's shot from both slots until Air-Air Guided Missile (43);
@@ -417,7 +418,9 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
     | Ore Processor / Assimilator (17/41) | continuously, anim by richness |
     | Wind Power Plant (22) | rotor anim 4 − min(4, wind/20) |
     | Nuclear (23), Information Center (46), Solar (47) | anim 0 always; Radioactive Generator (48) parts 0/1/2 anims 0/1/2 |
-    | Research Lab (19), Tech Center (44), Intelligence Center (21), Recycle Facility (45) | only while researching / on a mission / recycling (not implemented) |
+    | Research Lab (19) | part 0 (the lightning) anim 0 while a research is set (+0xbd), the research budget is above 0 and it is not paralysed |
+    | Tech Center (44) | part 0 anim 0 unless paralysed; part 1 anim 1 under the Research Lab's condition |
+    | Intelligence Center (21), Recycle Facility (45) | only while on a mission / recycling (not implemented) |
     | Towers and cannons (18/42/43), Transmission Substation (24) | none |
     Dock bits (+0xce, set by 0x4e6470 / 0x4e6990, cleared when the gatherer leaves): `1 << ((x < b.x)·2 + (y < b.y))` of each gatherer loading or unloading there. A paralysed building (+0x85) stops these parts.
     Below three quarters HP (`HP·4/max < 3`) buildings hide broken parts: HQ 0–1, Ore Extractor, Intelligence Center, Nuclear, Substation, Ore Assimilator, cannons, Tech Center and Recycle Facility 0, Basic Factory 1, Mining Facility 2–3, Radioactive Generator 1–2. Parts stay on the damaged grids.
@@ -542,6 +545,30 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
   radius = range·5/100 cells (0 for Builder, Gatherer, Morpher, Marauder; added to the target
   search, 0x406aa0) and +0x71 = level·maxHP/100. Damage below +0x71 orders one retreat (flag
   0x200000, 0x415270). Factories keep the options and pass them to their units.
+  createEntity (0x4d1870) starts every unit at help range 100% (the Vampire 150%, the four
+  workers 0) with the automatic special ability on; produced units take the factory's flag. When the whole selection is workers, the help range buttons and bar (HOT 345–347)
+  are disabled and the bar drawn grey (0x439cb0, 0x4c07e0); both bars print "%d%%".
+- Current order (0x4b2180 → 0x4b2260): when the whole selection carries out the same order, its
+  button draws with the active palette — Stop when idle at its cell, Move while walking (Attack
+  on attack-move), Hold, Attack, Patrol, Escort, Harass, Explore (order 0x17 → HOT 26), Scatter,
+  Retreat and the work orders.
+- Progress (0x4b5aa0 production, 0x4b6070 research → 0x4bf820): name at CONST 0x114, bar in HOT 318
+  (0x4bf6a0: at least one segment, the last only at 100%) and "%d%% done" (STRING 105)
+  right-aligned at CONST 0x10c. Clicking queue slot k (HOT 159 + k) sends order 9: the slot's type
+  cost is refunded, the queue closes up and slot 0's progress is dropped.
+- Laboratory pages: 8 lists the research menus and Auto-Research (HOT 491/492, robots 493/494 with
+  Self-Repair/Demolish), only the Tech Center's own buttons once nothing is left (0x5082e0);
+  15 while researching: Stop Research (327) and Auto-Research (0x50b750). Any new order to the lab
+  clears its research and Auto-Research (cleanup 0x40c550, state 0x32).
+- Communication display (0x431d00 add, 0x434420 slide, 0x4338e0 draw, 0x434ea0 clicks, 0x433770
+  timeout): up to 16 notices, one shown at a time in MAPA_CEL's second grid, sliding from CONST
+  0x1f6 to 0x1fa by CONST 0xb4 px per timer step (sounds CONST 0x3b4 / 0x3b0); a shown notice
+  closes after 150 slow ticks. A completed research without Auto-Research continuing adds kind 1:
+  STRING 299 title, "STRING 307 \x03name\x03 STRING 308. STRING 309 \x03suggestion\x03help" (or
+  STRING 306 when chooseAutoResearch finds nothing), wrapped to five justified lines of CONST
+  0x214 px, with Accept (353, command 0x6c: start it), Always Accept (354, 0x6d: start it and turn
+  Auto-Research on), Zoom (355: select the lab) and Close (356). The first two are disabled
+  without a suggestion; starting a research at the lab withdraws its notices (0x4335e0).
 
 ## Still open
 

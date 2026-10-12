@@ -1,6 +1,18 @@
 // Construction, production, mining, refining, repair and unit upkeep.
 // Methods of Simulation (mixed into its prototype in simulation.mjs).
-import { BUILDINGS, FACTORIES, BUILD_LIST, DEPOTS, EXTRACTORS, PROCESSORS, MINE, SCRAPS, distance, ORE_DIVISOR, REFINE_DIVISOR } from './rules.mjs';
+import {
+  BUILDINGS,
+  FACTORIES,
+  BUILD_LIST,
+  DEPOTS,
+  EXTRACTORS,
+  PROCESSORS,
+  MINE,
+  SCRAPS,
+  distance,
+  ORE_DIVISOR,
+  REFINE_DIVISOR,
+} from './rules.mjs';
 
 // Docking facings: backwards onto extractors (0x55eaf4) and depots (0x55eb08) by
 // (x < target)·2 + (y < target); front towards scraps by column·4 + row (0x55eaf8).
@@ -169,11 +181,13 @@ export const economy = {
     f.queue.push({ type, progress: 0, cost: t.cost });
     return true;
   },
-  cancel(factoryId) {
+  // Order 9 (0x40d140, queue HOT 159–164): the slot's type cost is refunded and the queue
+  // closes up; cancelling slot 0 drops the work done on it.
+  cancel(factoryId, slot, owner = this.player) {
     const f = this.entity(factoryId);
-    if (f?.owner !== this.player) return;
-    const item = f.queue.pop();
-    if (item) this.players[this.player].credits += item.cost;
+    if (f?.owner !== owner) return;
+    const [item] = f.queue.splice(slot ?? f.queue.length - 1, 1);
+    if (item) this.players[owner].credits += this.types.get(item.type).cost;
   },
   // Native 0x4e0900: progress += maxHP·efficiency/buildTicks; done after buildTicks slow ticks at full power.
   manufacture(e, t, p) {
@@ -200,7 +214,10 @@ export const economy = {
   },
   // Native 0x4ee180: oreRate·efficiency/256 ore per slow tick; 40 ore = 1 credit.
   refine(e, t, p) {
-    const ore = Math.min(e.stock, Math.floor((t.oreRate * this.oreFactor(e) * this.efficiency(e)) / 256)),
+    const ore = Math.min(
+        e.stock,
+        Math.floor((t.oreRate * this.oreFactor(e) * this.efficiency(e)) / 256),
+      ),
       total = (e.refineCarry || 0) + ore;
     e.stock -= ore;
     p.credits += Math.floor(total / REFINE_DIVISOR);

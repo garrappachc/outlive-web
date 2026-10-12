@@ -4,13 +4,30 @@ import { BUILDINGS } from './rules.mjs';
 
 // Native table 0x5604c4: the research that unlocks each type (−1: always available).
 export const TYPE_RESEARCH = [
-  14, 15, 16, 18, 20, 19, 22, 24, 17, 21, 23, 35, 1, 5, 6, 8, 9, 10, 7, 2, 4, 3, 12, 13, 11, 94,
-  96, 98, 99, 101, 103, 95, 97, 100, 102, 104, 81, 85, 86, 89, 90, 91, 87, 88, 82, 84, 83, 92, 93,
+  14, 15, 16, 18, 20, 19, 22, 24, 17, 21, 23, 35, 1, 5, 6, 8, 9, 10, 7, 2, 4, 3, 12, 13, 11, 94, 96,
+  98, 99, 101, 103, 95, 97, 100, 102, 104, 81, 85, 86, 89, 90, 91, 87, 88, 82, 84, 83, 92, 93,
 ];
 // Damage ×value/256 by projectile type (0x4da650).
 const DAMAGE = {
-  64: 56, 163: 56, 202: 56, 203: 56, 66: 57, 68: 57, 70: 63, 74: 63, 104: 63, 106: 63, 76: 62,
-  81: 58, 128: 131, 132: 131, 138: 131, 130: 132, 165: 132, 151: 133, 168: 120,
+  64: 56,
+  163: 56,
+  202: 56,
+  203: 56,
+  66: 57,
+  68: 57,
+  70: 63,
+  74: 63,
+  104: 63,
+  106: 63,
+  76: 62,
+  81: 58,
+  128: 131,
+  132: 131,
+  138: 131,
+  130: 132,
+  165: 132,
+  151: 133,
+  168: 120,
 };
 // +value for the record's listed types: armor 0x415270, range 0x4da650, MOVE speed index
 // 0x4c7930, power supply 0x4d4180.
@@ -21,12 +38,7 @@ const BONUS = {
   power: [50, 51, 52, 128, 129, 130],
 };
 // Ore rate ×value/16, the first researched tier of each group wins (0x4ee180 / 0x4edbb0).
-const ORE = [
-  [48, 47],
-  [49],
-  [126, 125],
-  [127],
-];
+const ORE = [[48, 47], [49], [126, 125], [127]];
 const CANNON_REPETITION = 123,
   AIR_AIR_MISSILE = 43,
   FIGHTER = 10,
@@ -36,8 +48,7 @@ const CANNON_REPETITION = 123,
 export const research = {
   initResearch(records) {
     this.researchInfo = new Map(records.map(r => [r.id, r]));
-    for (const p of this.players)
-      p.research ??= records.filter(r => r.researched).map(r => r.id);
+    for (const p of this.players) p.research ??= records.filter(r => r.researched).map(r => r.id);
   },
   researched(owner, id) {
     return !this.researchInfo || !!this.players[owner]?.research?.includes(id);
@@ -71,15 +82,20 @@ export const research = {
   startResearch(buildingId, id, owner = this.player) {
     const e = this.entity(buildingId),
       r = this.researchInfo?.get(id);
-    if (!e || e.owner !== owner || !r || !this.researchSite(r, e.type)) return 'Cannot research here.';
+    if (!e || e.owner !== owner || !r || !this.researchSite(r, e.type))
+      return 'Cannot research here.';
     if (e.researching) return 'Already researching.';
     if (!this.researchable(owner, id)) return 'Research unavailable.';
     e.researching = { id };
     return true;
   },
+  // Stop Research (HOT 327, order 0x22): the new order's cleanup (0x40c550, state 0x32) also
+  // turns Auto-Research off.
   stopResearch(buildingId, owner = this.player) {
     const e = this.entity(buildingId);
-    if (e?.owner === owner) e.researching = null;
+    if (e?.owner !== owner) return;
+    e.researching = null;
+    e.autoResearch = false;
   },
   // Native 0x4ef6c0 (5 Hz): progress cost·efficiency·percent/time per tick, paid in whole
   // credits as it accrues; stalls while the player cannot pay. Progress is kept per player and
@@ -98,16 +114,25 @@ export const research = {
     if (next < r.cost) return;
     p.research.push(r.id);
     e.researching = null;
+    // Auto-Research takes the next one; otherwise, or when nothing is left, it switches off and
+    // the player gets the communication display with the scientist's suggestion (0x431d00).
+    const following = e.autoResearch ? this.suggestResearch(e) : 0;
+    if (following) this.startResearch(e.id, following, e.owner);
+    else e.autoResearch = false;
     if (e.owner === this.player) {
-      this.notify(`${r.name} researched.`);
-      this.sound(419);
+      this.notify(`Research Completed: ${r.name}`);
+      this.sound(this.type(e).faction ? 420 : 419); // CONST 0x3bc
+      if (!following)
+        (this.notices ??= []).push({ lab: e.id, research: r.id, suggest: this.suggestResearch(e) });
     }
-    if (e.autoResearch) this.autoResearch(e);
   },
   // Native 0x508700 (Auto-Research): the building takes the next research it can start.
+  suggestResearch(e) {
+    return this.researchOptions(e).find(r => this.researchable(e.owner, r.id))?.id ?? 0;
+  },
   autoResearch(e) {
-    const next = this.researchOptions(e).find(r => this.researchable(e.owner, r.id));
-    if (next) this.startResearch(e.id, next.id, e.owner);
+    const next = this.suggestResearch(e);
+    if (next) this.startResearch(e.id, next, e.owner);
   },
   researchPaid(owner, id) {
     return this.players[owner]?.researchPaid?.[id] ?? 0;

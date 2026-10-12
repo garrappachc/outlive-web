@@ -66,6 +66,7 @@ for (const side of ['HUM', 'ROB'])
       byName.get(`[SIMBOLO_${side}_640]`),
       byName.get(`[FONT_${side}_640]`),
       byName.get(`[CONST_${side}_640]`),
+      byName.get(`[MAPA_CEL_${side}_640]`),
     ),
   );
 
@@ -90,6 +91,7 @@ for (const side of ['HUM', 'ROB']) {
       byName.get(`[SIMBOLO_${side}_640]`),
       byName.get(`[FONT_${side}_640]`),
       byName.get(`[CONST_${side}_640]`),
+      byName.get(`[MAPA_CEL_${side}_640]`),
     ),
     gi = parseInterface(byName.get(`[GRAPH_INT_${side}_640]`));
   for (const [type, icon] of Object.entries(hud.symbols.types)) {

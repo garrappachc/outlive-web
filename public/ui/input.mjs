@@ -3,7 +3,16 @@ import { BUILDINGS, BUILDERS, GATHERERS } from '../simulation.mjs';
 import { $, game } from './state.mjs';
 import { canvas } from './canvas.mjs';
 import { outline } from './sprites.mjs';
-import { toWorld, cellAt, screenOf, centerBase, zoom, hudState, minimapCell, markOrderTarget } from './view.mjs';
+import {
+  toWorld,
+  cellAt,
+  screenOf,
+  centerBase,
+  zoom,
+  hudState,
+  minimapCell,
+  markOrderTarget,
+} from './view.mjs';
 import { setSetting } from './settings.mjs';
 import { notify } from './feedback.mjs';
 import { click, voice } from './audio.mjs';
@@ -106,7 +115,9 @@ function command(x, y, explicit = null) {
   }
   if (explicit === 'load') {
     const target = hitTest(x, y),
-      result = target ? game.sim.loadUnits(game.selected[0], [target.id]) : 'Choose a unit to load.';
+      result = target
+        ? game.sim.loadUnits(game.selected[0], [target.id])
+        : 'Choose a unit to load.';
     if (result !== true) notify(result);
     game.action = null;
     return updateUI();
@@ -154,7 +165,8 @@ function command(x, y, explicit = null) {
   if (kind === 'gather') ids = own.filter(e => GATHERERS.has(e.type)).map(e => e.id);
   game.sim.issue(ids, kind, target || cell);
   // 0x447500 → 0x42c210 case 1: an order aimed at a unit blinks that unit's minimap dot dimmed.
-  if (target && !(game.selected.length === 1 && game.selected[0] === target.id)) markOrderTarget(target.id);
+  if (target && !(game.selected.length === 1 && game.selected[0] === target.id))
+    markOrderTarget(target.id);
   game.action = null;
   voice(kind === 'attack' || kind === 'attackMove' ? 'attack' : 'order');
   updateUI();
@@ -279,6 +291,22 @@ function runHud(r) {
     if (e.autoResearch && !e.researching) game.sim.autoResearch(e);
   }
   if (r.stopResearch && e) game.sim.stopResearch(e.id);
+  // Queue slot click: order 9 cancels that slot with a refund (blocked while paralysed).
+  if ('cancelQueue' in r && e && !game.sim.locked(e)) game.sim.cancel(e.id, r.cancelQueue);
+  if (r.notice) {
+    // Communication display (0x434ea0): Accept / Always Accept start the suggested research
+    // (commands 0x6c / 0x6d, the latter with Auto-Research); Zoom selects the laboratory.
+    const lab = game.sim.entity(r.lab);
+    if (lab?.owner === game.sim.player && ['accept', 'always'].includes(r.notice)) {
+      if (!lab.researching) game.sim.startResearch(lab.id, r.research);
+      if (r.notice === 'always') lab.autoResearch = true;
+    }
+    if (lab?.owner === game.sim.player && r.notice === 'zoom') {
+      game.selected = [lab.id];
+      game.hudMode = null;
+      game.hudMenu = null;
+    }
+  }
   if ('buy' in r && e) {
     const result = game.sim.buy(e.id, r.buy);
     if (result !== true) notify(result);
@@ -293,7 +321,8 @@ function runHud(r) {
   if (r.corrosiveGas)
     for (const id of game.selected) if (game.sim.entity(id)?.type === 11) game.sim.corrosiveGas(id);
   if (r.forceField)
-    for (const id of game.selected) if ([33, 34, 35].includes(game.sim.entity(id)?.type)) game.sim.toggleForceField(id);
+    for (const id of game.selected)
+      if ([33, 34, 35].includes(game.sim.entity(id)?.type)) game.sim.toggleForceField(id);
   if (r.nova)
     for (const id of game.selected) if (game.sim.entity(id)?.type === 27) game.sim.nova(id);
   if (r.selfRepair && e) game.sim.toggleSelfRepair(e.id);
@@ -383,9 +412,12 @@ export function initInput() {
     const r = canvas.getBoundingClientRect();
     game.pointer = { x: e.clientX - r.left, y: e.clientY - r.top };
     game.hud?.move(game.pointer.x, game.pointer.y);
-    game.hovered = game.hud?.inside(game.pointer.x, game.pointer.y) ? null : hitTest(game.pointer.x, game.pointer.y)?.id;
+    game.hovered = game.hud?.inside(game.pointer.x, game.pointer.y)
+      ? null
+      : hitTest(game.pointer.x, game.pointer.y)?.id;
     if (game.drag) {
-      if (Math.hypot(game.pointer.x - game.drag.x, game.pointer.y - game.drag.y) > 5) game.drag.moved = true;
+      if (Math.hypot(game.pointer.x - game.drag.x, game.pointer.y - game.drag.y) > 5)
+        game.drag.moved = true;
       if (game.drag.button === 1) {
         game.camera.x -= (game.pointer.x - game.drag.lastX) / game.camera.zoom;
         game.camera.y -= (game.pointer.y - game.drag.lastY) / game.camera.zoom;
@@ -401,7 +433,12 @@ export function initInput() {
     }
     if (game.placement) {
       const p = cellAt(game.pointer.x, game.pointer.y),
-        result = game.sim.build(game.placement.builder, game.placement.type, Math.round(p.x), Math.round(p.y));
+        result = game.sim.build(
+          game.placement.builder,
+          game.placement.type,
+          Math.round(p.x),
+          Math.round(p.y),
+        );
       if (typeof result === 'string') notify(result);
       else {
         notify(`${game.sim.types.get(game.placement.type).name}: construction started.`);

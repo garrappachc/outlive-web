@@ -97,3 +97,5 @@ export function voice(kind) {
 }
 // HUD buttons click with CONST 0x3a4 (native command handler 0x44db60).
 export const click = () => play(0, volume.voices);
+// Interface sounds the HUD plays by CONST id (playVoice 0x501f40).
+export const uiSound = id => play(id, volume.voices);

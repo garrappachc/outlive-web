@@ -5,6 +5,13 @@
 import { BUILDINGS, BUILD_LIST, distance } from './rules.mjs';
 
 export const RECYCLE_FACILITY = 45;
+// createEntity 0x4d1870 turns the automatic special ability on (flag 0x100000) for every
+// entity; factories pass their own flag to the units they make (0x4e0900).
+// Help range (+0x75) set by createEntity 0x4d1870: 100%, the Vampire 150%, none for Builders,
+// Gatherers, Morphers and Marauders (they also get the Advanced Options bar disabled, 0x439cb0).
+export const NO_HELP = new Set([0, 1, 25, 31]);
+const VAMPIRE = 11,
+  helpDefault = type => (NO_HELP.has(type) ? 0 : type === VAMPIRE ? 150 : 100);
 
 export const orders = {
   hpStep(e) {
@@ -80,8 +87,14 @@ export const orders = {
         // 8 instead of the Recycle Facility's 12 (0x4ee180).
         if (u.hp >= u.maxHp) u.order = null;
         else {
-          const faster = this.researchInfo && this.researched(f.owner, 122) ? 16 / this.researchInfo.get(122).value : 1,
-            cheaper = this.researchInfo && this.researched(f.owner, 121) ? this.researchInfo.get(121).value / 12 : 1;
+          const faster =
+              this.researchInfo && this.researched(f.owner, 122)
+                ? 16 / this.researchInfo.get(122).value
+                : 1,
+            cheaper =
+              this.researchInfo && this.researched(f.owner, 121)
+                ? this.researchInfo.get(121).value / 12
+                : 1;
           this.restore(u, p, faster, cheaper);
         }
       }
@@ -109,13 +122,17 @@ export const orders = {
   // range to 25, the automatic ability when most have it.
   advancedOptions(ids) {
     const all = ids.map(id => this.entity(id)).filter(Boolean),
-      avg = key => all.reduce((sum, e) => sum + (e.options?.[key] ?? 0), 0) / (all.length || 1),
+      avg = key =>
+        all.reduce(
+          (sum, e) => sum + (e.options?.[key] ?? (key === 'help' ? helpDefault(e.type) : 0)),
+          0,
+        ) / (all.length || 1),
       retreat = Math.floor(avg('retreat')) + 2,
       help = Math.floor(avg('help')) + 12;
     return {
       retreat: retreat - (retreat % 5),
       help: help - (help % 25),
-      auto: all.filter(e => e.options?.auto).length * 2 > all.length,
+      auto: all.filter(e => e.options?.auto ?? true).length * 2 > all.length,
       point: all[0]?.options?.point ?? null,
     };
   },
@@ -123,12 +140,19 @@ export const orders = {
   setAdvancedOptions(ids, o, owner = this.player) {
     for (const id of ids) {
       const e = this.entity(id);
-      if (e?.owner === owner) e.options = { ...o, point: o.point && { ...o.point } };
+      if (e?.owner === owner)
+        e.options = {
+          ...o,
+          help: NO_HELP.has(e.type) ? 0 : o.help,
+          point: o.point && { ...o.point },
+        };
     }
   },
   // +0x70: help radius in cells (range · 5 / 100); none for Builders, Gatherers, Morphers, Marauders.
   helpRadius(e) {
-    return [0, 1, 25, 31].includes(e.type) ? 0 : Math.floor(((e.options?.help ?? 0) * 5) / 100);
+    return NO_HELP.has(e.type)
+      ? 0
+      : Math.floor(((e.options?.help ?? helpDefault(e.type)) * 5) / 100);
   },
   // 0x415270 (damage): below +0x71 = retreat level · max HP / 100 a unit retreats once (flag 0x200000).
   checkRetreat(e) {

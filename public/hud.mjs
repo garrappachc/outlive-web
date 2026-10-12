@@ -1,6 +1,7 @@
 // Original in-game interface, drawn from GRAPH_INT tiles/sprites with the
 // HOT (hotspots), SIMBOLO (icons) and FONT layouts (tools/interface-images.mjs).
 import { maintained } from './sim/rules.mjs';
+import { NO_HELP } from './sim/orders.mjs';
 
 const FRAME_W = 640,
   FRAME_H = 480;
@@ -133,6 +134,23 @@ function ready(sim, id, own, on) {
   if (id === 113) return (e.cloneCharge ?? 0) >= 100 * 65536;
   if (id === 145 || id === 151) return !!sim.enemyIcbm(sim.player);
   return true;
+}
+// The button of the order the whole selection is carrying out draws with the active palette
+// (0x4b2180 → 0x4b2260): idle units light Stop, moving ones Move.
+const ORDER_HOT = {
+  move: 17,
+  hold: 19,
+  attack: 20,
+  attackMove: 20,
+  patrol: 21,
+  escort: 24,
+  harass: 25,
+  explore: 26,
+};
+function currentOrder(own) {
+  const of = u => (u.order ? (ORDER_HOT[u.order.kind] ?? null) : u.path?.length ? 17 : 18),
+    hot = of(own[0]);
+  return own.every(u => of(u) === hot) ? hot : null;
 }
 // Builder / Morpher menus (help 20–21, 66–67).
 export const BUILDING_GROUPS = {
@@ -359,7 +377,7 @@ const GREY = [112, 108, 88],
   WHITE = [255, 255, 255],
   YELLOW = [255, 255, 0];
 // "On" toggles always draw with the active palette (0x4b1a80).
-const ALWAYS_ACTIVE = new Set([51, 58, 63, 92, 97, 98, 107, 110, 127, 138]);
+const ALWAYS_ACTIVE = new Set([51, 58, 63, 92, 97, 98, 107, 110, 127, 138, 492, 494]);
 // Ability tooltips set at runtime from STRING (0x5061f0); toggles show their status.
 const TIPS = {
   33: 483,
@@ -534,7 +552,7 @@ const fromStep = (name, k, steps) =>
       ? Math.round((k * 100) / (steps - 1))
       : k;
 
-export function createHud({ manifest, load, researchButtons = {} }) {
+export function createHud({ manifest, load, researchButtons = {}, sound = () => {} }) {
   const sides = {};
   let side = 'hum',
     strings = [],
@@ -551,6 +569,7 @@ export function createHud({ manifest, load, researchButtons = {} }) {
     tip = { hot: null, since: 0, shown: false, left: 0 },
     budget = { open: false, y: null, at: 0 },
     menu = { page: 0, next: 0, top: null, at: 0, row: 0 },
+    comm = { sim: null, queue: [], state: 0, y: 0, at: 0, shownAt: 0 },
     minimized = false,
     buffer = null;
   const groupsOf = s => manifest.interfaces[`GRAPH_INT_${s.toUpperCase()}_640`].groups;
@@ -697,9 +716,14 @@ export function createHud({ manifest, load, researchButtons = {} }) {
       add(hot(343), { option: ['retreat', -5] });
       add(hot(344), { option: ['retreat'] }, null, { bar: [o.retreat, 101, 273, 0x31c] });
       add(hot(342), { option: ['retreat', 5] });
-      add(hot(346), { option: ['help', -25] });
-      add(hot(347), { option: ['help'] }, null, { bar: [o.help, 201, 274, 0x324] });
-      add(hot(345), { option: ['help', 25] });
+      // Help range is disabled when every unit is a Builder, Gatherer, Morpher or Marauder (0x439cb0).
+      const noHelp = own.every(u => NO_HELP.has(u.type));
+      add(hot(346), { option: ['help', -25] }, undefined, { disabled: noHelp });
+      add(hot(347), { option: ['help'] }, null, {
+        bar: [o.help, 201, 274, 0x324],
+        disabled: noHelp,
+      });
+      add(hot(345), { option: ['help', 25] }, undefined, { disabled: noHelp });
       // Holograms have no automatic special ability (0x15c removed).
       if (!own.every(u => u.hologram))
         add(hot(348), { option: ['auto'] }, undefined, { active: o.auto });
@@ -777,20 +801,38 @@ export function createHud({ manifest, load, researchButtons = {} }) {
         add(hot(495), { menu: null });
         return list;
       }
-      for (const [i, group] of Object.entries(RESEARCH_MENUS[side]))
-        add(hot(Number(i)), { menu: `research:${group}` });
-      add(hot(440), { menu: 'research:' });
-      add(hot(491), { autoResearch: true }, undefined, { active: e.autoResearch });
-      if (e.researching) add(hot(327), { stopResearch: true });
-      if (e.type === 44) {
-        add(hot(e.selfRepair ? 110 : 109), { selfRepair: true }, undefined, {
-          active: e.selfRepair,
-        });
-        add(hot(111), { demolish: true });
+      // Page 8 (0x50ae90): the research menus and Auto-Research (HOT 491/492, robots 493/494);
+      // nothing but the Tech Center's own buttons once the race has nothing left to research.
+      // Page 15 while researching (0x50b750): Stop Research and Auto-Research.
+      const auto = () =>
+          add(hot((e.type === 44 ? 493 : 491) + (e.autoResearch ? 1 : 0)), { autoResearch: true }),
+        techCenter = () => {
+          if (e.type !== 44) return;
+          add(hot(e.selfRepair ? 110 : 109), { selfRepair: true }, undefined, {
+            active: e.selfRepair,
+          });
+          add(hot(111), { demolish: true });
+        };
+      if (e.researching) {
+        techCenter();
+        add(hot(327), { stopResearch: true });
+        auto();
+        return list;
       }
+      const left = [...sim.researchInfo.values()].some(
+        r => r.faction === t.faction && r.available && !sim.researched(sim.player, r.id),
+      );
+      if (left) {
+        for (const [i, group] of Object.entries(RESEARCH_MENUS[side]))
+          add(hot(Number(i)), { menu: `research:${group}` });
+        add(hot(440), { menu: 'research:' });
+        auto();
+      }
+      techCenter();
       return list;
     }
     // Page 0: the type's INFOTIPO list, intersected over a mixed selection (0x43a000).
+    const current = currentOrder(own);
     for (const id of panelIds(sim, own)) {
       const on = TOGGLES[id],
         flag = on !== undefined && toggled(id, own),
@@ -802,6 +844,7 @@ export function createHud({ manifest, load, researchButtons = {} }) {
       add(hot(shown), run, undefined, {
         cost: made !== undefined ? sim.types.get(made).cost : undefined,
         active: flag,
+        current: shown === current,
         disabled: g.disabled || !ready(sim, id, own, flag),
       });
     }
@@ -923,20 +966,36 @@ export function createHud({ manifest, load, researchButtons = {} }) {
     statSlots(sim, e, building).forEach((s, k) =>
       drawSlot(ctx, k, sides[side].symbols.stats[s.icon], s.value, s.tip),
     );
-    // Production queue (HOT 159–164) or cargo (HOT 165–170): the types' small icons.
-    const queue = e.queue?.length ? e.queue : null,
-      items = queue
-        ? queue.map(q => q.type)
-        : (e.passengers ?? []).map(id => sim.entities.find(c => c.id === id)?.type);
+    const own = e.owner === sim.player,
+      queue = own && e.queue?.length ? e.queue : null;
+    // What is being made or researched (0x4b5aa0 / 0x4b6070 → 0x4bf820): its name at CONST
+    // 0x114, the bar in HOT 318 and "N% done" right-aligned at CONST 0x10c, never below 1%.
+    const making = queue
+      ? [sim.types.get(queue[0].type).name, queue[0].progress]
+      : own && e.researching && sim.researchInfo
+        ? [
+            sim.researchInfo.get(e.researching.id).name,
+            Math.floor(sim.researchPaid(e.owner, e.researching.id)) /
+              sim.researchInfo.get(e.researching.id).cost,
+          ]
+        : null;
+    if (making) {
+      const pct = Math.max(1, Math.floor(making[1] * 100));
+      text(ctx, making[0], L(0x114), L(0x116));
+      drawBar(ctx, hot(318), pct, 101, { capped: true, first: true });
+      text(ctx, `${pct}% ${strings[105]}`, L(0x10c), L(0x10e), 0, 'right');
+    }
+    // Production queue (HOT 159–164, a click cancels that slot, 0x4bfa90) or cargo (HOT 165–170).
+    const items = queue
+      ? queue.map(q => q.type)
+      : (e.passengers ?? []).map(id => sim.entities.find(c => c.id === id)?.type);
     items.slice(0, 6).forEach((type, k) => {
       const h = hot((queue ? 159 : 165) + k),
         name = sim.types.get(type)?.name ?? '';
       drawTile(ctx, h.tiles[0], h.x, h.y);
       drawSprite(ctx, sides[side].symbols.small[type], h.x, h.y);
-      hotspots.push({
-        h,
-        text: queue && k === 0 ? `${name} (${Math.floor(queue[0].progress * 100)}%)` : name,
-      });
+      if (queue) buttons.push({ h, run: { cancelQueue: k }, tip: name, drawn: true });
+      else hotspots.push({ h, text: name });
     });
   }
   // Tooltip box (0x53f380 / 0x53f480): font 0 lines split at \x02, 3 px padding, white border on
@@ -996,16 +1055,23 @@ export function createHud({ manifest, load, researchButtons = {} }) {
   }
   // Segmented bar (0x5272c0): 4 px segments every 6 px inside the HOT, red→yellow (robots
   // blue→cyan); segments past value / steps are drawn at a quarter of their brightness.
-  // capped: the Advanced Options variant (0x4c0e00) lights the last segment only at the maximum.
-  function drawBar(ctx, h, value, steps, capped = false) {
+  // capped: the Advanced Options (0x4c0e00) and progress (0x4bf6a0) variants light the last
+  // segment only at the maximum; the progress bar always lights the first; grey: a disabled bar.
+  function drawBar(ctx, h, value, steps, { capped = false, first = false, grey = false } = {}) {
     const seg = ((h.h - 2) / 3) | 0,
       pitch = seg + (seg >> 1),
       n = (h.w / pitch) | 0;
     let lit = Math.floor((n * value + (steps >> 1)) / (steps - 1));
+    if (first) lit = Math.max(1, lit);
     if (capped && lit >= n && value < steps - 1) lit = n - 1;
     for (let i = 0; i < n; i++) {
       const f = n > 1 ? i / (n - 1) : 1,
-        rgb = side === 'rob' ? [0, Math.round(f * 242), 247] : [255, 130 + Math.round(f * 125), 0],
+        g = 128 + Math.floor((i * 127) / Math.max(1, n - 1)),
+        rgb = grey
+          ? [g, g, g]
+          : side === 'rob'
+            ? [0, Math.round(f * 242), 247]
+            : [255, 130 + Math.round(f * 125), 0],
         c = i < lit ? rgb : rgb.map(v => v >> 2);
       ctx.fillStyle = `rgb(${c})`;
       ctx.fillRect(h.x + (seg >> 1) + i * pitch, h.y + 2, seg, h.h - 4);
@@ -1237,12 +1303,143 @@ export function createHud({ manifest, load, researchButtons = {} }) {
         );
       });
   }
+  // Communication display (queue 0x431d00, slide 0x434420, draw 0x4338e0, clicks 0x434ea0): up to
+  // 16 notices, shown one at a time in the MAPA_CEL box that drops from the top of the screen
+  // by CONST 0xb4 px per 1/120 s to CONST 0x1fa, with sounds CONST 0x3b4 / 0x3b0. Shown, it
+  // closes itself after 150 slow ticks (0x433770). Only research notices exist so far: the
+  // icon, title STRING 299 and the scientist's suggestion with HOT 353–356.
+  const commShift = () => comm.y - L(0x1f6) - top;
+  const commHot = i => ({ ...hot(i), y: hot(i).y + commShift() });
+  function closeComm() {
+    if (comm.state !== 3) return;
+    comm.state = 5;
+    comm.at = performance.now() / 1000;
+    sound(L(0x3b0));
+  }
+  function stepComm(sim) {
+    if (comm.sim !== sim) Object.assign(comm, { sim, queue: [], state: 0 });
+    for (const n of sim.notices?.splice(0) ?? []) if (comm.queue.length < 16) comm.queue.push(n);
+    // Starting a research at the lab withdraws its notices (order 0x21 → 0x4335e0).
+    comm.queue = comm.queue.filter(
+      (n, k) => (k === 0 && comm.state) || !sim.entity(n.lab)?.researching,
+    );
+    if (
+      comm.state === 3 &&
+      (sim.entity(comm.queue[0].lab)?.researching || sim.time - comm.shownAt >= 30)
+    )
+      closeComm();
+    const now = performance.now() / 1000;
+    if (!comm.state && comm.queue.length) {
+      Object.assign(comm, { state: 2, y: L(0x1f6), at: now });
+      sound(L(0x3b4));
+    }
+    if (comm.state !== 2 && comm.state !== 5) return;
+    const step = Math.floor((now - comm.at) * 120) * L(0xb4);
+    if (step <= 0) return;
+    comm.at = now;
+    if (comm.state === 2) {
+      comm.y = Math.min(L(0x1fa), comm.y + step);
+      if (comm.y === L(0x1fa)) Object.assign(comm, { state: 3, shownAt: sim.time });
+    } else {
+      comm.y = Math.max(L(0x1f6), comm.y - step);
+      if (comm.y === L(0x1f6)) {
+        comm.state = 0;
+        comm.queue.shift();
+      }
+    }
+  }
+  // "The research \x03Name\x03 has been completed. I suggest that you research \x03Next\x03. The…"
+  // (0x431280), wrapped into at most five lines of CONST 0x214 px (0x431a70); \x03 highlights.
+  function commLines(sim, n) {
+    if (n.lines) return n.lines;
+    const name = id => sim.researchInfo.get(id).name,
+      next = n.suggest && sim.researchInfo.get(n.suggest),
+      raw = next
+        ? `${strings[307]} \x03${name(n.research)}\x03 ${strings[308]}. ${strings[309]} \x03${next.name}\x03${next.help ?? ''}`
+        : `${strings[307]} \x03${name(n.research)}\x03 ${strings[308]}. ${strings[306]}`,
+      lit = raw.replace(/\x03([^\x03]*)\x03/g, (_, m) =>
+        [...m].map(c => (c === ' ' ? c : `\x01${c}`)).join(''),
+      ),
+      lines = [];
+    for (const word of lit.split(/[ \n\t\r]+/).filter(Boolean)) {
+      const line = lines.at(-1);
+      if (line !== undefined && textWidth(line) + textWidth(' ') + textWidth(word) < L(0x214))
+        lines[lines.length - 1] = `${line} ${word}`;
+      else if (lines.length < 5) lines.push(word);
+      else break;
+    }
+    return (n.lines = lines);
+  }
+  // Every line but the last is justified (0x536710): the spare width is spread over the gaps,
+  // carrying the fractions.
+  function justify(ctx, line, x, y) {
+    const words = line.split(' '),
+      gap =
+        (L(0x214) + 1 - words.reduce((w, s) => w + textWidth(s), 0)) /
+        Math.max(1, words.length - 1);
+    let acc = 0;
+    for (const word of words) {
+      text(ctx, word, x, y);
+      acc += gap;
+      x += textWidth(word) + Math.trunc(acc);
+      acc -= Math.trunc(acc);
+    }
+  }
+  function drawComm(ctx, state) {
+    stepComm(state.sim);
+    if (!comm.state) return;
+    const n = comm.queue[0],
+      d = commShift(),
+      lab = state.sim.entity(n.lab),
+      robot = (lab ? state.sim.type(lab).faction : state.faction) === 1;
+    sides[side].commBox.forEach((col, c) =>
+      col.forEach((id, r) => drawTile(ctx, id, c * 48, comm.y - L(0x1fe) - top + r * 24)),
+    );
+    // Notice icon: CONST 0x228 − 0x34 + kind 0x35, robots 0x13 further (0x4338e0).
+    drawTile(ctx, L(0x228) + 1 + (robot ? 0x13 : 0), L(0x220), L(0x222) + d);
+    text(ctx, strings[299], L(0x204), L(0x200) + d, 2, 'center');
+    const lines = commLines(state.sim, n),
+      lh = sides[side].fonts[0].line;
+    lines.forEach((line, k) =>
+      k < lines.length - 1
+        ? justify(ctx, line, L(0x210), L(0x212) + d + k * lh)
+        : text(ctx, line, L(0x210), L(0x212) + d + k * lh),
+    );
+    for (const i of [353, 354, 355, 356]) {
+      const h = commHot(i),
+        off = i < 355 && !n.suggest,
+        st = off ? 3 : comm.state === 3 && pointer && within(pointer, h) ? 1 : 0;
+      drawTile(ctx, h.tiles[st], h.x, h.y);
+      // Accept / Always Accept take the laboratory's race variant of their icon.
+      const icon = sides[side].symbols.commands[i] + (robot && (i === 354 || i === 355) ? 1 : 0);
+      drawSprite(ctx, icon, h.x + 1, h.y + 1, tint(st));
+      if (comm.state === 3) hotspots.push({ h, text: tipOf(h) });
+    }
+  }
+  const inComm = p =>
+    comm.state &&
+    p.x >= 0 &&
+    p.y < comm.y - L(0x1fe) - top + (sides[side].commBox[Math.floor(p.x / 48)]?.length ?? 0) * 24;
+  function commClick(p) {
+    if (!inComm(p)) return null;
+    if (comm.state !== 3) return {};
+    const n = comm.queue[0],
+      i = [353, 354, 355, 356].find(k => within(p, commHot(k)));
+    if (!i || (i < 355 && !n.suggest)) return i ? null : {};
+    closeComm();
+    return {
+      notice: { 353: 'accept', 354: 'always', 355: 'zoom', 356: 'close' }[i],
+      lab: n.lab,
+      research: n.suggest,
+    };
+  }
   function drawFrameUnits(ctx, state) {
     buttons = layout(state);
     hotspots = [];
     drawCredits(ctx, state);
     ctx.translate(left, top);
     drawMessages(ctx, state.messages);
+    drawComm(ctx, state);
     // Minimize Interface (0x45bd80) hides the whole console; only Maximize (HOT 174) stays.
     if (minimized) {
       const h = hot(174);
@@ -1308,10 +1505,11 @@ export function createHud({ manifest, load, researchButtons = {} }) {
     for (const b of buttons) {
       if (b.bar) {
         // Advanced Options bars (0x4c0e00): label and value above, lit up to value / max.
+        // Both values print "%d%%"; a disabled help bar draws grey (0x4c07e0).
         const [value, max, label, at] = b.bar;
         text(ctx, strings[label], L(at), L(at + 2));
-        text(ctx, b.h.i === 344 ? `${value}%` : String(value), L(at + 4), L(at + 6), 0, 'right');
-        drawBar(ctx, b.h, value, max, true);
+        text(ctx, `${value}%`, L(at + 4), L(at + 6), 0, 'right');
+        drawBar(ctx, b.h, value, max, { capped: true, grey: b.disabled });
         continue;
       }
       if (b.label !== undefined) {
@@ -1322,6 +1520,7 @@ export function createHud({ manifest, load, researchButtons = {} }) {
           text(ctx, b.label, b.h.x + 2, b.h.y + 2, 0, 'left', hover === b ? TINTS[side][1] : WHITE);
         continue;
       }
+      if (b.drawn) continue;
       const active = b.active || (state.action && b.run.order === state.action),
         s = b.disabled ? 3 : active ? 2 : hover === b ? 1 : 0;
       drawTile(ctx, b.h.tiles[s], b.h.x, b.h.y);
@@ -1331,7 +1530,7 @@ export function createHud({ manifest, load, researchButtons = {} }) {
           b.icon,
           b.h.x + 1,
           b.h.y + 1,
-          tint(s !== 3 && ALWAYS_ACTIVE.has(b.h.i) ? 2 : s),
+          tint(s !== 3 && (b.current || ALWAYS_ACTIVE.has(b.h.i)) ? 2 : s),
         );
     }
     const shown = tooltipNow(performance.now() / 1000);
@@ -1378,6 +1577,7 @@ export function createHud({ manifest, load, researchButtons = {} }) {
   // Returns true when the point belongs to the HUD (so the map ignores it).
   function inside(x, y) {
     const p = toFrame(x, y);
+    if (inComm(p)) return true;
     if (minimized)
       return (
         within(p, hot(174)) ||
@@ -1403,7 +1603,9 @@ export function createHud({ manifest, load, researchButtons = {} }) {
   function click(x, y, state) {
     const budgetRun = budgetClick(corner(x, y));
     if (budgetRun) return budgetRun;
-    const p = toFrame(x, y);
+    const p = toFrame(x, y),
+      commRun = commClick(p);
+    if (commRun) return commRun;
     const menuRun = state && menuClick(p, state);
     if (menuRun) return menuRun;
     const mode = MODES.findIndex((_, k) => within(p, hot(13 + k)));
@@ -1412,7 +1614,7 @@ export function createHud({ manifest, load, researchButtons = {} }) {
     if (p.x >= 20 && p.x < 148 && p.y >= 372 && p.y < 468)
       return { minimap: { x: p.x - 20, y: p.y - 372 } };
     const b = at(x, y);
-    if (b?.bar) {
+    if (b?.bar && !b.disabled) {
       // 0x4c07e0 cases 0x158 / 0x15b: the click position sets the value in steps of 5 / 25.
       const pct = Math.floor(((p.x - b.h.x) * 100) / (b.h.w - 1));
       return {
