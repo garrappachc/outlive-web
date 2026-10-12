@@ -76,16 +76,13 @@ function blit(rgba, width, height, pixels, sprite, ox, oy, mirror = false, shado
 const MAX_SPRITES = 200,
   COLS = 16;
 function composeParts(unit, graphics, bank, span, { building = false } = {}) {
-  const body = unit.graphics[0],
-    list = [];
+  const list = [];
   unit.graphics.forEach((g, slot) => {
     if (!g.width || !g.height || !g.sprite || !graphics.sprites[g.sprite]) return;
     const shadow = slot === 5,
       count = Math.min(MAX_SPRITES, span(g.sprite));
-    // A shadow reusing the body sprite turns with it; a 9+ sprite shadow run is per facing.
-    const directional =
-      !!(g.flags & 1) ||
-      (shadow && !building && (g.sprite === body.sprite || count >= 9) && !!(body.flags & 1));
+    // Shadows take their facing from part 0 or the shadow-source part (0x4d8cb0, at draw time).
+    const directional = !!(g.flags & 1);
     let cw = 1,
       ch = 1;
     for (let k = 0; k < count; k++) {

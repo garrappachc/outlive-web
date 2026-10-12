@@ -127,6 +127,13 @@ export function parseUnitMetadata(buffer) {
         attack: [...buffer.subarray(p + 597, p + 597 + buffer[p + 607])],
       },
       parts: buffer[p + 357],
+      // Shadow source (payload 0x162 → entity +0x40, 0x4d8cb0): 255 draws slot 5 at part 0's
+      // facing only; otherwise slot 5 follows that part's animation frame and facing.
+      shadowPart: buffer[p + 4 + 0x162],
+      // Draw list of effects and projectiles (payload 0x168, 0x5241d0): 0 under everything,
+      // 1 with ground ellipses, 4 between air shadows and aircraft, 9 on top. (On units and
+      // buildings the same bytes hold the command buttons.)
+      drawLayer: buffer[p + 4 + 0x168],
       animStart: [...buffer.subarray(p + 88, p + 96)],
       animFrames: [...buffer.subarray(p + 96, p + 356)],
       animGroups: [...buffer.subarray(p + 464, p + 500)],

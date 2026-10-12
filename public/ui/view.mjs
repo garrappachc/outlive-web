@@ -1,5 +1,5 @@
 // Camera, battlefield rendering (terrain, fog, units, effects) and the minimap.
-import { BUILDINGS, BUILD_LIST, FACTORIES, GATHERERS, clamp } from '../simulation.mjs';
+import { BUILDINGS, BUILD_LIST, FACTORIES, GATHERERS, MINE, clamp } from '../simulation.mjs';
 import { $, game } from './state.mjs';
 import { canvas, ctx } from './canvas.mjs';
 import { teamColor, loadImage } from './assets.mjs';
@@ -312,7 +312,7 @@ function drawMarker(e) {
     c = tintedSprite(m.sprite + (group !== undefined ? 2 + (Number(group) % 10) : 0), teamColor(e.owner));
   if (!c) return;
   ctx.globalAlpha = game.selected.includes(e.id) ? 1 : 0.6;
-  ctx.drawImage(c, e.x * 48 + t.drawX + m.x, e.y * 24 + t.drawY + m.y);
+  ctx.drawImage(c, e.x * 48 + t.drawX + m.x, e.y * 24 + t.drawY + m.y + (e.alt ?? 0)); // 0x4d9c60 adds +0x3f
   ctx.globalAlpha = 1;
 }
 // HP bar (0x5275f0 / 0x527e30): sprite CONST 0x10 + class offset + lit segments, lit = hp·(N−1)/max
@@ -338,7 +338,7 @@ function drawBars(e) {
   const n = BAR_SEGMENTS[b.size],
     palette = game.selected.includes(e.id) ? 0 : 1,
     x = e.x * 48 + t.drawX + b.x,
-    y = e.y * 24 + t.drawY + b.y,
+    y = e.y * 24 + t.drawY + b.y + (e.alt ?? 0),
     lit = Math.floor((Math.max(0, e.hp) * (n - 1)) / e.maxHp) + 1,
     hp = spriteImage(HP_BAR + BAR_OFFSET[b.size] + lit, palette);
   if (hp) ctx.drawImage(hp.im, hp.sx, hp.sy, hp.w, hp.h, x, y, hp.w, hp.h);
@@ -348,6 +348,9 @@ function drawBars(e) {
   if (bar) ctx.drawImage(bar.im, bar.sx, bar.sy, bar.w, bar.h, x, y + 3, bar.w, bar.h);
 }
 
+// Objects are listed at their anchor cell: a moving unit keeps the one it is leaving until the
+// step ends (the occupant id moves in 0x4cbf60).
+const anchor = e => (e.from ? { x: Math.round(e.from.x), y: Math.round(e.from.y) } : { x: Math.round(e.x), y: Math.round(e.y) });
 export function render() {
   ctx.fillStyle = '#050906';
   ctx.fillRect(0, 0, game.width, game.height);
@@ -428,20 +431,34 @@ export function render() {
         e.y >= top - 12 &&
         e.y <= bottom + 12,
     )
-    .sort((a, b) => a.y - b.y || a.x - b.x);
-  // Selection ellipses lie on the ground under every unit (0x4d9c60), so they go first.
+    .sort((a, b) => {
+      const p = anchor(a),
+        q = anchor(b);
+      return p.y - q.y || p.x - q.x;
+    });
   const grids = shownGrids();
   if (grids) drawGrid(grids, sorted);
-  for (const e of sorted) if (marked(e)) drawMarker(e);
+  // Native draw lists (0x5241d0), each filled row by row and cell by cell: 0 mines, 1 ground
+  // ellipses, 2 ground objects (bars, shadow, body), 3 air shadows, 7 air ellipses, 8 aircraft
+  // (bars, body). Effects and projectiles go first into the list of their type (payload 0x168).
+  const lists = Array.from({ length: 10 }, () => []),
+    seen = o => game.sim.seen({ owner: 8, x: o.x, y: o.y }),
+    layer = type => game.sim.types.get(type)?.drawLayer ?? 9;
+  for (const fx of game.sim.effects) if (seen(fx)) lists[Math.min(9, layer(fx.type))].push(() => drawEffect(fx));
+  for (const p of game.sim.projectiles) if (seen(p)) lists[Math.min(9, layer(p.type))].push(() => drawProjectile(p));
   for (const e of sorted) {
     // A camouflaged Raider looks like a native Abominable to other players.
-    const shown = game.sim.disguised(e, game.sim.player) ? { ...e, type: 50, owner: 8 } : e;
-    drawObject(shown);
+    const shown = game.sim.disguised(e, game.sim.player) ? { ...e, type: 50, owner: 8 } : e,
+      air = game.sim.airborne(e),
+      mark = marked(e);
+    if (mark) lists[air ? 7 : 1].push(() => drawMarker(e));
+    if (mark) lists[air ? 8 : 2].push(() => drawBars(e));
+    if (air) {
+      lists[3].push(() => drawObject(shown, { only: 'shadow' }));
+      lists[8].push(() => drawObject(shown, { only: 'body' }));
+    } else lists[e.type === MINE ? 0 : 2].push(() => drawObject(shown));
   }
-  for (const e of sorted) if (marked(e)) drawBars(e);
-  const seen = o => game.sim.seen({ owner: 8, x: o.x, y: o.y });
-  for (const fx of game.sim.effects) if (seen(fx)) drawEffect(fx);
-  for (const p of game.sim.projectiles) if (seen(p)) drawProjectile(p);
+  for (const list of lists) for (const draw of list) draw();
   // Land mines the player can see (own, or revealed).
   ctx.fillStyle = '#c84030';
   for (const m of game.sim.mines ?? [])

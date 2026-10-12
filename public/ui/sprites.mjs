@@ -40,35 +40,55 @@ function singlePart(e) {
     return q > 0.75 ? 0 : q > 0.5 ? 1 : q > 0.25 ? 2 : 3;
   }
 }
-// Native draw origin (0x4d3ce0): cell·(48,24) + INFOTIPO offset; parts add their record (x,y).
-export function drawParts(e, t, info, color, { bob = 0, dir = 0, state, partDir = {} } = {}) {
+// Native draw origin (0x4d3ce0): cell·(48,24) + INFOTIPO offset; parts add their record (x,y)
+// and the takeoff height +0x3f (0x4d8810), shadows do not (0x4d8cb0). `only` picks the shadow
+// or the body, which aircraft draw in separate lists.
+export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir = {}, only } = {}) {
   if (!info.parts?.length) return;
   const im = atlas(e.type, color, '-p');
   if (!im?.complete || !im.naturalWidth) return;
   const st = state ?? (e.id ? animate(e, t, info) : { parts: {} }),
-    body = info.parts[0],
-    only = singlePart(e);
-  for (const part of [...info.parts].sort((a, b) => b.shadow - a.shadow)) {
+    single = singlePart(e),
+    craning = BUILDERS.has(e.type) && e.craneAnim !== undefined && st.parts[1]?.anim === e.craneAnim,
+    damaged = BUILDINGS.has(e.type) && Math.floor((e.hp * 4) / e.maxHp) < 3,
     // Creation (native 0x4d1870) shows part 0, plus part 1 for the game.types below; while
     // building, the Builder hides its body and shows the crane part instead (0x4e3060).
-    const craning = BUILDERS.has(e.type) && e.craneAnim !== undefined && st.parts[1]?.anim === e.craneAnim,
-      damaged = BUILDINGS.has(e.type) && Math.floor((e.hp * 4) / e.maxHp) < 3,
-      shown =
-        BUILDINGS.has(e.type) || e.owner === 8
-          ? part.visible && !(damaged && DAMAGED_HIDE[e.type]?.includes(part.slot))
-          : part.shadow ||
-            (part.slot === 0 && !craning) ||
-            (part.slot === 1 && (PART1_SHOWN.has(e.type) || craning));
-    if (only !== undefined ? part.slot !== only : !shown) continue;
-    const a = part.shadow && part.count === body.count ? st.parts[body.slot] : st.parts[part.slot],
-      off = offsetOf(t, a);
+    shown = slot =>
+      single !== undefined
+        ? slot === single
+        : BUILDINGS.has(e.type) || e.owner === 8
+          ? info.parts.some(p => p.slot === slot && p.visible) && !(damaged && DAMAGED_HIDE[e.type]?.includes(slot))
+          : (slot === 0 && !craning) || (slot === 1 && (PART1_SHOWN.has(e.type) || craning)),
+    facing = slot => partDir[slot] ?? (slot === 1 && e.dir1 !== undefined ? e.dir1 : dir);
+  for (const part of [...info.parts].sort((a, b) => b.shadow - a.shadow)) {
+    if (only && (only === 'shadow') !== !!part.shadow) continue;
+    let off, d, col;
+    if (part.shadow) {
+      // 0x4d8cb0: shadow source 255 → part 0's facing alone; else the source part's frame and,
+      // when that part is directional, its facing (mirrored past south).
+      const src = t.shadowPart ?? 255;
+      if (src === 255) {
+        off = 0;
+        d = dir;
+        col = d > 8 ? 16 - d : d;
+      } else {
+        const sp = info.parts.find(p => p.slot === src);
+        if (!sp || !shown(src)) continue;
+        off = offsetOf(t, st.parts[src]);
+        d = sp.directional ? facing(src) : 0;
+        col = d > 8 ? 16 - d : d;
+      }
+    } else {
+      if (!shown(part.slot)) continue;
+      off = offsetOf(t, st.parts[part.slot]);
+      d = facing(part.slot);
+      col = part.directional ? (d > 8 ? 16 - d : d) : 0;
+    }
     if (off === 0xfc) continue;
-    const d = partDir[part.slot] ?? (part.slot === 1 && e.dir1 !== undefined ? e.dir1 : dir),
-      col = d > 8 ? 16 - d : d,
-      k = off + (part.directional ? col : 0);
+    const k = off + col;
     if (k >= part.count) continue;
     const x = e.x * 48 + t.drawX + part.x,
-      y = e.y * 24 + t.drawY + part.y + (part.shadow ? 0 : bob),
+      y = e.y * 24 + t.drawY + part.y + (part.shadow ? 0 : alt),
       mirror = d > 8; // 0x4d8810 mirrors every part past south, directional or not
     ctx.save();
     ctx.translate(mirror ? x + part.cw : x, y);
@@ -87,7 +107,7 @@ export function drawParts(e, t, info, color, { bob = 0, dir = 0, state, partDir 
     ctx.restore();
   }
 }
-export function drawObject(e, { color = game.sim.players[e.owner]?.color ?? 0, alpha = 1, stage } = {}) {
+export function drawObject(e, { color = game.sim.players[e.owner]?.color ?? 0, alpha = 1, stage, only } = {}) {
   const info = game.manifest.unitImages[e.type],
     t = game.sim.types.get(e.type);
   if (!info || !t) return null;
@@ -114,9 +134,9 @@ export function drawObject(e, { color = game.sim.players[e.owner]?.color ?? 0, a
       ctx.globalAlpha = 1;
       return null;
     }
-    const bob = game.sim.airborne?.(e) ? Math.round(Math.sin(game.sim.time * 2.5 + e.id) * 2) : 0;
-    drawParts(e, t, info, color, { bob, dir: e.dir || 0 });
-    rect = { x: e.x * 48 + t.drawX + p.x, y: e.y * 24 + t.drawY + p.y + bob, w: p.cw, h: p.ch };
+    const alt = e.alt ?? 0;
+    drawParts(e, t, info, color, { alt, dir: e.dir || 0, only });
+    rect = { x: e.x * 48 + t.drawX + p.x, y: e.y * 24 + t.drawY + p.y + alt, w: p.cw, h: p.ch };
   }
   ctx.globalAlpha = 1;
   return rect;
