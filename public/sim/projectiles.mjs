@@ -35,6 +35,16 @@ export const projectiles = {
     if (target.hp <= 0 || this.invulnerable(target)) return;
     // Hit flag for the minimap blink (0x4281d0 from 0x415270); the client clears it.
     target.hit = true;
+    // 0x415270: a red ping at the player's attacked unit (not a Time Bomb), and for a building
+    // "Base under attack" with sound 439 (CONST 0x3e4) at most once per 300 ticks (0x4287e0).
+    if (target.owner === this.player && target.type !== 63 && by !== null) {
+      this.ping(target.x, target.y, false, target.id);
+      if (BUILDINGS.has(target.type) && this.tickCount >= (this.baseAlertAt ?? 0)) {
+        this.notify('Base under attack');
+        this.sound(439);
+        this.baseAlertAt = this.tickCount + 300;
+      }
+    }
     // A hologram is only a projection: any hit dispels it.
     if (target.hologram) {
       target.hp = 0;

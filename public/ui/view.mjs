@@ -77,8 +77,14 @@ const DOTS = {
 };
 // The dots are rebuilt once per 15 simulation ticks (scheduler 0x55e958, task 0x65). A hit on one
 // of the player's units (0x4281d0) blinks its dot red on the 1st and 3rd rebuild after it, normal
-// on the 2nd; another hit meanwhile starts the count again (0x428280).
+// on the 2nd; an order aimed at a unit (any owner) blinks it the same way in its own colour at ¾
+// brightness. A new trigger restarts the count; a red blink stays red (0x428280).
 const blinks = new Map();
+function startBlink(id, dim) {
+  const b = blinks.get(id);
+  blinks.set(id, { n: 0, dim: b && !b.dim ? false : dim });
+}
+export const markOrderTarget = id => startBlink(id, true);
 let dotList = [],
   dotRound = -1;
 function rebuildDots() {
@@ -92,11 +98,11 @@ function rebuildDots() {
   for (const e of sim.entities)
     if (e.hit) {
       e.hit = false;
-      if (e.owner === sim.player) blinks.set(e.id, 0);
+      if (e.owner === sim.player) startBlink(e.id, false);
     }
-  for (const [id, n] of blinks)
-    if (n >= 3 || !sim.entity(id)) blinks.delete(id);
-    else blinks.set(id, n + 1);
+  for (const [id, b] of blinks)
+    if (b.n >= 3 || !sim.entity(id)) blinks.delete(id);
+    else b.n++;
   dotList = sim.entities
     .filter(e => e.hp > 0 && !e.carriedBy && sim.type(e).minimap > 0 && sim.seen(e))
     .sort((a, b) => layer(a) - layer(b))
@@ -108,7 +114,16 @@ function rebuildDots() {
         y: cy(Math.round(e.y) - back),
         w: size[0][f.k],
         h: size[1][f.k],
-        color: blinks.get(e.id) % 2 === 1 ? '#f00' : e.owner < 8 ? teamColor(e.owner) : rgb565(sim.type(e).minimapColor),
+        color:
+          blinks.get(e.id)?.n % 2 === 1 && !blinks.get(e.id).dim
+            ? '#f00'
+            : e.owner < 8
+              ? teamColor(e.owner)
+              : rgb565(sim.type(e).minimapColor),
+        dim: blinks.get(e.id)?.n % 2 === 1 && blinks.get(e.id).dim,
+        cx: cx(Math.round(e.x) - back) + (size[0][f.k] >> 1),
+        cy: cy(Math.round(e.y) - back) + (size[1][f.k] >> 1),
+        id: e.id,
       };
     });
 }
@@ -123,6 +138,7 @@ export async function makeMinimap() {
   game.minimapFit = fit;
   dotRound = -1;
   blinks.clear();
+  pings = [];
   const raw = new DataView(await (await fetch(`/assets/raw/TERRAIN_${game.map.terrain.toUpperCase()}.bin`)).arrayBuffer());
   game.minimapImage = document.createElement('canvas');
   game.minimapImage.width = W;
@@ -140,6 +156,40 @@ export function minimapCell(px, py) {
   const f = game.minimapFit;
   if (!f || px < f.x || py < f.y || px >= f.x + f.w || py >= f.y + f.h) return null;
   return { x: ((px - f.x) * game.map.width) / f.w, y: ((py - f.y) * game.map.height) / f.h };
+}
+// Pings (0x4288b0 add, 0x428ba0 animate, 0x428cd0 draw): 8 slots; the GRAPH_SPR ring at
+// CONST 0x238 (9212) plays its 0x240 (46) frames, one per 0x244 (8) ticks of 1/120 s, once,
+// tinted red 0xf800 or green 0x7e0 and centred (0x23c × 0x23e = 47 × 47) on the unit's dot or
+// the cell. A ping for a unit already pinged, or within 5 cells of one, is dropped unless forced;
+// a forced ping into full slots replaces the least advanced one.
+const PING = { first: 9212, frames: 46, ticks: 8, size: 47 };
+let pings = [];
+function drawPings(f, cx, cy) {
+  const { sim } = game,
+    now = performance.now() / 1000;
+  for (const p of sim.pings?.splice(0) ?? []) {
+    if (!p.force && pings.some(q => (p.unit && q.unit === p.unit) || (Math.abs(q.cell.x - p.x) <= 5 && Math.abs(q.cell.y - p.y) <= 5)))
+      continue;
+    if (pings.length >= 8) {
+      if (!p.force) continue;
+      pings.splice(pings.indexOf(pings.reduce((a, b) => (b.start > a.start ? b : a))), 1);
+    }
+    const dot = p.unit && dotList.find(d => d.id === p.unit);
+    pings.push({
+      cell: { x: p.x, y: p.y },
+      unit: p.unit,
+      at: dot ? { x: dot.cx, y: dot.cy } : { x: cx(p.x), y: cy(p.y) },
+      color: p.green ? '#0f0' : '#f00',
+      start: now,
+    });
+  }
+  pings = pings.filter(p => {
+    const frame = Math.floor(((now - p.start) * 120) / PING.ticks);
+    if (frame >= PING.frames) return false;
+    const c = tintedSprite(PING.first + frame, p.color);
+    if (c) mini.drawImage(c, p.at.x - (PING.size >> 1), p.at.y - (PING.size >> 1));
+    return true;
+  });
 }
 export function drawMinimap() {
   const f = game.minimapFit,
@@ -165,7 +215,12 @@ export function drawMinimap() {
   for (const d of dotList) {
     mini.fillStyle = d.color;
     mini.fillRect(d.x, d.y, d.w, d.h);
+    if (d.dim) {
+      mini.fillStyle = 'rgba(0,0,0,0.25)';
+      mini.fillRect(d.x, d.y, d.w, d.h);
+    }
   }
+  drawPings(f, cx, cy);
   // View frame (0x427e50): a fixed box per map size (0x55bd14 / 0x55bd2c) one pixel left of the
   // view's cell, in the side's highlight colour (0x3a00: 0xfd60 humans, 0x279f robots). The native
   // view is 640 px wide, so the box is centred on ours.

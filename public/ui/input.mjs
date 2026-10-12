@@ -3,7 +3,7 @@ import { BUILDINGS, BUILDERS, GATHERERS } from '../simulation.mjs';
 import { $, game } from './state.mjs';
 import { canvas } from './canvas.mjs';
 import { outline } from './sprites.mjs';
-import { toWorld, cellAt, screenOf, centerBase, zoom, hudState, minimapCell } from './view.mjs';
+import { toWorld, cellAt, screenOf, centerBase, zoom, hudState, minimapCell, markOrderTarget } from './view.mjs';
 import { setSetting } from './settings.mjs';
 import { notify } from './feedback.mjs';
 import { click, voice } from './audio.mjs';
@@ -153,6 +153,8 @@ function command(x, y, explicit = null) {
   if (kind === 'repair') ids = own.filter(e => BUILDERS.has(e.type)).map(e => e.id);
   if (kind === 'gather') ids = own.filter(e => GATHERERS.has(e.type)).map(e => e.id);
   game.sim.issue(ids, kind, target || cell);
+  // 0x447500 → 0x42c210 case 1: an order aimed at a unit blinks that unit's minimap dot dimmed.
+  if (target && !(game.selected.length === 1 && game.selected[0] === target.id)) markOrderTarget(target.id);
   game.action = null;
   voice(kind === 'attack' || kind === 'attackMove' ? 'attack' : 'order');
   updateUI();

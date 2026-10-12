@@ -169,6 +169,12 @@ export class Simulation {
     this.events.push({ text, time: this.time });
     if (this.events.length > 30) this.events.shift();
   }
+  // Minimap ping (0x4288b0) for the player: red marks an attacked unit, green good news at a
+  // place; the client keeps the native slots and animation and drains this queue.
+  ping(x, y, green, unit = null, force = false) {
+    (this.pings ??= []).push({ x, y, green, unit, force });
+    if (this.pings.length > 32) this.pings.shift();
+  }
   issue(ids, kind, target, owner = this.player) {
     const selected = ids.map(id => this.entity(id)).filter(e => e && e.owner === owner);
     let accepted = 0;
@@ -333,6 +339,7 @@ export class Simulation {
     const scan = this.slowCount++ & 3;
     this.windTick();
     this.updatePower();
+    this.powerAlert();
     if (this.slowCount % 2 === 0) this.refreshFog();
     this.cloudTick();
     this.icbmTick();

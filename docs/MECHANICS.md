@@ -497,7 +497,18 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
   0x279f robots), a fixed box per map size (0x55bd14 / 0x55bd2c: 27×22 down to 9×7).
   Dots are rebuilt once per 15 simulation ticks (scheduler table 0x55e958, task 0x65). A hit on
   one of the player's units (0x4281d0, from 0x415270) blinks its dot red on the 1st and 3rd
-  rebuild after it (0x428280, red = 0xf800); a new hit restarts the count.
+  rebuild after it (0x428280, red = 0xf800); a new hit restarts the count. An order aimed at a
+  unit of any owner (0x447500 → 0x42c210 case 1, unless it is the one selected unit) blinks its
+  dot the same way in its own colour at ¾ brightness; a red blink stays red.
+- Minimap pings (0x4288b0 / 0x428ba0 / 0x428cd0): 8 slots; the ring GRAPH_SPR 9212 (CONST 0x238)
+  plays 46 frames (0x240), one per 8 ticks of 1/120 s (0x244), once, tinted red 0xf800 or green
+  0x7e0, centred on the unit's dot or the cell. Unforced pings for a unit already pinged or within
+  5 cells of a ping are dropped; forced ones replace the least advanced slot. Red: the player's
+  unit hit by an attacker (0x415270; buildings also post "Base under attack", sound 439, at most
+  every 300 ticks, 0x4287e0). Green (forced): ICBM / Hologram / Clone ready at the building
+  (STRING 454–456, sounds 429 / 431 / 433), a completed Open Sight or Lock mission at its target
+  (0x484800), and each short human grid at the mean cell of its consumers with "Insufficient
+  Energy" (sound 427) at most every 900 ticks (0x42d710 / 0x42e750); robots get only the message.
 - Fonts (0x536250): a glyph advances its width plus the record's spacing byte (+7).
 - Command panel (0x43a000 builds the list, 0x439cb0 applies it): INFOTIPO payload 0x168 + 24·page
   holds up to 12 HOT ids per page, counts at 0x1c8 + page. Page 0 is the main panel, 1 target

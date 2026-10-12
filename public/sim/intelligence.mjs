@@ -194,6 +194,8 @@ export const intelligence = {
       else if (icbm) this.removeIcbm(icbm);
     }
     if (mine && mission !== 0 && mission !== 2) this.notify('Espionage Completed');
+    // A completed mission aimed at a place gets a green ping there (0x484800).
+    if (mine && (mission === 1 || mission === 4)) this.ping(at.x, at.y, true, null, true);
   },
   // Buildings paralysed by Lock Buildings stop working (0x486ab0 sets +0x85).
   locked(e) {

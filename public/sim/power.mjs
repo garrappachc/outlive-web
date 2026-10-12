@@ -104,6 +104,38 @@ export const power = {
       e.power = g.demand ? Math.max(64, Math.floor((g.supply * 256) / g.demand)) : 256;
     }
   },
+  // 0x42d710 (every slow tick, at most once per 900 ticks): "Insufficient Energy" with sound 427
+  // (CONST 0x3cc). Humans also get a green ping per short grid, at the mean cell of its consumers
+  // (0x42e750: power plants and substations excluded, defences only if nothing else).
+  powerAlert() {
+    const p = this.players[this.player];
+    if (!p || this.tickCount < (this.powerAlertAt ?? 0)) return;
+    if (p.faction === 1 && p.energy >= p.demand) return;
+    if (p.faction !== 1) {
+      const grids = new Map();
+      for (const e of this.owned())
+        if (e.grid !== undefined && BUILDINGS.has(e.type) && ![22, 23, 24].includes(e.type))
+          (grids.get(e.grid) ?? grids.set(e.grid, []).get(e.grid)).push(e);
+      let short = false;
+      for (const members of grids.values()) {
+        if ((members[0].power ?? 256) >= 256) continue;
+        const main = members.filter(e => e.type !== 18),
+          at = main.length ? main : members;
+        short = true;
+        this.ping(
+          Math.round(at.reduce((s, e) => s + e.x, 0) / at.length),
+          Math.round(at.reduce((s, e) => s + e.y, 0) / at.length),
+          true,
+          null,
+          true,
+        );
+      }
+      if (!short) return;
+    }
+    this.notify('Insufficient Energy');
+    this.sound(427);
+    this.powerAlertAt = this.tickCount + 900;
+  },
   efficiency(e) {
     return Math.min(e.power ?? 256, HP_EFFICIENCY[Math.floor((e.hp * 4) / e.maxHp)]);
   },

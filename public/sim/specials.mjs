@@ -443,11 +443,24 @@ export const specials = {
   // when hit.
   copyCharge(e) {
     const c = this.type(e).copies,
-      eff = this.efficiency(e);
-    if (this.researched(e.owner, 106))
-      e.cloneCharge = Math.min(c.clones * 100 * FIXED, (e.cloneCharge ?? 0) + Math.floor((c.cloneRate * eff) / 256));
-    if (this.researched(e.owner, 105))
-      e.hologramCharge = Math.min(c.holograms * 100 * FIXED, (e.hologramCharge ?? 0) + Math.floor((c.hologramRate * eff) / 256));
+      eff = this.efficiency(e),
+      // A new copy ready: STRING 455 / 456 with sound 431 / 433 and a green ping (0x4eeca0).
+      ready = (before, after, text, sound) => {
+        if (e.owner !== this.player || Math.floor(after / (100 * FIXED)) <= Math.floor(before / (100 * FIXED))) return;
+        this.notify(text);
+        this.sound(sound);
+        this.ping(e.x, e.y, true, e.id, true);
+      };
+    if (this.researched(e.owner, 106)) {
+      const before = e.cloneCharge ?? 0;
+      e.cloneCharge = Math.min(c.clones * 100 * FIXED, before + Math.floor((c.cloneRate * eff) / 256));
+      ready(before, e.cloneCharge, 'Clones available', 433);
+    }
+    if (this.researched(e.owner, 105)) {
+      const before = e.hologramCharge ?? 0;
+      e.hologramCharge = Math.min(c.holograms * 100 * FIXED, before + Math.floor((c.hologramRate * eff) / 256));
+      ready(before, e.hologramCharge, 'Holograms available', 431);
+    }
   },
   makeCopy(centerId, targetId, kind, owner = this.player) {
     const c = this.entity(centerId),
@@ -479,7 +492,12 @@ export const specials = {
       100 * FIXED,
       (e.icbmCharge ?? 0) + Math.floor((this.type(e).copies.cloneRate * this.efficiency(e)) / 256),
     );
-    if (e.icbmCharge >= 100 * FIXED && e.owner === this.player) this.notify('ICBM ready.');
+    // STRING 454 with sound 429 (CONST 0x3d0) and a green ping at the HQ (0x4eeca0).
+    if (e.icbmCharge >= 100 * FIXED && e.owner === this.player) {
+      this.notify('ICBM available');
+      this.sound(429);
+      this.ping(e.x, e.y, true, e.id, true);
+    }
   },
   launchIcbm(hqId, at, owner = this.player) {
     const e = this.entity(hqId);
