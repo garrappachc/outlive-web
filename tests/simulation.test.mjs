@@ -638,6 +638,28 @@ test('spy missions cost credits, take their time and apply native effects', () =
   for (let i = 0; i < intelData.missions[4].time; i++) s.advanceIntelligence(center);
   assert.ok(s.locked(lab), 'Lock Buildings paralyses buildings in the region');
 });
+test('Monitor Player reveals the target units for the native monitor duration', () => {
+  const map = fixture();
+  map.objects = [
+    { type: 21, owner: 0, x: 8, y: 8 },
+    { type: 6, owner: 1, x: 22, y: 22 },
+  ];
+  const s = new Simulation(map, types, {
+      ai: false,
+      rangeMask,
+      research: researchRecords,
+      intelligence: intelData,
+    }),
+    center = s.entities[0],
+    target = s.entities[1];
+  assert.equal(s.startMission(center.id, 3, 1), true);
+  Object.assign(center.spy, { success: true, captured: false });
+  center.spy.progress = 25599;
+  s.advanceIntelligence(center);
+  assert.equal(center.spy, null);
+  assert.ok(s.intelVision(0).some(v => v.x === target.x && v.y === target.y && v.r === 1));
+  assert.equal(s.players[0].monitoring[1], intelData.monitorTime * 3);
+});
 test('Information Centers produce six queued viruses for 250 credits each', () => {
   const map = fixture();
   map.players[0].faction = 1;
