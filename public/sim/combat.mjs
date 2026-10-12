@@ -5,7 +5,7 @@ import { TARGET, weaponEnabled } from './weapons.mjs';
 
 export const combat = {
   targetClass(e) {
-    return BUILDINGS.has(e.type) ? TARGET.building : this.airborne(e) ? TARGET.air : TARGET.ground;
+    return this.type(e).kind === 1 ? TARGET.building : this.airborne(e) ? TARGET.air : TARGET.ground;
   },
   weapons(e, target = null) {
     return (this.type(e).weapons || []).filter(
@@ -14,12 +14,12 @@ export const combat = {
         (!target || (w.targetMask & this.targetClass(target)) !== 0),
     );
   },
-  canAttack(e, target) {
+  canAttack(e, target, direct = false) {
     return (
       target &&
       target.hp > 0 &&
       !target.carriedBy &&
-      target.owner < 8 &&
+      (target.owner < 8 || (direct && target.type >= 224 && target.type <= 254)) &&
       target.owner !== e.owner &&
       !this.disguised(target, e.owner) &&
       this.weapons(e, target).length > 0

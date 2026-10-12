@@ -1,5 +1,11 @@
 import { CARRIERS } from '../sim/transport.mjs';
 
+// 0x456a10 explicitly includes live and dead trees in click-to-attack dispatch.
+export function attackClickTarget(target, player) {
+  return !!target && ((target.owner < 8 && target.owner !== player) ||
+    (target.type >= 224 && target.type <= 254));
+}
+
 // Native right-click dispatch 0x456a10. Return null for the ordinary map command.
 // A single selected carrier picks up; selected ground units board a clicked carrier.
 export function contextCommand(sim, selected, target) {

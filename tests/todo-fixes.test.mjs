@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Simulation, FACTORIES } from '../public/simulation.mjs';
 import { parseUnitMetadata, parseResearch } from '../tools/metadata.mjs';
-import { contextCommand } from '../public/ui/context-command.mjs';
+import { contextCommand, attackClickTarget } from '../public/ui/context-command.mjs';
 import { hitsEntity, hitTestWorld } from '../public/ui/hit-test.mjs';
 import { statSlots, researchNoticeText } from '../public/hud.mjs';
 import { researchScore } from '../public/sim/research-choice.mjs';
@@ -419,4 +419,28 @@ test('map salvage loads exact ore and its appearance independently of stored HP'
   assert.equal(scrap.hp, 40);
   assert.equal(scrap.scrapVariant, 3);
   assert.equal(scrap.oreType, 2);
+});
+
+
+test('trees accept direct attack commands, use building weapon masks and never auto-aggro', () => {
+  for (let type = 224; type <= 254; type++) {
+    const s = game(), tank = s.add(6, 0, 10, 10), tree = s.add(type, 8, 12, 10);
+    assert.equal(attackClickTarget(tree, 0), true);
+    assert.equal(s.targetClass(tree), 4);
+    assert.equal(s.canAttack(tank, tree), false);
+    assert.equal(s.canAttack(tank, tree, true), true);
+    assert.equal(s.issue([tank.id], 'attack', tree), 1);
+    ticksUntil(s, () => tree.hp <= 0);
+    assert.equal(s.blocked(12, 10), false);
+    assert.ok(s.effects.some(e => e.type === 88), 'native tree destruction effect');
+  }
+  const s = game(), tank = s.add(6, 0, 10, 10);
+  for (const type of [255, 256]) {
+    const resource = s.add(type, 8, 12, 10);
+    assert.equal(attackClickTarget(resource, 0), false);
+    assert.equal(s.issue([tank.id], 'attack', resource), 0);
+  }
+  const tree = s.add(224, 8, 14, 10), aa = s.add(43, 0, 10, 12);
+  assert.equal(s.canAttack(aa, tree, true), false, 'air-only weapons cannot hit trees');
+  assert.equal(s.add(244, 8, 15, 10).hp, 25, 'dead trees start at their native burnt HP');
 });

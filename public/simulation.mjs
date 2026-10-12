@@ -84,7 +84,7 @@ export class Simulation {
       if (!this.types.has(o.type)) continue;
       const e = this.add(o.type, o.owner, o.x, o.y),
         hp = o.raw?.[0] + (o.raw?.[1] << 8);
-      if (hp > 0) e.hp = Math.min(hp, e.maxHp);
+      if (hp > 0) e.hp = Math.min(hp, e.hp);
       // Mines and the extractors/processors that replace them carry richness (raw[4]) and ore type (raw[8]).
       if (o.type === MINE || EXTRACTORS.has(o.type) || PROCESSORS.has(o.type)) {
         e.richness = o.raw?.[4] || 45;
@@ -130,7 +130,7 @@ export class Simulation {
       owner,
       x,
       y,
-      hp: t.hp || 100,
+      hp: type >= 244 && type <= 254 ? t.fire.burntAt : t.hp || 100,
       maxHp: t.hp || 100,
       dir: 0,
       order: null,
@@ -205,7 +205,7 @@ export class Simulation {
     let accepted = 0;
     selected.forEach(e => {
       if (e.order?.kind === 'sell') this.cancelSale(e);
-      if (kind === 'attack' && (!this.canAttack(e, target) || !this.canSee(owner, target))) return;
+      if (kind === 'attack' && (!this.canAttack(e, target, true) || !this.canSee(owner, target))) return;
       if (kind === 'repair' && target?.progress < 1) {
         // Builders sent to an unfinished site help build it (0x401000 state 0xe → 0xb).
         if (target.owner !== owner || !BUILD_LIST[e.type]?.includes(target.type)) return;
@@ -345,7 +345,7 @@ export class Simulation {
         order = e.order,
         target = order?.targetId ? this.entity(order.targetId) : null;
       let enemy = null;
-      if (order?.kind === 'attack' && this.canAttack(e, target) && this.canSee(e.owner, target)) {
+      if (order?.kind === 'attack' && this.canAttack(e, target, true) && this.canSee(e.owner, target)) {
         enemy = target;
         order.x = target.x;
         order.y = target.y;

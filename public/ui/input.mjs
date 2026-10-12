@@ -3,7 +3,7 @@ import { BUILDINGS, BUILDERS, GATHERERS } from '../simulation.mjs';
 import { $, game } from './state.mjs';
 import { canvas } from './canvas.mjs';
 import { hitTestWorld } from './hit-test.mjs';
-import { contextCommand } from './context-command.mjs';
+import { contextCommand, attackClickTarget } from './context-command.mjs';
 import {
   toWorld,
   cellAt,
@@ -144,7 +144,7 @@ function command(x, y, explicit = null) {
   }
   let kind = explicit || 'move';
   if (!explicit && target) {
-    if (target.owner < 8 && target.owner !== game.sim.player) kind = 'attack';
+    if (attackClickTarget(target, game.sim.player)) kind = 'attack';
     else if (
       (target.type === 256 || [16, 40].includes(target.type)) &&
       own.some(e => GATHERERS.has(e.type))
@@ -157,7 +157,7 @@ function command(x, y, explicit = null) {
     )
       kind = 'repair';
   }
-  if (kind === 'attackMove' && target && target.owner < 8 && target.owner !== game.sim.player)
+  if (kind === 'attackMove' && attackClickTarget(target, game.sim.player))
     kind = 'attack';
   let ids = own.map(e => e.id);
   if (kind === 'repair') ids = own.filter(e => BUILDERS.has(e.type)).map(e => e.id);

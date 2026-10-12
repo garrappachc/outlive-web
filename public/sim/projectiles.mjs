@@ -130,6 +130,7 @@ export const projectiles = {
     const t = this.type(e),
       robot = t.faction === 1 ? 0x26 : 0;
     if (e.type === 256) return [0x55];
+    if (e.type >= 224 && e.type <= 254) return [0x58];
     if (!BUILDINGS.has(e.type)) {
       if (e.type === 11) return [0x74];
       if (e.type === 49) return [0xc4];
@@ -261,7 +262,7 @@ export const projectiles = {
         v.hp > 0 &&
         this.airborne(v) === air &&
         (v === target || v.owner === 8 || v.owner !== p.owner) &&
-        (BUILDINGS.has(v.type)
+        (this.type(v).kind === 1
           ? this.cells(v.type, v.x, v.y).some(c => c.x === x && c.y === y)
           : Math.round(v.x) === x && Math.round(v.y) === y),
     );

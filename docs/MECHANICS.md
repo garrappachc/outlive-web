@@ -377,6 +377,9 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
 
 ## Tree fires
 
+- Clicking a live or dead tree (224–254) issues an attack (0x456a10), including with the Attack
+  command. Trees use the building weapon mask (kind 1), remain excluded from automatic enemy
+  scans, and on destruction release their footprint and play effect 0x58 (0x4dc7a0).
 - Trees 224–243 start in state 4, dead trees 244–254 in state 8 with HP payload 0x36f (0x4d1870).
 - Below payload 0x36d (130) HP a tree burns (state 5). Every other 5 Hz tick it spreads fire (0x4171d0): each object on the 3×3 cells (itself included, dead trees and mines excluded) takes the value of table 0x55b724 for its cell once, armor applying, and the others get a flame. The row is 0 in calm air (wind < 10), else wind direction + 1, so fire runs downwind. The tree also puts flames or smoke 0x62–0x64 up at its payload (0x22b, 0x22d) point.
 - Below payload 0x36f (25) it turns into a random type of its payload 0x371 list (count 0x379), a dead tree (0x4d5090), burns on for that type's 0x37a ticks (state 6), smokes (7) and goes out (8).
