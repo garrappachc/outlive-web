@@ -1294,3 +1294,16 @@ test('units acquire within attack range; allies in reach answer the call for hel
   assert.equal(b.order?.targetId, enemy.id);
   assert.deepEqual(b.order.resume, { kind: 'move', x: 10, y: 13 });
 });
+test('an idle unit hit from beyond its reach flees and then walks back (0x415270 → 0x54)', () => {
+  const map = fixture(),
+    r = type(6).attackRange;
+  map.objects = [
+    { type: 6, owner: 0, x: 10, y: 10 },
+    { type: 6, owner: 1, x: 10 + r + 7, y: 10 },
+  ];
+  const s = new Simulation(map, types, { ai: false, fog: false, rangeMask }),
+    [a, enemy] = s.entities;
+  s.applyDamage(a, 1, 1, enemy.id);
+  assert.equal(a.order?.kind, 'flee');
+  assert.deepEqual(a.order.resume, { kind: 'move', x: 10, y: 10 });
+});

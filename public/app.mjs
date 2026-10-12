@@ -16,6 +16,8 @@ import {
   makeMinimap,
   drawMinimap,
   render,
+  savedMemory,
+  restoreMemory,
 } from './ui/view.mjs';
 import { initInput } from './ui/input.mjs';
 import { updateReadouts, updateUI } from './ui/panel.mjs';
@@ -99,6 +101,7 @@ async function enter(explore = false, saved = null) {
       }),
     );
     await makeMinimap();
+    if (saved) restoreMemory(JSON.parse(saved).memory);
     centerBase();
     $('battle').classList.remove('menu-open');
     game.hudMenu = null;
@@ -146,7 +149,11 @@ $('save').onclick = () => {
   try {
     localStorage.setItem(
       'outlive-save-v1',
-      JSON.stringify({ mapId: $('map-select').value, state: JSON.parse(game.sim.save()) }),
+      JSON.stringify({
+        mapId: $('map-select').value,
+        state: JSON.parse(game.sim.save()),
+        memory: savedMemory(),
+      }),
     );
     notify('Game saved in this browser.');
   } catch (e) {

@@ -569,14 +569,18 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
 - Remembered buildings (0x42a630 / 0x42b320 records, map 0x42c070, minimap 0x42abe0, forgetting
   0x42bb50): while any cell of another player's building is in sight (0x4d8ef0) its look (grid
   stage, part frames) is copied; out of sight the map draws that frozen copy and the minimap its
-  dot, and a destroyed one is dropped only once its area is seen again.
+  dot, and a destroyed one is dropped only once its area is seen again. The browser save keeps
+  these copies next to the simulation state.
 - Target acquisition (0x4f8250 over the 0x4f5730 lists, range test 0x4f8060): enemies within
   attack range (+ range research) and outside payload 0x224's mask (0 for all types, so not on
   the unit's own cell). Call for help (0x406aa0), after an acquisition and on damage when the
   victim can hit back and is not walking (0x415270): the victim's units within its sight square
   that are idle or on attack-move (flag 0x4000) and not already attacking take order 6 against
   the attacker when it is within their attack range (+ research) + help radius; they keep their
-  previous order (an idle unit its cell) and return to it afterwards.
+  previous order (an idle unit its cell) and return to it afterwards. Then an idle ground unit
+  (flag 8) standing still that could hit the attacker but has no acquired target flees: order
+  0x54 queues its order (0x4df110) and becomes Scatter (0x18), a run to a cell from the 0x4cb170
+  flood fill, after which it walks back. The Scatter button uses the same flood fill.
 - Regeneration (0x4de810, 5 Hz, units only): non-robot units heal payload 0x261 (6000; Vampire
   1200, Abominable 12000) · maintenance / 100 HP in 16.16 up to their maximum; holograms do not.
 - Progress (0x4b5aa0 production, 0x4b6070 research → 0x4bf820): name at CONST 0x114, bar in HOT 318

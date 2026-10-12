@@ -98,8 +98,10 @@ export const projectiles = {
     target.hp -= this.shieldAbsorb(target, Math.max(1, attack - this.armorOf(target)));
     // 0x415270: a victim able to hit back and not walking calls for help.
     const source = sourceId !== null && this.entity(sourceId);
-    if (target.hp > 0 && source && !target.path?.length && this.canAttack(target, source))
+    if (target.hp > 0 && source && !target.path?.length && this.canAttack(target, source)) {
       this.callForHelp(target, source);
+      this.fleeAttack(target, source);
+    }
     if (target.hp > 0) return this.checkRetreat(target);
     this.onDeath(target);
     for (const effect of this.deathEffects(target)) this.spawnEffect(effect, target.x, target.y);

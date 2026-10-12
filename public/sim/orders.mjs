@@ -101,13 +101,13 @@ export const orders = {
     }
   },
   // Unit orders (HOT 22–26).
+  // Scatter (order 0x18, 0x40d140): each unit runs to a cell from the 0x4cb170 flood fill, the
+  // one fleeing uses.
   scatter(ids, owner = this.player) {
     for (const id of ids) {
-      const u = this.entity(id);
-      if (!u || u.owner !== owner || BUILDINGS.has(u.type)) continue;
-      const dx = this.random(7) - 3,
-        dy = this.random(7) - 3;
-      this.issue([id], 'move', { x: u.x + dx, y: u.y + dy }, owner);
+      const u = this.entity(id),
+        cell = u && u.owner === owner && !BUILDINGS.has(u.type) && this.fleeCell(u);
+      if (cell) this.issue([id], 'move', cell, owner);
     }
   },
   // Retreat goes to each unit's retreat point (Advanced Options) or the main base.
@@ -158,6 +158,14 @@ export const orders = {
   // attack-move (flag 0x4000), not already fighting, able to hit the attacker and in reach of it
   // — attack range (+ range research) + help radius — attack it (order 6), keeping their order
   // to return to; an idle unit walks back to where it stood.
+  // 0x415270, after the call for help: an idle ground unit standing still that could hit its
+  // attacker but has no target in reach flees (order 0x54 → Scatter, 0x40d140), then walks back.
+  fleeAttack(victim, attacker) {
+    if (BUILDINGS.has(victim.type) || this.airborne(victim) || victim.order || victim.path?.length)
+      return;
+    if (victim.autoTarget?.hp > 0 || !this.canAttack(victim, attacker)) return;
+    this.flee(victim);
+  },
   callForHelp(victim, attacker) {
     const r = this.type(victim).sightRange,
       ax = Math.round(attacker.x),

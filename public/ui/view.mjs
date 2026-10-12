@@ -121,6 +121,22 @@ function remember() {
   for (const [id, r] of memory) if (!sim.entity(id) && inSight(r)) memory.delete(id);
 }
 const remembered = () => [...memory.values()].filter(r => !inSight(r));
+// Saved with the game (the browser save keeps the client's copies next to the simulation).
+export const savedMemory = () => [...memory.values()];
+export function restoreMemory(list) {
+  memory.clear();
+  if (!Array.isArray(list)) return;
+  for (const r of list)
+    if (
+      r &&
+      game.sim.types.has(r.type) &&
+      BUILDINGS.has(r.type) &&
+      Number.isFinite(r.x) &&
+      Number.isFinite(r.y) &&
+      game.sim.inMap(Math.round(r.x), Math.round(r.y))
+    )
+      memory.set(r.id, { ...r, anim: r.anim?.parts ? r.anim : { parts: {} } });
+}
 // Other players' buildings are drawn live while any of their cells is in sight.
 const visibleNow = e =>
   BUILDINGS.has(e.type) && e.owner !== game.sim.player ? inSight(e) : game.sim.seen(e);
