@@ -67,6 +67,9 @@ Firing, 0x4da650 (15 Hz path):
 3. Units (not buildings): `maintained(damage, +0x9c)`, where **`maintained(v, m) = ⌊v·25/100⌋ + ⌊(v − ⌊v·25/100⌋)·m/100⌋`** (0x435880).
 4. Ground attacker on low ground vs. ground target on high ground (tile flag 0x8000): damage −25%.
 5. The weapon's projectile (an INFOTIPO type) is spawned by 0x4d53d0; damage lands on impact.
+6. Before spawning the shot, 0x4da650 sets each directional weapon part's facing to the target
+   angle and marks it for the normal turn step; defensive buildings therefore rotate their cannon
+   or tower weapon while their base remains fixed.
 
 Impact, 0x415270:
 

@@ -41,8 +41,9 @@ export const combat = {
     if (e.type === 26 && e.active) this.deactivate(e);
     e.cooldowns[weapon.slot] = this.abilityDelay(e, this.fireDelay(e, weapon));
     e.fired = { tick: this.tickCount, slot: weapon.slot };
-    if (!BUILDINGS.has(e.type))
-      this.face(e, target.x - e.x, target.y - e.y, e.dir1 !== undefined ? 'wantDir1' : 'wantDir');
+    // Native 0x4da650 updates the firing part's facing for every weapon user,
+    // including defensive buildings; turret bodies keep their base facing.
+    this.face(e, target.x - e.x, target.y - e.y, e.dir1 !== undefined ? 'wantDir1' : 'wantDir');
     const shot = this.firedWeapon(e, weapon);
     this.launch(e, target, shot, this.attackValue(e, target, shot));
   },
