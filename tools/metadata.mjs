@@ -135,6 +135,18 @@ export function parseUnitMetadata(buffer) {
       speed: buffer[p + 608],
       drawX: buffer.readInt16LE(p + 352),
       drawY: buffer.readInt16LE(p + 354),
+      // INFOTIPO payload 0x20f…0x21d (p + 4): selection ellipse sprite and its offset from the draw origin (0x4d9c60), and the HP bar's
+      // offset and size class 0–2 (255: none; 0x527e30).
+      marker: {
+        sprite: buffer.readUInt16LE(p + 4 + 0x20f),
+        x: buffer.readInt16LE(p + 4 + 0x211),
+        y: buffer.readInt16LE(p + 4 + 0x213),
+      },
+      bar: {
+        x: buffer.readInt16LE(p + 4 + 0x219),
+        y: buffer.readInt16LE(p + 4 + 0x21b),
+        size: buffer[p + 4 + 0x21d],
+      },
       powerSupply: buffer.readUInt16LE(p + 868),
       powerDemand: buffer.readUInt16LE(p + 870),
       unloadRate: buffer.readInt32LE(p + 617),

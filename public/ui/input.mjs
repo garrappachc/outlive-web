@@ -370,6 +370,7 @@ export function initInput() {
     const r = canvas.getBoundingClientRect();
     game.pointer = { x: e.clientX - r.left, y: e.clientY - r.top };
     game.hud?.move(game.pointer.x, game.pointer.y);
+    game.hovered = game.hud?.inside(game.pointer.x, game.pointer.y) ? null : hitTest(game.pointer.x, game.pointer.y)?.id;
     if (game.drag) {
       if (Math.hypot(game.pointer.x - game.drag.x, game.pointer.y - game.drag.y) > 5) game.drag.moved = true;
       if (game.drag.button === 1) {

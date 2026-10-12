@@ -2,8 +2,8 @@
 import { BUILDINGS, BUILD_LIST, FACTORIES, GATHERERS, clamp } from '../simulation.mjs';
 import { $, game } from './state.mjs';
 import { canvas, ctx } from './canvas.mjs';
-import { teamColor } from './assets.mjs';
-import { drawEffect, drawObject, drawProjectile, outline } from './sprites.mjs';
+import { teamColor, loadImage } from './assets.mjs';
+import { drawEffect, drawObject, drawProjectile } from './sprites.mjs';
 import { settings } from './settings.mjs';
 
 // The browser save slot's map name, or null.
@@ -103,6 +103,81 @@ export function drawMinimap() {
 }
 
 
+// Selected units, and the one under the pointer (0x5243xx: flag 2, or the hovered id).
+const marked = e => e.owner < 8 && (game.selected.includes(e.id) || game.hovered === e.id);
+function spriteImage(id, palette = 0) {
+  const s = game.manifest.sprites[id];
+  if (!s) return null;
+  if (palette) {
+    const im = loadImage(`/assets/colors/${id}-${palette}.png`);
+    return im.complete && im.naturalWidth ? { im, sx: 0, sy: 0, w: s.width, h: s.height } : null;
+  }
+  const im = loadImage(`/assets/sprites/${s.page}.png`);
+  return im.complete && im.naturalWidth ? { im, sx: s.x, sy: s.y, w: s.width, h: s.height } : null;
+}
+// Ellipse sprite (INFOTIPO 0x20f; +2 + digit inside a control group) through the owner's colour.
+const tintedMarks = new Map();
+function drawMarker(e) {
+  const t = game.sim.type(e),
+    m = t.marker;
+  if (!m?.sprite) return;
+  const group = [...game.groups].findLast(([, ids]) => ids.includes(e.id))?.[0],
+    id = m.sprite + (group !== undefined ? 2 + (Number(group) % 10) : 0),
+    color = teamColor(e.owner),
+    key = `${id}:${color}`;
+  let c = tintedMarks.get(key);
+  if (!c) {
+    const sp = spriteImage(id);
+    if (!sp) return;
+    c = document.createElement('canvas');
+    c.width = sp.w;
+    c.height = sp.h;
+    const g = c.getContext('2d');
+    g.drawImage(sp.im, sp.sx, sp.sy, sp.w, sp.h, 0, 0, sp.w, sp.h);
+    g.globalCompositeOperation = 'multiply';
+    g.fillStyle = color;
+    g.fillRect(0, 0, sp.w, sp.h);
+    g.globalCompositeOperation = 'destination-in';
+    g.drawImage(sp.im, sp.sx, sp.sy, sp.w, sp.h, 0, 0, sp.w, sp.h);
+    tintedMarks.set(key, c);
+  }
+  ctx.globalAlpha = game.selected.includes(e.id) ? 1 : 0.6;
+  ctx.drawImage(c, e.x * 48 + t.drawX + m.x, e.y * 24 + t.drawY + m.y);
+  ctx.globalAlpha = 1;
+}
+// HP bar (0x5275f0 / 0x527e30): sprite CONST 0x10 + class offset + lit segments, lit = hp·(N−1)/max
+// + 1; a charge bar (CONST 0x14) 3 px below for own meters; the hovered unit uses palette 1.
+const BAR_SEGMENTS = [8, 12, 30],
+  BAR_OFFSET = [0, 9, 22],
+  HP_BAR = 9049,
+  CHARGE_BAR = 9102;
+function charge(e) {
+  const sim = game.sim,
+    t = sim.type(e);
+  if (e.owner !== sim.player) return null;
+  if (GATHERERS.has(e.type)) return t.cargo ? (e.cargo ?? 0) / t.cargo : null;
+  if (e.queue?.length) return e.queue[0].progress;
+  if (e.researching) return sim.researchPaid(e.owner, e.researching.id) / sim.researchInfo.get(e.researching.id).cost;
+  if (e.spy) return Math.min(1, e.spy.progress / 25600);
+  return sim.ability?.(e) && sim.energyMax(e) ? sim.energy(e) / sim.energyMax(e) : null;
+}
+function drawBars(e) {
+  const t = game.sim.type(e),
+    b = t.bar;
+  if (!b || b.size > 2) return;
+  const n = BAR_SEGMENTS[b.size],
+    palette = game.selected.includes(e.id) ? 0 : 1,
+    x = e.x * 48 + t.drawX + b.x,
+    y = e.y * 24 + t.drawY + b.y,
+    lit = Math.floor((Math.max(0, e.hp) * (n - 1)) / e.maxHp) + 1,
+    hp = spriteImage(HP_BAR + BAR_OFFSET[b.size] + lit, palette);
+  if (hp) ctx.drawImage(hp.im, hp.sx, hp.sy, hp.w, hp.h, x, y, hp.w, hp.h);
+  const c = charge(e);
+  if (c === null) return;
+  const bar = spriteImage(CHARGE_BAR + BAR_OFFSET[b.size] + Math.min(n, Math.floor(c * n)), palette);
+  if (bar) ctx.drawImage(bar.im, bar.sx, bar.sy, bar.w, bar.h, x, y + 3, bar.w, bar.h);
+}
+
 export function render() {
   ctx.fillStyle = '#050906';
   ctx.fillRect(0, 0, game.width, game.height);
@@ -184,34 +259,14 @@ export function render() {
         e.y <= bottom + 12,
     )
     .sort((a, b) => a.y - b.y || a.x - b.x);
+  // Selection ellipses lie on the ground under every unit (0x4d9c60), so they go first.
+  for (const e of sorted) if (marked(e)) drawMarker(e);
   for (const e of sorted) {
-    const building = BUILDINGS.has(e.type) || e.owner === 8,
-      o = outline(e);
-    if (game.selected.includes(e.id)) {
-      ctx.strokeStyle = teamColor(e.owner);
-      ctx.lineWidth = 1.5 / game.camera.zoom;
-      ctx.beginPath();
-      ctx.ellipse(o.x, o.y, o.rx, o.ry, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
     // A camouflaged Raider looks like a native Abominable to other players.
-    const shown = game.sim.disguised(e, game.sim.player) ? { ...e, type: 50, owner: 8 } : e,
-      rect = drawObject(shown),
-      top = rect ? rect.y : o.y - 30;
-    if (e.owner < 8 && (game.selected.includes(e.id) || e.hp < e.maxHp || e.progress < 1)) {
-      const w = building ? 60 : 32,
-        yy = Math.max(top, o.y - o.ry * 4) - 6,
-        x = o.x;
-      ctx.fillStyle = '#080a06';
-      ctx.fillRect(x - w / 2 - 1, yy - 1, w + 2, 5);
-      ctx.fillStyle = e.hp / e.maxHp < 0.3 ? '#cc6250' : '#88b354';
-      ctx.fillRect(x - w / 2, yy, (w * e.hp) / e.maxHp, 3);
-      if (e.progress < 1) {
-        ctx.fillStyle = '#c2a263';
-        ctx.fillRect(x - w / 2, yy + 7, w * e.progress, 3);
-      }
-    }
+    const shown = game.sim.disguised(e, game.sim.player) ? { ...e, type: 50, owner: 8 } : e;
+    drawObject(shown);
   }
+  for (const e of sorted) if (marked(e)) drawBars(e);
   const seen = o => game.sim.seen({ owner: 8, x: o.x, y: o.y });
   for (const fx of game.sim.effects) if (seen(fx)) drawEffect(fx);
   for (const p of game.sim.projectiles) if (seen(p)) drawProjectile(p);
