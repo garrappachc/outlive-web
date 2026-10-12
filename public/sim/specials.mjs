@@ -300,6 +300,7 @@ export const specials = {
   cloudTick() {
     if (!this.clouds?.length) return;
     this.clouds = this.clouds.filter(c => {
+      c.start ??= this.tickCount;
       for (const v of this.entities) {
         if (v.hp <= 0 || v.carriedBy || (v.type >= 0xf4 && v.type <= 0xfe)) continue;
         if (c.gas) {
@@ -331,7 +332,14 @@ export const specials = {
         );
       }
       if (--c.ticks > 0) return true;
-      if (c.leak) this.spawnEffect(LEAK, c.x, c.y, { anim: 2 });
+      const type = c.leak ? LEAK : c.gas ? GAS : RADIOACTIVE_CLOUD,
+        t = this.types.get(type);
+      let fadeTicks = 0;
+      while ((t.animFrames[t.animStart[2] + fadeTicks] ?? 0xff) < 0xfd) fadeTicks++;
+      this.spawnEffect(type, c.x, c.y, {
+        start: c.start, loop: true, fading: true, opacityStart: this.tickCount,
+        end: this.tickCount + Math.max(1, fadeTicks),
+      });
       return false;
     });
   },
@@ -400,8 +408,8 @@ export const specials = {
         attack: word(t, 0x265),
         ticks: word(t, 0x267),
         gas: true,
+        start: this.tickCount,
       });
-      this.spawnEffect(0x5d, e.x, e.y);
     }
   },
   // Corrosive Gas order (';', state 0x4e): the Vampire bursts on purpose (0x417670).

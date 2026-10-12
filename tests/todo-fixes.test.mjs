@@ -325,3 +325,34 @@ test('native eight-level tint blends RGB565 channels with the original integer r
     }
   }
 });
+
+test('radioactive clouds fade to half coverage while leak clouds retain only one eighth', async () => {
+  const { cloudTransparency, paletteBlend565 } = await import('../public/ui/effect-blend.mjs'),
+    radioactive = types.find(t => t.id === 162), leak = types.find(t => t.id === 171);
+  assert.deepEqual([0, 1, 2, 3, 40].map(age => cloudTransparency(radioactive, age)), [7, 6, 5, 4, 4]);
+  assert.deepEqual([0, 1, 2].map(age => cloudTransparency(radioactive, age, true)), [5, 6, 7]);
+  assert.equal(cloudTransparency(leak, 40), 7);
+  // At 50% coverage, foreground palette bank 4 + half of the background.
+  assert.equal(paletteBlend565(0xffff, 0x6201, 4), 0x6201 + 0x7bef);
+  // Leak opacity is 1/8; bank 7 + background minus one eighth.
+  assert.equal(paletteBlend565(0xffff, 0x08a0, 7), 0x08a0 + 0xffff - 0x18e3);
+});
+
+test('radioactive cloud keeps its looping body through damage pulses and fades independently', () => {
+  const s = game();
+  s.impact({ type: 160, owner: 0, tx: 15, ty: 15, attack: 1, cloud: { ticks: 5, radius: 2 } });
+  assert.equal(s.clouds.length, 1);
+  assert.equal(s.clouds[0].start, 0);
+  assert.equal(s.effects.filter(f => f.type === 162).length, 0, 'no opaque one-shot duplicate');
+  for (let i = 0; i < 4; i++) { s.tickCount += 3; s.cloudTick(); }
+  assert.equal(s.clouds.length, 1);
+  const restored = game(); restored.load(s.save());
+  assert.deepEqual(restored.clouds, s.clouds);
+  s.tickCount += 3; s.cloudTick();
+  assert.equal(s.clouds.length, 0);
+  const fade = s.effects.find(f => f.type === 162);
+  assert.ok(fade.fading); assert.ok(fade.loop);
+  assert.equal(fade.start, 0, 'body animation keeps its phase');
+  assert.equal(fade.opacityStart, 15, 'transparency starts its own fade');
+  assert.equal(fade.end, 18);
+});

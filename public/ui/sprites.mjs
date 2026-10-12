@@ -3,7 +3,7 @@ import { BUILDINGS, BUILDERS } from '../simulation.mjs';
 import { game } from './state.mjs';
 import { ctx } from './canvas.mjs';
 import { atlas } from './assets.mjs';
-import { drawTintedSprite } from './effect-blend.mjs';
+import { drawTintedSprite, drawTranslucentSprite, cloudTransparency } from './effect-blend.mjs';
 import { PART1_SHOWN, animate, offsetOf } from './animation.mjs';
 
 // Native 0x4fd570: construction stage from percent (table 0x55f000), then 7 intact,
@@ -44,9 +44,9 @@ function singlePart(e) {
 // Native draw origin (0x4d3ce0): cell·(48,24) + INFOTIPO offset; parts add their record (x,y)
 // and the takeoff height +0x3f (0x4d8810), shadows do not (0x4d8cb0). `only` picks the shadow
 // or the body, which aircraft draw in separate lists.
-export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir = {}, only } = {}) {
+export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir = {}, only, transparency = 0 } = {}) {
   if (!info.parts?.length) return;
-  const im = atlas(e.type, color, '-p');
+  const im = atlas(e.type, color, transparency ? `-p${transparency}` : '-p');
   if (!im?.complete || !im.naturalWidth) return;
   const st = state ?? (e.id ? animate(e, t, info) : { parts: {} }),
     single = singlePart(e),
@@ -102,6 +102,9 @@ export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir 
     if (mask?.complete && mask.naturalWidth) {
       drawTintedSprite(ctx, mask, (k % part.cols) * part.cw,
         part.top + Math.floor(k / part.cols) * part.ch, part.cw, part.ch, t.renderColor);
+    } else if (transparency) {
+      drawTranslucentSprite(ctx, im, (k % part.cols) * part.cw,
+        part.top + Math.floor(k / part.cols) * part.ch, part.cw, part.ch, transparency);
     } else ctx.drawImage(
       im,
       (k % part.cols) * part.cw,
@@ -161,7 +164,9 @@ function drawFlying(o, idx, anim = 0) {
   const state = { parts: Object.fromEntries(info.parts.map(p => [p.slot, { anim, idx }])) };
   const x = o.x + 0.5 + (o.px ?? 0) / 48,
     y = o.y + 0.5 + (o.py ?? 0) / 24;
-  drawParts({ type: o.type, x, y }, t, info, 0, { dir: o.dir ?? 0, state });
+  const transparency = [93, 162, 171].includes(o.type)
+    ? cloudTransparency(t, game.sim.tickCount - (o.opacityStart ?? o.start), !!o.fading) : 0;
+  drawParts({ type: o.type, x, y }, t, info, 0, { dir: o.dir ?? 0, state, transparency });
 }
 export function drawEffect(fx) {
   const t = game.sim.types.get(fx.type),

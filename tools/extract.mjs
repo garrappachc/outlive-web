@@ -125,6 +125,12 @@ for (const u of units) {
       };
     if (body)
       await write(`units/${u.id}-${color}.png`, encodePNG(body.width, body.height, body.rgba));
+    // Clouds use pre-scaled palette banks plus the matching background fraction (0x5344d0).
+    if (color === 0 && [93, 162, 171].includes(u.id))
+      for (let variant = 1; variant <= 7; variant++) {
+        const { parts: cloud } = composeAtlas(u, { data, sprites }, palettes, color, span, variant);
+        await write(`units/${u.id}-0-p${variant}.png`, encodePNG(cloud.width, cloud.height, cloud.rgba));
+      }
     if (masks)
       await write(`units/${u.id}-0-mask.png`, encodePNG(masks.width, masks.height, masks.rgba));
     if (parts)

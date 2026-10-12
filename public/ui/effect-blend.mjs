@@ -17,7 +17,7 @@ export function blend565(background, color, level) {
 }
 
 const masks = new WeakMap();
-export function drawTintedSprite(ctx, image, sx, sy, w, h, color) {
+function compositeSprite(ctx, image, sx, sy, w, h, blend) {
   let mask = masks.get(image);
   if (!mask) {
     const canvas = document.createElement('canvas');
@@ -36,17 +36,39 @@ export function drawTintedSprite(ctx, image, sx, sy, w, h, color) {
   if (right <= left || bottom <= top) return;
   const pixels = ctx.getImageData(left, top, right - left, bottom - top), data = pixels.data;
   for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) {
-    const local = inverse.transformPoint({ x: x + 0.5, y: y + 0.5 }),
-      mx = Math.floor(local.x), my = Math.floor(local.y);
+    const mx = Math.floor(inverse.a * (x + 0.5) + inverse.c * (y + 0.5) + inverse.e),
+      my = Math.floor(inverse.b * (x + 0.5) + inverse.d * (y + 0.5) + inverse.f);
     if (mx < 0 || my < 0 || mx >= w || my >= h) continue;
     const m = ((sy + my) * mask.width + sx + mx) * 4;
     if (!mask.data[m + 3]) continue;
     const i = ((y - top) * pixels.width + x - left) * 4,
       background = (data[i] >> 3) * 2048 + (data[i + 1] >> 2) * 32 + (data[i + 2] >> 3),
-      blended = blend565(background, color, mask.data[m] >> 5);
+      blended = blend(background, mask.data, m);
     data[i] = Math.round((blended >> 11 & 31) * 255 / 31);
     data[i + 1] = Math.round((blended >> 5 & 63) * 255 / 63);
     data[i + 2] = Math.round((blended & 31) * 255 / 31);
   }
   ctx.putImageData(pixels, left, top);
+}
+
+export function drawTintedSprite(ctx, image, sx, sy, w, h, color) {
+  compositeSprite(ctx, image, sx, sy, w, h, (background, data, i) =>
+    blend565(background, color, data[i] >> 5));
+}
+
+// 0x5344d0: the palette has already scaled the foreground by (8-level)/8.
+export function paletteBlend565(background, foreground, level) {
+  return foreground + blend565(background, 0, 7 - level);
+}
+export function drawTranslucentSprite(ctx, image, sx, sy, w, h, level) {
+  compositeSprite(ctx, image, sx, sy, w, h, (background, data, i) =>
+    paletteBlend565(background, (data[i] >> 3) * 2048 + (data[i + 1] >> 2) * 32 + (data[i + 2] >> 3), level));
+}
+
+// Clouds animate sprite frames and transparency independently (0x4d8390).
+export function cloudTransparency(type, age, fading = false) {
+  const start = type.animStart[fading ? 2 : 1];
+  let length = 0;
+  while ((type.animFrames[start + length] ?? 0xff) < 0xfd) length++;
+  return type.animFrames[start + Math.min(Math.max(0, age), Math.max(0, length - 1))];
 }

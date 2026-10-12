@@ -550,12 +550,12 @@ export function render() {
     if (seen(fx)) lists[Math.min(9, layer(fx.type))].push(() => drawEffect(fx));
   for (const p of game.sim.projectiles)
     if (seen(p)) lists[Math.min(9, layer(p.type))].push(() => drawProjectile(p));
-  // A radiation leak's cloud loops animation 0 while it lasts (state 0x89).
-  for (const c of game.sim.clouds ?? [])
-    if (c.leak && seen(c))
-      lists[Math.min(9, layer(0xab))].push(() =>
-        drawEffect({ type: 0xab, x: c.x, y: c.y, start: c.start, loop: true }),
-      );
+  // Cloud bodies loop animation 0; their separate transparency sequence fades in (state 0x89).
+  for (const c of game.sim.clouds ?? []) {
+    const type = c.leak ? 0xab : c.gas ? 0x5d : 0xa2;
+    if (seen(c)) lists[Math.min(9, layer(type))].push(() =>
+      drawEffect({ type, x: c.x, y: c.y, start: c.start ?? game.sim.tickCount, loop: true }));
+  }
   for (const e of sorted) {
     if (ghosts.includes(e)) {
       lists[2].push(() => drawObject(e, { state: e.anim }));

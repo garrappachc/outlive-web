@@ -138,3 +138,18 @@ test('Electro bolt and impact retain the native alpha-mask indices and both laye
         indices.slice(y * unit.graphics[0].width * 4, (y + 1) * unit.graphics[0].width * 4));
   }
 });
+
+test('cloud atlas extraction selects the original pre-scaled transparency palettes', () => {
+  const units = parseUnitMetadata(raw('INFOTIPO')), graphics = parseSprites(raw('GRAPH_SPR')),
+    palettes = parseSubpalettes(raw('SUBPALETA')), span = spriteSpans(units, graphics.sprites.length),
+    unit = units.find(t => t.id === 162), sprite = graphics.sprites[unit.graphics[0].sprite];
+  assert.equal(sprite.paletteCount, 8);
+  assert.equal(graphics.data.readUInt16LE(sprite.palette + 4 * 512 + 100 * 2), 0x6201);
+  for (const level of [4, 7]) {
+    const { parts } = composeAtlas(unit, graphics, palettes, 0, span, level),
+      expected = decodeSprite(graphics.data, sprite, level);
+    for (let y = 0; y < sprite.height; y++)
+      assert.deepEqual(parts.rgba.slice(y * parts.width * 4, (y * parts.width + sprite.width) * 4),
+        expected.slice(y * sprite.width * 4, (y + 1) * sprite.width * 4));
+  }
+});

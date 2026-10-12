@@ -224,7 +224,7 @@ export const projectiles = {
     else if (p.type === INCENDIARY) this.igniteCells(around, () => p.attack, p);
     else if (p.icbm) this.icbmImpact(p);
     else if (p.cloud)
-      (this.clouds ??= []).push({ owner: p.owner, x: p.tx, y: p.ty, attack: p.attack, ...p.cloud });
+      (this.clouds ??= []).push({ owner: p.owner, x: p.tx, y: p.ty, attack: p.attack, start: this.tickCount, ...p.cloud });
     else if (p.type === HEAVY_TANK_SHELL)
       AROUND_DX.forEach((dx, i) =>
         damage({ x: p.tx + dx, y: p.ty + AROUND_DY[i] }, i ? p.attack >> 2 : p.attack),
@@ -247,7 +247,7 @@ export const projectiles = {
     // Fire on a mined cell reveals the mine (0x4151b0 sets 0x40000000).
     for (const m of this.mines ?? []) if (m.x === p.tx && m.y === p.ty) m.revealed = true;
     const effect = this.types.get(p.type)?.projectile?.impact;
-    if (effect) this.spawnEffect(effect, p.tx, p.ty);
+    if (effect && !p.cloud) this.spawnEffect(effect, p.tx, p.ty);
   },
   // Entities in a cell that a shot can hurt: the intended target, enemies and neutrals.
   victimsAt(x, y, p, target) {
