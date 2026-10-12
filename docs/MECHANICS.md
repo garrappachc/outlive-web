@@ -407,7 +407,9 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
 ## Maintenance and upkeep
 
 - Player maintenance setting defaults to 100 (0x41db40, player record +0xdcfa). CONST_HUM_640 values: 9000 (+0x300), 30 (+0x304), 6 (+0x308).
-- Each non-building unit costs `cost · setting / 900000` credits per slow tick (0x435360, billed in 0x4355e0). If credits fall short, the effective level drops to what is affordable; unit levels drift up 1 per 30 slow ticks, down 1 per 6.
+- `0x435360` bills living, owned kind-0 units, including transported units, except Vampire (11), Soldier (49), Abominable (50), and holograms. Each contributes `floor(cost × 65536 / floor(900000 / setting))` in 16.16 credits per 5 Hz tick; setting zero skips contributions.
+- `0x4355e0` also bills combat-unit counts separately by faction, excluding Builder, Gatherer, Morpher and Marauder: `floor(count² × coefficient × 256 / (900000 / setting))` in 16.16 credits. The coefficients are CONST_HUM_640 payload 0x30c = 10240 for humans and 0x310 = 15360 for robots. The floating-point operands were verified in disassembly at 0x43565f–0x435719 (the C export omits the x87 arguments).
+- Integer credits are billed, retaining the fractional balance even during shortfalls. With no credits the effective maintenance level is zero, including ticks where the integer bill is zero; otherwise it is the setting or `floor(setting × available / due)` when underfunded. Eligible unit levels drift toward the previous bill's affordable level, up 1 per 30 slow ticks and down 1 per 6; exempt units do not drift.
 
 ## Rendering facts
 

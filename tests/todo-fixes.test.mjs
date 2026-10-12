@@ -254,3 +254,57 @@ test('native scientist priority and goal prerequisites replace file-order sugges
   assert.equal(s.notices.length, 1, 'only the final goal completion opens a notice');
   assert.equal(s.notices[0].research, 22);
 });
+
+test('maintenance bills fixed-point unit costs and separate quadratic faction surcharges', () => {
+  const s = game(), p = s.players[0];
+  for (const id of [0, 1, 25, 31, 6, 6, 26]) s.add(id, 0, 5, 5);
+  // Native 0x435360, 0x4355e0: two human combat units, one robot combat unit.
+  const base = [0, 1, 25, 31, 6, 6, 26].reduce((sum, id) =>
+    sum + Math.floor(types.find(t => t.id === id).cost * 65536 / 9000), 0);
+  const fixed = base + Math.floor(4 * 10240 * 256 / 9000) + Math.floor(15360 * 256 / 9000);
+  const before = p.credits;
+  for (let i = 0; i < 100; i++) s.upkeep();
+  assert.equal(before - p.credits, Math.floor(fixed * 100 / 65536));
+  assert.equal(p.upkeep, (fixed * 100 % 65536) / 65536);
+  const restored = game(); restored.load(s.save());
+  s.upkeep(); restored.upkeep();
+  assert.equal(restored.players[0].credits, p.credits);
+  assert.equal(restored.players[0].upkeep, p.upkeep);
+});
+
+test('maintenance exempts buildings, biological units, holograms, dead and neutral units', () => {
+  const s = game(), p = s.players[0];
+  for (const id of [12, 19, 11, 49, 50]) s.add(id, 0, 5, 5);
+  const hologram = s.add(6, 0, 5, 5, { hologram: true });
+  s.add(6, 0, 5, 5, { hp: 0 }); s.add(6, 8, 5, 5);
+  p.maintenanceSetting = 0; p.maintenance = 0;
+  s.slowCount = 5; s.slowTick();
+  assert.equal(hologram.maint, 100);
+  for (const id of [11, 49, 50]) assert.equal(s.owned().find(e => e.type === id).maint, 100);
+  p.maintenanceSetting = 100;
+  const before = p.credits;
+  s.upkeep();
+  assert.equal(p.credits, before); assert.equal(p.upkeep, 0);
+});
+
+test('transported units still incur upkeep and maintenance drift', () => {
+  const s = game(), p = s.players[0], unit = s.add(26, 0, 5, 5, { carriedBy: 999 });
+  p.maintenance = 0; s.slowCount = 5; s.slowTick();
+  assert.equal(unit.maint, 99);
+  assert.ok(p.upkeep > 0);
+});
+
+test('maintenance preserves fractions through poverty, recovery and a zero budget', () => {
+  const s = game(), p = s.players[0];
+  p.credits = 0; p.upkeep = 0.5;
+  s.upkeep();
+  assert.equal(p.maintenance, 0); assert.equal(p.upkeep, 0.5);
+  p.credits = 1; p.upkeep = 2.5;
+  s.upkeep();
+  assert.equal(p.maintenance, 50); assert.equal(p.credits, 0); assert.equal(p.upkeep, 0.5);
+  p.credits = 10; p.maintenanceSetting = 0;
+  s.add(6, 0, 5, 5); s.upkeep();
+  assert.equal(p.credits, 10); assert.equal(p.upkeep, 0.5); assert.equal(p.maintenance, 0);
+  p.maintenanceSetting = 70; s.upkeep();
+  assert.equal(p.maintenance, 70);
+});

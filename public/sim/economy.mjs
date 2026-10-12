@@ -418,25 +418,35 @@ export const economy = {
     }
     if (e.cargo >= t.cargo) order.unloading = false;
   },
-  // Native 0x435360/0x4355e0: each unit costs cost·maintenance/900000 credits per
-  // slow tick; when credits run short the player's maintenance level falls.
+  // 0x435360: only living, owned kind-0 units; biological units and holograms are exempt.
+  needsMaintenance(e) {
+    return e.hp > 0 && e.owner !== 8 && this.type(e).kind === 0 &&
+      ![11, 49, 50].includes(e.type) && !e.hologram;
+  },
+  // 0x435360 uses integer 16.16 contributions. 0x4355e0 additionally charges
+  // faction combat-count squared × CONST[0x30c/0x310] × 256 / (900000 / setting).
   upkeep() {
     for (const p of this.players) {
-      // The player's maintenance setting (+0xdcfa, default 100) scales the bill and caps unit levels.
       const setting = p.maintenanceSetting ?? 100;
-      const owed = this.owned(p.id)
-        .filter(e => !BUILDINGS.has(e.type) && ![11, 49, 50].includes(e.type) && e.type < 52)
-        .reduce((s, e) => s + (this.type(e).cost * setting) / 900000, 0);
-      p.upkeep = (p.upkeep || 0) + owed;
-      const due = Math.floor(p.upkeep);
-      if (due <= p.credits) {
+      let fixed = Math.floor((p.upkeep || 0) * 65536);
+      if (setting) {
+        const divisor = 900000 / setting, counts = [0, 0];
+        for (const e of this.owned(p.id).filter(e => this.needsMaintenance(e))) {
+          fixed += Math.floor(this.type(e).cost * 65536 / Math.floor(divisor));
+          if (![0, 1, 25, 31].includes(e.type)) counts[this.type(e).faction === 1 ? 1 : 0]++;
+        }
+        for (const [faction, count] of counts.entries())
+          fixed += Math.floor(count * count * [10240, 15360][faction] * 256 / divisor);
+      }
+      const due = Math.floor(fixed / 65536), available = Math.floor(p.credits);
+      // Keep the fractional balance even when the integer bill cannot be paid.
+      p.upkeep = (fixed % 65536) / 65536;
+      if (available > 0 && available >= due) {
         p.credits -= due;
-        p.upkeep -= due;
         p.maintenance = setting;
       } else {
-        p.maintenance = due ? Math.floor((setting * p.credits) / due) : setting;
-        p.credits = 0;
-        p.upkeep = 0;
+        p.maintenance = due ? Math.floor(setting * available / due) : 0;
+        p.credits -= available;
       }
     }
   },

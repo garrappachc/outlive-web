@@ -403,6 +403,11 @@ export class Simulation {
         this.treeTick(e);
     }
     for (const e of this.entities) {
+      if (this.needsMaintenance(e)) {
+        const level = this.players[e.owner]?.maintenance ?? 100;
+        if (e.maint < level && this.slowCount % 30 === 0) e.maint++;
+        else if (e.maint > level && this.slowCount % 6 === 0) e.maint--;
+      }
       if (e.hp <= 0 || e.owner === 8 || e.carriedBy) continue;
       const t = this.type(e),
         p = this.players[e.owner];
@@ -452,10 +457,7 @@ export class Simulation {
       if (e.order?.kind === 'gather' && GATHERERS.has(e.type)) this.gather(e, t, p);
       if (e.order?.kind === 'demolish') this.demolishTick(e);
       if ((e.options?.auto ?? true) && e.autoTarget && !e.hologram) this.autoAbility(e);
-      // Unit maintenance drifts toward the player's affordable level (native 0x435360).
       if (!BUILDINGS.has(e.type)) {
-        if (e.maint < p.maintenance && this.slowCount % 30 === 0) e.maint++;
-        else if (e.maint > p.maintenance && this.slowCount % 6 === 0) e.maint--;
         this.regenerate(e, t);
       }
     }
