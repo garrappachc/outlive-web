@@ -64,44 +64,83 @@ export function zoom(factor) {
   game.camera.zoom = clamp(game.camera.zoom * factor, 0.45, 3);
 }
 
-export function makeMinimap() {
+// Native minimap (0x426cc0 layout, 0x427530 terrain, 0x427880 dots, 0x427e50 view frame): the
+// map fitted into 128×96 keeping its aspect, each cell one colour (the terrain tile's RGB565 at
+// record +8), unexplored cells black, then dots in layers — buildings, aircraft, ground units —
+// sized by the type's class (payload 0x23a) from the map-size tables at 0x55bd44….
+const rgb565 = c => `rgb(${(c >> 11) * 8.23 | 0},${((c >> 5) & 63) * 4.05 | 0},${(c & 31) * 8.23 | 0})`;
+const DOTS = {
+  small: [[2, 2, 1, 1, 1, 1, 1], [2, 2, 1, 1, 1, 1, 1]],
+  medium: [[6, 4, 3, 3, 2, 2, 2], [5, 3, 2, 2, 2, 2, 2]],
+  large: [[10, 7, 5, 4, 4, 3, 3], [7, 5, 4, 3, 3, 2, 2]],
+};
+export async function makeMinimap() {
+  const { width: W, height: H } = game.map,
+    big = Math.max(W, H),
+    // A wider map spans 128 px, a taller one 96 px; a square one fills the whole 128×96 window.
+    fit = W > H ? { w: 128, h: Math.floor((128 * H) / W) } : W < H ? { w: Math.floor((96 * W) / H), h: 96 } : { w: 128, h: 96 };
+  fit.x = (128 - fit.w) >> 1;
+  fit.y = (96 - fit.h) >> 1;
+  fit.k = Math.max(0, Math.min(6, Math.floor(big / 32) - 2));
+  game.minimapFit = fit;
+  const raw = new DataView(await (await fetch(`/assets/raw/TERRAIN_${game.map.terrain.toUpperCase()}.bin`)).arrayBuffer());
   game.minimapImage = document.createElement('canvas');
-  game.minimapImage.width = game.map.width;
-  game.minimapImage.height = game.map.height;
+  game.minimapImage.width = W;
+  game.minimapImage.height = H;
   const c = game.minimapImage.getContext('2d');
-  for (let y = 0; y < game.map.height; y++)
-    for (let x = 0; x < game.map.width; x++) {
-      const tile = game.map.tiles[y * game.map.width + x] & 4095;
-      c.drawImage(game.terrainImage, (tile % 32) * 48, Math.floor(tile / 32) * 24, 48, 24, x, y, 1, 1);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const tile = game.map.tiles[y * W + x] & 4095;
+      c.fillStyle = rgb565(raw.getUint16(12 + tile * 16 + 8, true));
+      c.fillRect(x, y, 1, 1);
     }
 }
-export function drawMinimap() {
-  const w = minimap.width,
-    h = minimap.height;
-  mini.clearRect(0, 0, w, h);
-  mini.drawImage(game.minimapImage, 0, 0, w, h);
-  if (game.sim.fog) {
-    for (let y = 0; y < game.map.height; y++)
-      for (let x = 0; x < game.map.width; x++) {
-        const i = y * game.map.width + x;
-        if (game.sim.visible[i]) continue;
-        mini.fillStyle = game.sim.explored[i] ? '#0009' : '#000';
-        mini.fillRect(
-          (x * w) / game.map.width,
-          (y * h) / game.map.height,
-          w / game.map.width + 1,
-          h / game.map.height + 1,
-        );
-      }
-  }
-  for (const e of game.sim.entities) {
-    if (e.hp <= 0 || e.owner === 8 || !game.sim.seen(e)) continue;
-    mini.fillStyle = teamColor(e.owner);
-    const size = BUILDINGS.has(e.type) ? 4 : 2;
-    mini.fillRect((e.x * w) / game.map.width - size / 2, (e.y * h) / game.map.height - size / 2, size, size);
-  }
+// Minimap pixel (0–128, 0–96) → map cell, or null outside the fitted map.
+export function minimapCell(px, py) {
+  const f = game.minimapFit;
+  if (!f || px < f.x || py < f.y || px >= f.x + f.w || py >= f.y + f.h) return null;
+  return { x: ((px - f.x) * game.map.width) / f.w, y: ((py - f.y) * game.map.height) / f.h };
 }
-
+export function drawMinimap() {
+  const f = game.minimapFit,
+    { sim } = game,
+    W = game.map.width,
+    H = game.map.height,
+    cx = x => f.x + Math.floor((x * f.w) / W),
+    cy = y => f.y + Math.floor((y * f.h) / H);
+  mini.fillStyle = '#000';
+  mini.fillRect(0, 0, 128, 96);
+  mini.imageSmoothingEnabled = false;
+  mini.drawImage(game.minimapImage, f.x, f.y, f.w, f.h);
+  mini.fillStyle = '#000';
+  if (sim.fog)
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++)
+        if (!sim.explored[y * W + x]) mini.fillRect(cx(x), cy(y), cx(x + 1) - cx(x) || 1, cy(y + 1) - cy(y) || 1);
+  const layer = e => (BUILDINGS.has(e.type) ? 0 : sim.airborne(e) ? 1 : 2);
+  const dots = sim.entities
+    .filter(e => e.hp > 0 && !e.carriedBy && sim.type(e).minimap > 0 && sim.seen(e))
+    .sort((a, b) => layer(a) - layer(b));
+  for (const e of dots) {
+    const cls = sim.type(e).minimap,
+      [size, back] = cls >= 5 ? [DOTS.large, 2] : cls >= 3 ? [DOTS.medium, 1] : [DOTS.small, 0];
+    mini.fillStyle = e.owner < 8 ? teamColor(e.owner) : rgb565(sim.type(e).minimapColor);
+    mini.fillRect(cx(Math.round(e.x) - back), cy(Math.round(e.y) - back), size[0][f.k], size[1][f.k]);
+  }
+  // View frame in the side's highlight colour (0x3a00: 0xfd60 humans, 0x279f robots). The
+  // original's frame has a fixed size per map size (0x55bd14); ours follows the real view.
+  const human = sim.players[sim.player].faction !== 1,
+    left = (game.camera.x - game.width / 2 / game.camera.zoom) / 48,
+    top = (game.camera.y - game.height / 2 / game.camera.zoom) / 24;
+  mini.strokeStyle = human ? 'rgb(255,174,0)' : 'rgb(33,243,255)';
+  mini.lineWidth = 1;
+  mini.strokeRect(
+    cx(left) - 0.5,
+    cy(top) + 0.5,
+    ((game.width / game.camera.zoom / 48) * f.w) / W,
+    ((game.height / game.camera.zoom / 24) * f.h) / H,
+  );
+}
 
 // Selected units, and the one under the pointer (0x5243xx: flag 2, or the hovered id).
 const marked = e => e.owner < 8 && (game.selected.includes(e.id) || game.hovered === e.id);

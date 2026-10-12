@@ -487,6 +487,14 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
   player's grids; one selected human building with supply, or a Transmission Substation, shows its
   grid. Suppliers get the payload 0x355 disc, each grid link a line in the owner's colour over a
   dark 0x4208 one between the two cell centres.
+- Minimap (0x426cc0 layout, 0x427530 / 0x4276b0 terrain, 0x427880 / 0x427bc0 dots, 0x427e50
+  frame): a wider map spans 128 px, a taller one 96, a square one the whole 128×96 window,
+  centred. Each cell takes its terrain tile's RGB565 colour (TERRAIN record +8); unexplored cells
+  are black, explored ones keep their colour. Dots are drawn buildings, then aircraft, then ground
+  units, in the owner's colour (neutral objects: payload 0x23b), sized by payload 0x23a (1–2
+  small, 3–4 medium from one cell up-left, 5 large from two; 0 / −1 none) using tables 0x55bd44…
+  indexed by (larger map side / 32 − 2)·3 + resolution. The view frame is 0x3a00 (0xfd60 humans,
+  0x279f robots); the original's has a fixed size per map size (0x55bd14 / 0x55bd2c).
 - Fonts (0x536250): a glyph advances its width plus the record's spacing byte (+7).
 - Command panel (0x43a000 builds the list, 0x439cb0 applies it): INFOTIPO payload 0x168 + 24·page
   holds up to 12 HOT ids per page, counts at 0x1c8 + page. Page 0 is the main panel, 1 target

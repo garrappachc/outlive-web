@@ -142,6 +142,10 @@ export function parseUnitMetadata(buffer) {
         x: buffer.readInt16LE(p + 4 + 0x211),
         y: buffer.readInt16LE(p + 4 + 0x213),
       },
+      // Minimap dot class (payload 0x23a, 0x427bc0): 1–2 small, 3–4 medium, 5 large, −1 none.
+      minimap: buffer.readInt8(p + 4 + 0x23a),
+      // Dot colour (RGB565) for objects without a player colour (payload 0x23b, 0x428280).
+      minimapColor: buffer.readUInt16LE(p + 4 + 0x23b),
       // Power-grid disc under suppliers while their grid is shown (payload 0x355, 0x42eef0).
       disc: buffer.readUInt16LE(p + 4 + 0x355),
       bar: {

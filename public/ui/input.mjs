@@ -3,7 +3,7 @@ import { BUILDINGS, BUILDERS, GATHERERS } from '../simulation.mjs';
 import { $, game } from './state.mjs';
 import { canvas } from './canvas.mjs';
 import { outline } from './sprites.mjs';
-import { toWorld, cellAt, screenOf, centerBase, zoom, hudState } from './view.mjs';
+import { toWorld, cellAt, screenOf, centerBase, zoom, hudState, minimapCell } from './view.mjs';
 import { setSetting } from './settings.mjs';
 import { notify } from './feedback.mjs';
 import { click, voice } from './audio.mjs';
@@ -237,8 +237,11 @@ function runHud(r) {
     return;
   }
   if (r.minimap) {
-    game.camera.x = r.minimap.x * game.map.width * 48;
-    game.camera.y = r.minimap.y * game.map.height * 24;
+    const cell = minimapCell(r.minimap.x, r.minimap.y);
+    if (cell) {
+      game.camera.x = cell.x * 48;
+      game.camera.y = cell.y * 24;
+    }
     return;
   }
   if (r.order) setOrder(r.order);
@@ -340,6 +343,14 @@ export function initInput() {
     if (game.hud?.inside(game.pointer.x, game.pointer.y)) {
       if (e.button === 0) runHud(game.hud.click(game.pointer.x, game.pointer.y, hudState()));
       else if (e.button === 2) {
+        // Right-click on the minimap orders the selection there, as on the map.
+        const at = game.hud.minimapAt(game.pointer.x, game.pointer.y),
+          cell = at && minimapCell(at.x, at.y);
+        if (cell && game.selected.length) {
+          const p = screenOf({ x: cell.x - 0.5, y: cell.y - 0.5 });
+          command(p.x, p.y);
+          return;
+        }
         game.hudMenu = null;
         game.placement = null;
         game.action = null;

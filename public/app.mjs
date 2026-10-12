@@ -98,7 +98,7 @@ async function enter(explore = false, saved = null) {
         if (im && !im.complete) await im.decode().catch(() => {});
       }),
     );
-    makeMinimap();
+    await makeMinimap();
     centerBase();
     $('battle').classList.remove('menu-open');
     game.hudMenu = null;

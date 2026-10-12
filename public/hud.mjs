@@ -1296,12 +1296,6 @@ export function createHud({ manifest, load, researchButtons = {} }) {
     }
     // Minimap window: console-local (12,60), 128×96.
     if (state.minimap) ctx.drawImage(state.minimap, 20, 372, 128, 96);
-    const v = state.view;
-    if (v) {
-      ctx.strokeStyle = '#f2edbd';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(20 + v.x * 128 + 0.5, 372 + v.y * 96 + 0.5, v.w * 128, v.h * 96);
-    }
     // Mode buttons (HOT 13–16, F9–F12): tiles [none, hover, pressed, disabled]; F9 by default.
     const mode = state.mode ?? 'info';
     MODES.forEach((m, k) => {
@@ -1416,7 +1410,7 @@ export function createHud({ manifest, load, researchButtons = {} }) {
     if (mode !== -1) return { mode: MODES[mode] };
     if (within(p, hot(171))) return { pause: true };
     if (p.x >= 20 && p.x < 148 && p.y >= 372 && p.y < 468)
-      return { minimap: { x: (p.x - 20) / 128, y: (p.y - 372) / 96 } };
+      return { minimap: { x: p.x - 20, y: p.y - 372 } };
     const b = at(x, y);
     if (b?.bar) {
       // 0x4c07e0 cases 0x158 / 0x15b: the click position sets the value in steps of 5 / 25.
@@ -1441,5 +1435,12 @@ export function createHud({ manifest, load, researchButtons = {} }) {
   }
   const toggleMenu = () => openPage(menu.page ? 0 : 1);
   const minimize = on => (minimized = on);
-  return { init, draw, resize, inside, move, click, key, toggleMenu, minimize };
+  // The minimap pixel under a screen point, for right-click orders.
+  const minimapAt = (x, y) => {
+    const p = toFrame(x, y);
+    return !minimized && p.x >= 20 && p.x < 148 && p.y >= 372 && p.y < 468
+      ? { x: p.x - 20, y: p.y - 372 }
+      : null;
+  };
+  return { init, draw, resize, inside, move, click, key, toggleMenu, minimize, minimapAt };
 }
