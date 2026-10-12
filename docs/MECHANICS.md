@@ -566,10 +566,17 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
 - Energy Received/Necessary prints demand · grid supply / grid demand and Network Energy
   supply · 100 / demand %, both uncapped ("Maximum", STRING 200, without demand; 0x4bb9d0,
   0x4bba80 → 0x42e690).
-- Remembered buildings (0x42a630, minimap 0x42abe0, forgetting 0x42bb50): other players'
-  buildings keep the type, cell and owner they were last seen with; the minimap shows them
-  while none of their cells is in sight, and a destroyed one is dropped only once its area is
-  seen again.
+- Remembered buildings (0x42a630 / 0x42b320 records, map 0x42c070, minimap 0x42abe0, forgetting
+  0x42bb50): while any cell of another player's building is in sight (0x4d8ef0) its look (grid
+  stage, part frames) is copied; out of sight the map draws that frozen copy and the minimap its
+  dot, and a destroyed one is dropped only once its area is seen again.
+- Target acquisition (0x4f8250 over the 0x4f5730 lists, range test 0x4f8060): enemies within
+  attack range (+ range research) and outside payload 0x224's mask (0 for all types, so not on
+  the unit's own cell). Call for help (0x406aa0), after an acquisition and on damage when the
+  victim can hit back and is not walking (0x415270): the victim's units within its sight square
+  that are idle or on attack-move (flag 0x4000) and not already attacking take order 6 against
+  the attacker when it is within their attack range (+ research) + help radius; they keep their
+  previous order (an idle unit its cell) and return to it afterwards.
 - Regeneration (0x4de810, 5 Hz, units only): non-robot units heal payload 0x261 (6000; Vampire
   1200, Abominable 12000) · maintenance / 100 HP in 16.16 up to their maximum; holograms do not.
 - Progress (0x4b5aa0 production, 0x4b6070 research → 0x4bf820): name at CONST 0x114, bar in HOT 318

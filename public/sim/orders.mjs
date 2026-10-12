@@ -154,6 +154,31 @@ export const orders = {
       ? 0
       : Math.floor(((e.options?.help ?? helpDefault(e.type)) * 5) / 100);
   },
+  // Call for help (0x406aa0): the victim's units within its sight square that are idle or on
+  // attack-move (flag 0x4000), not already fighting, able to hit the attacker and in reach of it
+  // — attack range (+ range research) + help radius — attack it (order 6), keeping their order
+  // to return to; an idle unit walks back to where it stood.
+  callForHelp(victim, attacker) {
+    const r = this.type(victim).sightRange,
+      ax = Math.round(attacker.x),
+      ay = Math.round(attacker.y);
+    for (const h of this.entities) {
+      if (h.hp <= 0 || h.carriedBy || h.owner !== victim.owner || BUILDINGS.has(h.type)) continue;
+      if (h.order && h.order.kind !== 'attackMove') continue;
+      if (Math.abs(Math.round(h.x) - Math.round(victim.x)) > r) continue;
+      if (Math.abs(Math.round(h.y) - Math.round(victim.y)) > r) continue;
+      if ((Math.round(h.x) === ax && Math.round(h.y) === ay) || !this.canAttack(h, attacker))
+        continue;
+      if (!this.inRange(h, attacker, this.attackRange(h) + this.helpRadius(h))) continue;
+      h.order = {
+        kind: 'attack',
+        targetId: attacker.id,
+        x: attacker.x,
+        y: attacker.y,
+        resume: h.order ?? { kind: 'move', x: Math.round(h.x), y: Math.round(h.y) },
+      };
+    }
+  },
   // 0x415270 (damage): below +0x71 = retreat level · max HP / 100 a unit retreats once (flag 0x200000).
   checkRetreat(e) {
     if (BUILDINGS.has(e.type) || !e.options?.retreat || e.hp <= 0) return;

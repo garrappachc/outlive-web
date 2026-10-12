@@ -49,7 +49,8 @@ export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir 
   if (!im?.complete || !im.naturalWidth) return;
   const st = state ?? (e.id ? animate(e, t, info) : { parts: {} }),
     single = singlePart(e),
-    craning = BUILDERS.has(e.type) && e.craneAnim !== undefined && st.parts[1]?.anim === e.craneAnim,
+    craning =
+      BUILDERS.has(e.type) && e.craneAnim !== undefined && st.parts[1]?.anim === e.craneAnim,
     damaged = BUILDINGS.has(e.type) && Math.floor((e.hp * 4) / e.maxHp) < 3,
     // Creation (native 0x4d1870) shows part 0, plus part 1 for the game.types below; while
     // building, the Builder hides its body and shows the crane part instead (0x4e3060).
@@ -57,7 +58,8 @@ export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir 
       single !== undefined
         ? slot === single
         : BUILDINGS.has(e.type) || e.owner === 8
-          ? info.parts.some(p => p.slot === slot && p.visible) && !(damaged && DAMAGED_HIDE[e.type]?.includes(slot))
+          ? info.parts.some(p => p.slot === slot && p.visible) &&
+            !(damaged && DAMAGED_HIDE[e.type]?.includes(slot))
           : (slot === 0 && !craning) || (slot === 1 && (PART1_SHOWN.has(e.type) || craning)),
     facing = slot => partDir[slot] ?? (slot === 1 && e.dir1 !== undefined ? e.dir1 : dir);
   for (const part of [...info.parts].sort((a, b) => b.shadow - a.shadow)) {
@@ -107,7 +109,10 @@ export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir 
     ctx.restore();
   }
 }
-export function drawObject(e, { color = game.sim.players[e.owner]?.color ?? 0, alpha = 1, stage, only } = {}) {
+export function drawObject(
+  e,
+  { color = game.sim.players[e.owner]?.color ?? 0, alpha = 1, stage, only, state } = {},
+) {
   const info = game.manifest.unitImages[e.type],
     t = game.sim.types.get(e.type);
   if (!info || !t) return null;
@@ -127,7 +132,7 @@ export function drawObject(e, { color = game.sim.players[e.owner]?.color ?? 0, a
     // The HQ radar (part 0) points into the wind (0x4fd570 case 0xc).
     const partDir = e.type === 12 ? { 0: game.sim.wind?.dir ?? 0 } : {};
     // Parts stay on the damaged grids (8–9) too; DAMAGED_HIDE drops the broken ones.
-    if (e.progress >= 1 && st >= info.intact) drawParts(e, t, info, color, { partDir });
+    if (e.progress >= 1 && st >= info.intact) drawParts(e, t, info, color, { partDir, state });
   } else {
     const p = info.parts[0];
     if (!p) {

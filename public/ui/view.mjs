@@ -4,6 +4,7 @@ import { $, game } from './state.mjs';
 import { canvas, ctx } from './canvas.mjs';
 import { teamColor, loadImage } from './assets.mjs';
 import { drawEffect, drawObject, drawProjectile } from './sprites.mjs';
+import { anims } from './animation.mjs';
 import { settings } from './settings.mjs';
 
 // The browser save slot's map name, or null.
@@ -99,11 +100,30 @@ function startBlink(id, dim) {
 export const markOrderTarget = id => startBlink(id, true);
 let dotList = [],
   dotRound = -1;
-// Remembered buildings (0x42a630 records, drawn by 0x42abe0 after the building layer): every
-// other player's building keeps the type, cell and owner it was last seen with. While none of
-// its cells is in sight the minimap shows that dot; a destroyed one is forgotten only once its
-// area is seen again (0x42bb50).
+// Remembered buildings (records 0x42a630 / 0x42b320): while any cell of another player's building
+// is in sight (0x4d8ef0) its look is copied — the entity with its grid stage and part frames.
+// Out of sight the map draws that copy (0x42c070) and the minimap its dot (0x42abe0); a
+// destroyed building is forgotten only once its area is seen again (0x42bb50).
 const memory = new Map();
+function inSight(r) {
+  const { sim } = game,
+    W = game.map.width;
+  return (
+    !sim.fog ||
+    sim.cells(r.type, r.x, r.y).some(c => sim.inMap(c.x, c.y) && sim.visible[c.y * W + c.x])
+  );
+}
+function remember() {
+  const { sim } = game;
+  for (const e of sim.entities)
+    if (e.hp > 0 && BUILDINGS.has(e.type) && e.owner !== sim.player && inSight(e))
+      memory.set(e.id, { ...e, anim: structuredClone(anims.get(e.id) ?? { parts: {} }) });
+  for (const [id, r] of memory) if (!sim.entity(id) && inSight(r)) memory.delete(id);
+}
+const remembered = () => [...memory.values()].filter(r => !inSight(r));
+// Other players' buildings are drawn live while any of their cells is in sight.
+const visibleNow = e =>
+  BUILDINGS.has(e.type) && e.owner !== game.sim.player ? inSight(e) : game.sim.seen(e);
 function rebuildDots() {
   const { sim } = game,
     f = game.minimapFit,
@@ -120,29 +140,11 @@ function rebuildDots() {
   for (const [id, b] of blinks)
     if (b.n >= 3 || !sim.entity(id)) blinks.delete(id);
     else b.n++;
-  const inSight = r =>
-    !sim.fog ||
-    sim.cells(r.type, r.x, r.y).some(c => sim.inMap(c.x, c.y) && sim.visible[c.y * W + c.x]);
-  for (const e of sim.entities)
-    if (e.hp > 0 && BUILDINGS.has(e.type) && e.owner !== sim.player && inSight(e))
-      memory.set(e.id, {
-        id: e.id,
-        type: e.type,
-        x: Math.round(e.x),
-        y: Math.round(e.y),
-        owner: e.owner,
-      });
-  const remembered = [];
-  for (const [id, r] of memory)
-    if (!inSight(r)) remembered.push(r);
-    else if (!sim.entity(id)) memory.delete(id);
+  remember();
   const shown = sim.entities.filter(
-    e => e.hp > 0 && !e.carriedBy && sim.type(e).minimap > 0 && sim.seen(e),
+    e => e.hp > 0 && !e.carriedBy && sim.type(e).minimap > 0 && visibleNow(e),
   );
-  dotList = [
-    ...shown,
-    ...remembered.filter(r => sim.types.get(r.type).minimap > 0 && !shown.some(e => e.id === r.id)),
-  ]
+  dotList = [...shown, ...remembered().filter(r => sim.types.get(r.type).minimap > 0)]
     .sort((a, b) => layer(a) - layer(b))
     .map(e => {
       const cls = sim.type(e).minimap,
@@ -509,21 +511,17 @@ export function render() {
   ctx.translate(game.width / 2, game.height / 2);
   ctx.scale(game.camera.zoom, game.camera.zoom);
   ctx.translate(-game.camera.x, -game.camera.y);
-  const sorted = game.sim.entities
-    .filter(
-      e =>
-        e.hp > 0 &&
-        game.sim.seen(e) &&
-        e.x >= left - 6 &&
-        e.x <= right + 6 &&
-        e.y >= top - 12 &&
-        e.y <= bottom + 12,
-    )
-    .sort((a, b) => {
-      const p = anchor(a),
-        q = anchor(b);
-      return p.y - q.y || p.x - q.x;
-    });
+  remember();
+  const inView = e => e.x >= left - 6 && e.x <= right + 6 && e.y >= top - 12 && e.y <= bottom + 12,
+    ghosts = remembered().filter(inView);
+  const sorted = [
+    ...game.sim.entities.filter(e => e.hp > 0 && visibleNow(e) && inView(e)),
+    ...ghosts,
+  ].sort((a, b) => {
+    const p = anchor(a),
+      q = anchor(b);
+    return p.y - q.y || p.x - q.x;
+  });
   const grids = shownGrids();
   if (grids) drawGrid(grids, sorted);
   // Native draw lists (0x5241d0), each filled row by row and cell by cell: 0 mines, 1 ground
@@ -537,6 +535,10 @@ export function render() {
   for (const p of game.sim.projectiles)
     if (seen(p)) lists[Math.min(9, layer(p.type))].push(() => drawProjectile(p));
   for (const e of sorted) {
+    if (ghosts.includes(e)) {
+      lists[2].push(() => drawObject(e, { state: e.anim }));
+      continue;
+    }
     // A camouflaged Raider looks like a native Abominable to other players.
     const shown = game.sim.disguised(e, game.sim.player) ? { ...e, type: 50, owner: 8 } : e,
       air = game.sim.airborne(e),

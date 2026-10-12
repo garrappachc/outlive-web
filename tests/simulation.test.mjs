@@ -1275,3 +1275,22 @@ test('human units heal payload 0x261 · maintenance per slow tick; robots do not
   assert.equal(tank.hp, 100 + Math.floor((11 * type(6).regen) / 65536));
   assert.equal(raider.hp, 100);
 });
+test('units acquire within attack range; allies in reach answer the call for help (0x406aa0)', () => {
+  const map = fixture(),
+    r = type(6).attackRange;
+  map.objects = [
+    { type: 6, owner: 0, x: 10, y: 10 },
+    { type: 6, owner: 0, x: 10, y: 13 },
+    { type: 6, owner: 1, x: 10 + r + 2, y: 10 },
+  ];
+  const s = new Simulation(map, types, { ai: false, fog: false, rangeMask }),
+    [a, b, enemy] = s.entities;
+  enemy.options = { help: 0 };
+  slowTicks(s, 4);
+  assert.equal(a.autoTarget, null, 'in sight but out of attack range');
+  // Hit from out of range, the tank calls; its neighbour reaches with the 100% help radius (5).
+  s.applyDamage(a, 1, 1, enemy.id);
+  assert.equal(a.order?.kind, 'attack');
+  assert.equal(b.order?.targetId, enemy.id);
+  assert.deepEqual(b.order.resume, { kind: 'move', x: 10, y: 13 });
+});

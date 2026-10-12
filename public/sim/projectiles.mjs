@@ -13,8 +13,42 @@ const AROUND_DX = [0, 0, 1, 1, 1, 0, -1, -1, -1],
 // (tables 0x55b088, 0x55b148, 0x55b208).
 const CONE_STRAIGHT = { dx: [2, 1, 0], mul: [2, 2, 0] },
   CONE_DIAGONAL = { mul: [2, 1, 1] };
-const CONE_DX = [[0,0,0],[1,1,0],[2,1,0],[2,1,1],[2,1,0],[2,1,1],[2,1,0],[1,1,0],[0,0,0],[-1,-1,0],[-2,-1,0],[-2,-1,-1],[-2,-1,0],[-2,-1,-1],[-2,-1,0],[-1,-1,0]],
-  CONE_DY = [[-2,-1,0],[-2,-1,-1],[-2,-1,0],[-1,-1,0],[0,0,0],[1,1,0],[2,1,0],[2,1,1],[2,1,0],[2,1,1],[2,1,0],[1,1,0],[0,0,0],[-1,-1,0],[-2,-1,0],[-2,-1,-1]],
+const CONE_DX = [
+    [0, 0, 0],
+    [1, 1, 0],
+    [2, 1, 0],
+    [2, 1, 1],
+    [2, 1, 0],
+    [2, 1, 1],
+    [2, 1, 0],
+    [1, 1, 0],
+    [0, 0, 0],
+    [-1, -1, 0],
+    [-2, -1, 0],
+    [-2, -1, -1],
+    [-2, -1, 0],
+    [-2, -1, -1],
+    [-2, -1, 0],
+    [-1, -1, 0],
+  ],
+  CONE_DY = [
+    [-2, -1, 0],
+    [-2, -1, -1],
+    [-2, -1, 0],
+    [-1, -1, 0],
+    [0, 0, 0],
+    [1, 1, 0],
+    [2, 1, 0],
+    [2, 1, 1],
+    [2, 1, 0],
+    [2, 1, 1],
+    [2, 1, 0],
+    [1, 1, 0],
+    [0, 0, 0],
+    [-1, -1, 0],
+    [-2, -1, 0],
+    [-2, -1, -1],
+  ],
   CONE_MUL = Array.from({ length: 16 }, (_, d) => (d % 2 ? CONE_DIAGONAL.mul : CONE_STRAIGHT.mul));
 
 export const projectiles = {
@@ -26,12 +60,17 @@ export const projectiles = {
         this.abilityDamage(e, weapon.projectile),
     );
     let attack = BUILDINGS.has(e.type) ? base : maintained(base, e.maint ?? 100);
-    if (!this.airborne(e) && !this.airborne(target) && this.highGround(target.x, target.y) && !this.highGround(e.x, e.y))
+    if (
+      !this.airborne(e) &&
+      !this.airborne(target) &&
+      this.highGround(target.x, target.y) &&
+      !this.highGround(e.x, e.y)
+    )
       attack -= attack >> 2;
     return attack;
   },
   // Native 0x415270: damage = attack − maintained armor, never below 1.
-  applyDamage(target, attack, by = null) {
+  applyDamage(target, attack, by = null, sourceId = null) {
     if (target.hp <= 0 || this.invulnerable(target)) return;
     // Hit flag for the minimap blink (0x4281d0 from 0x415270); the client clears it.
     target.hit = true;
@@ -57,6 +96,10 @@ export const projectiles = {
     if (victim && by !== null && by !== target.owner)
       victim.attackedAt = { x: target.x, y: target.y, tick: this.tickCount };
     target.hp -= this.shieldAbsorb(target, Math.max(1, attack - this.armorOf(target)));
+    // 0x415270: a victim able to hit back and not walking calls for help.
+    const source = sourceId !== null && this.entity(sourceId);
+    if (target.hp > 0 && source && !target.path?.length && this.canAttack(target, source))
+      this.callForHelp(target, source);
     if (target.hp > 0) return this.checkRetreat(target);
     this.onDeath(target);
     for (const effect of this.deathEffects(target)) this.spawnEffect(effect, target.x, target.y);
@@ -80,7 +123,9 @@ export const projectiles = {
   // Spawns the weapon's projectile; instant weapons (speed 0, e.g. machine guns) hit now.
   // Instant ones without an impact effect (flames 112, 83, beam 165) are their own animation.
   launch(e, target, weapon, attack) {
-    const kind = (weapon.projectile && this.types.get(weapon.projectile)?.projectile) || { speed: 0 },
+    const kind = (weapon.projectile && this.types.get(weapon.projectile)?.projectile) || {
+        speed: 0,
+      },
       shot = {
         type: weapon.projectile,
         owner: e.owner,
@@ -150,28 +195,38 @@ export const projectiles = {
         for (const v of this.victimsAt(cell.x, cell.y, p, target)) {
           if (hit.has(v.id)) continue;
           hit.add(v.id);
-          this.applyDamage(v, attack, p.owner);
+          this.applyDamage(v, attack, p.owner, p.sourceId);
         }
       };
-    const around = AROUND_DX.map((dx, i) => ({ x: p.tx + dx, y: p.ty + AROUND_DY[i], centre: i === 0 }));
+    const around = AROUND_DX.map((dx, i) => ({
+      x: p.tx + dx,
+      y: p.ty + AROUND_DY[i],
+      centre: i === 0,
+    }));
     if (p.type === AIRSTRIKE_BOMB)
       // 0x48: centre full, the other eight cells half.
       around.forEach(c => damage(c, c.centre ? p.attack : p.attack >> 1));
     else if (p.type === INCENDIARY) this.igniteCells(around, () => p.attack, p);
     else if (p.icbm) this.icbmImpact(p);
-    else if (p.cloud) (this.clouds ??= []).push({ owner: p.owner, x: p.tx, y: p.ty, attack: p.attack, ...p.cloud });
+    else if (p.cloud)
+      (this.clouds ??= []).push({ owner: p.owner, x: p.tx, y: p.ty, attack: p.attack, ...p.cloud });
     else if (p.type === HEAVY_TANK_SHELL)
-      AROUND_DX.forEach((dx, i) => damage({ x: p.tx + dx, y: p.ty + AROUND_DY[i] }, i ? p.attack >> 2 : p.attack));
+      AROUND_DX.forEach((dx, i) =>
+        damage({ x: p.tx + dx, y: p.ty + AROUND_DY[i] }, i ? p.attack >> 2 : p.attack),
+      );
     else if (p.type === FLAMES) {
       const src = this.entity(p.sourceId) ?? p;
       for (let k = 0; k < 3; k++)
-        if (CONE_MUL[p.dir][k])
-        {
-          const cell = { x: Math.round(src.x) + CONE_DX[p.dir][k], y: Math.round(src.y) + CONE_DY[p.dir][k] },
+        if (CONE_MUL[p.dir][k]) {
+          const cell = {
+              x: Math.round(src.x) + CONE_DX[p.dir][k],
+              y: Math.round(src.y) + CONE_DY[p.dir][k],
+            },
             attack = (CONE_MUL[p.dir][k] * p.attack) >> 1;
           damage(cell, attack);
           // Napalm: flames also set what they hit on fire.
-          if (src.type === 5 && src.active) this.igniteCells([cell], () => attack, { ...p, sourceType: 5 });
+          if (src.type === 5 && src.active)
+            this.igniteCells([cell], () => attack, { ...p, sourceType: 5 });
         }
     } else damage({ x: p.tx, y: p.ty }, p.attack);
     // Fire on a mined cell reveals the mine (0x4151b0 sets 0x40000000).
@@ -199,6 +254,13 @@ export const projectiles = {
     this.sound(t.projectile?.sound, { x, y }, t.projectile?.soundVariants);
     let length = 0;
     for (let i = t.animStart[0]; i < t.animFrames.length && t.animFrames[i] < 0xfd; i++) length++;
-    this.effects.push({ type, x, y, start: this.tickCount, end: this.tickCount + Math.max(1, length), ...extra });
+    this.effects.push({
+      type,
+      x,
+      y,
+      start: this.tickCount,
+      end: this.tickCount + Math.max(1, length),
+      ...extra,
+    });
   },
 };

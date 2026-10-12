@@ -357,8 +357,10 @@ export class Simulation {
         if (e.order.kind === 'move') this.pathTo(e, e.order);
       }
       if (order?.kind === 'attack' && !target) {
-        e.order = null;
+        // A unit called for help takes back its previous order (saved by 0x406aa0).
+        e.order = order.resume ?? null;
         e.path = [];
+        if (e.order) this.pathTo(e, e.order);
       }
     }
   }
@@ -387,16 +389,20 @@ export class Simulation {
         this.construct(e, t, p);
         continue;
       }
-      // Native auto-targeting runs for one quarter of the units per slow tick.
-      if ((e.id & 3) === scan && this.weapons(e).length)
+      // Native auto-targeting (0x4f8250) runs for one quarter of the units per slow tick over the
+      // enemies within attack range (+ range research) but off the unit's own cell (payload 0x224,
+      // 0 for every type, 0x4f8060); a find calls the unit's allies for help (0x406aa0).
+      if ((e.id & 3) === scan && this.weapons(e).length) {
         e.autoTarget = this.nearest(
           e,
-          // Advanced Options' help radius widens the search (+0x70, acquisition 0x406aa0).
           n =>
             this.canAttack(e, n) &&
-            this.inRange(e, n, t.sightRange + this.helpRadius(e)) &&
+            (Math.round(n.x) !== Math.round(e.x) || Math.round(n.y) !== Math.round(e.y)) &&
+            this.inRange(e, n, this.attackRange(e)) &&
             this.canSee(e.owner, n),
         );
+        if (e.autoTarget) this.callForHelp(e, e.autoTarget);
+      }
       if (BUILDINGS.has(e.type) && this.locked(e)) continue;
       if (BUILDINGS.has(e.type)) this.serviceBuilding(e, p);
       if (['escort', 'harass', 'explore'].includes(e.order?.kind)) this.followOrder(e);
