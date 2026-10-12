@@ -11,6 +11,11 @@ checks = {
     0x412650: ('tickWind', ['battle->windDirection', 'battle->windSpeed', 'randomBounded']),
 }
 blocks = functions(sys.argv[1])
+if len({address for address, _, _ in blocks}) != len(blocks):
+    raise SystemExit('Duplicate function entry addresses')
+for _, name, body in blocks:
+    if '// FAILED:' in body:
+        raise SystemExit(f'Decompiler failed for {name}')
 for address, (expected_name, tokens) in checks.items():
     _, name, body = resolve(blocks, hex(address))
     if name != expected_name:

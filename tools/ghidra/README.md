@@ -70,6 +70,11 @@ fields and verified parameters, so matching comparisons and switches become
 symbolic. Numeric constants unrelated to those typed values stay numeric;
 there is no blanket substitution or equate application across unrelated operands.
 Decompiler temporaries, casts, indirect calls and untyped areas still need work.
+The x87 runtime helper at `0x54cfb2` has an inferred custom parameter layout
+that causes an overlapping-input-varnodes error. Its inferred parameters are
+reset to DEFAULT dynamic storage so the decompiler can recover them again.
+This does not assert a zero-argument prototype or remove local variables;
+the helper's low-level floating-point code remains imperfectly recovered.
 
 ## Inspect an export
 
@@ -81,9 +86,11 @@ python3 tools/ghidra/callers.py /path/to/outlive.c 4e6470 tickWind
 python3 tools/ghidra/check_export.py /path/to/outlive.c
 ```
 
-`fn.sh` accepts exact entry addresses (with or without `0x`) or names. It fails
-on interior/unknown addresses rather than guessing the preceding function across
-a gap. `callers.py` supports original `FUN_…` exports and renamed exports, resolves
+`fn.sh` accepts entry addresses (with or without `0x`) or names. For interior
+addresses it uses Ghidra's real function ranges from the adjacent
+`outlive.c.functions.json`, including non-contiguous bodies, and rejects gaps.
+Old exports without that sidecar support exact entries and names. `callers.py`
+supports original `FUN_…` exports and renamed exports, resolves
 the tick roots by address, and reports direct call paths only; indirect dispatch
 cannot be reconstructed reliably from C text alone.
 
@@ -92,6 +99,22 @@ For a fast iteration, use a **copy** of an existing project and run headless wit
 script takes generated JSON, `symbols.csv`, and a report output path; the export
 script takes an output path and optionally function entry addresses in hex.
 Re-run `prepare.py` into a new file after changing the schema.
+
+## Validation
+
+```sh
+python3 tools/ghidra/test_tools.py
+```
+
+The helper checks cover binary identity, layout bounds and overlaps, enum width, both export name
+formats, cyclic call graphs, non-contiguous function bodies, and failed exports.
+The rebuild separately checks real decompiler output for `0x4e38c0`, `0x4e6470`,
+`0x43a000`, `0x4171d0`, and `0x412650`. These checks establish annotation/readability
+correctness, not runtime equivalence of every inferred field or mechanic.
+
+Validated on the supported binary with Ghidra 12.1.4 / OpenJDK 26.0.2.1:
+a clean rebuild exported **2,702 functions with zero failures**, all five
+readability checks passed, and all nine helper tests passed.
 
 ## Keep generated content private
 

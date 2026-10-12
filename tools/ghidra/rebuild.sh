@@ -18,6 +18,7 @@ fi
 # Outputs must stay outside the source tree, even if a caller overrides the default.
 state_dir=$(realpath -m -- "$state_dir")
 case "$state_dir/" in "$repo_dir/"*) echo 'Choose OUTLIVE_GHIDRA_HOME outside the repository' >&2; exit 1;; esac
+case "$state_dir/" in */.*) echo 'Ghidra project paths cannot contain hidden directories; choose another OUTLIVE_GHIDRA_HOME' >&2; exit 1;; esac
 mkdir -p -- "$state_dir/runs"
 run_dir=$(mktemp -d "$state_dir/runs/run-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX")
 printf 'Rebuilding in %s\n' "$run_dir"
@@ -36,9 +37,11 @@ while kill -0 "$headless_pid" 2>/dev/null; do
   sleep 10
   tail -n 1 "$run_dir/console.log"
 done
-wait "$headless_pid"
-test -s "$run_dir/annotations.txt"
-test -s "$run_dir/outlive.c.ok"
+if ! wait "$headless_pid" || [[ ! -s "$run_dir/annotations.txt" || ! -s "$run_dir/outlive.c.ok" ]]; then
+  tail -n 25 "$run_dir/console.log" >&2
+  printf 'Rebuild failed; inspect %s\n' "$run_dir/console.log" >&2
+  exit 1
+fi
 python3 "$script_dir/check_export.py" "$run_dir/outlive.c"
 printf '%s\n' "$run_dir" > "$state_dir/latest-run.txt"
 printf 'Project: %s/project/outlive.gpr\nExport: %s/outlive.c\n' "$run_dir" "$run_dir"

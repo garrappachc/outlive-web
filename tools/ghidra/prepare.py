@@ -90,6 +90,8 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--assets', type=Path, default=ROOT / 'public/assets')
     args = parser.parse_args()
+    if args.output.resolve().is_relative_to(ROOT):
+        parser.error('Generated enum input must be outside the repository')
     spec = prepare(args.binary, args.assets)
     # Rebuild supplies a new external run directory. Refuse to replace another file.
     with args.output.open('x') as out:

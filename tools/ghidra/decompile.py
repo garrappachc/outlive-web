@@ -1,5 +1,6 @@
 """Read the raw or annotated //==== NAME @ address export format."""
 from pathlib import Path
+import json
 import re
 
 HEADER = re.compile(r'^//==== (\S+) @ ([0-9a-fA-F]+)\s*$', re.M)
@@ -14,7 +15,7 @@ def functions(path):
             for i, header in enumerate(headers)]
 
 
-def resolve(blocks, query):
+def resolve(blocks, query, export=None):
     for address, name, body in blocks:
         if name == query:
             return address, name, body
@@ -22,4 +23,14 @@ def resolve(blocks, query):
     for block in blocks:
         if block[0] == address:
             return block
+    # Use real Ghidra function body ranges, including non-contiguous bodies.
+    # The preceding entry alone cannot distinguish code from padding or data.
+    if export is not None:
+        manifest = Path(str(export) + '.functions.json')
+        if manifest.exists():
+            for entry in json.loads(manifest.read_text()):
+                if any(start <= address <= end for start, end in entry['ranges']):
+                    for block in blocks:
+                        if block[0] == entry['address'] and block[1] == entry['name']:
+                            return block
     raise ValueError(f'No function starts at {query}; use an entry address or name')

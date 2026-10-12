@@ -104,6 +104,13 @@ public class AnnotateOutlive extends GhidraScript {
             JsonObject row = element.getAsJsonObject();
             Function function = getFunctionAt(toAddr(row.get("address").getAsString()));
             if (function == null) throw new IllegalArgumentException("Missing signature function " + row);
+            if (row.has("resetInferredParameters") && row.get("resetInferredParameters").getAsBoolean())
+                function.replaceParameters(List.of(), Function.FunctionUpdateType.DYNAMIC_STORAGE_ALL_PARAMS,
+                    true, SourceType.DEFAULT);
+            if (!row.has("parameters")) {
+                report.add("SIGNATURE " + function.getEntryPoint());
+                continue;
+            }
             List<Variable> parameters = new ArrayList<>();
             for (JsonElement p : row.getAsJsonArray("parameters")) {
                 JsonArray a = p.getAsJsonArray();

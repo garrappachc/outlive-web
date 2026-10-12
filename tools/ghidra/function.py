@@ -13,6 +13,6 @@ if args.export is None:
     state = Path(os.environ.get('OUTLIVE_GHIDRA_HOME', Path.home() / 'outlive-analysis'))
     args.export = Path((state / 'latest-run.txt').read_text().strip()) / 'outlive.c'
 try:
-    print(resolve(functions(args.export), args.function)[2], end='')
+    print(resolve(functions(args.export), args.function, args.export)[2], end='')
 except ValueError as error:
     parser.exit(1, f'{error}\n')

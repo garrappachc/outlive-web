@@ -1,10 +1,11 @@
 """Checks for layout validation, sparse enum IDs, and renamed call-graph helpers."""
-import copy
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
-from prepare import validate, identifier
+from prepare import validate, identifier, prepare
 from decompile import functions, resolve
 from callers import paths_to_roots
 
@@ -43,8 +44,24 @@ class AnnotationTests(unittest.TestCase):
     def test_enum_identifier(self):
         self.assertEqual(identifier('Énergie: On / Off!'), 'ENERGIE_ON_OFF')
 
+    def test_wrong_binary_rejected_before_loading_assets(self):
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / 'wrong.exe'
+            binary.write_bytes(b'not the supported executable')
+            with self.assertRaisesRegex(ValueError, 'Different executable build'):
+                prepare(binary, Path(directory) / 'missing-assets')
+
 
 class ExportTests(unittest.TestCase):
+    def test_failed_export_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'outlive.c'
+            path.write_text('//==== runtimeHelper @ 0054cfb2\n// FAILED: invalid inputs\n')
+            result = subprocess.run([sys.executable, str(Path(__file__).with_name('check_export.py')), str(path)],
+                                    capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('Decompiler failed for runtimeHelper', result.stderr)
+
     def test_both_name_formats_and_call_cycles(self):
         for names in [('FUN_00401000', 'FUN_00402730', 'FUN_004e6470'),
                       ('tickSimulation5Hz', 'tickSimulation15Hz', 'dockGathererAtSource')]:
@@ -61,6 +78,13 @@ class ExportTests(unittest.TestCase):
                 self.assertEqual(list(paths_to_roots(blocks, dock, 8)), [(dock, slow)])
                 with self.assertRaises(ValueError):
                     resolve(blocks, '4e6500')
+                Path(str(path) + '.functions.json').write_text(json.dumps([
+                    {'address': 0x4e6470, 'name': dock,
+                     'ranges': [[0x4e6470, 0x4e6490], [0x4e6500, 0x4e6510]]},
+                ]))
+                self.assertEqual(resolve(blocks, '4e6501', path)[1], dock)
+                with self.assertRaises(ValueError):
+                    resolve(blocks, '4e64a0', path)
 
 
 if __name__ == '__main__':

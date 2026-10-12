@@ -520,8 +520,8 @@
         "ORDER_CLONE": "0x49",
         "ORDER_HOLOGRAM": "0x4a",
         "ORDER_FORCE_FIELD": "0x4d",
-        "ORDER_RETURN_FIRE": "0x54",
-        "ORDER_FREEZE_DEVICES": "0x5c"
+        "ORDER_FREEZE_DEVICES": "0x5c",
+        "ORDER_0x54": "0x54"
       }
     },
     "EntityFlags": {
@@ -676,12 +676,6 @@
           ""
         ],
         [
-          "0x5",
-          "u8",
-          "dominationStrength",
-          ""
-        ],
-        [
           "0x6",
           "u8",
           "speed",
@@ -722,6 +716,12 @@
           "0x0",
           "ProjectileTypeLayout",
           "projectile",
+          ""
+        ],
+        [
+          "0x0",
+          "DominationTypeLayout",
+          "domination",
           ""
         ]
       ]
@@ -1325,18 +1325,6 @@
           "i32",
           "researching",
           ""
-        ],
-        [
-          "0x2f",
-          "i32",
-          "cloneCharge",
-          ""
-        ],
-        [
-          "0x33",
-          "i32",
-          "hologramChargeOrIcbmInFlight",
-          ""
         ]
       ]
     },
@@ -1402,15 +1390,9 @@
         ],
         [
           "0x2f",
-          "i32",
-          "richnessOrCloneCharge",
-          ""
-        ],
-        [
-          "0x33",
-          "i32",
-          "icbmInFlightOrHologramCharge",
-          ""
+          "u8",
+          "richness",
+          "0x4ed6f0 loads one byte."
         ]
       ]
     },
@@ -1466,6 +1448,18 @@
           "0x0",
           "MineWork",
           "mine",
+          ""
+        ],
+        [
+          "0x0",
+          "CopyWork",
+          "copies",
+          ""
+        ],
+        [
+          "0x0",
+          "IcbmWork",
+          "icbm",
           ""
         ]
       ]
@@ -1561,9 +1555,9 @@
         ],
         [
           "0x53",
-          "u8",
+          "u16",
           "domination",
-          ""
+          "Effect strength at +0x53; 0x4f0af0 copies a word from type +0x16d."
         ],
         [
           "0x59",
@@ -2095,6 +2089,70 @@
           ""
         ]
       ]
+    },
+    "DominationTypeLayout": {
+      "size": "0x60",
+      "comment": "Domination effect view at payload +0x168, confirmed by 0x4f0af0.",
+      "union": false,
+      "fields": [
+        [
+          "0x5",
+          "u16",
+          "strength",
+          ""
+        ]
+      ]
+    },
+    "CopyWork": {
+      "size": "0x37",
+      "comment": "Control Center charges, 0x4eedf0 / 0x4eef60.",
+      "union": false,
+      "fields": [
+        [
+          "0x2f",
+          "i32",
+          "cloneCharge",
+          "16.16"
+        ],
+        [
+          "0x33",
+          "i32",
+          "hologramCharge",
+          "16.16"
+        ]
+      ]
+    },
+    "IcbmWork": {
+      "size": "0x37",
+      "comment": "Headquarters missile state; entity +0xd3 is a word, not a charge.",
+      "union": false,
+      "fields": [
+        [
+          "0x2f",
+          "i32",
+          "charge",
+          "16.16"
+        ],
+        [
+          "0x33",
+          "u16",
+          "inFlight",
+          ""
+        ]
+      ]
+    },
+    "HotTable": {
+      "size": "0x14",
+      "comment": "Known prefix; native HOT access uses *(DAT_0059599c + 0x10).",
+      "union": false,
+      "fields": [
+        [
+          "0x10",
+          "HotRecord*",
+          "records",
+          ""
+        ]
+      ]
     }
   },
   "globals": [
@@ -2167,6 +2225,11 @@
       "address": "0x59608c",
       "name": "randomState",
       "type": "u8*"
+    },
+    {
+      "address": "0x59599c",
+      "name": "hotspots",
+      "type": "HotTable*"
     }
   ],
   "signatures": [
@@ -2279,6 +2342,11 @@
           12
         ]
       ]
+    },
+    {
+      "address": "0x54cfb2",
+      "comment": "x87 runtime helper: inferred custom parameter storage causes overlapping input varnodes. Reset only the inferred parameters to DEFAULT dynamic storage so the decompiler can infer inputs again. Do not assert a zero-argument USER_DEFINED prototype or reset locals.",
+      "resetInferredParameters": true
     }
   ]
 }
