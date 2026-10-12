@@ -17,6 +17,28 @@ export function researchNoticeText(strings, research, notice) {
     next ? suggestion : strings[306]
   }`;
 }
+// Native 0x431280 cases 5–10: the Espionage Completed drop-down, by mission/success/capture/
+// faction. Open Sight always succeeds (base chance 100%); stealing research reports whether
+// anything useful was found instead of capture. `detail` (Steal Information's credits/units/
+// buildings line) is appended after the colon the native text already ends success lines with.
+export function espionageNoticeText(strings, n) {
+  const { mission, success, captured, robot, found, detail } = n,
+    id =
+      mission === 1
+        ? robot ? 326 : 314
+        : mission === 5
+          ? robot ? (success ? 331 : 332) : success ? 321 : 322
+          : !success
+            ? robot ? 324 : captured ? 311 : 310
+            : mission === 0
+              ? robot ? 325 : captured ? 313 : 312
+              : mission === 2
+                ? robot ? (found ? 329 : 330) : found ? 319 : 320
+                : mission === 3
+                  ? robot ? 327 : captured ? 316 : 315
+                  : robot ? 328 : captured ? 318 : 317; // mission === 4, Lock Buildings
+  return detail ? `${strings[id]} ${detail}` : strings[id];
+}
 // Command buttons by HOT id (the ids INFOTIPO lists per type, payload 0x168). Production
 // buttons are matched to the factory's types by name instead.
 const COMMANDS = {
@@ -1354,7 +1376,8 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
   // (0x431280), wrapped into at most five lines of CONST 0x214 px (0x431a70); \x03 highlights.
   function commLines(sim, n) {
     if (n.lines) return n.lines;
-    const raw = researchNoticeText(strings, sim.researchInfo, n),
+    const raw =
+      n.kind === 'espionage' ? espionageNoticeText(strings, n) : researchNoticeText(strings, sim.researchInfo, n),
       lit = raw.replace(/\x03([^\x03]*)\x03/g, (_, m) =>
         [...m].map(c => (c === ' ' ? c : `\x01${c}`)).join(''),
       ),
@@ -1389,13 +1412,22 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     const n = comm.queue[0],
       d = commShift(),
       lab = state.sim.entity(n.lab),
-      robot = (lab ? state.sim.type(lab).faction : state.faction) === 1;
+      robot = n.kind === 'espionage' ? n.robot : (lab ? state.sim.type(lab).faction : state.faction) === 1;
     sides[side].commBox.forEach((col, c) =>
       col.forEach((id, r) => drawTile(ctx, id, c * 48, comm.y - L(0x1fe) - top + r * 24)),
     );
     // Notice icon: CONST 0x228 − 0x34 + kind 0x35, robots 0x13 further (0x4338e0).
+    // ponytail: the per-kind icon offset (0x35 per notice kind) isn't reproduced; every kind
+    // still shows the research/building icon. Add when the espionage icon frames are mapped.
     drawTile(ctx, L(0x228) + 1 + (robot ? 0x13 : 0), L(0x220), L(0x222) + d);
-    text(ctx, strings[n.kind === 'building' ? 300 : 299], L(0x204), L(0x200) + d, 2, 'center');
+    text(
+      ctx,
+      strings[n.kind === 'espionage' ? 302 : n.kind === 'building' ? 300 : 299],
+      L(0x204),
+      L(0x200) + d,
+      2,
+      'center',
+    );
     const lines = commLines(state.sim, n),
       lh = sides[side].fonts[0].line;
     lines.forEach((line, k) =>

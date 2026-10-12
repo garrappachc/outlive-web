@@ -139,6 +139,7 @@ export const intelligence = {
     const { mission, target, success, captured } = c.spy,
       at = { x: c.spy.x, y: c.spy.y },
       mine = c.owner === this.player,
+      robot = this.players[c.owner].faction === 1,
       info = this.intelInfo;
     c.spy = null;
     // Native 0x484800: outgoing success/failure and incoming success/failure
@@ -162,17 +163,22 @@ export const intelligence = {
         success ? 'Someone has entered our systems to spy on us' : 'Someone has tried to enter our systems to spy on us',
       );
     if (!success) {
-      if (mine) this.notify(captured ? 'Our spy has been discovered and FAILED his mission. He has been CAPTURED.' : 'Our spy has been discovered and FAILED his mission.');
+      if (mine) {
+        this.notify(captured ? 'Our spy has been discovered and FAILED his mission. He has been CAPTURED.' : 'Our spy has been discovered and FAILED his mission.');
+        // Native 0x431d00/0x431280: the drop-down summary (STRING 302 "Espionage Completed").
+        (this.notices ??= []).push({ kind: 'espionage', lab: c.id, mission, success, captured, robot });
+      }
       return;
     }
     const until = ticks => this.tickCount + ticks * 3;
+    let detail, found;
     if (mission === 0 && mine) {
       const p = this.players[target],
         own = this.owned(target);
-      this.notify(
+      detail =
         `${p.name ?? `Player ${target + 1}`}: ${Math.floor(p.credits)} credits, ` +
-          `${own.filter(e => !BUILDINGS.has(e.type)).length} units, ${own.filter(e => BUILDINGS.has(e.type)).length} buildings.`,
-      );
+        `${own.filter(e => !BUILDINGS.has(e.type)).length} units, ${own.filter(e => BUILDINGS.has(e.type)).length} buildings.`;
+      this.notify(detail);
     }
     if (mission === 1)
       // ponytail: the radar effect's lifetime (0x54, 50 ticks) is used as the reveal time.
@@ -183,7 +189,8 @@ export const intelligence = {
           !this.researched(c.owner, id) &&
           this.researchInfo.get(id)?.faction === (this.players[c.owner].faction ?? 0),
       );
-      if (theirs.length) {
+      found = theirs.length > 0;
+      if (found) {
         const id = theirs[this.random(theirs.length)];
         this.players[c.owner].research.push(id);
         if (mine) this.notify(`Stolen research: ${this.researchInfo.get(id).name}.`);
@@ -208,7 +215,10 @@ export const intelligence = {
       if (icbm && this.players[c.owner].faction === 1) this.redirectIcbm(icbm, c.owner, at);
       else if (icbm) this.removeIcbm(icbm);
     }
-    if (mine && mission !== 0 && mission !== 2) this.notify('Espionage Completed');
+    if (mine) {
+      if (mission !== 0 && mission !== 2) this.notify('Espionage Completed');
+      (this.notices ??= []).push({ kind: 'espionage', lab: c.id, mission, success, captured, robot, found, detail });
+    }
     // A completed mission aimed at a place gets a green ping there (0x484800).
     if (mine && (mission === 1 || mission === 4)) this.ping(at.x, at.y, true, null, true);
   },

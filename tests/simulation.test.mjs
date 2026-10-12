@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Simulation, findPath, maintained, MOVE_TICKS, SLOW_EVERY } from '../public/simulation.mjs';
 import { weaponEnabled } from '../public/sim/weapons.mjs';
-const types = JSON.parse(fs.readFileSync(new URL('../public/assets/units.json', import.meta.url)));
+import { espionageNoticeText } from '../public/hud.mjs';
+const types = JSON.parse(fs.readFileSync(new URL('../public/assets/units.json', import.meta.url))),
+  strings = JSON.parse(fs.readFileSync(new URL('../public/assets/string.json', import.meta.url)));
 const rangeMask = new Uint8Array(
   fs.readFileSync(new URL('../public/assets/raw/GUARD_MSK.bin', import.meta.url)),
 ).subarray(0, 16384);
@@ -701,6 +703,62 @@ test('resolving a mission tallies outgoing/incoming success and failure for 0x50
   s.cancelMission(center);
   assert.equal(center.spy, null, 'cancelling clears the mission without throwing');
   assert.deepEqual(s.players[0].intelStats, [1, 1, 0, 0], 'cancelling tallies nothing');
+});
+test('espionage notice text matches native STRING 310-333 for every mission/outcome', () => {
+  const n = extra => ({ mission: 0, success: true, captured: false, robot: false, ...extra });
+  assert.equal(espionageNoticeText(strings, n({ success: false })), strings[310]);
+  assert.equal(espionageNoticeText(strings, n({ success: false, captured: true })), strings[311]);
+  assert.equal(espionageNoticeText(strings, n()), strings[312]);
+  assert.equal(espionageNoticeText(strings, n({ captured: true })), strings[313]);
+  assert.equal(espionageNoticeText(strings, n({ robot: true, success: false })), strings[324]);
+  assert.equal(espionageNoticeText(strings, n({ robot: true })), strings[325]);
+  assert.equal(espionageNoticeText(strings, n({ mission: 1 })), strings[314], 'Open Sight always succeeds');
+  assert.equal(espionageNoticeText(strings, n({ mission: 1, robot: true })), strings[326]);
+  assert.equal(espionageNoticeText(strings, n({ mission: 2, found: true })), strings[319]);
+  assert.equal(espionageNoticeText(strings, n({ mission: 2, found: false })), strings[320]);
+  assert.equal(espionageNoticeText(strings, n({ mission: 2, robot: true, found: true })), strings[329]);
+  assert.equal(espionageNoticeText(strings, n({ mission: 3 })), strings[315]);
+  assert.equal(espionageNoticeText(strings, n({ mission: 3, captured: true })), strings[316]);
+  assert.equal(espionageNoticeText(strings, n({ mission: 3, robot: true })), strings[327]);
+  assert.equal(espionageNoticeText(strings, n({ mission: 4 })), strings[317]);
+  assert.equal(espionageNoticeText(strings, n({ mission: 4, captured: true })), strings[318]);
+  assert.equal(espionageNoticeText(strings, n({ mission: 4, robot: true })), strings[328]);
+  assert.equal(espionageNoticeText(strings, n({ mission: 5 })), strings[321]);
+  assert.equal(espionageNoticeText(strings, n({ mission: 5, success: false })), strings[322]);
+  assert.equal(espionageNoticeText(strings, n({ mission: 5, robot: true })), strings[331]);
+  assert.equal(
+    espionageNoticeText(strings, n({ detail: 'Enemy: 500 credits, 3 units, 2 buildings.' })),
+    `${strings[312]} Enemy: 500 credits, 3 units, 2 buildings.`,
+  );
+});
+test('resolving a mission queues the Espionage Completed drop-down (0x431d00/0x431280)', () => {
+  const map = fixture();
+  map.objects = [
+    { type: 21, owner: 0, x: 8, y: 8 },
+    { type: 6, owner: 1, x: 22, y: 22 },
+  ];
+  const s = new Simulation(map, types, {
+      ai: false,
+      rangeMask,
+      research: researchRecords,
+      intelligence: intelData,
+    }),
+    center = s.entities[0];
+  assert.equal(s.startMission(center.id, 0, 1), true);
+  Object.assign(center.spy, { success: false, captured: true });
+  s.resolveMission(center);
+  assert.deepEqual(s.notices, [
+    { kind: 'espionage', lab: center.id, mission: 0, success: false, captured: true, robot: false },
+  ]);
+
+  assert.equal(s.startMission(center.id, 0, 1), true);
+  Object.assign(center.spy, { success: true, captured: false });
+  s.notices = [];
+  s.resolveMission(center);
+  const [notice] = s.notices;
+  assert.equal(notice.lab, center.id, 'Zoom selects the Intelligence Center, matching a lab notice');
+  assert.ok(notice.detail.startsWith('Enemy:'), 'carries the credits/units/buildings report');
+  assert.equal(espionageNoticeText(strings, notice), `${strings[312]} ${notice.detail}`);
 });
 test('Information Centers produce six queued viruses for 250 credits each', () => {
   const map = fixture();

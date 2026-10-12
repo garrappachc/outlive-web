@@ -654,6 +654,17 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
   0x214 px, with Accept (353, command 0x6c: start it), Always Accept (354, 0x6d: start it and turn
   Auto-Research on), Zoom (355: select the lab) and Close (356). The first two are disabled
   without a suggestion; starting a research at the lab withdraws its notices (0x4335e0).
+- Espionage Completed notice (0x431d00 kinds 5–10, text 0x431280 cases 5–10, queued by
+  resolveIntelligenceMission 0x484800 for the spying player only): STRING 302 title; the body is
+  STRING 310/311 (human FAILED, escaped/captured) or 324 (robot virus FAILED) on failure, else per
+  mission STRING 312/313 (Steal Information, success/captured; Open Sight 314 always, it never
+  fails), 319/320 (Steal Research, found/no useful research), 315/316 (Monitor Player), 317/318
+  (Lock Buildings), 321/322 (ICBM Disarm/Redirect) — robots 325/326/329–330/327/328/331–332. Steal
+  Information's body also carries the target's credits/units/buildings count after the colon
+  these strings end success lines with. Zoom selects the Intelligence/Information Center, as for a
+  lab notice; Accept/Always Accept stay disabled (no suggestion). Not reproduced: the per-kind
+  notice icon (0x4338e0 kind·0x35) and stealing research from an ally (STRING 334; no alliance
+  mechanic exists in this skirmish port).
 
 ## Still open
 
