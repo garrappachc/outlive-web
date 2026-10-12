@@ -16,6 +16,7 @@ export const save = {
       projectiles: this.projectiles,
       mines: this.mines ?? [],
       icbms: this.icbms ?? [],
+      clouds: this.clouds ?? [],
       wind: this.wind,
       market: this.market,
       seed: this.seed,
@@ -89,7 +90,12 @@ export const save = {
     this.projectiles = shots;
     if (s.wind && Number.isFinite(s.wind.dir) && Number.isFinite(s.wind.speed)) this.wind = s.wind;
     this.icbms = Array.isArray(s.icbms) ? s.icbms.filter(m => Number.isFinite(m.ticks)) : [];
-    this.mines = Array.isArray(s.mines) ? s.mines.filter(m => Number.isInteger(m.x) && Number.isInteger(m.y)) : [];
+    this.clouds = Array.isArray(s.clouds)
+      ? s.clouds.filter(c => ['x', 'y', 'attack', 'ticks'].every(k => Number.isFinite(c?.[k])))
+      : [];
+    this.mines = Array.isArray(s.mines)
+      ? s.mines.filter(m => Number.isInteger(m.x) && Number.isInteger(m.y))
+      : [];
     if (s.market && this.marketInfo) this.market = s.market;
     if (Number.isInteger(s.seed)) this.seed = s.seed;
     this.effects = [];

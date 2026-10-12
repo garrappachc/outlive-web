@@ -850,7 +850,7 @@ test('Radioactive Cloud pulses in its disc; Incinerator Beam hits for 1200; Ener
   assert.equal(s.clouds.length, 1);
   const before = tank.hp;
   for (let i = 0; i < 5; i++) s.cloudTick();
-  const perPulse = Math.max(1, Math.floor((40 * type(6).weight) / 3000) - s.armorOf(tank));
+  const perPulse = Math.floor((40 * type(6).weight) / 3000); // armor does not apply (0x415270)
   assert.equal(before - tank.hp, 5 * perPulse);
   assert.equal(s.clouds.length, 0);
 
@@ -950,7 +950,7 @@ test('Eject System sets cargo down; a Vampire with Corrosive Gas leaves a damagi
   const hp = tank.hp;
   assert.equal(s.clouds.at(-1).ticks, 60);
   s.cloudTick();
-  assert.equal(hp - tank.hp, Math.max(1, 25 - s.armorOf(tank)), 'one pulse');
+  assert.equal(hp - tank.hp, 25, 'one pulse, armor ignored');
 });
 test('an ICBM charges, flies its native time and devastates a radius-2 disc; spies can disarm it', () => {
   const map = fixture();
@@ -1306,4 +1306,32 @@ test('an idle unit hit from beyond its reach flees and then walks back (0x415270
   s.applyDamage(a, 1, 1, enemy.id);
   assert.equal(a.order?.kind, 'flee');
   assert.deepEqual(a.order.resume, { kind: 'move', x: 10, y: 10 });
+});
+test('damaged nuclear plants and ore-type-0 mines leak radiation; invulnerable Heavy Tanks flee it', () => {
+  const map = fixture();
+  map.objects = [
+    { type: 23, owner: 0, x: 10, y: 10 },
+    { type: 6, owner: 1, x: 11, y: 12 },
+    { type: 7, owner: 1, x: 9, y: 12 },
+  ];
+  const s = new Simulation(map, types, { ai: false, fog: false, rangeMask }),
+    [plant, tank, heavy] = s.entities,
+    leak = type(23).leak;
+  slowTicks(s, 1);
+  assert.equal(s.clouds?.length ?? 0, 0, 'no leak above 0x369');
+  plant.hp = leak.atHp;
+  heavy.active = true; // Invulnerability, with a full meter
+  heavy.energy = type(7).ability.max * 65536;
+  slowTicks(s, 1);
+  const cloud = s.clouds.find(c => c.leak);
+  assert.ok(cloud);
+  const hp = tank.hp;
+  slowTicks(s, 3);
+  assert.equal(hp - tank.hp, 3 * leak.attack, 'armor ignored');
+  assert.equal(cloud.ticks, leak.pulses, 'kept topped up');
+  assert.equal(heavy.hp, heavy.maxHp);
+  assert.equal(heavy.order?.kind, 'flee');
+  plant.hp = plant.maxHp;
+  slowTicks(s, leak.pulses + 1);
+  assert.equal(s.clouds.filter(c => c.leak).length, 0, 'runs out once repaired');
 });

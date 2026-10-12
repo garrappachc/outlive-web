@@ -1,6 +1,7 @@
 // Projectiles, impacts and visual effects (native 0x4d53d0 spawn, 0x4f1c30 flight,
 // 0x4127b0 impact). Methods of Simulation (mixed into its prototype in simulation.mjs).
 import { BUILDINGS, maintained } from './rules.mjs';
+import { GAS, LEAK, NO_ARMOR } from './specials.mjs';
 
 const HEAVY_TANK_SHELL = 81,
   AIRSTRIKE_BOMB = 0x48,
@@ -70,15 +71,24 @@ export const projectiles = {
     return attack;
   },
   // Native 0x415270: damage = attack − maintained armor, never below 1.
-  applyDamage(target, attack, by = null, sourceId = null) {
-    if (target.hp <= 0 || this.invulnerable(target)) return;
+  applyDamage(target, attack, by = null, sourceId = null, sourceType = null) {
+    if (target.hp <= 0) return;
+    if (this.invulnerable(target)) {
+      if (sourceType === GAS || sourceType === LEAK) this.fleeCloud(target);
+      return;
+    }
     // Hit flag for the minimap blink (0x4281d0 from 0x415270); the client clears it.
     target.hit = true;
     // 0x415270: a red ping at the player's attacked unit (not a Time Bomb), and for a building
     // "Base under attack" with sound 439 (CONST 0x3e4) at most once per 300 ticks (0x4287e0).
     if (target.owner === this.player && target.type !== 63 && by !== null) {
       this.ping(target.x, target.y, false, target.id);
-      if (BUILDINGS.has(target.type) && this.tickCount >= (this.baseAlertAt ?? 0)) {
+      // A radiation leak pings but raises no alarm.
+      if (
+        BUILDINGS.has(target.type) &&
+        sourceType !== LEAK &&
+        this.tickCount >= (this.baseAlertAt ?? 0)
+      ) {
         this.notify('Base under attack');
         this.sound(439);
         this.baseAlertAt = this.tickCount + 300;
@@ -95,7 +105,8 @@ export const projectiles = {
     if (target.type === 26 && target.active && by !== target.owner) this.deactivate(target);
     if (victim && by !== null && by !== target.owner)
       victim.attackedAt = { x: target.x, y: target.y, tick: this.tickCount };
-    target.hp -= this.shieldAbsorb(target, Math.max(1, attack - this.armorOf(target)));
+    const armor = NO_ARMOR.has(sourceType) ? 0 : this.armorOf(target);
+    target.hp -= this.shieldAbsorb(target, Math.max(1, attack - armor));
     // 0x415270: a victim able to hit back and not walking calls for help.
     const source = sourceId !== null && this.entity(sourceId);
     if (target.hp > 0 && source && !target.path?.length && this.canAttack(target, source)) {
@@ -197,7 +208,7 @@ export const projectiles = {
         for (const v of this.victimsAt(cell.x, cell.y, p, target)) {
           if (hit.has(v.id)) continue;
           hit.add(v.id);
-          this.applyDamage(v, attack, p.owner, p.sourceId);
+          this.applyDamage(v, attack, p.owner, p.sourceId, p.type);
         }
       };
     const around = AROUND_DX.map((dx, i) => ({
@@ -255,7 +266,12 @@ export const projectiles = {
     if (!t?.animFrames) return;
     this.sound(t.projectile?.sound, { x, y }, t.projectile?.soundVariants);
     let length = 0;
-    for (let i = t.animStart[0]; i < t.animFrames.length && t.animFrames[i] < 0xfd; i++) length++;
+    for (
+      let i = t.animStart[extra.anim ?? 0];
+      i < t.animFrames.length && t.animFrames[i] < 0xfd;
+      i++
+    )
+      length++;
     this.effects.push({
       type,
       x,

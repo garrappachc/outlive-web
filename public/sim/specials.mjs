@@ -41,6 +41,13 @@ const ABOMINABLE = 50,
   CAMOUFLAGED_RAIDER = 51,
   VAMPIRE = 11;
 
+// Damage sources that ignore armor (0x415270): the Chopper's shot 0x46, Corrosive Gas 0x5d, the
+// Radioactive Cloud 0xa2 and a radiation leak 0xab.
+export const GAS = 0x5d,
+  RADIOACTIVE_CLOUD = 0xa2,
+  LEAK = 0xab,
+  NO_ARMOR = new Set([0x46, GAS, RADIOACTIVE_CLOUD, LEAK]);
+const MINING = new Set([16, 17, 40, 41, MINE]);
 export const specials = {
   // Tree fires (0x401000 states 4–8). A live tree whose HP falls below payload 0x36d burns
   // (state 5): every other slow tick it hits the 3×3 cells by FIRE_SPREAD (0x4171d0), itself
@@ -97,7 +104,8 @@ export const specials = {
         if (!v) continue;
         // ponytail: scans every entity per cell; fires are few.
         for (const o of this.entities) {
-          if (o.hp <= 0 || hit.has(o) || o.carriedBy || this.airborne(o) || o.type === MINE) continue;
+          if (o.hp <= 0 || hit.has(o) || o.carriedBy || this.airborne(o) || o.type === MINE)
+            continue;
           if (isTree(o.type, DEAD_TREES)) continue;
           const on =
             BUILDINGS.has(o.type) || o.owner === 8
@@ -113,12 +121,31 @@ export const specials = {
   },
   // 0x4171d0: an idle unit caught by the fire runs off (order 0x54); an attacking one only when
   // it can still hit its target from the flee cell.
+  // A unit answering a call for help (order 6, kept order in `resume`) runs like an idle one.
   fleeFire(u) {
-    if (u.hp <= 0 || BUILDINGS.has(u.type) || u.owner === 8 || (u.order && u.order.kind !== 'attack')) return;
+    if (
+      u.hp <= 0 ||
+      BUILDINGS.has(u.type) ||
+      u.owner === 8 ||
+      (u.order && u.order.kind !== 'attack')
+    )
+      return;
     const cell = this.fleeCell(u),
       target = u.order && this.entity(u.order.targetId);
-    if (u.order && !(target && cell && this.inRange({ ...u, ...cell }, target, this.attackRange(u)))) return;
+    if (
+      u.order &&
+      !u.order.resume &&
+      !(target && cell && this.inRange({ ...u, ...cell }, target, this.attackRange(u)))
+    )
+      return;
     this.flee(u, cell);
+  },
+  // 0x415270: an invulnerable Heavy Tank takes nothing from Corrosive Gas or a radiation leak but,
+  // on the ground and idle, answering a call or attacking a target still in reach from the flee
+  // cell, runs off (order 0x54).
+  fleeCloud(u) {
+    if (this.airborne(u) || u.path?.length) return;
+    this.fleeFire(u);
   },
   // Smoke drift (0x417b40, every tick): calm air lifts it, wind carries it.
   driftSmoke() {
@@ -164,7 +191,8 @@ export const specials = {
     const e = this.entity(chopperId);
     if (!e || e.owner !== owner || e.type !== 9 || !this.researched(owner, 40))
       return 'Select a Chopper with Incendiary Missile.';
-    if ((e.energy ?? 0) < this.type(e).ability.max * FIXED) return 'Incendiary Missile is not charged.';
+    if ((e.energy ?? 0) < this.type(e).ability.max * FIXED)
+      return 'Incendiary Missile is not charged.';
     const range = this.type(e).ability.data[0x224 - 0x265] ?? 0;
     if (range && distance(e, at) > Math.max(range, this.attackRange(e))) return 'Out of range.';
     e.energy = 0;
@@ -191,8 +219,11 @@ export const specials = {
   // Impact of 0x6c and of Napalm flames: ignite enemies (and neutrals) in the cells.
   igniteCells(cells, attackOf, p) {
     for (const v of this.entities) {
-      if (v.hp <= 0 || v.carriedBy || this.airborne(v) || (v.owner === p.owner && v.owner < 8)) continue;
-      const own = BUILDINGS.has(v.type) ? this.cells(v.type, v.x, v.y) : [{ x: Math.round(v.x), y: Math.round(v.y) }];
+      if (v.hp <= 0 || v.carriedBy || this.airborne(v) || (v.owner === p.owner && v.owner < 8))
+        continue;
+      const own = BUILDINGS.has(v.type)
+        ? this.cells(v.type, v.x, v.y)
+        : [{ x: Math.round(v.x), y: Math.round(v.y) }];
       const hit = cells.find(c => own.some(o => o.x === c.x && o.y === c.y));
       if (hit) this.ignite(v, attackOf(hit), p.sourceType, p.owner);
     }
@@ -239,7 +270,8 @@ export const specials = {
     const e = this.entity(chaosId);
     if (!e || e.owner !== owner || e.type !== 29 || !this.researched(owner, 117))
       return 'Select a Chaos with Radioactive Cloud.';
-    if ((e.energy ?? 0) < this.type(e).ability.max * FIXED) return 'Radioactive Cloud is not charged.';
+    if ((e.energy ?? 0) < this.type(e).ability.max * FIXED)
+      return 'Radioactive Cloud is not charged.';
     e.energy = 0;
     const t = this.type(e),
       kind = this.types.get(0xa0).projectile;
@@ -263,6 +295,8 @@ export const specials = {
     this.sound(kind.sound, e, kind.soundVariants);
     return true;
   },
+  // Clouds (state 0x89, 0x401000): every 5 Hz tick they hit (0x4127b0) and count down, then fade
+  // (state 0x8a, animation 2). A building or unit is hit once when any of its cells is in reach.
   cloudTick() {
     if (!this.clouds?.length) return;
     this.clouds = this.clouds.filter(c => {
@@ -270,16 +304,65 @@ export const specials = {
         if (v.hp <= 0 || v.carriedBy || (v.type >= 0xf4 && v.type <= 0xfe)) continue;
         if (c.gas) {
           // Corrosive Gas (0x5d): the 3×3 cells, ground and air alike, Vampires spared.
-          if (v.type === VAMPIRE || Math.abs(Math.round(v.x) - c.x) > 1 || Math.abs(Math.round(v.y) - c.y) > 1)
+          if (
+            v.type === VAMPIRE ||
+            Math.abs(Math.round(v.x) - c.x) > 1 ||
+            Math.abs(Math.round(v.y) - c.y) > 1
+          )
             continue;
-          this.applyDamage(v, c.attack, c.owner);
+          this.applyDamage(v, c.attack, c.owner, null, GAS);
           continue;
         }
-        if (!this.inRange(c, v, c.radius)) continue;
+        const cells = BUILDINGS.has(v.type) ? this.cells(v.type, v.x, v.y, true) : [v];
+        if (!cells.some(cell => this.inRange(c, cell, c.radius))) continue;
+        if (c.leak) {
+          // Radiation leak (0xab): everything in reach but the mine giving it off.
+          if (v.id === c.source && v.type === MINE) continue;
+          this.applyDamage(v, c.attack, c.owner, null, LEAK);
+          continue;
+        }
         const weight = BUILDINGS.has(v.type) ? 3000 : this.type(v).weight || 3000;
-        this.applyDamage(v, Math.floor((c.attack * weight) / 3000), c.owner);
+        this.applyDamage(
+          v,
+          Math.floor((c.attack * weight) / 3000),
+          c.owner,
+          null,
+          RADIOACTIVE_CLOUD,
+        );
       }
-      return --c.ticks > 0;
+      if (--c.ticks > 0) return true;
+      if (c.leak) this.spawnEffect(LEAK, c.x, c.y, { anim: 2 });
+      return false;
+    });
+  },
+  // Radiation leak (0x4e07a0, 5 Hz, buildings and mines): a type with a leak cloud (payload
+  // 0x36b — Nuclear Power Plant, Radioactive Generator, the ore buildings and mines; those of
+  // the mining kind only on ore type 0) at or below HP 0x369 gives off that cloud at its cell, kept
+  // at payload 0x366 pulses while it stays that damaged; above it the building lets it run out.
+  leakTick(e) {
+    const l = this.type(e).leak;
+    if (!l?.cloud || (MINING.has(e.type) && e.oreType)) return;
+    if (e.hp > l.atHp) {
+      e.leaking = false;
+      return;
+    }
+    if (e.progress < 1) return; // a building site (state 0xc) waits
+    const c = this.clouds?.find(c => c.leak && c.source === e.id);
+    if (e.leaking) {
+      if (c) c.ticks = l.pulses;
+      return;
+    }
+    e.leaking = true;
+    (this.clouds ??= []).push({
+      leak: true,
+      source: e.id,
+      owner: e.owner,
+      x: Math.round(e.x),
+      y: Math.round(e.y),
+      attack: l.attack,
+      ticks: l.pulses,
+      radius: l.radius,
+      start: this.tickCount,
     });
   },
   // Death handler 0x403c50: a Transporter's cargo dies with it unless Eject System (33) sets it
@@ -330,7 +413,8 @@ export const specials = {
       t = this.entity(targetId);
     if (!e || e.owner !== owner || e.type !== 30 || !this.researched(owner, 119))
       return 'Select an Incinerator with Incinerator Beam.';
-    if ((e.energy ?? 0) < this.type(e).ability.max * FIXED) return 'Incinerator Beam is not charged.';
+    if ((e.energy ?? 0) < this.type(e).ability.max * FIXED)
+      return 'Incinerator Beam is not charged.';
     if (!t || t.hp <= 0 || t.owner === owner || this.airborne(t)) return 'Choose a ground target.';
     if (!this.inRange(e, t, this.attackRange(e))) return 'Out of range.';
     e.energy = 0;
@@ -345,7 +429,8 @@ export const specials = {
       b = this.entity(buildingId);
     if (!e || e.owner !== owner || e.type !== 27 || !this.researched(owner, 112))
       return 'Select an Electro with Energy Steal.';
-    if (!b || !BUILDINGS.has(b.type) || b.owner === owner || b.owner >= 8) return 'Choose an enemy building.';
+    if (!b || !BUILDINGS.has(b.type) || b.owner === owner || b.owner >= 8)
+      return 'Choose an enemy building.';
     this.unplug(e);
     e.order = { kind: 'energySteal', targetId: b.id, x: b.x, y: b.y };
     this.pathTo(e, b);
@@ -382,7 +467,10 @@ export const specials = {
   wordAt(t, offset) {
     const d = t.ability?.data ?? [],
       i = offset - 0x265;
-    return ((d[i] ?? 0) | ((d[i + 1] ?? 0) << 8) | ((d[i + 2] ?? 0) << 16) | ((d[i + 3] ?? 0) << 24)) >>> 0;
+    return (
+      ((d[i] ?? 0) | ((d[i + 1] ?? 0) << 8) | ((d[i + 2] ?? 0) << 16) | ((d[i + 3] ?? 0) << 24)) >>>
+      0
+    );
   },
   // Force Field (Avenger, Thunder, Apocalypse; research 136; order 0x4d, 0x4d98e0, 0x415270): with
   // a full meter the shield (0x92 on the Apocalypse, 0x93 otherwise) takes damage from the unit's
@@ -415,7 +503,10 @@ export const specials = {
       return;
     }
     const rate = this.researched(e.owner, 137) ? info.get(137).value : t.ability.recharge;
-    e.energy = Math.min(t.ability.max * FIXED, (e.energy ?? 0) + Math.floor(((e.maint ?? 100) * rate) / 100));
+    e.energy = Math.min(
+      t.ability.max * FIXED,
+      (e.energy ?? 0) + Math.floor(((e.maint ?? 100) * rate) / 100),
+    );
   },
   // Extra Plating (Tank, research 42; 0x4e7dc0): a second pool of payload 0x265 (150) points,
   // refilled by payload 0x267 · maintenance% per 5 Hz tick, takes damage before HP.
@@ -423,7 +514,10 @@ export const specials = {
     if (!this.researched(e.owner, 42) || !this.researchInfo) return;
     const t = this.type(e),
       cap = word(t, 0x265) * FIXED;
-    e.plating = Math.min(cap, (e.plating ?? 0) + Math.floor(((e.maint ?? 100) * this.wordAt(t, 0x267)) / 100));
+    e.plating = Math.min(
+      cap,
+      (e.plating ?? 0) + Math.floor(((e.maint ?? 100) * this.wordAt(t, 0x267)) / 100),
+    );
   },
   // Damage first comes off Extra Plating, then the shield's energy (0x415270).
   shieldAbsorb(e, damage) {
@@ -456,19 +550,29 @@ export const specials = {
       eff = this.efficiency(e),
       // A new copy ready: STRING 455 / 456 with sound 431 / 433 and a green ping (0x4eeca0).
       ready = (before, after, text, sound) => {
-        if (e.owner !== this.player || Math.floor(after / (100 * FIXED)) <= Math.floor(before / (100 * FIXED))) return;
+        if (
+          e.owner !== this.player ||
+          Math.floor(after / (100 * FIXED)) <= Math.floor(before / (100 * FIXED))
+        )
+          return;
         this.notify(text);
         this.sound(sound);
         this.ping(e.x, e.y, true, e.id, true);
       };
     if (this.researched(e.owner, 106)) {
       const before = e.cloneCharge ?? 0;
-      e.cloneCharge = Math.min(c.clones * 100 * FIXED, before + Math.floor((c.cloneRate * eff) / 256));
+      e.cloneCharge = Math.min(
+        c.clones * 100 * FIXED,
+        before + Math.floor((c.cloneRate * eff) / 256),
+      );
       ready(before, e.cloneCharge, 'Clones available', 433);
     }
     if (this.researched(e.owner, 105)) {
       const before = e.hologramCharge ?? 0;
-      e.hologramCharge = Math.min(c.holograms * 100 * FIXED, before + Math.floor((c.hologramRate * eff) / 256));
+      e.hologramCharge = Math.min(
+        c.holograms * 100 * FIXED,
+        before + Math.floor((c.hologramRate * eff) / 256),
+      );
       ready(before, e.hologramCharge, 'Holograms available', 431);
     }
   },
@@ -477,13 +581,24 @@ export const specials = {
       u = this.entity(targetId),
       research = kind === 'clone' ? 106 : 105,
       key = kind === 'clone' ? 'cloneCharge' : 'hologramCharge';
-    if (!c || c.owner !== owner || c.type !== 36 || c.progress < 1 || !this.researched(owner, research))
+    if (
+      !c ||
+      c.owner !== owner ||
+      c.type !== 36 ||
+      c.progress < 1 ||
+      !this.researched(owner, research)
+    )
       return 'Select a Control Center.';
-    if (!u || u.hp <= 0 || BUILDINGS.has(u.type) || u.owner >= 8 || !this.canSee(owner, u)) return 'Choose a unit.';
+    if (!u || u.hp <= 0 || BUILDINGS.has(u.type) || u.owner >= 8 || !this.canSee(owner, u))
+      return 'Choose a unit.';
     if ((c[key] ?? 0) < 100 * FIXED) return `No ${kind} ready.`;
-    if (this.owned(owner).filter(e => !BUILDINGS.has(e.type)).length >= 150) return 'Unit limit reached.';
+    if (this.owned(owner).filter(e => !BUILDINGS.has(e.type)).length >= 150)
+      return 'Unit limit reached.';
     const t = this.type(c),
-      spot = this.freeCellNear(Math.round(c.x) + (t.spawnX || 0), Math.round(c.y) + (t.spawnY || 0));
+      spot = this.freeCellNear(
+        Math.round(c.x) + (t.spawnX || 0),
+        Math.round(c.y) + (t.spawnY || 0),
+      );
     if (!spot) return 'The exit is blocked.';
     c[key] -= 100 * FIXED;
     // A camouflaged Raider is copied as the Abominable it appears to be (0x4ef400).
@@ -497,7 +612,8 @@ export const specials = {
   // ticks (state 0x8b, 0x401000), then falls (state 0x81, projectile 0x6e) onto the target and hits
   // everything in a radius payload 0x385 disc for payload 0x381 (10000).
   icbmCharge(e) {
-    if (e.icbmInFlight || !this.researched(e.owner, 26) || (e.icbmCharge ?? 0) >= 100 * FIXED) return;
+    if (e.icbmInFlight || !this.researched(e.owner, 26) || (e.icbmCharge ?? 0) >= 100 * FIXED)
+      return;
     e.icbmCharge = Math.min(
       100 * FIXED,
       (e.icbmCharge ?? 0) + Math.floor((this.type(e).copies.cloneRate * this.efficiency(e)) / 256),
@@ -579,7 +695,8 @@ export const specials = {
     this.spawnEffect(0x86, p.tx, p.ty);
     const centre = { x: p.tx, y: p.ty };
     for (const v of this.entities)
-      if (v.hp > 0 && !v.carriedBy && this.inRange(centre, v, p.icbm.radius)) this.applyDamage(v, p.attack, p.owner);
+      if (v.hp > 0 && !v.carriedBy && this.inRange(centre, v, p.icbm.radius))
+        this.applyDamage(v, p.attack, p.owner);
   },
   // Incubation (Dominator, research 35; 0x4ea220): payload 0x267 energy plants a parasite (0x5b) in
   // an Abominable; after the Abominable's payload 0x265 ticks (0x4ed1e0) it bursts and a Vampire

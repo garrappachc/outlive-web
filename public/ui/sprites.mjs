@@ -147,17 +147,23 @@ export function drawObject(
   return rect;
 }
 // Effects and projectiles are centred on their cell and play animation 0 (projectiles loop it).
-function drawFlying(o, idx) {
+function drawFlying(o, idx, anim = 0) {
   const info = game.manifest.unitImages[o.type],
     t = game.sim.types.get(o.type);
   if (!info?.parts?.length || !t?.animFrames) return;
-  const state = { parts: { 0: { anim: 0, idx } } };
+  const state = { parts: { 0: { anim, idx } } };
   const x = o.x + 0.5 + (o.px ?? 0) / 48,
     y = o.y + 0.5 + (o.py ?? 0) / 24;
   drawParts({ type: o.type, x, y }, t, info, 0, { dir: o.dir ?? 0, state });
 }
 export function drawEffect(fx) {
-  drawFlying(fx, game.sim.tickCount - fx.start);
+  const t = game.sim.types.get(fx.type),
+    anim = fx.anim ?? 0,
+    start = t?.animStart?.[anim] ?? 0;
+  let length = 0;
+  while ((t?.animFrames?.[start + length] ?? 0xff) < 0xfd) length++;
+  const age = game.sim.tickCount - fx.start;
+  drawFlying(fx, fx.loop ? age % Math.max(1, length) : age, anim);
 }
 export function drawProjectile(p) {
   const t = game.sim.types.get(p.type),

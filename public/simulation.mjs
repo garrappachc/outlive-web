@@ -372,6 +372,8 @@ export class Simulation {
     this.powerAlert();
     if (this.slowCount % 2 === 0) this.refreshFog();
     this.cloudTick();
+    for (const e of this.entities)
+      if (e.hp > 0 && (BUILDINGS.has(e.type) || e.type === 255)) this.leakTick(e);
     this.icbmTick();
     // Fires and incubations run on every entity, neutral creatures included.
     for (const e of this.entities) {

@@ -71,9 +71,20 @@ Firing, 0x4da650 (15 Hz path):
 Impact, 0x415270:
 
 - Armor = payload 0x222 (+ research), maintained for units the same way.
-- **`final = max(1, damage − armor)`**; certain attackers (types 0x46, 0x5d, 0xa2, 0xab) ignore armor.
+- **`final = max(1, damage − armor)`**; the Chopper's shot 0x46, Corrosive Gas 0x5d, the
+  Radioactive Cloud 0xa2 and a radiation leak 0xab ignore armor. Gas and leak clouds have no
+  attacker (no call for help or flee), and leak hits on buildings raise no base alarm.
 - ×10 damage for some states (e.g. state 0x4f; buildings in states 12/17 with payload 0x238 = 1). Shields (+0x35 / +0x5c) absorb first.
-- Damaged units below the retreat threshold receive order 0x10 (retreat); idle units return fire (order 0x54).
+- Damaged units below the retreat threshold receive order 0x10 (retreat); idle ground units with
+  no target in reach flee (order 0x54, see Target acquisition). An invulnerable Heavy Tank takes
+  nothing; hit by Corrosive Gas or a radiation leak it flees like from fire (idle or answering a
+  call, or attacking a target still in reach from the flee cell; ground units only).
+- Radiation leak (0x4e07a0, 5 Hz, buildings and mines): types with payload 0x36b = 0xab (Nuclear
+  Power Plant, Radioactive Generator, ore buildings, mines; the mining kinds only on ore type 0) at
+  or below HP 0x369 (75% for buildings, always for a mine) give off cloud 0xab at their cell:
+  payload 0x364 (1) damage every 5 Hz tick within radius 0x368 (2) to everything (air and ground)
+  but the emitting mine, refilled to payload 0x366 pulses (25, mines 50) while the HP stays that
+  low; it loops animation 0 and fades with animation 2 (state 0x8a).
 
 ## Projectiles
 

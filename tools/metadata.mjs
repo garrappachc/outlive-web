@@ -107,6 +107,15 @@ export function parseUnitMetadata(buffer) {
         x: buffer.readInt16LE(p + 4 + 0x22b),
         y: buffer.readInt16LE(p + 4 + 0x22d),
       },
+      // Radiation leak (0x4e07a0): cloud type (payload 0x36b, 0 none), its attack (0x364), pulses
+      // (0x366) and radius (0x368), spawned at or below HP 0x369.
+      leak: {
+        cloud: buffer.readUInt16LE(p + 4 + 0x36b),
+        attack: buffer.readUInt16LE(p + 4 + 0x364),
+        pulses: buffer.readUInt16LE(p + 4 + 0x366),
+        radius: buffer[p + 4 + 0x368],
+        atHp: buffer.readUInt16LE(p + 4 + 0x369),
+      },
       // HP regeneration per 5 Hz tick, 16.16 at full maintenance (payload 0x261, 0x4de810).
       regen: buffer.readInt32LE(p + 4 + 0x261),
       // Transport weight of a unit (payload 0x25f, native load check 0x40c550).
