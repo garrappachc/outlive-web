@@ -54,3 +54,6 @@ export const maintained = (value, level) => {
 export const HP_EFFICIENCY = [64, 192, 192, 256, 256];
 export const ORE_DIVISOR = [60, 90, 40],
   REFINE_DIVISOR = 40; // tables 0x55f79c / 0x55f7a0
+
+// Native construction allows one strategic headquarters or laboratory per owner.
+export const UNIQUE_BUILDINGS = new Set([12, 19, 44]);

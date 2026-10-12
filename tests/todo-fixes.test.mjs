@@ -43,6 +43,14 @@ test('Tempest production matches native order 8, INFOTIPO HOT 117 and research g
   assert.ok(s.owned().some(e => e.type === 28));
 });
 
+test('native strategic-building rule permits only one HQ, Research Lab, or Tech Center', () => {
+  for (const type of [12, 19, 44]) {
+    const s = game(), first = s.add(type, 0, 10, 10);
+    assert.ok(first);
+    assert.equal(s.canPlace(type, 25, 25), false);
+  }
+});
+
 for (const carrierType of [8, 32]) {
   for (const direction of ['pickup', 'board']) test(`${carrierType}: contextual ${direction} uses the native rendezvous`, () => {
     const s = game(), c = s.add(carrierType, 0, 8, 8, { alt: 0 }), u = s.add(26, 0, 18, 18);
@@ -100,6 +108,11 @@ test('right-click repair accepts damaged robots only, retaining other units orde
   assert.notEqual(contextCommand(s, [robot.id], f), true, 'duplicate repair order refused');
   const enemy = s.add(45, 1, 30, 30);
   assert.equal(contextCommand(s, [robot.id], enemy), null);
+  robot.x = f.x;
+  robot.y = f.y;
+  s.serviceBuilding(f, s.players[0]);
+  assert.equal(robot.repairFacility, f.id);
+  assert.equal(s.seen(robot), false, 'native repair state is hidden from map and selection');
   ticksUntil(s, () => robot.hp === robot.maxHp);
   assert.equal(s.players[0].repairsStarted, 1);
 });

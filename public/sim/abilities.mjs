@@ -367,6 +367,6 @@ export const abilities = {
     });
   },
   hidden(e, viewer) {
-    return e.type === 10 && !!e.active && e.owner !== viewer;
+    return !!e.repairFacility || (e.type === 10 && !!e.active && e.owner !== viewer);
   },
 };

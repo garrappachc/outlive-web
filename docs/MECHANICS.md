@@ -217,6 +217,9 @@ moves one MOVE step slower. Cargo is lost with its carrier.
 Building actions: Demolish returns the cost in proportion as HP falls at the repair rate; robot
 buildings' Self-Repair runs the repair routine on themselves (0x4db5e0 → 0x4e20d0, flag
 0x2000000); the Recycle Facility repairs units or recycles them for credits at the same rate.
+Repair order 0x47 admits a damaged, non-hologram robot to the facility (maximum six visitors);
+the unit enters state 0x41 on arrival and is removed from the visible map, selection and targeting
+lists until repair completes (0x407860, 0x41190f, draw-list filtering).
 
 The computer uses abilities in combat once full (auto mode 0x4dc1d0).
 
@@ -574,6 +577,8 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
 - Order 10 (build) goes to every selected unit; a Builder heading for a site where its owner's
   building of that type already stands helps build it instead (order 0xb, 0x418210), so it is
   paid once.
+- HQ (12), Research Lab (19), and Tech Center (44) are strategic singleton building types: a
+  second building of an already-owned type is refused before placement or payment.
 - Energy Received/Necessary prints demand · grid supply / grid demand and Network Energy
   supply · 100 / demand %, both uncapped ("Maximum", STRING 200, without demand; 0x4bb9d0,
   0x4bba80 → 0x42e690).

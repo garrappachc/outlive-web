@@ -12,6 +12,7 @@ import {
   distance,
   ORE_DIVISOR,
   REFINE_DIVISOR,
+  UNIQUE_BUILDINGS,
 } from './rules.mjs';
 
 // Docking facings: backwards onto extractors (0x55eaf4) and depots (0x55eb08) by
@@ -29,6 +30,7 @@ export const economy = {
   // passable terrain.
   canPlace(type, x, y, owner = this.player, ignore = []) {
     if (!BUILDINGS.has(type) || !this.players[owner]) return false;
+    if (UNIQUE_BUILDINGS.has(type) && this.owned(owner).some(e => e.type === type)) return false;
     const mining = EXTRACTORS.has(type) || PROCESSORS.has(type),
       mine = mining ? this.mineAt({ x, y }) : null;
     if (mining && !mine) return false;
@@ -76,6 +78,8 @@ export const economy = {
         .filter(b => b?.owner === owner && BUILD_LIST[b.type]?.includes(type)),
       p = this.players[owner];
     if (!builders.length) return 'Select a Builder or Morpher.';
+    if (UNIQUE_BUILDINGS.has(type) && this.owned(owner).some(e => e.type === type))
+      return 'Only one of this building is allowed.';
     if (!this.unlocked(owner, type)) return 'Research required.';
     if (p.credits < this.types.get(type).cost) return 'Not enough credits.';
     if (!this.canPlace(type, x, y, owner, ids))
