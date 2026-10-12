@@ -1119,7 +1119,7 @@ export function createHud({ manifest, load, researchButtons = {} }) {
   function drawMenu(ctx, state) {
     stepMenu();
     if (menu.top >= L(0x2a)) return;
-    const x0 = -left;
+    const x0 = 0;
     drawTile(ctx, L(0x64), x0, menu.top);
     for (let y = menu.top + L(0x62); y < L(0x5e); y += L(0x62)) drawTile(ctx, L(0x64) + 1, x0, y);
     const page = MENU_PAGES[menu.page],
@@ -1384,7 +1384,7 @@ export function createHud({ manifest, load, researchButtons = {} }) {
       );
     if (p.y >= 312 && p.x >= 8 && p.x < 632) return true;
     if (p.y >= 296 && p.y < 312 && p.x >= 8 && p.x < 80) return true;
-    if (menu.top !== null && p.y >= menu.top - 16 && p.x < L(0x60) - left) return true;
+    if (menu.top !== null && p.y >= menu.top - 16 && p.x >= 0 && p.x < L(0x60)) return true;
     return x / scale >= width / scale - 192 && y / scale < (budget.y ?? 22) + 2;
   }
   function at(x, y) {
