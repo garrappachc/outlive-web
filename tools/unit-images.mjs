@@ -75,7 +75,7 @@ function blit(rgba, width, height, pixels, sprite, ox, oy, mirror = false, shado
 // when flags bit 0), at pixel position + record (x,y); 16 cells per atlas row.
 const MAX_SPRITES = 200,
   COLS = 16;
-function composeParts(unit, graphics, bank, span, { building = false } = {}) {
+function composeParts(unit, graphics, bank, span, { building = false, indices = false } = {}) {
   const list = [];
   unit.graphics.forEach((g, slot) => {
     if (!g.width || !g.height || !g.sprite || !graphics.sprites[g.sprite]) return;
@@ -123,7 +123,7 @@ function composeParts(unit, graphics, bank, span, { building = false } = {}) {
           rgba,
           width,
           height,
-          decodeSprite(graphics.data, sp, 0, bank),
+          decodeSprite(graphics.data, sp, 0, bank, indices),
           sp,
           (k % COLS) * p.cw,
           p.top + Math.floor(k / COLS) * p.ch,
@@ -222,6 +222,8 @@ export function composeAtlas(unit, graphics, palettes, color, span) {
   return {
     body: grid ? composeGrid(unit, graphics, bank) : null,
     parts: composeParts(unit, graphics, bank, span, { building: grid }),
+    masks: unit.renderMode >= 2 && unit.renderMode <= 4 && color === 0
+      ? composeParts(unit, graphics, bank, span, { indices: true }) : null,
   };
 }
 

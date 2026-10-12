@@ -67,7 +67,7 @@ export function parseSprites(section) {
   return { data, sprites };
 }
 
-export function decodeSprite(data, sprite, paletteVariant = 0, externalPalette = null) {
+export function decodeSprite(data, sprite, paletteVariant = 0, externalPalette = null, indices = false) {
   const { width, height, palette, paletteCount } = sprite;
   if (paletteVariant >= paletteCount) paletteVariant = 0;
   const colors = Array.from({ length: 256 }, (_, i) =>
@@ -96,7 +96,10 @@ export function decodeSprite(data, sprite, paletteVariant = 0, externalPalette =
     x += dx / 2;
     if (x < 0 || y < 0 || x + count > width || y >= height)
       throw new Error(`Sprite ${sprite.id} run outside ${width}x${height}: ${x},${y},${count}`);
-    for (let i = 0; i < count; i++) rgba.set(colors[data[p++]], (y * width + x++) * 4);
+    for (let i = 0; i < count; i++) {
+      const index = data[p++];
+      rgba.set(indices ? [index, 0, 0, 255] : colors[index], (y * width + x++) * 4);
+    }
   }
   if (!terminated) throw new Error(`Unterminated sprite ${sprite.id}`);
   return rgba;

@@ -3,6 +3,7 @@ import { BUILDINGS, BUILDERS } from '../simulation.mjs';
 import { game } from './state.mjs';
 import { ctx } from './canvas.mjs';
 import { atlas } from './assets.mjs';
+import { drawTintedSprite } from './effect-blend.mjs';
 import { PART1_SHOWN, animate, offsetOf } from './animation.mjs';
 
 // Native 0x4fd570: construction stage from percent (table 0x55f000), then 7 intact,
@@ -57,6 +58,8 @@ export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir 
     shown = slot =>
       single !== undefined
         ? slot === single
+        : [138, 139].includes(e.type)
+          ? slot < 2
         : BUILDINGS.has(e.type) || e.owner === 8
           ? info.parts.some(p => p.slot === slot && p.visible) &&
             !(damaged && DAMAGED_HIDE[e.type]?.includes(slot))
@@ -95,7 +98,11 @@ export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir 
     ctx.save();
     ctx.translate(mirror ? x + part.cw : x, y);
     if (mirror) ctx.scale(-1, 1);
-    ctx.drawImage(
+    const mask = t.renderMode === 2 && part.slot === 0 ? atlas(e.type, 0, '-mask') : null;
+    if (mask?.complete && mask.naturalWidth) {
+      drawTintedSprite(ctx, mask, (k % part.cols) * part.cw,
+        part.top + Math.floor(k / part.cols) * part.ch, part.cw, part.ch, t.renderColor);
+    } else ctx.drawImage(
       im,
       (k % part.cols) * part.cw,
       part.top + Math.floor(k / part.cols) * part.ch,
@@ -151,7 +158,7 @@ function drawFlying(o, idx, anim = 0) {
   const info = game.manifest.unitImages[o.type],
     t = game.sim.types.get(o.type);
   if (!info?.parts?.length || !t?.animFrames) return;
-  const state = { parts: { 0: { anim, idx } } };
+  const state = { parts: Object.fromEntries(info.parts.map(p => [p.slot, { anim, idx }])) };
   const x = o.x + 0.5 + (o.px ?? 0) / 48,
     y = o.y + 0.5 + (o.py ?? 0) / 24;
   drawParts({ type: o.type, x, y }, t, info, 0, { dir: o.dir ?? 0, state });
@@ -171,7 +178,8 @@ export function drawProjectile(p) {
     start = t?.animStart?.[0] ?? 0;
   let length = 0;
   while (frames[start + length] !== undefined && frames[start + length] < 0xfd) length++;
-  const dir = (Math.round(Math.atan2(p.ty - p.y, p.tx - p.x) / (Math.PI / 8)) + 20) % 16;
+  // 0x4d53d0 leaves both Electro effect parts at facing zero.
+  const dir = p.type === 138 ? 0 : (Math.round(Math.atan2(p.ty - p.y, p.tx - p.x) / (Math.PI / 8)) + 20) % 16;
   drawFlying({ ...p, dir }, (game.sim.tickCount - p.start) % Math.max(1, length));
 }
 // Selection centre and radii: unit cell centre, or the building's footprint (payload 700 mask).

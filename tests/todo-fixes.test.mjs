@@ -308,3 +308,20 @@ test('maintenance preserves fractions through poverty, recovery and a zero budge
   p.maintenanceSetting = 70; s.upkeep();
   assert.equal(p.maintenance, 70);
 });
+
+test('native eight-level tint blends RGB565 channels with the original integer rounding', async () => {
+  const { blend565 } = await import('../public/ui/effect-blend.mjs');
+  for (const background of [0, 0xffff, 0x1234, 0x7bef]) for (const color of [0, 0xffff, 0x7eff]) {
+    const channels = value => [value >> 11, value >> 5 & 63, value & 31];
+    for (let level = 0; level < 8; level++) {
+      const expected = channels(background).map((b, i) => {
+        const c = channels(color)[i];
+        return [b + (c >> 3) - (b >> 3), b + (c >> 2) - (b >> 2),
+          (b >> 1) + (b >> 3) + (c >> 2) + (c >> 3), (b >> 1) + (c >> 1),
+          (b >> 2) + (b >> 3) + (c >> 1) + (c >> 3), (b >> 2) + c - (c >> 2),
+          (b >> 3) + c - (c >> 3), c][level];
+      });
+      assert.deepEqual(channels(blend565(background, color, level)), expected);
+    }
+  }
+});

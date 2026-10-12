@@ -115,7 +115,7 @@ for (const side of ['HUM', 'ROB']) {
 for (const u of units) {
   const colors = palettes.some(p => p.id === u.id) ? 8 : 1;
   for (let color = 0; color < colors; color++) {
-    const { body, parts } = composeAtlas(u, { data, sprites }, palettes, color, span);
+    const { body, parts, masks } = composeAtlas(u, { data, sprites }, palettes, color, span);
     if (!body && !parts) break;
     if (color === 0)
       manifest.unitImages[u.id] = {
@@ -125,6 +125,8 @@ for (const u of units) {
       };
     if (body)
       await write(`units/${u.id}-${color}.png`, encodePNG(body.width, body.height, body.rgba));
+    if (masks)
+      await write(`units/${u.id}-0-mask.png`, encodePNG(masks.width, masks.height, masks.rgba));
     if (parts)
       await write(`units/${u.id}-${color}-p.png`, encodePNG(parts.width, parts.height, parts.rgba));
   }

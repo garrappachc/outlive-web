@@ -106,6 +106,7 @@ Projectile types are INFOTIPO records; fields (payload offsets): 0x16e speed in 
 - Death effects 0x4dc7a0: ground unit 0x55, aircraft 0x56 (robots +0x26), type 11 0x74, 49 0xc4,
   50 0x71, towers (18, 24, 42, 43) 0x8e (+1 robot) and 0x87, other buildings 0x57 (+0x26) and 0x86.
 - Effects play animation 0 of their type once, one frame-table step per tick.
+- Electro projectile 138 and impact 139 show **both** parts (0x4d53d0), both at facing zero and animation 0. Payload 0x165 = 2 selects a constant-colour opacity mask for part 0; payload 0x166 = 0x7eff is its RGB565 colour. Part 1 uses its ordinary palette (0x4d8810). The mask sprite bytes are not palette colours: their high three bits select 1/8 through 8/8 coverage. Blitter 0x535d10 uses channel-safe integer shifts (initialised by 0x531020), preserved by the browser's RGB565 compositor. Extraction keeps original byte indices in separate mask atlases.
 
 Not modelled: the flame's muzzle offset (shooter payload 0x223+), hit-box collision with
 units crossing the flight line.

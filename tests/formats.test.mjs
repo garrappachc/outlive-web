@@ -119,3 +119,22 @@ test(
     assert.equal(parsePictures(raw('PICT_MAIN_640'))[0].width, 640);
   },
 );
+
+test('Electro bolt and impact retain the native alpha-mask indices and both layers', () => {
+  const units = parseUnitMetadata(raw('INFOTIPO')), graphics = parseSprites(raw('GRAPH_SPR')),
+    palettes = parseSubpalettes(raw('SUBPALETA')), span = spriteSpans(units, graphics.sprites.length);
+  for (const id of [138, 139]) {
+    const unit = units.find(t => t.id === id);
+    assert.equal(unit.renderMode, 2);
+    assert.equal(unit.renderColor, 0x7eff);
+    const { parts, masks } = composeAtlas(unit, graphics, palettes, 0, span);
+    assert.equal(parts.meta.length, 2);
+    assert.deepEqual(masks.meta, parts.meta);
+    const indices = decodeSprite(graphics.data, graphics.sprites[unit.graphics[0].sprite], 0, null, true);
+    assert.ok(indices.some((v, i) => i % 4 === 3 && v === 255));
+    assert.ok(indices.every((v, i) => i % 4 !== 1 && i % 4 !== 2 || v === 0));
+    for (let y = 0; y < unit.graphics[0].height; y++)
+      assert.deepEqual(masks.rgba.slice(y * masks.width * 4, (y * masks.width + unit.graphics[0].width) * 4),
+        indices.slice(y * unit.graphics[0].width * 4, (y + 1) * unit.graphics[0].width * 4));
+  }
+});
