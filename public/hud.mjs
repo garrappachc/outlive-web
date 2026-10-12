@@ -295,6 +295,13 @@ export function statSlots(sim, e, isBuilding) {
     }
     if ([22, 23, 47, 48].includes(e.type)) slot(26, 'Energy Produced', String(supply));
     if ([22, 23, 24, 47, 48].includes(e.type)) network();
+    // Wind Power Plant: wind speed and one of 16 directions, STRING 116–131 (0x4bbb10).
+    if (e.type === 22 && sim.wind)
+      slot(
+        33,
+        'Wind Statistics',
+        `${sim.wind.speed} ${['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'][sim.wind.dir]}`,
+      );
     return list;
   }
   if (!own) return list;

@@ -477,6 +477,16 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
   higher; each fades in through 7 white shade ramps every 4 ticks, holds 480 ticks and fades out.
 - Minimize Interface (HOT 173, PgDn; 0x45bd80) hides the console; Maximize (HOT 174, PgUp) restores
   it.
+- World markers (0x5243xx, 0x4d9c60, 0x5275f0 / 0x527e30): selected units (entity flag 2) and the
+  one under the pointer get the ellipse sprite of INFOTIPO payload 0x20f (+2 + digit for a control
+  group; greyscale, remapped to the owner's colour) at draw origin + 0x211 / 0x213 on the ground
+  layer, and the HP bar sprite CONST 0x10 (GRAPH_SPR 9049) + class offset {0, 9, 22} + lit, lit =
+  hp·(N−1)/max + 1 with N = {8, 12, 30} for size class payload 0x21d (255: none), at + 0x219 /
+  0x21b; a charge bar (CONST 0x14, 9102) sits 3 px lower; the hovered unit uses palette 1.
+- Power grid display (0x44cc30, 0x42eef0, 0x42f050): placing a human building shows all the
+  player's grids; one selected human building with supply, or a Transmission Substation, shows its
+  grid. Suppliers get the payload 0x355 disc, each grid link a line in the owner's colour over a
+  dark 0x4208 one between the two cell centres.
 - Fonts (0x536250): a glyph advances its width plus the record's spacing byte (+7).
 - Command panel (0x43a000 builds the list, 0x439cb0 applies it): INFOTIPO payload 0x168 + 24·page
   holds up to 12 HOT ids per page, counts at 0x1c8 + page. Page 0 is the main panel, 1 target

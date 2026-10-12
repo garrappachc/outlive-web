@@ -142,6 +142,8 @@ export function parseUnitMetadata(buffer) {
         x: buffer.readInt16LE(p + 4 + 0x211),
         y: buffer.readInt16LE(p + 4 + 0x213),
       },
+      // Power-grid disc under suppliers while their grid is shown (payload 0x355, 0x42eef0).
+      disc: buffer.readUInt16LE(p + 4 + 0x355),
       bar: {
         x: buffer.readInt16LE(p + 4 + 0x219),
         y: buffer.readInt16LE(p + 4 + 0x21b),

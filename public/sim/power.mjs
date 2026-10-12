@@ -62,6 +62,8 @@ export const power = {
         if (wireless.has(e.owner)) parent.set(root(e.id), root(wireless.get(e.owner)));
         else wireless.set(e.owner, e.id);
       }
+    // Human grid links, kept for the grid display (0x42f050 draws one line per link).
+    this.powerLinks = [];
     for (let i = 0; i < done.length; i++)
       for (let j = i + 1; j < done.length; j++) {
         const a = done[i],
@@ -71,8 +73,10 @@ export const power = {
           this.type(a).faction !== 1 &&
           this.type(b).faction !== 1 &&
           this.inRange(a, b, Math.min(this.type(a).sightRange, this.type(b).sightRange))
-        )
+        ) {
           parent.set(root(a.id), root(b.id));
+          this.powerLinks.push([a.id, b.id]);
+        }
       }
     const grids = new Map();
     for (const p of this.players) {
@@ -96,6 +100,7 @@ export const power = {
     }
     for (const e of done) {
       const g = grids.get(root(e.id));
+      e.grid = root(e.id);
       e.power = g.demand ? Math.max(64, Math.floor((g.supply * 256) / g.demand)) : 256;
     }
   },

@@ -115,32 +115,71 @@ function spriteImage(id, palette = 0) {
   const im = loadImage(`/assets/sprites/${s.page}.png`);
   return im.complete && im.naturalWidth ? { im, sx: s.x, sy: s.y, w: s.width, h: s.height } : null;
 }
-// Ellipse sprite (INFOTIPO 0x20f; +2 + digit inside a control group) through the owner's colour.
+// A greyscale sprite through a player's colour (the native remaps it with the owner's palette).
 const tintedMarks = new Map();
+function tintedSprite(id, color) {
+  const key = `${id}:${color}`;
+  let c = tintedMarks.get(key);
+  if (c) return c;
+  const sp = spriteImage(id);
+  if (!sp) return null;
+  c = document.createElement('canvas');
+  c.width = sp.w;
+  c.height = sp.h;
+  const g = c.getContext('2d');
+  g.drawImage(sp.im, sp.sx, sp.sy, sp.w, sp.h, 0, 0, sp.w, sp.h);
+  g.globalCompositeOperation = 'multiply';
+  g.fillStyle = color;
+  g.fillRect(0, 0, sp.w, sp.h);
+  g.globalCompositeOperation = 'destination-in';
+  g.drawImage(sp.im, sp.sx, sp.sy, sp.w, sp.h, 0, 0, sp.w, sp.h);
+  tintedMarks.set(key, c);
+  return c;
+}
+// Power grid display (0x44cc30): placing a human building shows all of the player's grids; one
+// selected human building that supplies power, or a Transmission Substation, shows its grid.
+// Suppliers get a disc (payload 0x355, 0x42eef0) and each link a line in the owner's colour over
+// a dark 0x4208 one, between cell centres (0x42f050).
+function shownGrids() {
+  const { sim } = game,
+    human = type => sim.types.get(type)?.faction === 0;
+  if (game.placement && human(game.placement.type))
+    return new Set(sim.owned().filter(e => e.grid !== undefined).map(e => e.grid));
+  const e = game.selected.length === 1 && sim.entity(game.selected[0]);
+  if (!e || e.grid === undefined || !BUILDINGS.has(e.type) || !human(e.type)) return null;
+  const t = sim.type(e);
+  return (t.powerSupply || 0) + sim.researchBonus(e, 'power') + sim.windSupply(e) || e.type === 24 ? new Set([e.grid]) : null;
+}
+function drawGrid(grids, sorted) {
+  const { sim } = game;
+  for (const e of sorted) {
+    const t = sim.type(e);
+    if (!grids.has(e.grid) || !(t.powerSupply || e.type === 24) || !t.disc) continue;
+    const c = tintedSprite(t.disc, teamColor(e.owner));
+    if (c) ctx.drawImage(c, e.x * 48 + t.drawX + t.marker.x, e.y * 24 + t.drawY + t.marker.y);
+  }
+  ctx.lineWidth = 1;
+  for (const [a, b] of sim.powerLinks ?? []) {
+    const p = sim.entity(a),
+      q = sim.entity(b);
+    if (!p || !q || !grids.has(p.grid)) continue;
+    for (const [color, dy] of [['#424142', 1], [teamColor(p.owner), 0]]) {
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(p.x * 48 + 24, p.y * 24 + 12 + dy);
+      ctx.lineTo(q.x * 48 + 24, q.y * 24 + 12 + dy);
+      ctx.stroke();
+    }
+  }
+}
+// Ellipse sprite (INFOTIPO 0x20f; +2 + digit inside a control group) through the owner's colour.
 function drawMarker(e) {
   const t = game.sim.type(e),
     m = t.marker;
   if (!m?.sprite) return;
   const group = [...game.groups].findLast(([, ids]) => ids.includes(e.id))?.[0],
-    id = m.sprite + (group !== undefined ? 2 + (Number(group) % 10) : 0),
-    color = teamColor(e.owner),
-    key = `${id}:${color}`;
-  let c = tintedMarks.get(key);
-  if (!c) {
-    const sp = spriteImage(id);
-    if (!sp) return;
-    c = document.createElement('canvas');
-    c.width = sp.w;
-    c.height = sp.h;
-    const g = c.getContext('2d');
-    g.drawImage(sp.im, sp.sx, sp.sy, sp.w, sp.h, 0, 0, sp.w, sp.h);
-    g.globalCompositeOperation = 'multiply';
-    g.fillStyle = color;
-    g.fillRect(0, 0, sp.w, sp.h);
-    g.globalCompositeOperation = 'destination-in';
-    g.drawImage(sp.im, sp.sx, sp.sy, sp.w, sp.h, 0, 0, sp.w, sp.h);
-    tintedMarks.set(key, c);
-  }
+    c = tintedSprite(m.sprite + (group !== undefined ? 2 + (Number(group) % 10) : 0), teamColor(e.owner));
+  if (!c) return;
   ctx.globalAlpha = game.selected.includes(e.id) ? 1 : 0.6;
   ctx.drawImage(c, e.x * 48 + t.drawX + m.x, e.y * 24 + t.drawY + m.y);
   ctx.globalAlpha = 1;
@@ -260,6 +299,8 @@ export function render() {
     )
     .sort((a, b) => a.y - b.y || a.x - b.x);
   // Selection ellipses lie on the ground under every unit (0x4d9c60), so they go first.
+  const grids = shownGrids();
+  if (grids) drawGrid(grids, sorted);
   for (const e of sorted) if (marked(e)) drawMarker(e);
   for (const e of sorted) {
     // A camouflaged Raider looks like a native Abominable to other players.
