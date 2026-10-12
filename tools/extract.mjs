@@ -135,6 +135,12 @@ for (const u of units) {
       await write(`units/${u.id}-0-mask.png`, encodePNG(masks.width, masks.height, masks.rgba));
     if (parts)
       await write(`units/${u.id}-${color}-p.png`, encodePNG(parts.width, parts.height, parts.rgba));
+    // 0x525460: fog shifts two-bank palettes by one bank, eight-bank palettes by four.
+    if (u.kind === 1 && u.paletteVariants) {
+      const fog = composeAtlas(u, { data, sprites }, palettes, color, span, u.paletteVariants === 2 ? 1 : 4);
+      for (const [suffix, sheet] of [['-fog', fog.body], ['-p-fog', fog.parts]])
+        if (sheet) await write(`units/${u.id}-${color}${suffix}.png`, encodePNG(sheet.width, sheet.height, sheet.rgba));
+    }
   }
 }
 console.log(`Composed ${Object.keys(manifest.unitImages).length} unit and scenery types`);

@@ -44,9 +44,9 @@ function singlePart(e) {
 // Native draw origin (0x4d3ce0): cell·(48,24) + INFOTIPO offset; parts add their record (x,y)
 // and the takeoff height +0x3f (0x4d8810), shadows do not (0x4d8cb0). `only` picks the shadow
 // or the body, which aircraft draw in separate lists.
-export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir = {}, only, transparency = 0 } = {}) {
+export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir = {}, only, transparency = 0, fog = false } = {}) {
   if (!info.parts?.length) return;
-  const im = atlas(e.type, color, transparency ? `-p${transparency}` : '-p');
+  const im = atlas(e.type, color, fog && t.paletteVariants ? '-p-fog' : transparency ? `-p${transparency}` : '-p');
   if (!im?.complete || !im.naturalWidth) return;
   const st = state ?? (e.id ? animate(e, t, info) : { parts: {} }),
     single = singlePart(e),
@@ -122,7 +122,7 @@ export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir 
 }
 export function drawObject(
   e,
-  { color = game.sim.players[e.owner]?.color ?? 0, alpha = 1, stage, only, state } = {},
+  { color = game.sim.players[e.owner]?.color ?? 0, alpha = 1, stage, only, state, fog = false } = {},
 ) {
   const info = game.manifest.unitImages[e.type],
     t = game.sim.types.get(e.type);
@@ -130,7 +130,7 @@ export function drawObject(
   ctx.globalAlpha = alpha;
   let rect = null;
   if (info.kind === 'building') {
-    const im = atlas(e.type, color);
+    const im = atlas(e.type, color, fog && t.paletteVariants ? '-fog' : '');
     if (!im?.complete || !im.naturalWidth) {
       ctx.globalAlpha = 1;
       return null;
@@ -143,7 +143,7 @@ export function drawObject(
     // The HQ radar (part 0) points into the wind (0x4fd570 case 0xc).
     const partDir = e.type === 12 ? { 0: game.sim.wind?.dir ?? 0 } : {};
     // Parts stay on the damaged grids (8–9) too; DAMAGED_HIDE drops the broken ones.
-    if (e.progress >= 1 && st >= info.intact) drawParts(e, t, info, color, { partDir, state });
+    if (e.progress >= 1 && st >= info.intact) drawParts(e, t, info, color, { partDir, state, fog });
   } else {
     const p = info.parts[0];
     if (!p) {
@@ -151,7 +151,7 @@ export function drawObject(
       return null;
     }
     const alt = e.alt ?? 0;
-    drawParts(e, t, info, color, { alt, dir: e.dir || 0, only });
+    drawParts(e, t, info, color, { alt, dir: e.dir || 0, only, state, fog });
     rect = { x: e.x * 48 + t.drawX + p.x, y: e.y * 24 + t.drawY + p.y + alt, w: p.cw, h: p.ch };
   }
   ctx.globalAlpha = 1;

@@ -44,12 +44,12 @@ export function spriteSpans(units, spriteCount) {
 
 const GRID_X = 144,
   GRID_Y = 96; // grid cell (3,4) is the object's own map cell (native 0x4d3ec0)
-const bankFor = (unit, palettes, color) => {
+const bankFor = (unit, palettes, color, variant = 0) => {
   const p = palettes.find(p => p.id === unit.id);
   return p
     ? p.bytes.subarray(
-        (color % p.colors) * p.variants * 512,
-        (color % p.colors) * p.variants * 512 + 512,
+        ((color % p.colors) * p.variants + variant) * 512,
+        ((color % p.colors) * p.variants + variant) * 512 + 512,
       )
     : null;
 };
@@ -137,7 +137,7 @@ function composeParts(unit, graphics, bank, span, { building = false, indices = 
 
 // Buildings and scenery: one row per grid state (0–6 construction, 7 intact,
 // 8–9 damage; native 0x4fd570), each with its matching shadow grid (state+10). Origin = grid origin.
-function composeGrid(unit, graphics, bank) {
+function composeGrid(unit, graphics, bank, paletteVariant = 0) {
   const W = 288,
     H = 192,
     states = [];
@@ -162,7 +162,7 @@ function composeGrid(unit, graphics, bank) {
           rgba,
           W,
           H,
-          decodeSprite(graphics.data, s, 0, bank),
+          decodeSprite(graphics.data, s, paletteVariant, bank),
           s,
           Math.floor(i / 8) * 48,
           (i % 8) * 24,
@@ -218,10 +218,10 @@ function composeGrid(unit, graphics, bank) {
 }
 
 export function composeAtlas(unit, graphics, palettes, color, span, paletteVariant = 0) {
-  const bank = bankFor(unit, palettes, color),
+  const bank = bankFor(unit, palettes, color, paletteVariant),
     grid = hasGrid(unit);
   return {
-    body: grid ? composeGrid(unit, graphics, bank) : null,
+    body: grid ? composeGrid(unit, graphics, bank, paletteVariant) : null,
     parts: composeParts(unit, graphics, bank, span, { building: grid, paletteVariant }),
     masks: unit.renderMode >= 2 && unit.renderMode <= 4 && color === 0
       ? composeParts(unit, graphics, bank, span, { indices: true }) : null,

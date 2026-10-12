@@ -648,3 +648,10 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
 ## Still open
 
 Special abilities, research tree effects (RESEARCH section), market, intelligence, AI behaviour, animation timing, sound event mapping.
+
+### Fog palette rendering
+
+- Renderer 0x525460 shifts a fogged sprite's palette by 0x200 bytes when payload 0x1e4 is 2,
+  otherwise by 0x800 bytes. Remembered objects retain their team palette, construction stage,
+  and part frames (0x42ad10, 0x42b0f0, 0x42b320). Extraction writes the original dim palette
+  banks for both grid bodies and parts; remembered buildings draw these opaque atlases.

@@ -558,7 +558,7 @@ export function render() {
   }
   for (const e of sorted) {
     if (ghosts.includes(e)) {
-      lists[2].push(() => drawObject(e, { state: e.anim }));
+      lists[2].push(() => drawObject(e, { state: e.anim, fog: true }));
       continue;
     }
     // A camouflaged Raider looks like a native Abominable to other players.

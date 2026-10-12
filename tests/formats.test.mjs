@@ -153,3 +153,28 @@ test('cloud atlas extraction selects the original pre-scaled transparency palett
         expected.slice(y * sprite.width * 4, (y + 1) * sprite.width * 4));
   }
 });
+
+test('fog atlases use native dim palettes for team buildings and neutral scenery', () => {
+  const units = parseUnitMetadata(raw('INFOTIPO')), graphics = parseSprites(raw('GRAPH_SPR')),
+    palettes = parseSubpalettes(raw('SUBPALETA')), span = spriteSpans(units, graphics.sprites.length);
+  for (const id of [12, 16, 224, 255, 256]) {
+    const unit = units.find(t => t.id === id), variant = unit.paletteVariants === 2 ? 1 : 4,
+      normal = composeAtlas(unit, graphics, palettes, 1, span),
+      fog = composeAtlas(unit, graphics, palettes, 1, span, variant);
+    for (const key of ['body', 'parts']) {
+      if (!normal[key]) continue;
+      assert.deepEqual(normal[key].meta, fog[key].meta);
+      assert.notDeepEqual(normal[key].rgba, fog[key].rgba);
+      assert.deepEqual(normal[key].rgba.filter((_, i) => i % 4 === 3),
+        fog[key].rgba.filter((_, i) => i % 4 === 3), 'fog darkens colors without making sprites transparent');
+    }
+    const part = fog.parts.meta.find(p => !p.shadow), sprite = graphics.sprites[unit.graphics[part.slot].sprite],
+      palette = palettes.find(p => p.id === id), bank = palette?.bytes.subarray(
+        (palette.variants + variant) * 512, (palette.variants + variant + 1) * 512),
+      expected = decodeSprite(graphics.data, sprite, variant, bank);
+    for (let y = 0; y < sprite.height; y++)
+      assert.deepEqual(fog.parts.rgba.slice(((part.top + y) * fog.parts.width) * 4,
+        ((part.top + y) * fog.parts.width + sprite.width) * 4),
+      expected.slice(y * sprite.width * 4, (y + 1) * sprite.width * 4));
+  }
+});

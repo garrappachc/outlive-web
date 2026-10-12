@@ -47,6 +47,7 @@ export function parseUnitMetadata(buffer) {
       sprite: graphics[0].sprite,
       graphics,
       kind: buffer[p + 4 + 0x160],
+      paletteVariants: buffer[p + 4 + 0x1e4],
       // 0x4d8810: palette, constant-colour alpha mask, refraction, or both.
       renderMode: buffer[p + 4 + 0x165],
       renderColor: buffer.readUInt16LE(p + 4 + 0x166),
