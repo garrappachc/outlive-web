@@ -638,6 +638,23 @@ test('spy missions cost credits, take their time and apply native effects', () =
   for (let i = 0; i < intelData.missions[4].time; i++) s.advanceIntelligence(center);
   assert.ok(s.locked(lab), 'Lock Buildings paralyses buildings in the region');
 });
+test('Information Centers produce six queued viruses for 250 credits each', () => {
+  const map = fixture();
+  map.players[0].faction = 1;
+  map.objects = [{ type: 46, owner: 0, x: 8, y: 8 }];
+  const s = new Simulation(map, types, { ai: false, rangeMask, intelligence: intelData }),
+    center = s.entities[0],
+    credits = s.players[0].credits;
+  assert.equal(s.createVirus(center.id), true);
+  assert.equal(s.players[0].credits, credits - intelData.virusCost);
+  assert.equal(center.virusQueue, 1);
+  center.virusProgress = 25599;
+  s.advanceIntelligence(center);
+  assert.equal(center.viruses, 1);
+  assert.equal(center.virusQueue, 0);
+  center.viruses = 6;
+  assert.equal(s.createVirus(center.id), "Can't create any more viruses");
+});
 test('abilities charge to full, then drain while active; invulnerability blocks damage', () => {
   const s = duel(7, 6),
     [tank, enemy] = s.entities,

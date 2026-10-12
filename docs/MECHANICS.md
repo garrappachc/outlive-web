@@ -188,6 +188,8 @@ viruses 1/1/3/3/4/4) and base success (75/100/40/40/40/25; robots 100/100/40/40/
   streak breaker; capture is `random(101) < 50` for the four spy missions that can be caught.
 - Building tick 0x4efed0 (5 Hz): missions, virus creation and retraining progress by
   `efficiency · 100 / time` up to 25600. Robot virus missions resolve at once.
+- The Information Center queues viruses at 250 credits, permits six stored or queued viruses
+  (the six HUD virus slots), and completes each queue entry at the same 25600 progress threshold.
 - Effects 0x484800: Steal Information reports the target; Open Sight reveals a radius-7 disc
   (radar effect 0x54); Steal Research copies one research of the same race the spy lacks (0x508140);
   Monitor Player shows all the target's units for 300 ticks; Lock Buildings paralyses non-allied
