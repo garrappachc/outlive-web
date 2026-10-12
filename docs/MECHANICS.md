@@ -196,7 +196,14 @@ viruses 1/1/3/3/4/4) and base success (75/100/40/40/40/25; robots 100/100/40/40/
   (radar effect 0x54); Steal Research copies one research of the same race the spy lacks (0x508140);
   Monitor Player shows all the target's units for 300 ticks; Lock Buildings paralyses non-allied
   buildings except intelligence centres within radius 3 for 300 ticks (+0x85, 0x486ab0). A
-  captured human spy must be retrained.
+  captured human spy must be retrained. Resolving a mission also tallies outgoing/incoming
+  success and failure per player (except Open Sight, which has no opponent) for the scientist's
+  research-priority offense/defense terms (0x5087d0); cancelling a mission early tallies nothing.
+- Targeting (0x44db60 case 0x8c–0x97, resolved by 0x482730): Steal Information, Steal Research and
+  Monitor Player have no region, so they target the owner of whatever unit or building is clicked
+  on the map (any player's, not a player-list button); clicking empty ground or your own entity
+  refuses with STRING 230 "Invalid target for spying" (229/236 cover self/defeated targets). Open
+  Sight and Lock Buildings instead target the clicked cell, ignoring any entity there.
 
 Not modelled: the shuffled success deck (a plain roll is used).
 

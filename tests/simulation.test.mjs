@@ -660,6 +660,42 @@ test('Monitor Player reveals the target units for the native monitor duration', 
   assert.ok(s.intelVision(0).some(v => v.x === target.x && v.y === target.y && v.r === 1));
   assert.equal(s.players[0].monitoring[1], intelData.monitorTime * 3);
 });
+test('resolving a mission tallies outgoing/incoming success and failure for 0x5087d0; cancelling does not', () => {
+  const map = fixture();
+  map.objects = [
+    { type: 21, owner: 0, x: 8, y: 8 },
+    { type: 23, owner: 1, x: 22, y: 22 },
+  ];
+  const s = new Simulation(map, types, {
+      ai: false,
+      rangeMask,
+      research: researchRecords,
+      intelligence: intelData,
+    }),
+    center = s.entities[0];
+  assert.equal(s.startMission(center.id, 0, 1), true);
+  Object.assign(center.spy, { success: true, captured: false });
+  s.resolveMission(center);
+  assert.deepEqual(s.players[0].intelStats, [1, 0, 0, 0], 'outgoing success tallied for the spy');
+  assert.deepEqual(s.players[1].intelStats, [0, 0, 1, 0], 'incoming success tallied for the target');
+
+  assert.equal(s.startMission(center.id, 0, 1), true);
+  Object.assign(center.spy, { success: false, captured: false });
+  s.resolveMission(center);
+  assert.deepEqual(s.players[0].intelStats, [1, 1, 0, 0], 'outgoing failure tallied');
+  assert.deepEqual(s.players[1].intelStats, [0, 0, 1, 1], 'incoming failure tallied');
+
+  // Open Sight (mission 1) targets a region, not a player: no opponent to tally.
+  assert.equal(s.startMission(center.id, 1, null, { x: 22, y: 22 }), true);
+  Object.assign(center.spy, { success: true, captured: false });
+  s.resolveMission(center);
+  assert.deepEqual(s.players[0].intelStats, [1, 1, 0, 0], 'regional missions tally nothing');
+
+  assert.equal(s.startMission(center.id, 0, 1), true);
+  s.cancelMission(center);
+  assert.equal(center.spy, null, 'cancelling clears the mission without throwing');
+  assert.deepEqual(s.players[0].intelStats, [1, 1, 0, 0], 'cancelling tallies nothing');
+});
 test('Information Centers produce six queued viruses for 250 credits each', () => {
   const map = fixture();
   map.players[0].faction = 1;

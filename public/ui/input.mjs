@@ -111,7 +111,7 @@ function command(x, y, explicit = null) {
     game.action = null;
     return updateUI();
   }
-  if (explicit?.startsWith('spy:')) return spyAt(Number(explicit.slice(4)), cellAt(x, y));
+  if (explicit?.startsWith('spy:')) return spyAt(Number(explicit.slice(4)), x, y);
   if (explicit === 'retreatPoint') {
     const cell = cellAt(x, y);
     game.hudOptions.point = { x: Math.round(cell.x), y: Math.round(cell.y) };
@@ -179,10 +179,20 @@ function sellTo(target) {
   updateUI();
 }
 
-// Open Sight / Lock Buildings: the clicked region is the mission's target.
-function spyAt(mission, cell) {
-  const at = { x: Math.round(cell.x), y: Math.round(cell.y) },
-    result = game.sim.startMission(game.selected[0], mission, null, at);
+// Native 0x482730: Open Sight / Lock Buildings target the clicked region; the other missions
+// target the owner of the clicked unit or building, native STRING 230 without one.
+function spyAt(mission, x, y) {
+  const regional = mission === 1 || mission === 4,
+    cell = cellAt(x, y),
+    target = regional ? null : hitTest(x, y),
+    result = regional
+      ? game.sim.startMission(game.selected[0], mission, null, {
+          x: Math.round(cell.x),
+          y: Math.round(cell.y),
+        })
+      : target
+        ? game.sim.startMission(game.selected[0], mission, target.owner)
+        : 'Invalid target for spying';
   if (result !== true) notify(result);
   game.action = null;
   updateUI();

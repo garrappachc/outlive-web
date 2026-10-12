@@ -74,16 +74,16 @@ const COMMANDS = {
   125: { order: 'repairUnit' },
   126: { order: 'recycle' },
   137: { corrosiveGas: true },
-  140: { menu: 'spy:0' },
+  140: { order: 'spy:0' },
   141: { order: 'spy:1' },
-  142: { menu: 'spy:2' },
-  143: { menu: 'spy:3' },
+  142: { order: 'spy:2' },
+  143: { order: 'spy:3' },
   144: { order: 'spy:4' },
   145: { spy: 5, target: null },
-  146: { menu: 'spy:0' },
+  146: { order: 'spy:0' },
   147: { order: 'spy:1' },
-  148: { menu: 'spy:2' },
-  149: { menu: 'spy:3' },
+  148: { order: 'spy:2' },
+  149: { order: 'spy:3' },
   150: { order: 'spy:4' },
   151: { order: 'spy:5' },
   152: { createVirus: true },
@@ -776,19 +776,6 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       return list;
     }
     if ([21, 46].includes(e.type) && sim.intelInfo && e.progress >= 1) {
-      if (menu?.startsWith('spy:')) {
-        // The player a mission targets (HOT 159…).
-        const mission = Number(menu.slice(4));
-        sim.players.forEach((p, k) => {
-          if (k === sim.player || p.defeated) return;
-          add({ ...hot(159), i: 159, x: hot(159).x + k * 23 }, { spy: mission, target: k }, null, {
-            label: String(k + 1),
-            tip: `${p.name || `Player ${k + 1}`}: ${sim.missionChance(sim.player, mission, k)}%`,
-          });
-        });
-        add(hot(155), { menu: null });
-        return list;
-      }
       if (e.spy) {
         add(hot(154), { cancelSpy: true });
         return list;
@@ -958,7 +945,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     }
     const t = sim.type(e),
       building = state.isBuilding(e),
-      wide = /^(research|spy:)/.test(state.menu ?? '');
+      wide = /^research/.test(state.menu ?? '');
     drawFrame(ctx, wide);
     text(
       ctx,
