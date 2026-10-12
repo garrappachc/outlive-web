@@ -1,7 +1,7 @@
 // Targeted and timed special abilities beyond the toggled ones in abilities.mjs: burning (Napalm,
 // Incendiary Missile), Airstrike and Incubation.
 // Methods of Simulation (mixed into its prototype in simulation.mjs).
-import { BUILDINGS, distance } from './rules.mjs';
+import { BUILDINGS, EXTRACTORS, PROCESSORS, distance } from './rules.mjs';
 
 const FIXED = 65536;
 const word = (t, offset) => {
@@ -369,6 +369,14 @@ export const specials = {
   // down (0x4e7860); a Vampire with Corrosive Gas (36) leaves gas 0x5d of payload 0x265 attack
   // for payload 0x267 pulses.
   onDeath(e) {
+    // Native 0x403c50 restores the neutral mine represented by a destroyed extractor or processor
+    // through getPowerSupply(type 0xff, owner 8), preserving ore type and remaining richness.
+    if (EXTRACTORS.has(e.type) || PROCESSORS.has(e.type)) {
+      this.add(MINE, 8, Math.round(e.x), Math.round(e.y), {
+        richness: e.richness ?? 25,
+        oreType: e.oreType ?? 0,
+      });
+    }
     if (e.passengers?.length) {
       const eject = e.type === 8 && this.researched(e.owner, 33);
       for (const id of [...e.passengers]) {

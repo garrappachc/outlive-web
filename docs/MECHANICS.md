@@ -387,6 +387,9 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
 
 - Ore extractor / mining facility (state 0x13 via gatherer, 0x4ed6f0) and processor / assimilator (state 0x14, 0x4edbb0): **ore per slow tick = oreRate · richness · efficiency / 25600** (oreRate payload 0x36d).
 - Richness (25–45) and ore type come from map object bytes `raw[4]`, `raw[8]`; the extractor replaces the mine and carries them. Richness drops by 1 per `depletion` ore (payload 0x379, 600 000), never below 25.
+- When an extractor, processor, mining facility, or ore assimilator dies, the native death handler
+  recreates a neutral mine at its cell (type 0xff, owner 8), retaining the building's current
+  richness and ore type (`0x403c50` → `getPowerSupply`).
 - Gatherer capacity payload 0x269 (`cargo`, 20 000 ore); unloads payload 0x265 (`unloadRate`, 900) per slow tick into a depot (0x4e6a90), up to depot capacity payload 0x371 (500 000).
 - Refining (0x4ee180): oreRate · efficiency / 256 ore per slow tick (HQ 250, Refinery 750); **40 ore = 1 credit** (0x55f7a0). Processors convert directly with divisor `[60, 90, 40][oreType]` (0x55f79c).
 - Scraps: HP × payload 0x375 (200) ore; a gatherer takes the scraps' payload 0x36d (600) per slow

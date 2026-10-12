@@ -137,6 +137,19 @@ test('extraction counter counts actual ore, uses ore-type divisor, caps and surv
   }
 });
 
+test('destroyed extractors and processors restore their neutral mine payload', () => {
+  for (const type of [16, 17, 40, 41]) {
+    const s = game(), building = s.add(type, 0, 15, 15, { richness: 31, oreType: 2 });
+    building.hp = 0;
+    s.onDeath(building);
+    const mine = s.entities.find(e => e.type === 255 && e.x === 15 && e.y === 15 && e.hp > 0);
+    assert.ok(mine, `type ${type} restores a mine`);
+    assert.equal(mine.owner, 8);
+    assert.equal(mine.richness, 31);
+    assert.equal(mine.oreType, 2);
+  }
+});
+
 test('a gatherer final partial load counts only the ore transferred', () => {
   const s = game(), b = s.add(16, 0, 15, 15, { richness: 100 });
   const moved = s.mine(b, s.type(b), 3).ore;
