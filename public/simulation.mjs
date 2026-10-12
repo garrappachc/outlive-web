@@ -286,6 +286,18 @@ export class Simulation {
     }
     return best;
   }
+  // Native 0x4ec220 gives idle neutral Abominables a short random walk when their scan slot fires.
+  neutralWander(e) {
+    if (e.type !== 50 || e.order || e.path.length || ((this.tickCount + e.id) & 7)) return;
+    if (this.random(2)) return;
+    let x = Math.round(e.x) + this.random(5) - 2,
+      y = Math.round(e.y) + this.random(5) - 2;
+    if (x === Math.round(e.x) && y === Math.round(e.y)) x++;
+    this.pathTo(e, {
+      x: clamp(x, 1, this.map.width - 2),
+      y: clamp(y, 1, this.map.height - 2),
+    });
+  }
   step(dt) {
     if (this.paused || this.result) return;
     if (!Number.isFinite(dt) || dt <= 0) return;
@@ -306,7 +318,12 @@ export class Simulation {
     if (this.tickCount % SLOW_EVERY === 0) this.slowTick();
     if (this.ai && this.tickCount % AI_EVERY === 0) this.think();
     for (const e of this.entities) {
-      if (e.hp <= 0 || e.owner === 8 || e.carriedBy) continue;
+      if (e.hp <= 0 || e.carriedBy) continue;
+      if (e.owner === 8) {
+        this.neutralWander(e);
+        if (e.path.length) this.travel(e);
+        continue;
+      }
       e.cooldowns = e.cooldowns.map(c => Math.max(0, c - 1));
       this.turn(e);
       if (!this.locked(e) && this.transportTick(e)) continue;

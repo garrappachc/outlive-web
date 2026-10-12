@@ -150,6 +150,15 @@ test('destroyed extractors and processors restore their neutral mine payload', (
   }
 });
 
+test('idle neutral Abominables receive native short wandering goals', () => {
+  const s = game(), abominable = s.add(50, 8, 20, 20);
+  for (let i = 0; i < 80 && !abominable.goal; i++) s.tick();
+  assert.ok(abominable.goal, 'idle neutral Abominable eventually receives a goal');
+  assert.ok(Math.abs(abominable.goal.x - 20) <= 2);
+  assert.ok(Math.abs(abominable.goal.y - 20) <= 2);
+  assert.equal(abominable.order, null);
+});
+
 test('a gatherer final partial load counts only the ore transferred', () => {
   const s = game(), b = s.add(16, 0, 15, 15, { richness: 100 });
   const moved = s.mine(b, s.type(b), 3).ore;

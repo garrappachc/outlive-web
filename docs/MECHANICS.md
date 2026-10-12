@@ -600,6 +600,9 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
   (flag 8) standing still that could hit the attacker but has no acquired target flees: order
   0x54 queues its order (0x4df110) and becomes Scatter (0x18), a run to a cell from the 0x4cb170
   flood fill, after which it walks back. The Scatter button uses the same flood fill.
+- Neutral Abominables (type 0x32, owner 8) that have no target or order occasionally choose a
+  random destination within two cells and walk there; the native scan gates this on an eight-slot
+  cadence and a 50% roll (0x405700 → 0x4ec220).
 - Regeneration (0x4de810, 5 Hz, units only): non-robot units heal payload 0x261 (6000; Vampire
   1200, Abominable 12000) · maintenance / 100 HP in 16.16 up to their maximum; holograms do not.
 - Progress (0x4b5aa0 production, 0x4b6070 research → 0x4bf820): name at CONST 0x114, bar in HOT 318
