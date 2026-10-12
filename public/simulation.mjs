@@ -168,6 +168,17 @@ export class Simulation {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * n);
   }
+  // Native 0x4de810 (5 Hz, units only): non-robot units heal payload 0x261 · maintenance / 100
+  // HP in 16.16 fixed point up to their maximum; holograms do not.
+  regenerate(e, t) {
+    if (!e.maint || e.hp >= e.maxHp || t.faction === 1 || e.hologram || !t.regen) return;
+    const total = Math.min(
+      e.maxHp * 65536,
+      Math.floor(e.hp) * 65536 + (e.hpFrac ?? 0) + Math.floor((t.regen * e.maint) / 100),
+    );
+    e.hp = Math.floor(total / 65536);
+    e.hpFrac = total % 65536;
+  }
   notify(text) {
     this.events.push({ text, time: this.time });
     if (this.events.length > 30) this.events.shift();
@@ -418,6 +429,7 @@ export class Simulation {
       if (!BUILDINGS.has(e.type)) {
         if (e.maint < p.maintenance && this.slowCount % 30 === 0) e.maint++;
         else if (e.maint > p.maintenance && this.slowCount % 6 === 0) e.maint--;
+        this.regenerate(e, t);
       }
     }
     this.upkeep();

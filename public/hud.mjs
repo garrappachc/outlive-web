@@ -270,13 +270,18 @@ export function statSlots(sim, e, isBuilding) {
   if (isBuilding) {
     const demand = t.powerDemand || 0,
       supply = (t.powerSupply || 0) + sim.researchBonus(e, 'power') + sim.windSupply(e),
-      network = () => slot(27, 'Network Energy', `${Math.floor(((e.power ?? 256) * 100) / 256)}%`);
+      // Grid supply / demand in percent, uncapped; STRING 200 without demand (0x4bba80).
+      network = () =>
+        slot(
+          27,
+          'Network Energy',
+          e.gridDemand ? `${Math.floor((e.gridSupply * 100) / e.gridDemand)}%` : 'Maximum',
+        );
+    // Received = demand · grid supply / grid demand, above the demand when the grid has spare
+    // power (0x4bb9d0 → 0x42e690).
+    const received = () => (e.gridDemand ? Math.floor((demand * e.gridSupply) / e.gridDemand) : 0);
     if (CONSUMERS.has(e.type) && ![21, 46].includes(e.type))
-      slot(
-        26,
-        'Energy Received/Necessary',
-        `${Math.floor((demand * Math.min(e.power ?? 256, 256)) / 256)}/${demand}`,
-      );
+      slot(26, 'Energy Received/Necessary', `${received()}/${demand}`);
     if ([12, 15, 36, 39].includes(e.type) && own)
       slot(24, 'Credits Not Refined', String(Math.floor((e.stock ?? 0) / 40)));
     if (e.type === 45 && own)
@@ -303,11 +308,7 @@ export function statSlots(sim, e, isBuilding) {
     if ([21, 46].includes(e.type)) {
       slot(29, 'Intelligence Level', String(e.intelLevel ?? 0));
       slot(30, 'Counter-Intelligence Level', String(e.counterLevel ?? 0));
-      slot(
-        26,
-        'Energy Received/Necessary',
-        `${Math.floor((demand * Math.min(e.power ?? 256, 256)) / 256)}/${demand}`,
-      );
+      slot(26, 'Energy Received/Necessary', `${received()}/${demand}`);
       if (e.spy) slot(25, 'Espionage Time Remaining', `${100 - Math.floor(e.spy.progress / 256)}%`);
       if (e.type === 46) slot(34, 'Viruses Available', String(e.viruses ?? 0));
     }

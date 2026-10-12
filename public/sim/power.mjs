@@ -20,7 +20,8 @@ export const power = {
     else {
       if (w.dir === w.dirTarget) {
         if (this.random(1000) < 200) w.dirTarget = this.random(16);
-      } else if (w.dirTarget < w.dir) w.dir = (w.dir - w.dirTarget < 8 ? w.dir - 1 : w.dir + 1) & 15;
+      } else if (w.dirTarget < w.dir)
+        w.dir = (w.dir - w.dirTarget < 8 ? w.dir - 1 : w.dir + 1) & 15;
       else w.dir = (w.dirTarget - w.dir < 8 ? w.dir + 1 : w.dir - 1) & 15;
       w.dirWait = this.random(40) + 10;
     }
@@ -41,7 +42,10 @@ export const power = {
   // it adds research 12's value and the Solar Collector research 92's.
   windSupply(e) {
     const high = { [WIND_PLANT]: 12, [SOLAR]: 92 }[e.type],
-      bonus = high && this.highGround(Math.round(e.x), Math.round(e.y)) ? (this.researchInfo?.get(high)?.value ?? 0) : 0;
+      bonus =
+        high && this.highGround(Math.round(e.x), Math.round(e.y))
+          ? (this.researchInfo?.get(high)?.value ?? 0)
+          : 0;
     return (e.type === WIND_PLANT ? (this.wind?.speed ?? 50) - 50 : 0) + bonus;
   },
   // Humans, native 0x42dd10: a building joins every grid whose building lies inside both
@@ -101,6 +105,8 @@ export const power = {
     for (const e of done) {
       const g = grids.get(root(e.id));
       e.grid = root(e.id);
+      e.gridSupply = g.supply;
+      e.gridDemand = g.demand;
       e.power = g.demand ? Math.max(64, Math.floor((g.supply * 256) / g.demand)) : 256;
     }
   },

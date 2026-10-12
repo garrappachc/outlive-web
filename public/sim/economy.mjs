@@ -22,38 +22,70 @@ const DOCK = [6, 2, 10, 14],
   SCRAP_DOCK = [14, 12, 10, 0, 0, 0, 8, 0, 2, 4, 6];
 
 export const economy = {
-  canPlace(type, x, y, owner = this.player) {
+  // Native 0x436740. Building cells (footprint 1) must be inside the map and clear: unexplored
+  // ground is refused; under fog only terrain and buildings count; in sight a ground unit
+  // refuses the cell too unless it is one of the `ignore`d (selected) units. Mining buildings go
+  // on a mine instead. At least one work cell (2–4) must be off the map edge and, for humans, on
+  // passable terrain.
+  canPlace(type, x, y, owner = this.player, ignore = []) {
     if (!BUILDINGS.has(type) || !this.players[owner]) return false;
     const mining = EXTRACTORS.has(type) || PROCESSORS.has(type),
       mine = mining ? this.mineAt({ x, y }) : null;
     if (mining && !mine) return false;
-    const mineCells = mine ? this.cells(MINE, mine.x, mine.y).map(c => c.x + ',' + c.y) : [];
-    return this.cells(type, mine ? mine.x : x, mine ? mine.y : y).every(
-      c =>
-        c.x >= 0 &&
-        c.y >= 0 &&
-        c.x < this.map.width &&
-        c.y < this.map.height &&
-        (!this.blocked(c.x, c.y) || mineCells.includes(c.x + ',' + c.y)),
-    );
+    const cx = Math.round(mine ? mine.x : x),
+      cy = Math.round(mine ? mine.y : y),
+      { width, height } = this.map,
+      human = this.types.get(type).faction === 0,
+      fog = this.fog && owner === this.player;
+    let work = false;
+    for (const [i, v] of (this.types.get(type).footprintMask ?? []).entries()) {
+      const px = cx + Math.floor(i / 8) - 3,
+        py = cy + (i % 8) - 4;
+      if (v >= 2 && v <= 4) {
+        // On a mine both races need passable work cells.
+        if (
+          px > 0 &&
+          py > 0 &&
+          px < width - 1 &&
+          py < height - 1 &&
+          !((human || mine) && this.rough(px, py))
+        )
+          work = true;
+        continue;
+      }
+      if (v !== 1 || mine) continue;
+      if (!this.inMap(px, py) || this.blocked(px, py)) return false;
+      const k = py * width + px;
+      if (fog && !this.explored[k]) return false;
+      if (fog && !this.visible[k]) continue;
+      const unit = this.unitCells?.get(k);
+      if (unit !== undefined && !ignore.includes(unit)) return false;
+    }
+    return work;
   },
   mineAt(p) {
     return this.nearest(p, e => e.type === MINE, 2);
   },
   // Orders a Builder/Morpher to a site; the cost is paid on arrival (startConstruction).
-  build(builderId, type, x, y, owner = this.player) {
-    const builder = this.entity(builderId),
+  // Order 10 goes to every selected unit that can build the type (0x44db60); the first to
+  // arrive pays and starts it, the others join it (0x418210).
+  build(builderIds, type, x, y, owner = this.player) {
+    const ids = [builderIds].flat(),
+      builders = ids
+        .map(id => this.entity(id))
+        .filter(b => b?.owner === owner && BUILD_LIST[b.type]?.includes(type)),
       p = this.players[owner];
-    if (!builder || builder.owner !== owner || !BUILD_LIST[builder.type]?.includes(type))
-      return 'Select a Builder or Morpher.';
+    if (!builders.length) return 'Select a Builder or Morpher.';
     if (!this.unlocked(owner, type)) return 'Research required.';
     if (p.credits < this.types.get(type).cost) return 'Not enough credits.';
-    if (!this.canPlace(type, x, y, owner))
+    if (!this.canPlace(type, x, y, owner, ids))
       return EXTRACTORS.has(type) || PROCESSORS.has(type)
         ? 'Place this building on a mine.'
         : 'Choose clear ground.';
-    builder.order = { kind: 'construct', type, x: Math.round(x), y: Math.round(y) };
-    this.pathTo(builder, builder.order);
+    for (const builder of builders) {
+      builder.order = { kind: 'construct', type, x: Math.round(x), y: Math.round(y) };
+      this.pathTo(builder, builder.order);
+    }
     return true;
   },
   // On arrival the full cost is paid (Builder 0x4e3060, Morpher 0x4e2730) and the
@@ -63,6 +95,23 @@ export const economy = {
     const { type, x, y } = builder.order,
       t = this.types.get(type),
       robot = builder.type === 25;
+    // 0x418210: when the owner's building of this type already stands on the site, help build it.
+    const started =
+      !robot &&
+      this.entities.find(
+        e =>
+          e.hp > 0 &&
+          e.type === type &&
+          e.owner === builder.owner &&
+          Math.round(e.x) === x &&
+          Math.round(e.y) === y,
+      );
+    if (started) {
+      builder.order = { kind: 'build', targetId: started.id };
+      if (started.progress < 1) this.pathTo(builder, started);
+      else builder.order = null;
+      return;
+    }
     // 0x418210: the builder walks onto the site's nearest work cell (footprint 2–4) first.
     const at = this.serve(builder, type, x, y, [2, 3, 4]);
     if (at === false) return;
@@ -72,7 +121,10 @@ export const economy = {
     }
     // A unit standing on the footprint's solid cells blocks the site (message 5).
     const solid = this.cells(type, x, y, true).map(c => c.y * this.map.width + c.x);
-    if (!this.canPlace(type, x, y, builder.owner) || solid.some(i => this.unitCells?.has(i))) {
+    if (
+      !this.canPlace(type, x, y, builder.owner, [builder.id]) ||
+      solid.some(i => this.unitCells?.has(i))
+    ) {
       builder.order = null;
       if (builder.owner === this.player) this.notify('Construction site is blocked.');
       return;
@@ -175,8 +227,9 @@ export const economy = {
     if (!f || f.owner !== owner || f.progress < 1 || !FACTORIES[f.type]?.includes(type))
       return 'Select the required factory.';
     if (!this.unlocked(owner, type)) return 'Research required.';
-    if (p.credits < t.cost) return 'Not enough credits.';
-    if (f.queue.length >= 8) return 'Production queue full.';
+    // Six slots (HOT 159–164); the UI checks them before the price (0x44db60 case 0x2f).
+    if (f.queue.length >= 6) return "Can't queue more units";
+    if (p.credits < t.cost) return 'Insufficient credits';
     p.credits -= t.cost;
     f.queue.push({ type, progress: 0, cost: t.cost });
     return true;

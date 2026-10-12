@@ -152,6 +152,7 @@ test('human construction: full cost on arrival, starts at 1/8, grows only while 
 test('robot construction: the Morpher is consumed and the building completes itself', () => {
   const s = game(),
     morpher = s.add(25, 0, 15, 15);
+  s.refreshFog(); // the site must be explored (0x436740)
   assert.equal(s.build(morpher.id, 47, 18, 15), true);
   const b = site(s, morpher);
   assert.equal(b.type, 47);
@@ -201,6 +202,8 @@ test('production is prepaid; unpowered buildings work at 25% speed', () => {
     ],
   );
   assert.equal(s.players[0].credits, queued + type(0).cost);
+  while (hq.queue.length < 6) assert.equal(s.produce(hq.id, 0), true);
+  assert.equal(s.produce(hq.id, 0), "Can't queue more units");
   assert.equal(typeof s.produce(hq.id, 7), 'string');
 });
 test('robot buildings share one wireless grid per player', () => {
@@ -459,7 +462,7 @@ test('map-specified zero starting credits remain zero', () => {
   map.players[0].credits = 0;
   const s = new Simulation(map, types, { ai: false });
   assert.equal(s.players[0].credits, 0);
-  assert.equal(s.produce(s.entities[1].id, 0), 'Not enough credits.');
+  assert.equal(s.produce(s.entities[1].id, 0), 'Insufficient credits');
 });
 test('travelling shots land after their flight time; heavy tank shells splash a quarter', () => {
   const s = duel(6, 12),
@@ -1118,6 +1121,7 @@ test('extractor corners (footprint 3) are walkable outputs; helping builders add
     const t = game();
     t.players[0].credits = 99999;
     const builders = Array.from({ length: helpers }, (_, k) => t.add(0, 0, 10 + k * 2, 14));
+    t.refreshFog();
     assert.equal(t.build(builders[0].id, 18, 12, 18), true);
     let site;
     while (!(site = t.entities.find(e => e.type === 18))) t.tick();
@@ -1211,7 +1215,8 @@ test('gatherers load beside scraps, builders build from a footprint work cell', 
   assert.ok(g.cargo > 0);
   assert.equal(Math.abs(g.x - 12) + Math.abs(g.y - 6), 1, 'on an orthogonal neighbour (value 3)');
   const builder = s.entities[0];
-  s.build(builder.id, 22, 8, 9);
+  s.refreshFog();
+  assert.equal(s.build(builder.id, 22, 8, 8), true);
   const b = site(s, builder),
     mask = type(22).footprintMask,
     v = mask[(builder.x - b.x + 3) * 8 + builder.y - b.y + 4];
@@ -1232,4 +1237,41 @@ test('units flee a burning tree and walk back; aircraft rise 2 px per tick after
   assert.equal(fighter.alt, 48);
   ticks(s, 10);
   assert.equal(fighter.alt, 28);
+});
+test('placement (0x436740): only building cells must be clear; units in sight block them', () => {
+  const s = game(),
+    builder = s.entities[0];
+  s.refreshFog();
+  s.refreshUnitCells();
+  // The Defense Tower holds one cell; its diagonal work cells may be occupied.
+  assert.equal(s.canPlace(18, 6, 6), true);
+  assert.equal(s.canPlace(18, 5, 5), false, 'the Builder stands on the cell');
+  assert.equal(s.canPlace(18, 5, 5, 0, [builder.id]), true, 'unless it is selected');
+  assert.equal(s.canPlace(18, 6, 4), true, 'a unit on a work cell does not matter');
+  assert.equal(s.canPlace(18, 20, 20), false, 'unexplored');
+});
+test('several Builders ordered to one site: the first starts it, the rest help (0x418210)', () => {
+  const s = game(),
+    a = s.entities[0],
+    b = s.add(0, 0, 6, 7);
+  s.refreshFog();
+  const credits = s.players[0].credits;
+  assert.equal(s.build([a.id, b.id], 22, 9, 6), true);
+  for (let k = 0; k < 900 && [a, b].some(u => u.order?.kind === 'construct'); k++) s.tick();
+  const site = s.entities.find(e => e.type === 22);
+  assert.ok(site);
+  assert.deepEqual(
+    [a, b].map(u => u.order?.targetId),
+    [site.id, site.id],
+  );
+  assert.equal(credits - s.players[0].credits, type(22).cost, 'paid once');
+});
+test('human units heal payload 0x261 · maintenance per slow tick; robots do not (0x4de810)', () => {
+  const s = game(),
+    tank = s.add(6, 0, 12, 12),
+    raider = s.add(26, 0, 14, 12);
+  tank.hp = raider.hp = 100;
+  slowTicks(s, 11);
+  assert.equal(tank.hp, 100 + Math.floor((11 * type(6).regen) / 65536));
+  assert.equal(raider.hp, 100);
 });

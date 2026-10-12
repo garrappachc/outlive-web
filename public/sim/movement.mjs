@@ -47,7 +47,8 @@ export const movement = {
       out = [];
     if (!m?.some(Boolean)) return [{ x: Math.round(x), y: Math.round(y) }];
     m.forEach((v, i) => {
-      if (blocking ? v === 1 : v) out.push({ x: Math.round(x) + Math.floor(i / 8) - 3, y: Math.round(y) + (i % 8) - 4 });
+      if (blocking ? v === 1 : v)
+        out.push({ x: Math.round(x) + Math.floor(i / 8) - 3, y: Math.round(y) + (i % 8) - 4 });
     });
     return out;
   },
@@ -64,6 +65,10 @@ export const movement = {
   // Native 0x440b60 marks the map's outer ring occupied for ground and air units alike.
   edge(x, y) {
     return x <= 0 || y <= 0 || x >= this.map.width - 1 || y >= this.map.height - 1;
+  },
+  // Water and cliffs only (tile bits 0x3000).
+  rough(x, y) {
+    return (this.terrain[y * this.map.width + x] & GROUND_BLOCKED) !== 0;
   },
   // True when a ground unit cannot enter the cell (map edge, terrain or a static obstacle).
   blocked(x, y) {
@@ -90,7 +95,11 @@ export const movement = {
       const layer = this.airborne(e) ? n : 0,
         c = this.cellOf(e);
       this.unitCells.set(layer + c.y * this.map.width + c.x, e.id);
-      if (e.from) this.leaving.set(layer + Math.round(e.from.y) * this.map.width + Math.round(e.from.x), e.id);
+      if (e.from)
+        this.leaving.set(
+          layer + Math.round(e.from.y) * this.map.width + Math.round(e.from.x),
+          e.id,
+        );
     }
   },
   cellKey(e, x, y) {
@@ -139,7 +148,8 @@ export const movement = {
         if (!values.includes(m?.[c * 8 + r])) continue;
         const cx = Math.round(x) + c - 3,
           cy = Math.round(y) + r - 4;
-        if (!this.inMap(cx, cy) || this.terrain[cy * this.map.width + cx] & GROUND_BLOCKED) continue;
+        if (!this.inMap(cx, cy) || this.terrain[cy * this.map.width + cx] & GROUND_BLOCKED)
+          continue;
         const d = Math.abs(cx - own.x) + Math.abs(cy - own.y),
           taken = this.blocked(cx, cy) || this.unitCells?.has(cy * this.map.width + cx);
         if (!taken && (!free || d < free.d)) free = { x: cx, y: cy, d };
@@ -175,7 +185,8 @@ export const movement = {
       for (const dir of [1, 3, 5, 7, 0, 2, 4, 6]) {
         const x = c.x + DIR_DX[dir],
           y = c.y + DIR_DY[dir];
-        if (seen.has(y * w + x) || (i === 0 ? this.taken(e, x, y) : this.impassable(e, x, y))) continue;
+        if (seen.has(y * w + x) || (i === 0 ? this.taken(e, x, y) : this.impassable(e, x, y)))
+          continue;
         seen.add(y * w + x);
         queue.push({ x, y });
         found.push({ x, y });
@@ -188,7 +199,12 @@ export const movement = {
   flee(e, cell = this.fleeCell(e)) {
     if (!cell) return false;
     const home = this.cellOf(e);
-    e.order = { kind: 'flee', x: cell.x, y: cell.y, resume: e.order ?? { kind: 'move', x: home.x, y: home.y } };
+    e.order = {
+      kind: 'flee',
+      x: cell.x,
+      y: cell.y,
+      resume: e.order ?? { kind: 'move', x: home.x, y: home.y },
+    };
     this.pathTo(e, cell);
     return true;
   },
@@ -208,7 +224,8 @@ export const movement = {
       goal = this.approach(e, e.goal),
       blocked = (x, y) =>
         this.impassable(e, x, y) ||
-        (Math.max(Math.abs(x - start.x), Math.abs(y - start.y)) <= 1 && this.occupiedByOther(e, x, y));
+        (Math.max(Math.abs(x - start.x), Math.abs(y - start.y)) <= 1 &&
+          this.occupiedByOther(e, x, y));
     const path =
       start.x === goal.x && start.y === goal.y
         ? []
@@ -245,7 +262,8 @@ export const movement = {
   // reserves it, then crosses it in MOVE_TICKS[speed] ticks regardless of direction.
   travel(e) {
     // A step once started is always finished, even when the order or path changed meanwhile.
-    if (e.next && (e.path[0]?.x !== e.next.x || e.path[0]?.y !== e.next.y)) e.path.unshift({ ...e.next });
+    if (e.next && (e.path[0]?.x !== e.next.x || e.path[0]?.y !== e.next.y))
+      e.path.unshift({ ...e.next });
     if (!e.path[0] || (!e.next && !this.startStep(e, e.path[0]))) return;
     const target = e.path[0],
       cells = Math.max(Math.abs(target.x - e.from.x), Math.abs(target.y - e.from.y), 1);

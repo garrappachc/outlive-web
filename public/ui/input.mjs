@@ -359,7 +359,7 @@ function runHud(r) {
   }
   if ('produce' in r && e) {
     const result = game.sim.produce(e.id, r.produce);
-    notify(result === true ? `${game.sim.types.get(r.produce).name} queued.` : result);
+    if (result !== true) notify(result);
   }
   click();
   updateUI();
@@ -434,16 +434,13 @@ export function initInput() {
     if (game.placement) {
       const p = cellAt(game.pointer.x, game.pointer.y),
         result = game.sim.build(
-          game.placement.builder,
+          game.selected.includes(game.placement.builder) ? game.selected : game.placement.builder,
           game.placement.type,
           Math.round(p.x),
           Math.round(p.y),
         );
       if (typeof result === 'string') notify(result);
-      else {
-        notify(`${game.sim.types.get(game.placement.type).name}: construction started.`);
-        game.placement = null;
-      }
+      else game.placement = null;
     } else if (game.action) command(game.pointer.x, game.pointer.y, game.action);
     else if (game.drag.moved) {
       const x1 = Math.min(game.drag.x, game.pointer.x),

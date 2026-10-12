@@ -552,6 +552,26 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
   button draws with the active palette — Stop when idle at its cell, Move while walking (Attack
   on attack-move), Hold, Attack, Patrol, Escort, Harass, Explore (order 0x17 → HOT 26), Scatter,
   Retreat and the work orders.
+- Production queue: six slots; a seventh is refused with STRING 370 "Can't queue more units"
+  before the price is checked (STRING 361 "Insufficient credits"; 0x44db60 case 0x2f, 0x407860).
+- Placement (0x436740): building cells (footprint 1) must be inside the map on passable,
+  building-free ground; unexplored cells refuse, fogged ones count terrain and buildings only,
+  cells in sight also refuse a ground unit unless it is selected. At least one work cell (2–4)
+  must be off the map edge and, for humans (or on a mine), on passable terrain. Only building
+  cells are marked green/red. A human ghost links to up to 32 grid buildings within its sight
+  range whose own sight range reaches the cursor cell (0x4358f0 → 0x42d850, drawn by 0x42f240).
+- Order 10 (build) goes to every selected unit; a Builder heading for a site where its owner's
+  building of that type already stands helps build it instead (order 0xb, 0x418210), so it is
+  paid once.
+- Energy Received/Necessary prints demand · grid supply / grid demand and Network Energy
+  supply · 100 / demand %, both uncapped ("Maximum", STRING 200, without demand; 0x4bb9d0,
+  0x4bba80 → 0x42e690).
+- Remembered buildings (0x42a630, minimap 0x42abe0, forgetting 0x42bb50): other players'
+  buildings keep the type, cell and owner they were last seen with; the minimap shows them
+  while none of their cells is in sight, and a destroyed one is dropped only once its area is
+  seen again.
+- Regeneration (0x4de810, 5 Hz, units only): non-robot units heal payload 0x261 (6000; Vampire
+  1200, Abominable 12000) · maintenance / 100 HP in 16.16 up to their maximum; holograms do not.
 - Progress (0x4b5aa0 production, 0x4b6070 research → 0x4bf820): name at CONST 0x114, bar in HOT 318
   (0x4bf6a0: at least one segment, the last only at 100%) and "%d%% done" (STRING 105)
   right-aligned at CONST 0x10c. Clicking queue slot k (HOT 159 + k) sends order 9: the slot's type

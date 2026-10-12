@@ -107,6 +107,8 @@ export function parseUnitMetadata(buffer) {
         x: buffer.readInt16LE(p + 4 + 0x22b),
         y: buffer.readInt16LE(p + 4 + 0x22d),
       },
+      // HP regeneration per 5 Hz tick, 16.16 at full maintenance (payload 0x261, 0x4de810).
+      regen: buffer.readInt32LE(p + 4 + 0x261),
       // Transport weight of a unit (payload 0x25f, native load check 0x40c550).
       weight: buffer.readUInt16LE(p + 4 + 0x25f),
       // Ability energy (native 0x4db5e0, 16.16 fixed point): maximum (payload 0x220), recharge

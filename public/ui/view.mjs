@@ -55,7 +55,6 @@ export function resize() {
   ctx.imageSmoothingEnabled = false;
 }
 
-
 export function watchViewportSize() {
   new ResizeObserver(resize).observe($('viewport'));
 }
@@ -68,12 +67,25 @@ export function zoom(factor) {
 // map fitted into 128×96 keeping its aspect, each cell one colour (the terrain tile's RGB565 at
 // record +8), unexplored cells black, then dots in layers — buildings, aircraft, ground units —
 // sized by the type's class (payload 0x23a) from the map-size tables at 0x55bd44….
-const rgb565 = c => `rgb(${(c >> 11) * 8.23 | 0},${((c >> 5) & 63) * 4.05 | 0},${(c & 31) * 8.23 | 0})`;
+const rgb565 = c =>
+  `rgb(${((c >> 11) * 8.23) | 0},${(((c >> 5) & 63) * 4.05) | 0},${((c & 31) * 8.23) | 0})`;
 const DOTS = {
-  small: [[2, 2, 1, 1, 1, 1, 1], [2, 2, 1, 1, 1, 1, 1]],
-  medium: [[6, 4, 3, 3, 2, 2, 2], [5, 3, 2, 2, 2, 2, 2]],
-  large: [[10, 7, 5, 4, 4, 3, 3], [7, 5, 4, 3, 3, 2, 2]],
-  frame: [[27, 20, 15, 13, 11, 10, 9], [22, 15, 12, 9, 8, 7, 7]],
+  small: [
+    [2, 2, 1, 1, 1, 1, 1],
+    [2, 2, 1, 1, 1, 1, 1],
+  ],
+  medium: [
+    [6, 4, 3, 3, 2, 2, 2],
+    [5, 3, 2, 2, 2, 2, 2],
+  ],
+  large: [
+    [10, 7, 5, 4, 4, 3, 3],
+    [7, 5, 4, 3, 3, 2, 2],
+  ],
+  frame: [
+    [27, 20, 15, 13, 11, 10, 9],
+    [22, 15, 12, 9, 8, 7, 7],
+  ],
 };
 // The dots are rebuilt once per 15 simulation ticks (scheduler 0x55e958, task 0x65). A hit on one
 // of the player's units (0x4281d0) blinks its dot red on the 1st and 3rd rebuild after it, normal
@@ -87,6 +99,11 @@ function startBlink(id, dim) {
 export const markOrderTarget = id => startBlink(id, true);
 let dotList = [],
   dotRound = -1;
+// Remembered buildings (0x42a630 records, drawn by 0x42abe0 after the building layer): every
+// other player's building keeps the type, cell and owner it was last seen with. While none of
+// its cells is in sight the minimap shows that dot; a destroyed one is forgotten only once its
+// area is seen again (0x42bb50).
+const memory = new Map();
 function rebuildDots() {
   const { sim } = game,
     f = game.minimapFit,
@@ -103,8 +120,29 @@ function rebuildDots() {
   for (const [id, b] of blinks)
     if (b.n >= 3 || !sim.entity(id)) blinks.delete(id);
     else b.n++;
-  dotList = sim.entities
-    .filter(e => e.hp > 0 && !e.carriedBy && sim.type(e).minimap > 0 && sim.seen(e))
+  const inSight = r =>
+    !sim.fog ||
+    sim.cells(r.type, r.x, r.y).some(c => sim.inMap(c.x, c.y) && sim.visible[c.y * W + c.x]);
+  for (const e of sim.entities)
+    if (e.hp > 0 && BUILDINGS.has(e.type) && e.owner !== sim.player && inSight(e))
+      memory.set(e.id, {
+        id: e.id,
+        type: e.type,
+        x: Math.round(e.x),
+        y: Math.round(e.y),
+        owner: e.owner,
+      });
+  const remembered = [];
+  for (const [id, r] of memory)
+    if (!inSight(r)) remembered.push(r);
+    else if (!sim.entity(id)) memory.delete(id);
+  const shown = sim.entities.filter(
+    e => e.hp > 0 && !e.carriedBy && sim.type(e).minimap > 0 && sim.seen(e),
+  );
+  dotList = [
+    ...shown,
+    ...remembered.filter(r => sim.types.get(r.type).minimap > 0 && !shown.some(e => e.id === r.id)),
+  ]
     .sort((a, b) => layer(a) - layer(b))
     .map(e => {
       const cls = sim.type(e).minimap,
@@ -131,15 +169,23 @@ export async function makeMinimap() {
   const { width: W, height: H } = game.map,
     big = Math.max(W, H),
     // A wider map spans 128 px, a taller one 96 px; a square one fills the whole 128×96 window.
-    fit = W > H ? { w: 128, h: Math.floor((128 * H) / W) } : W < H ? { w: Math.floor((96 * W) / H), h: 96 } : { w: 128, h: 96 };
+    fit =
+      W > H
+        ? { w: 128, h: Math.floor((128 * H) / W) }
+        : W < H
+          ? { w: Math.floor((96 * W) / H), h: 96 }
+          : { w: 128, h: 96 };
   fit.x = (128 - fit.w) >> 1;
   fit.y = (96 - fit.h) >> 1;
   fit.k = Math.max(0, Math.min(6, Math.floor(big / 32) - 2));
   game.minimapFit = fit;
   dotRound = -1;
   blinks.clear();
+  memory.clear();
   pings = [];
-  const raw = new DataView(await (await fetch(`/assets/raw/TERRAIN_${game.map.terrain.toUpperCase()}.bin`)).arrayBuffer());
+  const raw = new DataView(
+    await (await fetch(`/assets/raw/TERRAIN_${game.map.terrain.toUpperCase()}.bin`)).arrayBuffer(),
+  );
   game.minimapImage = document.createElement('canvas');
   game.minimapImage.width = W;
   game.minimapImage.height = H;
@@ -168,7 +214,14 @@ function drawPings(f, cx, cy) {
   const { sim } = game,
     now = performance.now() / 1000;
   for (const p of sim.pings?.splice(0) ?? []) {
-    if (!p.force && pings.some(q => (p.unit && q.unit === p.unit) || (Math.abs(q.cell.x - p.x) <= 5 && Math.abs(q.cell.y - p.y) <= 5)))
+    if (
+      !p.force &&
+      pings.some(
+        q =>
+          (p.unit && q.unit === p.unit) ||
+          (Math.abs(q.cell.x - p.x) <= 5 && Math.abs(q.cell.y - p.y) <= 5),
+      )
+    )
       continue;
     if (pings.length >= 8) {
       if (!p.force) continue;
@@ -206,7 +259,8 @@ export function drawMinimap() {
   if (sim.fog)
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++)
-        if (!sim.explored[y * W + x]) mini.fillRect(cx(x), cy(y), cx(x + 1) - cx(x) || 1, cy(y + 1) - cy(y) || 1);
+        if (!sim.explored[y * W + x])
+          mini.fillRect(cx(x), cy(y), cx(x + 1) - cx(x) || 1, cy(y + 1) - cy(y) || 1);
   const round = Math.floor(sim.tickCount / 15);
   if (round !== dotRound) {
     dotRound = round;
@@ -275,11 +329,18 @@ function shownGrids() {
   const { sim } = game,
     human = type => sim.types.get(type)?.faction === 0;
   if (game.placement && human(game.placement.type))
-    return new Set(sim.owned().filter(e => e.grid !== undefined).map(e => e.grid));
+    return new Set(
+      sim
+        .owned()
+        .filter(e => e.grid !== undefined)
+        .map(e => e.grid),
+    );
   const e = game.selected.length === 1 && sim.entity(game.selected[0]);
   if (!e || e.grid === undefined || !BUILDINGS.has(e.type) || !human(e.type)) return null;
   const t = sim.type(e);
-  return (t.powerSupply || 0) + sim.researchBonus(e, 'power') + sim.windSupply(e) || e.type === 24 ? new Set([e.grid]) : null;
+  return (t.powerSupply || 0) + sim.researchBonus(e, 'power') + sim.windSupply(e) || e.type === 24
+    ? new Set([e.grid])
+    : null;
 }
 function drawGrid(grids, sorted) {
   const { sim } = game;
@@ -294,7 +355,10 @@ function drawGrid(grids, sorted) {
     const p = sim.entity(a),
       q = sim.entity(b);
     if (!p || !q || !grids.has(p.grid)) continue;
-    for (const [color, dy] of [['#424142', 1], [teamColor(p.owner), 0]]) {
+    for (const [color, dy] of [
+      ['#424142', 1],
+      [teamColor(p.owner), 0],
+    ]) {
       ctx.strokeStyle = color;
       ctx.beginPath();
       ctx.moveTo(p.x * 48 + 24, p.y * 24 + 12 + dy);
@@ -309,7 +373,10 @@ function drawMarker(e) {
     m = t.marker;
   if (!m?.sprite) return;
   const group = [...game.groups].findLast(([, ids]) => ids.includes(e.id))?.[0],
-    c = tintedSprite(m.sprite + (group !== undefined ? 2 + (Number(group) % 10) : 0), teamColor(e.owner));
+    c = tintedSprite(
+      m.sprite + (group !== undefined ? 2 + (Number(group) % 10) : 0),
+      teamColor(e.owner),
+    );
   if (!c) return;
   ctx.globalAlpha = game.selected.includes(e.id) ? 1 : 0.6;
   ctx.drawImage(c, e.x * 48 + t.drawX + m.x, e.y * 24 + t.drawY + m.y + (e.alt ?? 0)); // 0x4d9c60 adds +0x3f
@@ -327,7 +394,10 @@ function charge(e) {
   if (e.owner !== sim.player) return null;
   if (GATHERERS.has(e.type)) return t.cargo ? (e.cargo ?? 0) / t.cargo : null;
   if (e.queue?.length) return e.queue[0].progress;
-  if (e.researching) return sim.researchPaid(e.owner, e.researching.id) / sim.researchInfo.get(e.researching.id).cost;
+  if (e.researching)
+    return (
+      sim.researchPaid(e.owner, e.researching.id) / sim.researchInfo.get(e.researching.id).cost
+    );
   if (e.spy) return Math.min(1, e.spy.progress / 25600);
   return sim.ability?.(e) && sim.energyMax(e) ? sim.energy(e) / sim.energyMax(e) : null;
 }
@@ -344,20 +414,32 @@ function drawBars(e) {
   if (hp) ctx.drawImage(hp.im, hp.sx, hp.sy, hp.w, hp.h, x, y, hp.w, hp.h);
   const c = charge(e);
   if (c === null) return;
-  const bar = spriteImage(CHARGE_BAR + BAR_OFFSET[b.size] + Math.min(n, Math.floor(c * n)), palette);
+  const bar = spriteImage(
+    CHARGE_BAR + BAR_OFFSET[b.size] + Math.min(n, Math.floor(c * n)),
+    palette,
+  );
   if (bar) ctx.drawImage(bar.im, bar.sx, bar.sy, bar.w, bar.h, x, y + 3, bar.w, bar.h);
 }
 
 // Objects are listed at their anchor cell: a moving unit keeps the one it is leaving until the
 // step ends (the occupant id moves in 0x4cbf60).
-const anchor = e => (e.from ? { x: Math.round(e.from.x), y: Math.round(e.from.y) } : { x: Math.round(e.x), y: Math.round(e.y) });
+const anchor = e =>
+  e.from
+    ? { x: Math.round(e.from.x), y: Math.round(e.from.y) }
+    : { x: Math.round(e.x), y: Math.round(e.y) };
 export function render() {
   ctx.fillStyle = '#050906';
   ctx.fillRect(0, 0, game.width, game.height);
   const left = Math.max(0, Math.floor((game.camera.x - game.width / 2 / game.camera.zoom) / 48)),
-    right = Math.min(game.map.width - 1, Math.ceil((game.camera.x + game.width / 2 / game.camera.zoom) / 48));
+    right = Math.min(
+      game.map.width - 1,
+      Math.ceil((game.camera.x + game.width / 2 / game.camera.zoom) / 48),
+    );
   const top = Math.max(0, Math.floor((game.camera.y - game.height / 2 / game.camera.zoom) / 24)),
-    bottom = Math.min(game.map.height - 1, Math.ceil((game.camera.y + game.height / 2 / game.camera.zoom) / 24));
+    bottom = Math.min(
+      game.map.height - 1,
+      Math.ceil((game.camera.y + game.height / 2 / game.camera.zoom) / 24),
+    );
   // Terrain is drawn in screen space with whole-pixel tile edges; scaled
   // fractional edges leave visible seams between the 48×24 tiles.
   const sx = x => Math.round((x * 48 - game.camera.x) * game.camera.zoom + game.width / 2),
@@ -414,7 +496,13 @@ export function render() {
       img.data[i * 4 + 3] = game.sim.visible[i] ? 0 : game.sim.explored[i] ? 150 : 255;
     fc.putImageData(img, 0, 0);
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(game.fogCanvas, sx(0), sy(0), sx(game.map.width) - sx(0), sy(game.map.height) - sy(0));
+    ctx.drawImage(
+      game.fogCanvas,
+      sx(0),
+      sy(0),
+      sx(game.map.width) - sx(0),
+      sy(game.map.height) - sy(0),
+    );
     ctx.imageSmoothingEnabled = false;
   }
   ctx.save();
@@ -444,8 +532,10 @@ export function render() {
   const lists = Array.from({ length: 10 }, () => []),
     seen = o => game.sim.seen({ owner: 8, x: o.x, y: o.y }),
     layer = type => game.sim.types.get(type)?.drawLayer ?? 9;
-  for (const fx of game.sim.effects) if (seen(fx)) lists[Math.min(9, layer(fx.type))].push(() => drawEffect(fx));
-  for (const p of game.sim.projectiles) if (seen(p)) lists[Math.min(9, layer(p.type))].push(() => drawProjectile(p));
+  for (const fx of game.sim.effects)
+    if (seen(fx)) lists[Math.min(9, layer(fx.type))].push(() => drawEffect(fx));
+  for (const p of game.sim.projectiles)
+    if (seen(p)) lists[Math.min(9, layer(p.type))].push(() => drawProjectile(p));
   for (const e of sorted) {
     // A camouflaged Raider looks like a native Abominable to other players.
     const shown = game.sim.disguised(e, game.sim.player) ? { ...e, type: 50, owner: 8 } : e,
@@ -484,14 +574,53 @@ export function render() {
     const p = cellAt(game.pointer.x, game.pointer.y),
       x = Math.round(p.x),
       y = Math.round(p.y),
-      ok = game.sim.canPlace(game.placement.type, x, y),
+      ok = game.sim.canPlace(game.placement.type, x, y, game.sim.player, game.selected),
       t = game.sim.types.get(game.placement.type);
+    // Only the building cells (footprint 1) are marked; work cells stay clear (0x436740).
     ctx.fillStyle = ok ? '#94c75566' : '#f06b5566';
     (t.footprintMask || []).forEach((v, i) => {
-      if (v) ctx.fillRect((x + Math.floor(i / 8) - 3) * 48, (y + (i % 8) - 4) * 24, 48, 24);
+      if (v === 1) ctx.fillRect((x + Math.floor(i / 8) - 3) * 48, (y + (i % 8) - 4) * 24, 48, 24);
     });
+    // A human ghost links to up to 32 grid buildings within its sight range whose own sight
+    // range reaches the cursor cell (0x42d850), drawn like the grid links (0x42f240).
+    if (t.faction === 0) {
+      const sim = game.sim,
+        cell = { x, y };
+      sim.entities
+        .filter(
+          e =>
+            e.hp > 0 &&
+            e.grid !== undefined &&
+            sim.type(e).faction === 0 &&
+            sim.seen(e) &&
+            sim.inRange(cell, e, t.sightRange) &&
+            sim.inRange(e, cell, sim.type(e).sightRange),
+        )
+        .slice(0, 32)
+        .forEach(e => {
+          for (const [color, dy] of [
+            ['#424142', 1],
+            [teamColor(e.owner), 0],
+          ]) {
+            ctx.strokeStyle = color;
+            ctx.beginPath();
+            ctx.moveTo(e.x * 48 + 24, e.y * 24 + 12 + dy);
+            ctx.lineTo(x * 48 + 24, y * 24 + 12 + dy);
+            ctx.stroke();
+          }
+        });
+    }
     drawObject(
-      { x, y, type: game.placement.type, owner: game.sim.player, progress: 1, hp: 1, maxHp: 1, id: 0 },
+      {
+        x,
+        y,
+        type: game.placement.type,
+        owner: game.sim.player,
+        progress: 1,
+        hp: 1,
+        maxHp: 1,
+        id: 0,
+      },
       { alpha: 0.6, stage: game.manifest.unitImages[game.placement.type]?.intact },
     );
   }
@@ -501,8 +630,18 @@ export function render() {
       y = Math.min(game.drag.y, game.pointer.y);
     ctx.fillStyle = '#a6c97818';
     ctx.strokeStyle = '#c4de9b';
-    ctx.fillRect(x, y, Math.abs(game.pointer.x - game.drag.x), Math.abs(game.pointer.y - game.drag.y));
-    ctx.strokeRect(x, y, Math.abs(game.pointer.x - game.drag.x), Math.abs(game.pointer.y - game.drag.y));
+    ctx.fillRect(
+      x,
+      y,
+      Math.abs(game.pointer.x - game.drag.x),
+      Math.abs(game.pointer.y - game.drag.y),
+    );
+    ctx.strokeRect(
+      x,
+      y,
+      Math.abs(game.pointer.x - game.drag.x),
+      Math.abs(game.pointer.y - game.drag.y),
+    );
   }
   game.hud?.draw(ctx, hudState());
 }
@@ -540,7 +679,9 @@ export function hudState() {
       h: game.height / game.camera.zoom / h,
     },
     colorOf: e =>
-      game.manifest.unitImages[e.type]?.colors > 1 ? (game.sim.players[e.owner]?.color ?? 0) % 8 : 0,
+      game.manifest.unitImages[e.type]?.colors > 1
+        ? (game.sim.players[e.owner]?.color ?? 0) % 8
+        : 0,
     buildList: e => BUILD_LIST[e.type],
     factory: e => e.progress >= 1 && FACTORIES[e.type],
     isBuilding: e => BUILDINGS.has(e.type),
