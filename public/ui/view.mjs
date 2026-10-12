@@ -100,10 +100,11 @@ function startBlink(id, dim) {
 export const markOrderTarget = id => startBlink(id, true);
 let dotList = [],
   dotRound = -1;
-// Remembered buildings (records 0x42a630 / 0x42b320): while any cell of another player's building
-// is in sight (0x4d8ef0) its look is copied — the entity with its grid stage and part frames.
+// Remembered stationary objects (records 0x42a630 / 0x42b320): kind 1 covers buildings and
+// neutral scenery alike (mines, scraps, trees). While any cell of another player's object is
+// in sight (0x4d8ef0) its look is copied — the entity with its grid stage and part frames.
 // Out of sight the map draws that copy (0x42c070) and the minimap its dot (0x42abe0); a
-// destroyed building is forgotten only once its area is seen again (0x42bb50).
+// destroyed one is forgotten only once its area is seen again (0x42bb50).
 const memory = new Map();
 function inSight(r) {
   const { sim } = game,
@@ -116,7 +117,7 @@ function inSight(r) {
 function remember() {
   const { sim } = game;
   for (const e of sim.entities)
-    if (e.hp > 0 && BUILDINGS.has(e.type) && e.owner !== sim.player && inSight(e))
+    if (e.hp > 0 && sim.type(e).kind === 1 && e.owner !== sim.player && inSight(e))
       memory.set(e.id, { ...e, anim: structuredClone(anims.get(e.id) ?? { parts: {} }) });
   for (const [id, r] of memory) if (!sim.entity(id) && inSight(r)) memory.delete(id);
 }
@@ -130,16 +131,17 @@ export function restoreMemory(list) {
     if (
       r &&
       game.sim.types.has(r.type) &&
-      BUILDINGS.has(r.type) &&
+      game.sim.type(r).kind === 1 &&
       Number.isFinite(r.x) &&
       Number.isFinite(r.y) &&
       game.sim.inMap(Math.round(r.x), Math.round(r.y))
     )
       memory.set(r.id, { ...r, anim: r.anim?.parts ? r.anim : { parts: {} } });
 }
-// Other players' buildings are drawn live while any of their cells is in sight.
+// Other players' buildings and neutral scenery (mines, scraps, trees) draw live only while any
+// of their cells is in sight; the player's own are drawn whenever merely explored.
 const visibleNow = e =>
-  BUILDINGS.has(e.type) && e.owner !== game.sim.player ? inSight(e) : game.sim.seen(e);
+  game.sim.type(e).kind === 1 && e.owner !== game.sim.player ? inSight(e) : game.sim.seen(e);
 function rebuildDots() {
   const { sim } = game,
     f = game.minimapFit,

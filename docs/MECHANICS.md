@@ -655,3 +655,7 @@ Special abilities, research tree effects (RESEARCH section), market, intelligenc
   otherwise by 0x800 bytes. Remembered objects retain their team palette, construction stage,
   and part frames (0x42ad10, 0x42b0f0, 0x42b320). Extraction writes the original dim palette
   banks for both grid bodies and parts; remembered buildings draw these opaque atlases.
+- Visibility memory covers every kind-1 object, including mines, scraps and trees (0x42a630),
+  after it is observed. Fogged mines retain their last observed richness and ore type on the
+  main map and their native minimap dot (0x42abe0); hidden changes are learned only when the
+  site is seen again. These records are included in the existing client save memory.
