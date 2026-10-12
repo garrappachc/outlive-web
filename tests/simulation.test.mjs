@@ -643,6 +643,7 @@ test('Monitor Player reveals the target units for the native monitor duration', 
   map.objects = [
     { type: 21, owner: 0, x: 8, y: 8 },
     { type: 6, owner: 1, x: 22, y: 22 },
+    { type: 12, owner: 1, x: 26, y: 26 },
   ];
   const s = new Simulation(map, types, {
       ai: false,
@@ -651,13 +652,18 @@ test('Monitor Player reveals the target units for the native monitor duration', 
       intelligence: intelData,
     }),
     center = s.entities[0],
-    target = s.entities[1];
+    target = s.entities[1],
+    building = s.entities[2];
   assert.equal(s.startMission(center.id, 3, 1), true);
   Object.assign(center.spy, { success: true, captured: false });
   center.spy.progress = 25599;
   s.advanceIntelligence(center);
   assert.equal(center.spy, null);
-  assert.ok(s.intelVision(0).some(v => v.x === target.x && v.y === target.y && v.r === 1));
+  for (const e of [target, building])
+    assert.ok(
+      s.intelVision(0).some(v => v.x === e.x && v.y === e.y && v.r === s.type(e).sightRange),
+      'a monitored unit or building reveals its own sight range, not a flat radius',
+    );
   assert.equal(s.players[0].monitoring[1], intelData.monitorTime * 3);
 });
 test('resolving a mission tallies outgoing/incoming success and failure for 0x5087d0; cancelling does not', () => {

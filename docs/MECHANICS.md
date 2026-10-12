@@ -194,7 +194,8 @@ viruses 1/1/3/3/4/4) and base success (75/100/40/40/40/25; robots 100/100/40/40/
   (the six HUD virus slots), and completes each queue entry at the same 25600 progress threshold.
 - Effects 0x484800: Steal Information reports the target; Open Sight reveals a radius-7 disc
   (radar effect 0x54); Steal Research copies one research of the same race the spy lacks (0x508140);
-  Monitor Player shows all the target's units for 300 ticks; Lock Buildings paralyses non-allied
+  Monitor Player shows all the target's units for 300 ticks, each revealing its own sight range
+  (no separate monitor radius exists in INTELLIGENCE); Lock Buildings paralyses non-allied
   buildings except intelligence centres within radius 3 for 300 ticks (+0x85, 0x486ab0). A
   captured human spy must be retrained. Resolving a mission also tallies outgoing/incoming
   success and failure per player (except Open Sight, which has no opponent) for the scientist's

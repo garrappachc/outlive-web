@@ -225,9 +225,12 @@ export const intelligence = {
     if (this.researchInfo && this.researched(owner, 29))
       for (const m of this.mines ?? [])
         if (m.owner === owner && !m.freeze) cells.push({ x: m.x, y: m.y, r: this.researchInfo.get(29).value });
+    // No separate monitor radius exists in INTELLIGENCE; each unit/building contributes its own
+    // sight range, exactly as it would for its owner (0x484800 sets no special-cased value).
     for (const [target, until] of Object.entries(this.players[owner]?.monitoring ?? {}))
       if (until > this.tickCount)
-        for (const e of this.owned(Number(target))) cells.push({ x: e.x, y: e.y, r: 1 });
+        for (const e of this.owned(Number(target)))
+          cells.push({ x: e.x, y: e.y, r: this.type(e).sightRange ?? 0 });
     return cells;
   },
 };
