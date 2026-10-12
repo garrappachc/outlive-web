@@ -106,6 +106,21 @@ export const intelligence = {
   },
   cancelMission(c) {
     c.spy = null;
+    // Native 0x484800: outgoing success/failure and incoming success/failure
+    // counters feed 0x5087d0's intelligence research priorities. Regional Open
+    // Sight has no opposing player; Lock Buildings counts each affected owner.
+    const opponents = mission === 4
+      ? [...new Set(this.entities.filter(e => e.hp > 0 && e.owner < 8 && e.owner !== c.owner &&
+          BUILDINGS.has(e.type) && distance(e, at) <= info.lockRadius).map(e => e.owner))]
+      : mission === 1 ? [] : this.players[target] && target !== c.owner ? [target] : [];
+    if (opponents.length) {
+      const stats = this.players[c.owner].intelStats ??= [0, 0, 0, 0];
+      stats[success ? 0 : 1]++;
+      for (const owner of opponents) {
+        const other = this.players[owner].intelStats ??= [0, 0, 0, 0];
+        other[success ? 2 : 3]++;
+      }
+    }
   },
   createVirus(centerId, owner = this.player) {
     const c = this.entity(centerId),

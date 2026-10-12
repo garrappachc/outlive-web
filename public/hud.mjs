@@ -1,10 +1,22 @@
 // Original in-game interface, drawn from GRAPH_INT tiles/sprites with the
 // HOT (hotspots), SIMBOLO (icons) and FONT layouts (tools/interface-images.mjs).
-import { maintained } from './sim/rules.mjs';
+import { maintained, ORE_DIVISOR } from './sim/rules.mjs';
 import { NO_HELP } from './sim/orders.mjs';
 
 const FRAME_W = 640,
   FRAME_H = 480;
+
+// Native 0x431280 kinds 1/2: construction has no completed-research prefix.
+export function researchNoticeText(strings, research, notice) {
+  const next = research.get(notice.suggest),
+    suggestion = next
+      ? `${strings[309]} \x03${next.name}\x03${next.help ?? ''}`
+      : strings[305];
+  if (notice.kind === 'building') return suggestion;
+  return `${strings[307]} \x03${research.get(notice.research).name}\x03 ${strings[308]}. ${
+    next ? suggestion : strings[306]
+  }`;
+}
 // Command buttons by HOT id (the ids INFOTIPO lists per type, payload 0x168). Production
 // buttons are matched to the factory's types by name instead.
 const COMMANDS = {
@@ -288,7 +300,9 @@ export function statSlots(sim, e, isBuilding) {
       slot(24, 'Credits Not Recycled', String(Math.floor((e.stock ?? 0) / 40)));
     if ([16, 17, 40, 41].includes(e.type)) {
       slot(57, 'Purity', `${e.richness ?? 0}%`);
-      if (own) slot(24, 'Credits Already Extracted', String(Math.floor((e.oreMined ?? 0) / 40)));
+      // Native 0x4bb910: entity +0xc9 / orePerCredit[entity +0xcd], capped at 9,999,999.
+      if (own) slot(24, 'Credits Already Extracted', String(Math.min(9999999,
+        Math.floor((e.oreMined ?? 0) / (ORE_DIVISOR[e.oreType ?? 0] ?? 60)))));
     }
     if (e.type === 12 && available(26))
       slot(32, 'ICBM', done(26) ? percent(e.icbmCharge ?? 0, 100 * 65536) : null);
@@ -1353,11 +1367,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
   // (0x431280), wrapped into at most five lines of CONST 0x214 px (0x431a70); \x03 highlights.
   function commLines(sim, n) {
     if (n.lines) return n.lines;
-    const name = id => sim.researchInfo.get(id).name,
-      next = n.suggest && sim.researchInfo.get(n.suggest),
-      raw = next
-        ? `${strings[307]} \x03${name(n.research)}\x03 ${strings[308]}. ${strings[309]} \x03${next.name}\x03${next.help ?? ''}`
-        : `${strings[307]} \x03${name(n.research)}\x03 ${strings[308]}. ${strings[306]}`,
+    const raw = researchNoticeText(strings, sim.researchInfo, n),
       lit = raw.replace(/\x03([^\x03]*)\x03/g, (_, m) =>
         [...m].map(c => (c === ' ' ? c : `\x01${c}`)).join(''),
       ),
@@ -1398,7 +1408,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     );
     // Notice icon: CONST 0x228 − 0x34 + kind 0x35, robots 0x13 further (0x4338e0).
     drawTile(ctx, L(0x228) + 1 + (robot ? 0x13 : 0), L(0x220), L(0x222) + d);
-    text(ctx, strings[299], L(0x204), L(0x200) + d, 2, 'center');
+    text(ctx, strings[n.kind === 'building' ? 300 : 299], L(0x204), L(0x200) + d, 2, 'center');
     const lines = commLines(state.sim, n),
       lh = sides[side].fonts[0].line;
     lines.forEach((line, k) =>

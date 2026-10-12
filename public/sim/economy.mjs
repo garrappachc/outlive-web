@@ -217,6 +217,13 @@ export const economy = {
       if (e.owner === this.player) {
         this.notify(`${t.name} complete.`);
         this.sound(t.voice?.ready);
+        // Native Builder 0x4e38c0 / Morpher 0x4e1210: communication kind 2.
+        if ([19, 44].includes(e.type) && this.researchInfo)
+          (this.notices ??= []).push({
+            lab: e.id,
+            kind: 'building',
+            suggest: this.suggestResearch(e),
+          });
       }
     }
   },
@@ -278,10 +285,13 @@ export const economy = {
   },
   // Native 0x4edbb0/0x4ed6f0: oreRate·richness·efficiency/25600 ore per slow
   // tick; richness falls by 1 per `depletion` ore, never below 25.
-  mine(b, t) {
-    const ore = Math.floor(
+  mine(b, t, capacity = Infinity) {
+    // 0x4ed6f0 caps extraction to the gatherer's remaining capacity before accounting.
+    const ore = Math.min(capacity, Math.floor(
       (t.oreRate * this.oreFactor(b) * (b.richness || 0) * this.efficiency(b)) / 25600,
-    );
+    ));
+    // Entity +0xc9, shared by loading (0x4ed6f0) and processing (0x4edbb0).
+    b.oreMined = ((b.oreMined ?? 0) + ore) >>> 0;
     if (b.richness > 25) {
       b.mined = (b.mined || 0) + ore;
       if (b.mined >= t.depletion) {
@@ -394,7 +404,7 @@ export const economy = {
         source.hp = Math.max(1, Math.ceil(source.resource / (this.type(source).scrapPerHp || 200)));
     } else if (source.owner === e.owner && source.progress >= 1 && EXTRACTORS.has(source.type)) {
       if (!this.dockAt(e, source)) return;
-      e.cargo = Math.min(t.cargo, e.cargo + this.mine(source, this.type(source)).ore);
+      e.cargo += this.mine(source, this.type(source), t.cargo - e.cargo).ore;
     }
     if (e.cargo >= t.cargo) order.unloading = false;
   },

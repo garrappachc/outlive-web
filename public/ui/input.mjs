@@ -2,7 +2,8 @@
 import { BUILDINGS, BUILDERS, GATHERERS } from '../simulation.mjs';
 import { $, game } from './state.mjs';
 import { canvas } from './canvas.mjs';
-import { outline } from './sprites.mjs';
+import { hitTestWorld } from './hit-test.mjs';
+import { contextCommand } from './context-command.mjs';
 import {
   toWorld,
   cellAt,
@@ -22,19 +23,7 @@ const MINE_BUILDINGS = [16, 17, 40, 41]; // must be placed on an ore mine
 
 function hitTest(x, y) {
   const world = toWorld(x, y);
-  return game.sim.entities
-    .filter(e => e.hp > 0 && game.sim.seen(e))
-    .sort((a, b) => b.y - a.y)
-    .find(e => {
-      const o = outline(e);
-      if (((world.x - o.x) / o.rx) ** 2 + ((world.y - o.y) / o.ry) ** 2 <= 1) return true;
-      const p = game.manifest.unitImages[e.type]?.parts?.[0],
-        t = game.sim.type(e);
-      if (!p || BUILDINGS.has(e.type)) return false;
-      const x = e.x * 48 + t.drawX + p.x,
-        y = e.y * 24 + t.drawY + p.y;
-      return world.x >= x && world.x <= x + p.cw && world.y >= y && world.y <= y + p.ch * 0.8;
-    });
+  return hitTestWorld(game.sim, world.x, world.y);
 }
 function command(x, y, explicit = null) {
   if (game.exploring) return;
@@ -116,7 +105,7 @@ function command(x, y, explicit = null) {
   if (explicit === 'load') {
     const target = hitTest(x, y),
       result = target
-        ? game.sim.loadUnits(game.selected[0], [target.id])
+        ? game.sim.pickUp(game.selected[0], target.id)
         : 'Choose a unit to load.';
     if (result !== true) notify(result);
     game.action = null;
@@ -142,6 +131,16 @@ function command(x, y, explicit = null) {
   if (!own.length) {
     notify('Select your units first.');
     return;
+  }
+  const contextual = !explicit ? contextCommand(game.sim, game.selected, target) : null;
+  if (contextual !== null) {
+    if (contextual !== true) notify(contextual);
+    else {
+      markOrderTarget(target.id);
+      voice('order');
+    }
+    game.action = null;
+    return updateUI();
   }
   let kind = explicit || 'move';
   if (!explicit && target) {
@@ -282,7 +281,7 @@ function runHud(r) {
   if (r.returnOre) game.sim.returnOre(game.selected);
   if (r.scroll) game.hudScroll = Math.max(0, (game.hudScroll ?? 0) + r.scroll);
   if ('research' in r && e) {
-    const result = game.sim.startResearch(e.id, r.research);
+    const result = game.sim.startResearchGoal(e.id, r.research);
     if (result !== true) notify(result);
     game.hudMenu = null;
   }
@@ -298,7 +297,7 @@ function runHud(r) {
     // (commands 0x6c / 0x6d, the latter with Auto-Research); Zoom selects the laboratory.
     const lab = game.sim.entity(r.lab);
     if (lab?.owner === game.sim.player && ['accept', 'always'].includes(r.notice)) {
-      if (!lab.researching) game.sim.startResearch(lab.id, r.research);
+      if (!lab.researching) game.sim.startResearchGoal(lab.id, r.research);
       if (r.notice === 'always') lab.autoResearch = true;
     }
     if (lab?.owner === game.sim.player && r.notice === 'zoom') {

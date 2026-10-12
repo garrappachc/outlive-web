@@ -1,6 +1,6 @@
 // Transporter and Twister cargo (native load check 0x40c550, capacity 0x4cc650).
 // Methods of Simulation (mixed into its prototype in simulation.mjs).
-import { BUILDINGS, distance } from './rules.mjs';
+import { BUILDINGS, clamp } from './rules.mjs';
 
 // Carrier type → research adding its value to the capacity (Extra Load, Twister Load Increase).
 export const CARRIERS = { 8: 32, 32: 109 };
@@ -20,16 +20,30 @@ export const transport = {
   canCarry(c, u) {
     return (
       CARRIERS[c.type] !== undefined &&
+      !c.hologram && c.hp > 0 && u.hp > 0 &&
       u.owner === c.owner &&
       u !== c &&
       !BUILDINGS.has(u.type) &&
-      !this.airborne(u) &&
+      this.type(u).ground &&
       !u.carriedBy &&
       (c.passengers?.length ?? 0) < this.type(c).ability.data[2] &&
       this.cargoWeight(c) + (this.type(u).weight ?? 0) <= this.capacity(c)
     );
   },
-  // Units walk to the carrier and board it.
+  // Native orders 0x14/0x41: carrier approaches two rows north of the passenger.
+  pickUp(carrierId, unitId, owner = this.player) {
+    const c = this.entity(carrierId), u = this.entity(unitId);
+    if (!c || c.owner !== owner || CARRIERS[c.type] === undefined) return 'Select a Transporter.';
+    if (!u || !this.canCarry(c, u)) return 'Not enough room.';
+    c.order = { kind: 'pickup', targetId: u.id };
+    this.pathTo(c, this.transportDock(u, -2));
+    return true;
+  },
+  transportDock(e, offset) {
+    const cell = this.cellOf(e);
+    return { x: cell.x, y: clamp(cell.y + offset, 1, this.map.height - 2) };
+  },
+  // Orders 0x15/0x42: passenger approaches two rows SOUTH of the carrier.
   loadUnits(carrierId, unitIds, owner = this.player) {
     const c = this.entity(carrierId);
     if (!c || c.owner !== owner || CARRIERS[c.type] === undefined) return 'Select a Transporter.';
@@ -37,8 +51,8 @@ export const transport = {
     for (const id of unitIds) {
       const u = this.entity(id);
       if (!u || !this.canCarry(c, u)) continue;
-      u.order = { kind: 'board', targetId: c.id, x: c.x, y: c.y };
-      this.pathTo(u, c);
+      u.order = { kind: 'board', targetId: c.id };
+      this.pathTo(u, this.transportDock(c, 2));
       accepted++;
     }
     return accepted ? true : 'Not enough room.';
@@ -46,18 +60,63 @@ export const transport = {
   board(u) {
     const c = this.entity(u.order.targetId);
     if (!c || !this.canCarry(c, u)) return (u.order = null);
-    // A Twister without Twister Improvement (110) takes units only at the cell two rows above it
-    // (0x41a270); otherwise any cell next to the carrier will do.
-    const dock =
-      c.type === 32 && !this.researched(c.owner, 110) ? { x: Math.round(c.x), y: Math.round(c.y) - 2 } : null;
-    if (dock ? Math.round(u.x) !== dock.x || Math.round(u.y) !== dock.y : distance(u, c) > 1.5) {
-      if (!u.path.length) this.pathTo(u, dock ?? c);
-      return;
+    // 0x419e10 / 0x41a6e0 asks an available carrier to meet the boarding unit.
+    if (c.order?.kind !== 'pickup') this.pickUp(c.id, u.id, u.owner);
+    const dock = this.transportDock(c, 2),
+      radius = c.type === 32 && this.researched(c.owner, 110) ? 1 : 0;
+    if (this.inRange(this.cellOf(u), dock, radius)) {
+      if (!u.next) u.path = [];
+    } else if (!u.path.length || u.goal?.x !== dock.x || u.goal?.y !== dock.y) this.pathTo(u, dock);
+  },
+  // Native 0x419a60 / 0x41a270 rendezvous, followed by 0x4e6bf0 / 0x4e7460.
+  // Called at 15 Hz; returns true while the carrier's loading transition owns the tick.
+  transportTick(c) {
+    const order = c.order;
+    if (order?.kind === 'board') { this.board(c); return false; }
+    if (order?.kind !== 'pickup') return false;
+    const u = this.entity(order.targetId);
+    if (order.phase === 'rise') {
+      c.alt = Math.max(0, (c.alt ?? 0) - 4);
+      if (!c.alt) c.order = null;
+      return true;
     }
+    if (!u || !this.canCarry(c, u)) {
+      c.order = null;
+      c.path = [];
+      return false;
+    }
+    if (order.phase === 'lower') {
+      if ((c.alt ?? 0) >= 24) {
+        this.storePassenger(c, u);
+        order.phase = 'rise';
+      } else c.alt = Math.min(24, (c.alt ?? 0) + 4);
+      return true;
+    }
+    const dock = this.transportDock(u, -2);
+    if (this.inRange(this.cellOf(c), dock, this.type(c).sightRange) && u.order?.kind !== 'board')
+      this.loadUnits(c.id, [u.id], c.owner);
+    const radius = c.type === 32 && this.researched(c.owner, 110) ? 1 : 0;
+    if (this.inRange(this.cellOf(c), { x: this.cellOf(u).x, y: this.cellOf(u).y - 2 }, radius) &&
+      !c.next && !u.next && !(c.alt > 0)) {
+      c.path = [];
+      u.path = [];
+      if (c.type === 8) order.phase = 'lower';
+      else {
+        this.storePassenger(c, u);
+        c.order = null;
+      }
+      return true;
+    }
+    if (!c.path.length || c.goal?.x !== dock.x || c.goal?.y !== dock.y) this.pathTo(c, dock);
+    return false;
+  },
+  storePassenger(c, u) {
     (c.passengers ??= []).push(u.id);
     u.carriedBy = c.id;
     u.order = null;
     u.path = [];
+    u.x = c.x;
+    u.y = c.y;
     this.refreshUnitCells();
   },
   // Cargo leaves on free ground around the carrier.

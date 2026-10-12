@@ -24,6 +24,12 @@ export function parseUnitMetadata(buffer) {
   if (gridStart + 4 + gridCount * 48 !== buffer.length) throw new Error('Invalid unit grid table');
   return Array.from({ length: count }, (_, i) => {
     const p = 4 + i * 911;
+    // 0x444090 / 0x42b6e0: inclusive left/right hit spans for each pixel row,
+    // relative to the entity draw origin. Empty rows have left > right.
+    const hitOffset = buffer.readUInt32LE(p + 4 + 0x215),
+      hitHeight = buffer[p + 4 + 0x164];
+    if (hitOffset + hitHeight * 2 > buffer.readUInt32LE(blobStart))
+      throw new Error('Unit hit mask outside blob');
     const graphics = Array.from({ length: 6 }, (_, g) => {
       const a = p + 4 + g * 14;
       return {
@@ -40,6 +46,8 @@ export function parseUnitMetadata(buffer) {
       name: readText(buffer, p + 503, 32),
       sprite: graphics[0].sprite,
       graphics,
+      kind: buffer[p + 4 + 0x160],
+      hitMask: [...buffer.subarray(blobStart + 4 + hitOffset, blobStart + 4 + hitOffset + hitHeight * 2)],
       hp: buffer.readUInt16LE(p + 546),
       armor: buffer[p + 550],
       damage: buffer.readUInt16LE(p + 499),
@@ -198,7 +206,7 @@ export function parseUnitMetadata(buffer) {
 // Native loader 0x505ee0: u32 count, count 75-byte records, u32 blob size, string blob.
 // Record: +0/+4/+8 blob offsets (name, description with \x02 line breaks, help), +12 u16 cost,
 // +14 u32 time (5 Hz ticks), +18 u32 prerequisite count, +22 prerequisite ids (bytes),
-// +42 u16 icon, +44 i32 effect value, +48 category, +49 faction, +50 u32 type count,
+// +42 u16 research priority (0x508700), +44 i32 effect value, +48 category, +49 faction, +50 u32 type count,
 // +54 u16 types, +74 default state (bit 0 available, bit 1 researched; 0x506040).
 export function parseResearch(buffer) {
   const count = buffer.readUInt32LE(0),
@@ -220,6 +228,7 @@ export function parseResearch(buffer) {
       time: r.readUInt32LE(14),
       prerequisites: [...r.subarray(22, 22 + Math.min(prereqs, 20))],
       icon: r.readUInt16LE(42),
+      priority: r.readUInt16LE(42),
       value: r.readInt32LE(44),
       category: r[48],
       faction: r[49],

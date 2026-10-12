@@ -1,6 +1,7 @@
 // Research state, laboratories and research effects (native 0x505ee0–0x50ad70, 0x4ef6c0).
 // Methods of Simulation (mixed into its prototype in simulation.mjs).
 import { BUILDINGS } from './rules.mjs';
+import { researchScore } from './research-choice.mjs';
 
 // Native table 0x5604c4: the research that unlocks each type (−1: always available).
 export const TYPE_RESEARCH = [
@@ -64,7 +65,7 @@ export const research = {
       !!r &&
       r.available &&
       !this.researched(owner, id) &&
-      r.prerequisites.every(q => this.researched(owner, q)) &&
+      r.prerequisites.every(q => this.researchInfo.get(q)?.available === false || this.researched(owner, q)) &&
       !this.entities.some(e => e.owner === owner && e.hp > 0 && e.researching?.id === id)
     );
   },
@@ -86,8 +87,37 @@ export const research = {
       return 'Cannot research here.';
     if (e.researching) return 'Already researching.';
     if (!this.researchable(owner, id)) return 'Research unavailable.';
+    this.recordResearchChoice(e, id);
     e.researching = { id };
     return true;
+  },
+  // Native 0x5081f0 / 0x508630: a scientist's goal may need prerequisites;
+  // research the available candidate with the highest base priority first.
+  nextResearchFor(owner, goal) {
+    const r = this.researchInfo?.get(goal);
+    if (!r) return 0;
+    return [goal, ...r.prerequisites].map(id => this.researchInfo.get(id))
+      .filter(r => r && this.researchable(owner, r.id))
+      .sort((a, b) => (b.priority ?? b.icon) - (a.priority ?? a.icon))[0]?.id ?? 0;
+  },
+  startResearchGoal(buildingId, goal, owner = this.player) {
+    const e = this.entity(buildingId), r = this.researchInfo?.get(goal);
+    if (!e || e.owner !== owner || !r || !this.researchSite(r, e.type) || e.progress < 1)
+      return 'Cannot research here.';
+    if (e.researching) return 'Already researching.';
+    const id = this.nextResearchFor(owner, goal);
+    if (!id) return 'Research unavailable.';
+    this.recordResearchChoice(e, goal);
+    e.researching = { id, goal };
+    return true;
+  },
+  recordResearchChoice(e, goal) {
+    // 0x509870 remembers when the player chooses something other than the suggestion.
+    const suggested = this.suggestResearch(e);
+    if (suggested && suggested !== goal) {
+      const declined = this.players[e.owner].researchDeclined ??= {};
+      declined[suggested] = Math.min(15, (declined[suggested] ?? 0) + 1);
+    }
   },
   // Stop Research (HOT 327, order 0x22): the new order's cleanup (0x40c550, state 0x32) also
   // turns Auto-Research off.
@@ -101,7 +131,8 @@ export const research = {
   // credits as it accrues; stalls while the player cannot pay. Progress is kept per player and
   // research (0x507a30), so a stopped research resumes where it was.
   advanceResearch(e, p) {
-    const r = this.researchInfo.get(e.researching.id),
+    const goal = e.researching.goal,
+      r = this.researchInfo.get(e.researching.id),
       paid = this.researchPaid(e.owner, r.id),
       next = Math.min(
         r.cost,
@@ -114,10 +145,15 @@ export const research = {
     if (next < r.cost) return;
     p.research.push(r.id);
     e.researching = null;
+    const prerequisite = goal && this.nextResearchFor(e.owner, goal);
+    if (prerequisite) {
+      e.researching = { id: prerequisite, goal };
+      return;
+    }
     // Auto-Research takes the next one; otherwise, or when nothing is left, it switches off and
     // the player gets the communication display with the scientist's suggestion (0x431d00).
     const following = e.autoResearch ? this.suggestResearch(e) : 0;
-    if (following) this.startResearch(e.id, following, e.owner);
+    if (following) this.startResearchGoal(e.id, following, e.owner);
     else e.autoResearch = false;
     if (e.owner === this.player) {
       this.notify(`Research Completed: ${r.name}`);
@@ -126,13 +162,31 @@ export const research = {
         (this.notices ??= []).push({ lab: e.id, research: r.id, suggest: this.suggestResearch(e) });
     }
   },
-  // Native 0x508700 (Auto-Research): the building takes the next research it can start.
+  // Native 0x508700 / 0x5087d0: highest adjusted priority; base priority breaks ties.
   suggestResearch(e) {
-    return this.researchOptions(e).find(r => this.researchable(e.owner, r.id))?.id ?? 0;
+    this.rememberMines(e.owner);
+    let best = null, score = 0;
+    for (const r of this.researchOptions(e).sort((a, b) => a.id - b.id)) {
+      if (!r.available || this.researched(e.owner, r.id)) continue;
+      const value = researchScore(this, e.owner, r);
+      if (value > score || (value === score && (r.priority ?? r.icon) > (best?.priority ?? best?.icon ?? 0))) {
+        best = r;
+        score = value;
+      }
+    }
+    return best?.id ?? 0;
+  },
+  // Native 0x420210: mine knowledge keeps its last observed owner, including mines
+  // replaced by extraction buildings. 0x420540 counts known neutral mines.
+  rememberMines(owner) {
+    const known = this.players[owner].knownMines ??= {};
+    for (const m of this.entities)
+      if (m.hp > 0 && [16, 17, 40, 41, 255].includes(m.type) && this.canSee(owner, m))
+        known[`${Math.round(m.x)},${Math.round(m.y)}`] = { owner: m.owner };
   },
   autoResearch(e) {
     const next = this.suggestResearch(e);
-    if (next) this.startResearch(e.id, next, e.owner);
+    if (next) this.startResearchGoal(e.id, next, e.owner);
   },
   researchPaid(owner, id) {
     return this.players[owner]?.researchPaid?.[id] ?? 0;

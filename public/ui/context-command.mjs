@@ -1,0 +1,18 @@
+import { CARRIERS } from '../sim/transport.mjs';
+
+// Native right-click dispatch 0x456a10. Return null for the ordinary map command.
+// A single selected carrier picks up; selected ground units board a clicked carrier.
+export function contextCommand(sim, selected, target) {
+  if (!target || target.owner !== sim.player) return null;
+  const own = selected.map(id => sim.entity(id)).filter(e => e?.owner === sim.player);
+  if (!own.length) return null;
+  const groundUnit = e => sim.type(e).kind === 0 && sim.type(e).ground &&
+    !(e.type >= 54 && e.type <= 62);
+  if (own.length === 1 && CARRIERS[own[0].type] !== undefined && groundUnit(target))
+    return sim.pickUp(own[0].id, target.id);
+  if (CARRIERS[target.type] !== undefined && own.some(groundUnit))
+    return sim.loadUnits(target.id, own.filter(groundUnit).map(e => e.id));
+  if (target.type === 45 && own.some(e => sim.type(e).faction === 1 && sim.type(e).kind === 0))
+    return sim.sendToFacility(own.map(e => e.id), target.id, 'repairUnit');
+  return null;
+}

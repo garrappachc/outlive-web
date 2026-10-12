@@ -68,6 +68,11 @@ export const orders = {
     for (const id of unitIds) {
       const u = this.entity(id);
       if (!u || u.owner !== owner || BUILDINGS.has(u.type)) continue;
+      // Native order 0x47 (0x407860): only damaged, non-hologram robot units,
+      // not already on a repair order; the facility has six occupied service slots.
+      if (kind === 'repairUnit' && (this.type(u).faction !== 1 || u.hologram ||
+        u.hp >= u.maxHp || u.order?.kind === 'repairUnit' ||
+        this.entities.filter(e => e.hp > 0 && e.order?.targetId === f.id && e.repairFacility === f.id).length >= 6)) continue;
       u.order = { kind, targetId: f.id, x: f.x, y: f.y };
       this.pathTo(u, f);
       n++;
@@ -85,8 +90,18 @@ export const orders = {
       } else if (u.order.kind === 'repairUnit') {
         // Faster Repair (122) shortens the time by value / 16, Cheaper Repair (121) costs value
         // 8 instead of the Recycle Facility's 12 (0x4ee180).
-        if (u.hp >= u.maxHp) u.order = null;
+        if (u.hp >= u.maxHp) {
+          u.order = null;
+          delete u.repairFacility;
+        }
         else {
+          if (u.repairFacility !== f.id) {
+            if (this.entities.filter(e => e.hp > 0 && e.order?.targetId === f.id && e.repairFacility === f.id).length >= 6)
+              continue;
+            u.repairFacility = f.id;
+            // Native 0x4edfc0: cumulative admissions used by repair research priorities.
+            p.repairsStarted = (p.repairsStarted ?? 0) + 1;
+          }
           const faster =
               this.researchInfo && this.researched(f.owner, 122)
                 ? 16 / this.researchInfo.get(122).value

@@ -114,6 +114,8 @@ export const projectiles = {
       this.fleeAttack(target, source);
     }
     if (target.hp > 0) return this.checkRetreat(target);
+    // Native statistics (0x421bd0) feed the scientist's research priorities.
+    target.killedBy = by;
     this.onDeath(target);
     for (const effect of this.deathEffects(target)) this.spawnEffect(effect, target.x, target.y);
     if (target.owner === this.player) this.notify(`${this.type(target).name} lost.`);

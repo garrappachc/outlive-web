@@ -309,6 +309,8 @@ export class Simulation {
       if (e.hp <= 0 || e.owner === 8 || e.carriedBy) continue;
       e.cooldowns = e.cooldowns.map(c => Math.max(0, c - 1));
       this.turn(e);
+      if (!this.locked(e) && this.transportTick(e)) continue;
+      if (e.order?.kind === 'board') this.board(e);
       // Aircraft take off first (state 0x27): +0x3f lowers their parts, 2 px per tick.
       if (e.alt > 0) {
         e.alt = Math.max(0, e.alt - 2);
@@ -371,6 +373,7 @@ export class Simulation {
     this.updatePower();
     this.powerAlert();
     if (this.slowCount % 2 === 0) this.refreshFog();
+    if (this.researchInfo) for (const p of this.players) this.rememberMines(p.id);
     this.cloudTick();
     for (const e of this.entities)
       if (e.hp > 0 && (BUILDINGS.has(e.type) || e.type === 255)) this.leakTick(e);
@@ -411,7 +414,6 @@ export class Simulation {
       if (e.queue.length) this.manufacture(e, t, p);
       if (e.researching && this.researchInfo) this.advanceResearch(e, p);
       if (e.order?.kind === 'sell') this.deliver(e);
-      if (e.order?.kind === 'board') this.board(e);
       if (ABILITIES[e.type]) this.chargeAbility(e);
       if (e.type >= 33 && e.type <= 35) this.forceFieldTick(e);
       if (e.type === 36 && e.progress >= 1 && this.researchInfo) this.copyCharge(e);
