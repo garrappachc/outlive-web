@@ -3,3 +3,11 @@ artifacts/
 node_modules/
 *.log
 .playwright-mcp/
+
+# Local reverse-engineering outputs (source scripts and annotations may be tracked).
+*.exe
+*.gpr
+*.rep/
+outlive.c
+outlive.asm
+__pycache__/

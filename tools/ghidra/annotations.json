@@ -1,0 +1,2284 @@
+{
+  "format": 1,
+  "binary_sha256": "facef6050d6eedb0b264c386a09202187e8e5008d9f29d31b3ee264b10fee984",
+  "enums": {
+    "EntityState": {
+      "size": 1,
+      "values": {
+        "STATE_0x00": "0x0",
+        "STATE_0x01": "0x1",
+        "STATE_0x02": "0x2",
+        "STATE_0x03": "0x3",
+        "STATE_0x09": "0x9",
+        "STATE_0x0A": "0xa",
+        "STATE_0x0B": "0xb",
+        "STATE_0x0D": "0xd",
+        "STATE_0x0E": "0xe",
+        "STATE_0x0F": "0xf",
+        "STATE_0x10": "0x10",
+        "STATE_0x11": "0x11",
+        "STATE_0x12": "0x12",
+        "STATE_0x14": "0x14",
+        "STATE_0x15": "0x15",
+        "STATE_0x16": "0x16",
+        "STATE_0x18": "0x18",
+        "STATE_0x19": "0x19",
+        "STATE_0x1A": "0x1a",
+        "STATE_0x1B": "0x1b",
+        "STATE_0x1C": "0x1c",
+        "STATE_0x1D": "0x1d",
+        "STATE_0x1E": "0x1e",
+        "STATE_0x1F": "0x1f",
+        "STATE_0x20": "0x20",
+        "STATE_0x21": "0x21",
+        "STATE_0x22": "0x22",
+        "STATE_0x23": "0x23",
+        "STATE_0x24": "0x24",
+        "STATE_0x25": "0x25",
+        "STATE_0x26": "0x26",
+        "STATE_0x27": "0x27",
+        "STATE_0x28": "0x28",
+        "STATE_0x29": "0x29",
+        "STATE_0x2A": "0x2a",
+        "STATE_0x2B": "0x2b",
+        "STATE_0x2C": "0x2c",
+        "STATE_0x2E": "0x2e",
+        "STATE_0x2F": "0x2f",
+        "STATE_0x30": "0x30",
+        "STATE_0x31": "0x31",
+        "STATE_0x32": "0x32",
+        "STATE_0x33": "0x33",
+        "STATE_0x34": "0x34",
+        "STATE_0x35": "0x35",
+        "STATE_0x36": "0x36",
+        "STATE_0x37": "0x37",
+        "STATE_0x38": "0x38",
+        "STATE_0x39": "0x39",
+        "STATE_0x3A": "0x3a",
+        "STATE_0x3B": "0x3b",
+        "STATE_0x3C": "0x3c",
+        "STATE_0x3D": "0x3d",
+        "STATE_0x3E": "0x3e",
+        "STATE_0x3F": "0x3f",
+        "STATE_0x40": "0x40",
+        "STATE_0x41": "0x41",
+        "STATE_0x42": "0x42",
+        "STATE_0x43": "0x43",
+        "STATE_0x44": "0x44",
+        "STATE_0x45": "0x45",
+        "STATE_0x46": "0x46",
+        "STATE_0x47": "0x47",
+        "STATE_0x48": "0x48",
+        "STATE_0x49": "0x49",
+        "STATE_0x4A": "0x4a",
+        "STATE_0x4B": "0x4b",
+        "STATE_0x4C": "0x4c",
+        "STATE_0x4D": "0x4d",
+        "STATE_0x4E": "0x4e",
+        "STATE_0x4F": "0x4f",
+        "STATE_0x50": "0x50",
+        "STATE_0x51": "0x51",
+        "STATE_0x52": "0x52",
+        "STATE_0x53": "0x53",
+        "STATE_0x54": "0x54",
+        "STATE_0x55": "0x55",
+        "STATE_0x56": "0x56",
+        "STATE_0x57": "0x57",
+        "STATE_0x58": "0x58",
+        "STATE_0x59": "0x59",
+        "STATE_0x5A": "0x5a",
+        "STATE_0x5B": "0x5b",
+        "STATE_0x5C": "0x5c",
+        "STATE_0x5D": "0x5d",
+        "STATE_0x5E": "0x5e",
+        "STATE_0x5F": "0x5f",
+        "STATE_0x60": "0x60",
+        "STATE_0x61": "0x61",
+        "STATE_0x62": "0x62",
+        "STATE_0x63": "0x63",
+        "STATE_0x64": "0x64",
+        "STATE_0x65": "0x65",
+        "STATE_0x66": "0x66",
+        "STATE_0x67": "0x67",
+        "STATE_0x68": "0x68",
+        "STATE_0x69": "0x69",
+        "STATE_0x6A": "0x6a",
+        "STATE_0x6B": "0x6b",
+        "STATE_0x6C": "0x6c",
+        "STATE_0x6D": "0x6d",
+        "STATE_0x6E": "0x6e",
+        "STATE_0x6F": "0x6f",
+        "STATE_0x70": "0x70",
+        "STATE_0x71": "0x71",
+        "STATE_0x72": "0x72",
+        "STATE_0x73": "0x73",
+        "STATE_0x74": "0x74",
+        "STATE_0x75": "0x75",
+        "STATE_0x76": "0x76",
+        "STATE_0x77": "0x77",
+        "STATE_0x78": "0x78",
+        "STATE_0x79": "0x79",
+        "STATE_0x7A": "0x7a",
+        "STATE_0x7B": "0x7b",
+        "STATE_0x7C": "0x7c",
+        "STATE_0x7D": "0x7d",
+        "STATE_0x7E": "0x7e",
+        "STATE_0x7F": "0x7f",
+        "STATE_0x82": "0x82",
+        "STATE_0x83": "0x83",
+        "STATE_0x84": "0x84",
+        "STATE_0x85": "0x85",
+        "STATE_0x86": "0x86",
+        "STATE_0x87": "0x87",
+        "STATE_0x88": "0x88",
+        "STATE_0x89": "0x89",
+        "STATE_0x8A": "0x8a",
+        "STATE_0x8B": "0x8b",
+        "STATE_0x8C": "0x8c",
+        "STATE_0x8D": "0x8d",
+        "STATE_0x8E": "0x8e",
+        "STATE_0x8F": "0x8f",
+        "STATE_0x90": "0x90",
+        "STATE_0x91": "0x91",
+        "STATE_0x92": "0x92",
+        "STATE_0x93": "0x93",
+        "STATE_0x94": "0x94",
+        "STATE_0x95": "0x95",
+        "STATE_0x96": "0x96",
+        "STATE_0x97": "0x97",
+        "STATE_0x98": "0x98",
+        "STATE_0x99": "0x99",
+        "STATE_0x9A": "0x9a",
+        "STATE_0x9B": "0x9b",
+        "STATE_0x9C": "0x9c",
+        "STATE_0x9D": "0x9d",
+        "STATE_0x9E": "0x9e",
+        "STATE_0x9F": "0x9f",
+        "STATE_0xA0": "0xa0",
+        "STATE_0xA1": "0xa1",
+        "STATE_0xA2": "0xa2",
+        "STATE_0xA3": "0xa3",
+        "STATE_0xA4": "0xa4",
+        "STATE_0xA5": "0xa5",
+        "STATE_0xA6": "0xa6",
+        "STATE_0xA7": "0xa7",
+        "STATE_0xA8": "0xa8",
+        "STATE_0xA9": "0xa9",
+        "STATE_0xAA": "0xaa",
+        "STATE_0xAB": "0xab",
+        "STATE_0xAC": "0xac",
+        "STATE_0xAD": "0xad",
+        "STATE_0xAE": "0xae",
+        "STATE_0xAF": "0xaf",
+        "STATE_0xB0": "0xb0",
+        "STATE_0xB1": "0xb1",
+        "STATE_0xB2": "0xb2",
+        "STATE_0xB3": "0xb3",
+        "STATE_0xB4": "0xb4",
+        "STATE_0xB5": "0xb5",
+        "STATE_0xB6": "0xb6",
+        "STATE_0xB7": "0xb7",
+        "STATE_0xB8": "0xb8",
+        "STATE_0xB9": "0xb9",
+        "STATE_0xBA": "0xba",
+        "STATE_0xBB": "0xbb",
+        "STATE_0xBC": "0xbc",
+        "STATE_0xBD": "0xbd",
+        "STATE_0xBE": "0xbe",
+        "STATE_0xBF": "0xbf",
+        "STATE_0xC0": "0xc0",
+        "STATE_0xC1": "0xc1",
+        "STATE_0xC2": "0xc2",
+        "STATE_0xC3": "0xc3",
+        "STATE_0xC4": "0xc4",
+        "STATE_0xC5": "0xc5",
+        "STATE_0xC6": "0xc6",
+        "STATE_0xC7": "0xc7",
+        "STATE_0xC8": "0xc8",
+        "STATE_0xC9": "0xc9",
+        "STATE_0xCA": "0xca",
+        "STATE_0xCB": "0xcb",
+        "STATE_0xCC": "0xcc",
+        "STATE_0xCD": "0xcd",
+        "STATE_0xCE": "0xce",
+        "STATE_0xCF": "0xcf",
+        "STATE_0xD0": "0xd0",
+        "STATE_0xD1": "0xd1",
+        "STATE_0xD2": "0xd2",
+        "STATE_0xD3": "0xd3",
+        "STATE_0xD4": "0xd4",
+        "STATE_0xD5": "0xd5",
+        "STATE_0xD6": "0xd6",
+        "STATE_0xD7": "0xd7",
+        "STATE_0xD8": "0xd8",
+        "STATE_0xD9": "0xd9",
+        "STATE_0xDA": "0xda",
+        "STATE_0xDB": "0xdb",
+        "STATE_0xDC": "0xdc",
+        "STATE_0xDD": "0xdd",
+        "STATE_0xDE": "0xde",
+        "STATE_0xDF": "0xdf",
+        "STATE_0xE0": "0xe0",
+        "STATE_0xE1": "0xe1",
+        "STATE_0xE2": "0xe2",
+        "STATE_0xE3": "0xe3",
+        "STATE_0xE4": "0xe4",
+        "STATE_0xE5": "0xe5",
+        "STATE_0xE6": "0xe6",
+        "STATE_0xE7": "0xe7",
+        "STATE_0xE8": "0xe8",
+        "STATE_0xE9": "0xe9",
+        "STATE_0xEA": "0xea",
+        "STATE_0xEB": "0xeb",
+        "STATE_0xEC": "0xec",
+        "STATE_0xED": "0xed",
+        "STATE_0xEE": "0xee",
+        "STATE_0xEF": "0xef",
+        "STATE_0xF0": "0xf0",
+        "STATE_0xF1": "0xf1",
+        "STATE_0xF2": "0xf2",
+        "STATE_0xF3": "0xf3",
+        "STATE_0xF4": "0xf4",
+        "STATE_0xF5": "0xf5",
+        "STATE_0xF6": "0xf6",
+        "STATE_0xF7": "0xf7",
+        "STATE_0xF8": "0xf8",
+        "STATE_0xF9": "0xf9",
+        "STATE_0xFA": "0xfa",
+        "STATE_0xFB": "0xfb",
+        "STATE_0xFC": "0xfc",
+        "STATE_0xFD": "0xfd",
+        "STATE_0xFE": "0xfe",
+        "STATE_0xFF": "0xff",
+        "STATE_TREE": "0x4",
+        "STATE_TREE_BURNING": "0x5",
+        "STATE_TREE_SMOLDERING": "0x6",
+        "STATE_TREE_SMOKING": "0x7",
+        "STATE_TREE_DEAD": "0x8",
+        "STATE_BUILDING_SITE": "0xc",
+        "STATE_GATHER_LOADING": "0x13",
+        "STATE_GATHER_UNLOADING": "0x17",
+        "STATE_TIME_BOMB": "0x2d",
+        "STATE_PROJECTILE_IMPACT": "0x80",
+        "STATE_PROJECTILE_FLIGHT": "0x81"
+      }
+    },
+    "OrderKind": {
+      "size": 1,
+      "values": {
+        "ORDER_0x00": "0x0",
+        "ORDER_0x01": "0x1",
+        "ORDER_0x02": "0x2",
+        "ORDER_0x03": "0x3",
+        "ORDER_0x04": "0x4",
+        "ORDER_0x05": "0x5",
+        "ORDER_0x06": "0x6",
+        "ORDER_0x07": "0x7",
+        "ORDER_0x08": "0x8",
+        "ORDER_0x09": "0x9",
+        "ORDER_0x0A": "0xa",
+        "ORDER_0x0B": "0xb",
+        "ORDER_0x0C": "0xc",
+        "ORDER_0x0D": "0xd",
+        "ORDER_0x0E": "0xe",
+        "ORDER_0x0F": "0xf",
+        "ORDER_0x11": "0x11",
+        "ORDER_0x12": "0x12",
+        "ORDER_0x13": "0x13",
+        "ORDER_0x14": "0x14",
+        "ORDER_0x15": "0x15",
+        "ORDER_0x16": "0x16",
+        "ORDER_0x17": "0x17",
+        "ORDER_0x18": "0x18",
+        "ORDER_0x19": "0x19",
+        "ORDER_0x1C": "0x1c",
+        "ORDER_0x1D": "0x1d",
+        "ORDER_0x1E": "0x1e",
+        "ORDER_0x1F": "0x1f",
+        "ORDER_0x20": "0x20",
+        "ORDER_0x21": "0x21",
+        "ORDER_0x22": "0x22",
+        "ORDER_0x23": "0x23",
+        "ORDER_0x24": "0x24",
+        "ORDER_0x25": "0x25",
+        "ORDER_0x26": "0x26",
+        "ORDER_0x27": "0x27",
+        "ORDER_0x28": "0x28",
+        "ORDER_0x29": "0x29",
+        "ORDER_0x2A": "0x2a",
+        "ORDER_0x2B": "0x2b",
+        "ORDER_0x2C": "0x2c",
+        "ORDER_0x2D": "0x2d",
+        "ORDER_0x2E": "0x2e",
+        "ORDER_0x2F": "0x2f",
+        "ORDER_0x30": "0x30",
+        "ORDER_0x31": "0x31",
+        "ORDER_0x32": "0x32",
+        "ORDER_0x33": "0x33",
+        "ORDER_0x34": "0x34",
+        "ORDER_0x35": "0x35",
+        "ORDER_0x36": "0x36",
+        "ORDER_0x37": "0x37",
+        "ORDER_0x38": "0x38",
+        "ORDER_0x39": "0x39",
+        "ORDER_0x3A": "0x3a",
+        "ORDER_0x3B": "0x3b",
+        "ORDER_0x3D": "0x3d",
+        "ORDER_0x3E": "0x3e",
+        "ORDER_0x3F": "0x3f",
+        "ORDER_0x40": "0x40",
+        "ORDER_0x41": "0x41",
+        "ORDER_0x42": "0x42",
+        "ORDER_0x43": "0x43",
+        "ORDER_0x44": "0x44",
+        "ORDER_0x45": "0x45",
+        "ORDER_0x46": "0x46",
+        "ORDER_0x47": "0x47",
+        "ORDER_0x48": "0x48",
+        "ORDER_0x4B": "0x4b",
+        "ORDER_0x4C": "0x4c",
+        "ORDER_0x4E": "0x4e",
+        "ORDER_0x4F": "0x4f",
+        "ORDER_0x50": "0x50",
+        "ORDER_0x51": "0x51",
+        "ORDER_0x52": "0x52",
+        "ORDER_0x53": "0x53",
+        "ORDER_0x55": "0x55",
+        "ORDER_0x56": "0x56",
+        "ORDER_0x57": "0x57",
+        "ORDER_0x58": "0x58",
+        "ORDER_0x59": "0x59",
+        "ORDER_0x5A": "0x5a",
+        "ORDER_0x5B": "0x5b",
+        "ORDER_0x5D": "0x5d",
+        "ORDER_0x5E": "0x5e",
+        "ORDER_0x5F": "0x5f",
+        "ORDER_0x60": "0x60",
+        "ORDER_0x61": "0x61",
+        "ORDER_0x62": "0x62",
+        "ORDER_0x63": "0x63",
+        "ORDER_0x64": "0x64",
+        "ORDER_0x65": "0x65",
+        "ORDER_0x66": "0x66",
+        "ORDER_0x67": "0x67",
+        "ORDER_0x68": "0x68",
+        "ORDER_0x69": "0x69",
+        "ORDER_0x6A": "0x6a",
+        "ORDER_0x6B": "0x6b",
+        "ORDER_0x6C": "0x6c",
+        "ORDER_0x6D": "0x6d",
+        "ORDER_0x6E": "0x6e",
+        "ORDER_0x6F": "0x6f",
+        "ORDER_0x70": "0x70",
+        "ORDER_0x71": "0x71",
+        "ORDER_0x72": "0x72",
+        "ORDER_0x73": "0x73",
+        "ORDER_0x74": "0x74",
+        "ORDER_0x75": "0x75",
+        "ORDER_0x76": "0x76",
+        "ORDER_0x77": "0x77",
+        "ORDER_0x78": "0x78",
+        "ORDER_0x79": "0x79",
+        "ORDER_0x7A": "0x7a",
+        "ORDER_0x7B": "0x7b",
+        "ORDER_0x7C": "0x7c",
+        "ORDER_0x7D": "0x7d",
+        "ORDER_0x7E": "0x7e",
+        "ORDER_0x7F": "0x7f",
+        "ORDER_0x80": "0x80",
+        "ORDER_0x81": "0x81",
+        "ORDER_0x82": "0x82",
+        "ORDER_0x83": "0x83",
+        "ORDER_0x84": "0x84",
+        "ORDER_0x85": "0x85",
+        "ORDER_0x86": "0x86",
+        "ORDER_0x87": "0x87",
+        "ORDER_0x88": "0x88",
+        "ORDER_0x89": "0x89",
+        "ORDER_0x8A": "0x8a",
+        "ORDER_0x8B": "0x8b",
+        "ORDER_0x8C": "0x8c",
+        "ORDER_0x8D": "0x8d",
+        "ORDER_0x8E": "0x8e",
+        "ORDER_0x8F": "0x8f",
+        "ORDER_0x90": "0x90",
+        "ORDER_0x91": "0x91",
+        "ORDER_0x92": "0x92",
+        "ORDER_0x93": "0x93",
+        "ORDER_0x94": "0x94",
+        "ORDER_0x95": "0x95",
+        "ORDER_0x96": "0x96",
+        "ORDER_0x97": "0x97",
+        "ORDER_0x98": "0x98",
+        "ORDER_0x99": "0x99",
+        "ORDER_0x9A": "0x9a",
+        "ORDER_0x9B": "0x9b",
+        "ORDER_0x9C": "0x9c",
+        "ORDER_0x9D": "0x9d",
+        "ORDER_0x9E": "0x9e",
+        "ORDER_0x9F": "0x9f",
+        "ORDER_0xA0": "0xa0",
+        "ORDER_0xA1": "0xa1",
+        "ORDER_0xA2": "0xa2",
+        "ORDER_0xA3": "0xa3",
+        "ORDER_0xA4": "0xa4",
+        "ORDER_0xA5": "0xa5",
+        "ORDER_0xA6": "0xa6",
+        "ORDER_0xA7": "0xa7",
+        "ORDER_0xA8": "0xa8",
+        "ORDER_0xA9": "0xa9",
+        "ORDER_0xAA": "0xaa",
+        "ORDER_0xAB": "0xab",
+        "ORDER_0xAC": "0xac",
+        "ORDER_0xAD": "0xad",
+        "ORDER_0xAE": "0xae",
+        "ORDER_0xAF": "0xaf",
+        "ORDER_0xB0": "0xb0",
+        "ORDER_0xB1": "0xb1",
+        "ORDER_0xB2": "0xb2",
+        "ORDER_0xB3": "0xb3",
+        "ORDER_0xB4": "0xb4",
+        "ORDER_0xB5": "0xb5",
+        "ORDER_0xB6": "0xb6",
+        "ORDER_0xB7": "0xb7",
+        "ORDER_0xB8": "0xb8",
+        "ORDER_0xB9": "0xb9",
+        "ORDER_0xBA": "0xba",
+        "ORDER_0xBB": "0xbb",
+        "ORDER_0xBC": "0xbc",
+        "ORDER_0xBD": "0xbd",
+        "ORDER_0xBE": "0xbe",
+        "ORDER_0xBF": "0xbf",
+        "ORDER_0xC0": "0xc0",
+        "ORDER_0xC1": "0xc1",
+        "ORDER_0xC2": "0xc2",
+        "ORDER_0xC3": "0xc3",
+        "ORDER_0xC4": "0xc4",
+        "ORDER_0xC5": "0xc5",
+        "ORDER_0xC6": "0xc6",
+        "ORDER_0xC7": "0xc7",
+        "ORDER_0xC8": "0xc8",
+        "ORDER_0xC9": "0xc9",
+        "ORDER_0xCA": "0xca",
+        "ORDER_0xCB": "0xcb",
+        "ORDER_0xCC": "0xcc",
+        "ORDER_0xCD": "0xcd",
+        "ORDER_0xCE": "0xce",
+        "ORDER_0xCF": "0xcf",
+        "ORDER_0xD0": "0xd0",
+        "ORDER_0xD1": "0xd1",
+        "ORDER_0xD2": "0xd2",
+        "ORDER_0xD3": "0xd3",
+        "ORDER_0xD4": "0xd4",
+        "ORDER_0xD5": "0xd5",
+        "ORDER_0xD6": "0xd6",
+        "ORDER_0xD7": "0xd7",
+        "ORDER_0xD8": "0xd8",
+        "ORDER_0xD9": "0xd9",
+        "ORDER_0xDA": "0xda",
+        "ORDER_0xDB": "0xdb",
+        "ORDER_0xDC": "0xdc",
+        "ORDER_0xDD": "0xdd",
+        "ORDER_0xDE": "0xde",
+        "ORDER_0xDF": "0xdf",
+        "ORDER_0xE0": "0xe0",
+        "ORDER_0xE1": "0xe1",
+        "ORDER_0xE2": "0xe2",
+        "ORDER_0xE3": "0xe3",
+        "ORDER_0xE4": "0xe4",
+        "ORDER_0xE5": "0xe5",
+        "ORDER_0xE6": "0xe6",
+        "ORDER_0xE7": "0xe7",
+        "ORDER_0xE8": "0xe8",
+        "ORDER_0xE9": "0xe9",
+        "ORDER_0xEA": "0xea",
+        "ORDER_0xEB": "0xeb",
+        "ORDER_0xEC": "0xec",
+        "ORDER_0xED": "0xed",
+        "ORDER_0xEE": "0xee",
+        "ORDER_0xEF": "0xef",
+        "ORDER_0xF0": "0xf0",
+        "ORDER_0xF1": "0xf1",
+        "ORDER_0xF2": "0xf2",
+        "ORDER_0xF3": "0xf3",
+        "ORDER_0xF4": "0xf4",
+        "ORDER_0xF5": "0xf5",
+        "ORDER_0xF6": "0xf6",
+        "ORDER_0xF7": "0xf7",
+        "ORDER_0xF8": "0xf8",
+        "ORDER_0xF9": "0xf9",
+        "ORDER_0xFA": "0xfa",
+        "ORDER_0xFB": "0xfb",
+        "ORDER_0xFC": "0xfc",
+        "ORDER_0xFD": "0xfd",
+        "ORDER_0xFE": "0xfe",
+        "ORDER_0xFF": "0xff",
+        "ORDER_RETREAT": "0x10",
+        "ORDER_ADVANCED_OPTIONS": "0x1a",
+        "ORDER_AIRSTRIKE": "0x1b",
+        "ORDER_ICBM": "0x3c",
+        "ORDER_CLONE": "0x49",
+        "ORDER_HOLOGRAM": "0x4a",
+        "ORDER_FORCE_FIELD": "0x4d",
+        "ORDER_RETURN_FIRE": "0x54",
+        "ORDER_FREEZE_DEVICES": "0x5c"
+      }
+    },
+    "EntityFlags": {
+      "size": 4,
+      "values": {
+        "ENTITY_SELECTED": "0x2",
+        "ENTITY_DEAD_REMOVED": "0x400",
+        "ENTITY_AUTO_ABILITY": "0x100000",
+        "ENTITY_RETREATED": "0x200000",
+        "ENTITY_INCUBATING": "0x800000",
+        "ENTITY_PREPAID": "0x1000000",
+        "ENTITY_SELF_REPAIR": "0x2000000",
+        "ENTITY_HOLOGRAM": "0x80000000"
+      }
+    },
+    "ResearchFlags": {
+      "size": 1,
+      "values": {
+        "RESEARCH_AVAILABLE": "0x1",
+        "RESEARCH_RESEARCHED": "0x2",
+        "RESEARCH_RESEARCHABLE": "0x4"
+      }
+    },
+    "TypeId": {
+      "size": 2,
+      "values": {
+        "TYPE_NONE": "0xffff"
+      }
+    },
+    "HotId": {
+      "size": 2,
+      "values": {
+        "HOT_NONE": "0xffff"
+      }
+    },
+    "ResearchId": {
+      "size": 4,
+      "values": {
+        "RESEARCH_NONE": "0xffffffff"
+      }
+    }
+  },
+  "structures": {
+    "GraphicsPart": {
+      "size": "0x6",
+      "comment": "",
+      "union": false,
+      "fields": [
+        [
+          "0x0",
+          "u16",
+          "facingFlags",
+          "Facing: current low nibble, wanted high nibble; visible 0x2000, dirty 0x4000."
+        ],
+        [
+          "0x2",
+          "u16",
+          "animationFrame",
+          ""
+        ],
+        [
+          "0x4",
+          "u16",
+          "field_0x04",
+          ""
+        ]
+      ]
+    },
+    "TypeGraphic": {
+      "size": "0xe",
+      "comment": "",
+      "union": false,
+      "fields": [
+        [
+          "0x0",
+          "u32",
+          "field_0x00",
+          ""
+        ],
+        [
+          "0x4",
+          "i16",
+          "x",
+          ""
+        ],
+        [
+          "0x6",
+          "i16",
+          "y",
+          ""
+        ],
+        [
+          "0x8",
+          "u8",
+          "width",
+          ""
+        ],
+        [
+          "0x9",
+          "u8",
+          "height",
+          ""
+        ],
+        [
+          "0xa",
+          "u16",
+          "sprite",
+          ""
+        ],
+        [
+          "0xc",
+          "u16",
+          "flags",
+          ""
+        ]
+      ]
+    },
+    "Composition": {
+      "size": "0x4",
+      "comment": "",
+      "union": false,
+      "fields": [
+        [
+          "0x0",
+          "u16",
+          "spriteBase",
+          ""
+        ],
+        [
+          "0x2",
+          "u16",
+          "gridId",
+          ""
+        ]
+      ]
+    },
+    "ProjectileTypeLayout": {
+      "size": "0x60",
+      "comment": "",
+      "union": false,
+      "fields": [
+        [
+          "0x2",
+          "i16",
+          "soundId",
+          ""
+        ],
+        [
+          "0x4",
+          "u8",
+          "soundVariants",
+          ""
+        ],
+        [
+          "0x5",
+          "u8",
+          "dominationStrength",
+          ""
+        ],
+        [
+          "0x6",
+          "u8",
+          "speed",
+          ""
+        ],
+        [
+          "0x7",
+          "u8",
+          "trailEvery",
+          ""
+        ],
+        [
+          "0x8",
+          "TypeId",
+          "trailType",
+          ""
+        ],
+        [
+          "0xa",
+          "TypeId",
+          "impactType",
+          ""
+        ]
+      ]
+    },
+    "TypeLayout": {
+      "size": "0x60",
+      "comment": "INFOTIPO 0x168: command pages and projectile properties are type-dependent.",
+      "union": true,
+      "fields": [
+        [
+          "0x0",
+          "HotId[4][12]",
+          "buttonPages",
+          ""
+        ],
+        [
+          "0x0",
+          "ProjectileTypeLayout",
+          "projectile",
+          ""
+        ]
+      ]
+    },
+    "TreeTypeData": {
+      "size": "0x10",
+      "comment": "",
+      "union": false,
+      "fields": [
+        [
+          "0x0",
+          "u16",
+          "burnAtHp",
+          ""
+        ],
+        [
+          "0x2",
+          "u16",
+          "burntAtHp",
+          ""
+        ],
+        [
+          "0x4",
+          "TypeId[4]",
+          "deadTypes",
+          ""
+        ],
+        [
+          "0xc",
+          "u8",
+          "deadTypeCount",
+          ""
+        ],
+        [
+          "0xd",
+          "u8",
+          "smoulderTicks",
+          ""
+        ]
+      ]
+    },
+    "OreTypeData": {
+      "size": "0x10",
+      "comment": "",
+      "union": false,
+      "fields": [
+        [
+          "0x0",
+          "i32",
+          "oreRate",
+          ""
+        ],
+        [
+          "0x4",
+          "i32",
+          "capacity",
+          ""
+        ],
+        [
+          "0x8",
+          "i32",
+          "scrapPerHp",
+          ""
+        ],
+        [
+          "0xc",
+          "i32",
+          "depletion",
+          ""
+        ]
+      ]
+    },
+    "ResourceTypeData": {
+      "size": "0x10",
+      "comment": "INFOTIPO 0x36d overlay.",
+      "union": true,
+      "fields": [
+        [
+          "0x0",
+          "TreeTypeData",
+          "tree",
+          ""
+        ],
+        [
+          "0x0",
+          "OreTypeData",
+          "ore",
+          ""
+        ]
+      ]
+    },
+    "CopyTypeData": {
+      "size": "0xe",
+      "comment": "",
+      "union": false,
+      "fields": [
+        [
+          "0x0",
+          "i32",
+          "cloneRate",
+          ""
+        ],
+        [
+          "0x4",
+          "i32",
+          "hologramRate",
+          ""
+        ],
+        [
+          "0x8",
+          "u8",
+          "cloneCapacity",
+          ""
+        ],
+        [
+          "0x9",
+          "u8",
+          "hologramCapacity",
+          ""
+        ]
+      ]
+    },
+    "IcbmTypeData": {
+      "size": "0xe",
+      "comment": "",
+      "union": false,
+      "fields": [
+        [
+          "0x0",
+          "i32",
+          "chargeRate",
+          ""
+        ],
+        [
+          "0x4",
+          "u16",
+          "damage",
+          ""
+        ],
+        [
+          "0x6",
+          "u16",
+          "flightTicks",
+          ""
+        ],
+        [
+          "0x8",
+          "u8",
+          "radius",
+          ""
+        ]
+      ]
+    },
+    "SpecialTypeData": {
+      "size": "0xe",
+      "comment": "INFOTIPO 0x37d overlay.",
+      "union": true,
+      "fields": [
+        [
+          "0x0",
+          "CopyTypeData",
+          "copies",
+          ""
+        ],
+        [
+          "0x0",
+          "IcbmTypeData",
+          "icbm",
+          ""
+        ]
+      ]
+    },
+    "TypeRecord": {
+      "size": "0x38b",
+      "comment": "907-byte in-memory INFOTIPO payload, without serialized ID. Names in tools/metadata.mjs; overlays are deliberate.",
+      "union": false,
+      "fields": [
+        [
+          "0x0",
+          "TypeGraphic[6]",
+          "graphics",
+          ""
+        ],
+        [
+          "0x54",
+          "u8[8]",
+          "animStart",
+          ""
+        ],
+        [
+          "0x5c",
+          "u8[256]",
+          "animFrames",
+          ""
+        ],
+        [
+          "0x15c",
+          "i16",
+          "drawX",
+          ""
+        ],
+        [
+          "0x15e",
+          "i16",
+          "drawY",
+          ""
+        ],
+        [
+          "0x160",
+          "u8",
+          "kind",
+          ""
+        ],
+        [
+          "0x161",
+          "u8",
+          "partCount",
+          ""
+        ],
+        [
+          "0x163",
+          "u8",
+          "hitWidth",
+          ""
+        ],
+        [
+          "0x164",
+          "u8",
+          "hitHeight",
+          ""
+        ],
+        [
+          "0x168",
+          "TypeLayout",
+          "layout",
+          ""
+        ],
+        [
+          "0x1c8",
+          "u8[4]",
+          "buttonCounts",
+          ""
+        ],
+        [
+          "0x1cc",
+          "u8[4][6]",
+          "animGroups",
+          "Four verified action groups; following bytes contain weapon fields."
+        ],
+        [
+          "0x1e5",
+          "u8[2]",
+          "weaponDelay",
+          ""
+        ],
+        [
+          "0x1e9",
+          "TypeId[2]",
+          "projectileTypes",
+          ""
+        ],
+        [
+          "0x1ed",
+          "u8[2]",
+          "targetMasks",
+          ""
+        ],
+        [
+          "0x1ef",
+          "u16[2]",
+          "damage",
+          ""
+        ],
+        [
+          "0x215",
+          "u32",
+          "hitMaskOffset",
+          "Overlaps other marker data in some type classes."
+        ],
+        [
+          "0x219",
+          "i16",
+          "barX",
+          ""
+        ],
+        [
+          "0x21b",
+          "i16",
+          "barY",
+          ""
+        ],
+        [
+          "0x21d",
+          "u8",
+          "barSize",
+          ""
+        ],
+        [
+          "0x21e",
+          "u16",
+          "maxHp",
+          ""
+        ],
+        [
+          "0x220",
+          "u16",
+          "maxEnergy",
+          ""
+        ],
+        [
+          "0x222",
+          "u8",
+          "armor",
+          ""
+        ],
+        [
+          "0x223",
+          "u8",
+          "attackRange",
+          ""
+        ],
+        [
+          "0x225",
+          "u8",
+          "sightRange",
+          ""
+        ],
+        [
+          "0x226",
+          "u8",
+          "ground",
+          ""
+        ],
+        [
+          "0x227",
+          "u16",
+          "extentX",
+          ""
+        ],
+        [
+          "0x229",
+          "u16",
+          "extentY",
+          ""
+        ],
+        [
+          "0x22b",
+          "i16",
+          "fireX",
+          ""
+        ],
+        [
+          "0x22d",
+          "i16",
+          "fireY",
+          ""
+        ],
+        [
+          "0x230",
+          "u16",
+          "cost",
+          ""
+        ],
+        [
+          "0x232",
+          "u16",
+          "buildTicks",
+          ""
+        ],
+        [
+          "0x234",
+          "i32",
+          "energyRecharge",
+          ""
+        ],
+        [
+          "0x238",
+          "u8",
+          "faction",
+          ""
+        ],
+        [
+          "0x23a",
+          "i8",
+          "minimapClass",
+          ""
+        ],
+        [
+          "0x23b",
+          "u16",
+          "minimapColor",
+          ""
+        ],
+        [
+          "0x23d",
+          "i16",
+          "voiceBase",
+          ""
+        ],
+        [
+          "0x23f",
+          "i16",
+          "readyVoice",
+          ""
+        ],
+        [
+          "0x241",
+          "u8[8]",
+          "selectVoices",
+          ""
+        ],
+        [
+          "0x249",
+          "u8[8]",
+          "orderVoices",
+          ""
+        ],
+        [
+          "0x251",
+          "u8[8]",
+          "attackVoices",
+          ""
+        ],
+        [
+          "0x259",
+          "u8",
+          "selectVoiceCount",
+          ""
+        ],
+        [
+          "0x25a",
+          "u8",
+          "orderVoiceCount",
+          ""
+        ],
+        [
+          "0x25b",
+          "u8",
+          "attackVoiceCount",
+          ""
+        ],
+        [
+          "0x25c",
+          "u8",
+          "moveSpeed",
+          ""
+        ],
+        [
+          "0x25d",
+          "u8",
+          "terrainClass",
+          ""
+        ],
+        [
+          "0x25f",
+          "u16",
+          "weight",
+          ""
+        ],
+        [
+          "0x265",
+          "u8[14]",
+          "abilityData",
+          "Type-dependent drains, cargo, rates and capacity; no universal interpretation."
+        ],
+        [
+          "0x2bc",
+          "u8[6][8]",
+          "footprint",
+          ""
+        ],
+        [
+          "0x2ec",
+          "Composition[20]",
+          "construction",
+          ""
+        ],
+        [
+          "0x355",
+          "u16",
+          "powerDisc",
+          ""
+        ],
+        [
+          "0x358",
+          "i16",
+          "spawnX",
+          ""
+        ],
+        [
+          "0x35a",
+          "i16",
+          "spawnY",
+          ""
+        ],
+        [
+          "0x360",
+          "u16",
+          "powerSupply",
+          ""
+        ],
+        [
+          "0x362",
+          "u16",
+          "powerDemand",
+          ""
+        ],
+        [
+          "0x36d",
+          "ResourceTypeData",
+          "resource",
+          ""
+        ],
+        [
+          "0x37d",
+          "SpecialTypeData",
+          "special",
+          ""
+        ],
+        [
+          "0x1f3",
+          "char[28]",
+          "namePrefix",
+          "First 28 bytes of the 32-byte name storage; last four overlap marker fields."
+        ],
+        [
+          "0x20f",
+          "u16",
+          "markerSprite",
+          "Type-dependent overlay with the tail of name storage."
+        ],
+        [
+          "0x211",
+          "i16",
+          "markerX",
+          ""
+        ],
+        [
+          "0x213",
+          "i16",
+          "markerY",
+          ""
+        ]
+      ]
+    },
+    "BuildWork": {
+      "size": "0x37",
+      "comment": "",
+      "union": false,
+      "fields": [
+        [
+          "0x0",
+          "u16",
+          "field_0xa0",
+          ""
+        ],
+        [
+          "0x2",
+          "u16",
+          "siteEntity",
+          ""
+        ],
+        [
+          "0x5",
+          "i32",
+          "productionProgress",
+          ""
+        ],
+        [
+          "0x9",
+          "i32",
+          "constructionProgress",
+          ""
+        ],
+        [
+          "0xd",
+          "i32",
+          "creditsPaid",
+          ""
+        ],
+        [
+          "0x11",
+          "u8",
+          "percent",
+          ""
+        ],
+        [
+          "0x19",
+          "u8",
+          "gridStage",
+          ""
+        ],
+        [
+          "0x1d",
+          "i32",
+          "oreStock",
+          ""
+        ],
+        [
+          "0x2b",
+          "i32",
+          "researching",
+          ""
+        ],
+        [
+          "0x2f",
+          "i32",
+          "cloneCharge",
+          ""
+        ],
+        [
+          "0x33",
+          "i32",
+          "hologramChargeOrIcbmInFlight",
+          ""
+        ]
+      ]
+    },
+    "GatherWork": {
+      "size": "0x37",
+      "comment": "",
+      "union": false,
+      "fields": [
+        [
+          "0x0",
+          "i32",
+          "cargo",
+          ""
+        ],
+        [
+          "0xc",
+          "u16",
+          "sourceEntity",
+          ""
+        ]
+      ]
+    },
+    "BuildingWork": {
+      "size": "0x37",
+      "comment": "",
+      "union": false,
+      "fields": [
+        [
+          "0x11",
+          "u8",
+          "percent",
+          ""
+        ],
+        [
+          "0x19",
+          "u8",
+          "gridStage",
+          ""
+        ],
+        [
+          "0x1a",
+          "u8",
+          "leechCount",
+          ""
+        ],
+        [
+          "0x1d",
+          "i32",
+          "oreStock",
+          ""
+        ],
+        [
+          "0x2d",
+          "u8",
+          "oreType",
+          ""
+        ],
+        [
+          "0x2e",
+          "u8",
+          "dockBits",
+          ""
+        ],
+        [
+          "0x2f",
+          "i32",
+          "richnessOrCloneCharge",
+          ""
+        ],
+        [
+          "0x33",
+          "i32",
+          "icbmInFlightOrHologramCharge",
+          ""
+        ]
+      ]
+    },
+    "IntelWork": {
+      "size": "0x37",
+      "comment": "",
+      "union": false,
+      "fields": [
+        [
+          "0x20",
+          "u8",
+          "state",
+          ""
+        ]
+      ]
+    },
+    "EntityWork": {
+      "size": "0x37",
+      "comment": "The 0xa0..0xd6 tail is reused by entity class. Do not assume these views coexist.",
+      "union": true,
+      "fields": [
+        [
+          "0x0",
+          "BuildWork",
+          "build",
+          ""
+        ],
+        [
+          "0x0",
+          "GatherWork",
+          "gather",
+          ""
+        ],
+        [
+          "0x0",
+          "BuildingWork",
+          "building",
+          ""
+        ],
+        [
+          "0x0",
+          "IntelWork",
+          "intel",
+          ""
+        ],
+        [
+          "0x0",
+          "BombWork",
+          "bomb",
+          ""
+        ],
+        [
+          "0x0",
+          "MineWork",
+          "mine",
+          ""
+        ]
+      ]
+    },
+    "Entity": {
+      "size": "0xd7",
+      "comment": "Packed runtime record, docs/MECHANICS.md. Unconfirmed bytes remain undefined.",
+      "union": false,
+      "fields": [
+        [
+          "0x0",
+          "GraphicsPart[6]",
+          "parts",
+          ""
+        ],
+        [
+          "0x24",
+          "TypeRecord*",
+          "type",
+          ""
+        ],
+        [
+          "0x28",
+          "EntityFlags",
+          "flags",
+          ""
+        ],
+        [
+          "0x2c",
+          "u8",
+          "field_0x2c",
+          ""
+        ],
+        [
+          "0x2d",
+          "i16",
+          "pixelX",
+          ""
+        ],
+        [
+          "0x2f",
+          "i16",
+          "pixelY",
+          ""
+        ],
+        [
+          "0x41",
+          "TypeId",
+          "typeId",
+          ""
+        ],
+        [
+          "0x43",
+          "u8",
+          "owner",
+          ""
+        ],
+        [
+          "0x44",
+          "u8",
+          "researchOwner",
+          ""
+        ],
+        [
+          "0x45",
+          "EntityState",
+          "state",
+          ""
+        ],
+        [
+          "0x4d",
+          "OrderKind",
+          "order",
+          ""
+        ],
+        [
+          "0x4e",
+          "u8",
+          "orderX",
+          ""
+        ],
+        [
+          "0x4f",
+          "u8",
+          "orderY",
+          ""
+        ],
+        [
+          "0x50",
+          "u16",
+          "targetEntity",
+          ""
+        ],
+        [
+          "0x53",
+          "u8",
+          "domination",
+          ""
+        ],
+        [
+          "0x59",
+          "u8",
+          "pathStatus",
+          ""
+        ],
+        [
+          "0x5a",
+          "u16",
+          "hp",
+          ""
+        ],
+        [
+          "0x5c",
+          "i32",
+          "energy",
+          "16.16 fixed point."
+        ],
+        [
+          "0x60",
+          "u8",
+          "cellX",
+          ""
+        ],
+        [
+          "0x61",
+          "u8",
+          "cellY",
+          ""
+        ],
+        [
+          "0x66",
+          "u8[2]",
+          "weaponCooldown",
+          ""
+        ],
+        [
+          "0x70",
+          "u8",
+          "helpRadius",
+          ""
+        ],
+        [
+          "0x71",
+          "u16",
+          "retreatHp",
+          ""
+        ],
+        [
+          "0x75",
+          "u8",
+          "helpRangePercent",
+          ""
+        ],
+        [
+          "0x76",
+          "u8",
+          "retreatPercent",
+          ""
+        ],
+        [
+          "0x77",
+          "u8",
+          "retreatX",
+          ""
+        ],
+        [
+          "0x78",
+          "u8",
+          "retreatY",
+          ""
+        ],
+        [
+          "0x80",
+          "u8",
+          "upgradeSlot",
+          ""
+        ],
+        [
+          "0x83",
+          "u8",
+          "abilityState",
+          ""
+        ],
+        [
+          "0x84",
+          "u8",
+          "toggleState",
+          ""
+        ],
+        [
+          "0x85",
+          "u16",
+          "paralysis",
+          ""
+        ],
+        [
+          "0x9c",
+          "u8",
+          "maintenance",
+          ""
+        ],
+        [
+          "0xa0",
+          "EntityWork",
+          "work",
+          ""
+        ]
+      ]
+    },
+    "Player": {
+      "size": "0xdd37",
+      "comment": "",
+      "union": false,
+      "fields": [
+        [
+          "0xdcb2",
+          "u32",
+          "mineCount",
+          ""
+        ],
+        [
+          "0xdcd6",
+          "u32",
+          "defeated",
+          ""
+        ],
+        [
+          "0xdcee",
+          "u32",
+          "field_0xdcee",
+          ""
+        ],
+        [
+          "0xdcfa",
+          "u32",
+          "maintenanceSetting",
+          ""
+        ],
+        [
+          "0xdcfe",
+          "u32",
+          "researchPercent",
+          ""
+        ],
+        [
+          "0xdd22",
+          "u32",
+          "field_0xdd22",
+          ""
+        ]
+      ]
+    },
+    "PlayerManager": {
+      "size": "0x2012",
+      "comment": "Known prefix only.",
+      "union": false,
+      "fields": [
+        [
+          "0x4",
+          "Player*",
+          "players",
+          ""
+        ],
+        [
+          "0x200e",
+          "u32",
+          "currentPlayer",
+          ""
+        ]
+      ]
+    },
+    "ResearchRecord": {
+      "size": "0x4b",
+      "comment": "Loader 0x505ee0 reads records at offset 0, not +0x12. +0x12 is prerequisiteCount.",
+      "union": false,
+      "fields": [
+        [
+          "0x0",
+          "char*",
+          "name",
+          ""
+        ],
+        [
+          "0x4",
+          "char*",
+          "description",
+          ""
+        ],
+        [
+          "0x8",
+          "char*",
+          "help",
+          ""
+        ],
+        [
+          "0xc",
+          "u16",
+          "cost",
+          ""
+        ],
+        [
+          "0xe",
+          "u32",
+          "time",
+          ""
+        ],
+        [
+          "0x12",
+          "u32",
+          "prerequisiteCount",
+          ""
+        ],
+        [
+          "0x16",
+          "u8[20]",
+          "prerequisiteIds",
+          ""
+        ],
+        [
+          "0x2a",
+          "u16",
+          "icon",
+          ""
+        ],
+        [
+          "0x2c",
+          "i32",
+          "value",
+          ""
+        ],
+        [
+          "0x30",
+          "u8",
+          "category",
+          ""
+        ],
+        [
+          "0x31",
+          "u8",
+          "faction",
+          ""
+        ],
+        [
+          "0x32",
+          "u32",
+          "typeCount",
+          ""
+        ],
+        [
+          "0x36",
+          "TypeId[10]",
+          "types",
+          ""
+        ],
+        [
+          "0x4a",
+          "ResearchFlags",
+          "defaultState",
+          ""
+        ]
+      ]
+    },
+    "ResearchStatus": {
+      "size": "0x6",
+      "comment": "0x507a30 / 0x507de0; progress is 16.16 credits.",
+      "union": false,
+      "fields": [
+        [
+          "0x0",
+          "i32",
+          "progress",
+          ""
+        ],
+        [
+          "0x4",
+          "u8",
+          "percent",
+          ""
+        ],
+        [
+          "0x5",
+          "ResearchFlags",
+          "flags",
+          ""
+        ]
+      ]
+    },
+    "ResearchButton": {
+      "size": "0x10",
+      "comment": "",
+      "union": false,
+      "fields": [
+        [
+          "0x0",
+          "ResearchId[4]",
+          "required",
+          ""
+        ]
+      ]
+    },
+    "ResearchTable": {
+      "size": "0xa6c0",
+      "comment": "Known layout; button capacity left conservative before unconfirmed area at 0x9950.",
+      "union": false,
+      "fields": [
+        [
+          "0x0",
+          "ResearchRecord[256]",
+          "records",
+          ""
+        ],
+        [
+          "0x4b00",
+          "ResearchStatus[8][256]",
+          "status",
+          ""
+        ],
+        [
+          "0x7b00",
+          "ResearchButton[485]",
+          "buttons",
+          ""
+        ],
+        [
+          "0x9b40",
+          "char*",
+          "textBlob",
+          ""
+        ],
+        [
+          "0x9b44",
+          "u32",
+          "count",
+          ""
+        ],
+        [
+          "0x9b48",
+          "u32",
+          "buttonCount",
+          ""
+        ]
+      ]
+    },
+    "BattleInfo": {
+      "size": "0x186",
+      "comment": "Known prefix only.",
+      "union": false,
+      "fields": [
+        [
+          "0xea",
+          "i32",
+          "windDirection",
+          ""
+        ],
+        [
+          "0xee",
+          "i32",
+          "windSpeed",
+          ""
+        ],
+        [
+          "0xf2",
+          "i32",
+          "targetWindDirection",
+          ""
+        ],
+        [
+          "0xf6",
+          "i32",
+          "targetWindSpeed",
+          ""
+        ],
+        [
+          "0xfa",
+          "i32",
+          "windDirectionTimer",
+          ""
+        ],
+        [
+          "0xfe",
+          "i32",
+          "windSpeedTimer",
+          ""
+        ],
+        [
+          "0x182",
+          "u32",
+          "scanSlot",
+          ""
+        ]
+      ]
+    },
+    "HotRecord": {
+      "size": "0x39",
+      "comment": "",
+      "union": false,
+      "fields": [
+        [
+          "0xd",
+          "char*",
+          "tooltip",
+          ""
+        ],
+        [
+          "0x19",
+          "i32[4]",
+          "tiles",
+          ""
+        ],
+        [
+          "0x29",
+          "i32",
+          "x",
+          ""
+        ],
+        [
+          "0x2d",
+          "i32",
+          "y",
+          ""
+        ],
+        [
+          "0x31",
+          "i32",
+          "width",
+          ""
+        ],
+        [
+          "0x35",
+          "i32",
+          "height",
+          ""
+        ]
+      ]
+    },
+    "SoundRecord": {
+      "size": "0x20",
+      "comment": "",
+      "union": false,
+      "fields": [
+        [
+          "0xc",
+          "u32",
+          "pcmBytes",
+          ""
+        ],
+        [
+          "0x18",
+          "u8*",
+          "pcm",
+          ""
+        ],
+        [
+          "0x1c",
+          "u32",
+          "priority",
+          ""
+        ]
+      ]
+    },
+    "MapCells": {
+      "size": "0x60000",
+      "comment": "Known prefix of map allocation.",
+      "union": false,
+      "fields": [
+        [
+          "0x0",
+          "u32[256][256]",
+          "occupancy",
+          "Low 12 bits entity ID; remaining bits flags. Column-major x*256+y."
+        ],
+        [
+          "0x40000",
+          "u16[256][256]",
+          "terrain",
+          "0x1000 water/chasm, 0x2000 cliff, 0x8000 high ground."
+        ]
+      ]
+    },
+    "CommandPanel": {
+      "size": "0x8c",
+      "comment": "Known prefix inferred from 0x43a000 and 0x439cb0.",
+      "union": false,
+      "fields": [
+        [
+          "0x0",
+          "HotId[64]",
+          "buttons",
+          "Only first count entries valid."
+        ],
+        [
+          "0x80",
+          "u32",
+          "count",
+          ""
+        ],
+        [
+          "0x88",
+          "u32",
+          "page",
+          ""
+        ]
+      ]
+    },
+    "BombWork": {
+      "size": "0x37",
+      "comment": "Explorer: 16.16 charge at entity +0xa3, 0x4e8260.",
+      "union": false,
+      "fields": [
+        [
+          "0x3",
+          "i32",
+          "charge",
+          ""
+        ]
+      ]
+    },
+    "MineWork": {
+      "size": "0x37",
+      "comment": "Builder: u16 progress at entity +0xa4, 0x4e5bf0.",
+      "union": false,
+      "fields": [
+        [
+          "0x4",
+          "u16",
+          "progress",
+          ""
+        ]
+      ]
+    }
+  },
+  "globals": [
+    {
+      "address": "0x597a24",
+      "name": "entities",
+      "type": "Entity*"
+    },
+    {
+      "address": "0x595ab4",
+      "name": "types",
+      "type": "TypeRecord*"
+    },
+    {
+      "address": "0x597b38",
+      "name": "playerManager",
+      "type": "PlayerManager*"
+    },
+    {
+      "address": "0x596034",
+      "name": "research",
+      "type": "ResearchTable*"
+    },
+    {
+      "address": "0x596ecc",
+      "name": "battle",
+      "type": "BattleInfo*"
+    },
+    {
+      "address": "0x595994",
+      "name": "mapCells",
+      "type": "MapCells*"
+    },
+    {
+      "address": "0x55f788",
+      "name": "gameSpeedTicks",
+      "type": "i32[5]"
+    },
+    {
+      "address": "0x55eaf4",
+      "name": "extractorDockFacings",
+      "type": "u8[4]"
+    },
+    {
+      "address": "0x55eaf8",
+      "name": "scrapDockFacings",
+      "type": "u8[12]"
+    },
+    {
+      "address": "0x55eb08",
+      "name": "depotDockFacings",
+      "type": "u8[4]"
+    },
+    {
+      "address": "0x55b724",
+      "name": "treeFireDamage",
+      "type": "u8[17][3][3]"
+    },
+    {
+      "address": "0x55f070",
+      "name": "efficiencyByHpQuarter",
+      "type": "i32[5]"
+    },
+    {
+      "address": "0x55f068",
+      "name": "buildingStageByHpQuarter",
+      "type": "u8[5]"
+    },
+    {
+      "address": "0x59608c",
+      "name": "randomState",
+      "type": "u8*"
+    }
+  ],
+  "signatures": [
+    {
+      "address": "0x4e38c0",
+      "parameters": [
+        [
+          "builder",
+          "Entity*",
+          "ECX"
+        ],
+        [
+          "builderId",
+          "u32",
+          4
+        ]
+      ]
+    },
+    {
+      "address": "0x4e6470",
+      "parameters": [
+        [
+          "gatherer",
+          "Entity*",
+          "ECX"
+        ],
+        [
+          "gathererId",
+          "u32",
+          4
+        ]
+      ]
+    },
+    {
+      "address": "0x43a000",
+      "parameters": [
+        [
+          "panel",
+          "CommandPanel*",
+          "ECX"
+        ]
+      ]
+    },
+    {
+      "address": "0x4171d0",
+      "parameters": [
+        [
+          "treeId",
+          "u32",
+          4
+        ]
+      ]
+    },
+    {
+      "address": "0x507de0",
+      "parameters": [
+        [
+          "research",
+          "ResearchTable*",
+          "ECX"
+        ],
+        [
+          "id",
+          "ResearchId",
+          4
+        ],
+        [
+          "player",
+          "i32",
+          8
+        ]
+      ]
+    },
+    {
+      "address": "0x5071b0",
+      "parameters": [
+        [
+          "research",
+          "ResearchTable*",
+          "ECX"
+        ],
+        [
+          "player",
+          "i32",
+          4
+        ]
+      ]
+    },
+    {
+      "address": "0x507a30",
+      "parameters": [
+        [
+          "research",
+          "ResearchTable*",
+          "ECX"
+        ],
+        [
+          "id",
+          "ResearchId",
+          4
+        ],
+        [
+          "progress",
+          "u32",
+          8
+        ],
+        [
+          "player",
+          "i32",
+          12
+        ]
+      ]
+    }
+  ]
+}

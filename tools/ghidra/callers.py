@@ -1,26 +1,53 @@
-import re,sys
-src=open(sys.argv[1]).read()
-funcs=re.split(r'^//==== ',src,flags=re.M)[1:]
-callers={}
-for f in funcs:
-    name=f.split(' ',1)[0]
-    for c in set(re.findall(r'(FUN_[0-9a-f]{8})\(',f)):
-        if c!=name: callers.setdefault(c,set()).add(name)
-# Tick roots of the native main loop (0x43c920).
-roots={'FUN_00401000':'5Hz','FUN_00402730':'15Hz'}
-def up(fn,depth=0,seen=None):
-    seen=seen or set()
-    if fn in roots: return [roots[fn]]
-    if depth>7 or fn in seen: return []
-    seen.add(fn); out=[]
-    for c in callers.get(fn,()):
-        for r in up(c,depth+1,seen): out.append(fn+' <- '+r if depth==0 else c+'<-'+r if False else r)
-    return out
-for t in sys.argv[2:]:
-    paths=set()
-    def walk(fn,path,depth):
-        if fn in roots: paths.add(' <- '.join(path+[fn])); return
-        if depth>6 or fn in path: return
-        for c in callers.get(fn,()): walk(c,path+[fn],depth+1)
-    walk('FUN_00'+t,[],0)
-    print(t, len(paths)); [print('   ',p) for p in sorted(paths,key=len)[:4]]
+#!/usr/bin/env python3
+"""Find call paths to the 5 Hz / 15 Hz roots, using either old or annotated names."""
+import argparse
+import re
+from collections import deque
+from decompile import functions, resolve
+
+
+def paths_to_roots(blocks, target, depth):
+    names = {name for _, name, _ in blocks}
+    callers = {name: set() for name in names}
+    for _, name, body in blocks:
+        for callee in set(re.findall(r'\b([A-Za-z_]\w*)\s*\(', body)) & names:
+            if callee != name:
+                callers[callee].add(name)
+    roots = {name for address, name, _ in blocks if address in (0x401000, 0x402730)}
+    queue = deque([(target,)])
+    while queue:
+        path = queue.popleft()
+        if path[-1] in roots:
+            yield path
+        elif len(path) <= depth:
+            for caller in sorted(callers[path[-1]]):
+                if caller not in path:
+                    queue.append((*path, caller))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('export')
+    parser.add_argument('functions', nargs='+')
+    parser.add_argument('--depth', type=int, default=8)
+    parser.add_argument('--limit', type=int, default=4)
+    args = parser.parse_args()
+    blocks = functions(args.export)
+    for query in args.functions:
+        try:
+            _, name, _ = resolve(blocks, query)
+        except ValueError as error:
+            parser.exit(1, f'{error}\n')
+        print(name)
+        found = False
+        for i, path in enumerate(paths_to_roots(blocks, name, args.depth)):
+            found = True
+            print('  ' + ' <- '.join(path))
+            if i + 1 >= args.limit:
+                break
+        if not found:
+            print(f'  No direct call path within {args.depth} edges (indirect dispatch is not resolved).')
+
+
+if __name__ == '__main__':
+    main()
