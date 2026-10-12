@@ -39,7 +39,10 @@ function wanted(e, t, slot) {
       17: [rich], // Ore Processor, by richness
       22: [locked ? NONE : 4 - Math.min(4, Math.floor(wind / 20))], // Wind: rotor speed
       23: [0],
-      46: [0],
+      // Intelligence Center: antenna spins while a mission or spy retraining runs (work+0x1d /
+      // +0x2c), idle otherwise; paralysed freezes it either way.
+      21: [!locked && (e.spy || e.training !== undefined) ? 0 : NONE],
+      46: [locked ? NONE : 0], // Information Center: antenna always spins unless paralysed
       47: [0],
       48: [0, 1, 2],
       19: [researching ? 0 : NONE], // Research Lab: the lightning

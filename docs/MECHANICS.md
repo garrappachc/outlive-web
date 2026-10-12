@@ -463,10 +463,12 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
     | Mining Facility (40) | parts 0–3 by richness on dock bits 4, 1, 8, 2 |
     | Ore Processor / Assimilator (17/41) | continuously, anim by richness |
     | Wind Power Plant (22) | rotor anim 4 − min(4, wind/20) |
-    | Nuclear (23), Information Center (46), Solar (47) | anim 0 always; Radioactive Generator (48) parts 0/1/2 anims 0/1/2 |
+    | Nuclear (23), Solar (47) | anim 0 always; Radioactive Generator (48) parts 0/1/2 anims 0/1/2 |
+    | Information Center (46) | part 0 anim 0 unless paralysed |
     | Research Lab (19) | part 0 (the lightning) anim 0 while a research is set (+0xbd), the research budget is above 0 and it is not paralysed |
     | Tech Center (44) | part 0 anim 0 unless paralysed; part 1 anim 1 under the Research Lab's condition |
-    | Intelligence Center (21), Recycle Facility (45) | only while on a mission / recycling (not implemented) |
+    | Intelligence Center (21) | part 0 (antenna) anim 0 while a mission runs (+0x1d) or a spy is being retrained (+0x2c), and it is not paralysed |
+    | Recycle Facility (45) | only while recycling (not implemented) |
     | Towers and cannons (18/42/43), Transmission Substation (24) | none |
     Dock bits (+0xce, set by 0x4e6470 / 0x4e6990, cleared when the gatherer leaves): `1 << ((x < b.x)·2 + (y < b.y))` of each gatherer loading or unloading there. A paralysed building (+0x85) stops these parts.
     Below three quarters HP (`HP·4/max < 3`) buildings hide broken parts: HQ 0–1, Ore Extractor, Intelligence Center, Nuclear, Substation, Ore Assimilator, cannons, Tech Center and Recycle Facility 0, Basic Factory 1, Mining Facility 2–3, Radioactive Generator 1–2. Parts stay on the damaged grids.
