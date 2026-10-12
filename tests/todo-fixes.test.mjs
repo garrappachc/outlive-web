@@ -51,6 +51,16 @@ test('native strategic-building rule permits only one HQ, Research Lab, or Tech 
   }
 });
 
+test('native research panel lists only technologies supported by each laboratory', () => {
+  const s = game(), lab = s.add(19, 0, 8, 8), tech = s.add(44, 0, 20, 20);
+  assert.ok(s.researchOptions(lab).length > 4, 'Research Lab has a browsable list');
+  assert.ok(s.researchOptions(tech).length > 4, 'Tech Center has a browsable list');
+  assert.ok(s.researchOptions(lab).every(r => r.faction === s.type(lab).faction));
+  assert.ok(s.researchOptions(tech).every(r => r.faction === s.type(tech).faction));
+  const labOnly = research.find(r => r.faction === s.type(lab).faction && r.types.includes(19));
+  assert.equal(s.startResearch(tech.id, labOnly.id), 'Cannot research here.');
+});
+
 test('defensive buildings turn toward the target when they fire', () => {
   const s = game(), tower = s.add(18, 0, 10, 10), target = s.add(6, 1, 14, 10);
   const weapon = s.weapons(tower, target)[0];
