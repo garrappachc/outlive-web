@@ -73,6 +73,18 @@ export const transport = {
   transportTick(c) {
     const order = c.order;
     if (order?.kind === 'board') { this.board(c); return false; }
+    if (order?.kind === 'unload') {
+      if (order.phase === 'rise') {
+        c.alt = Math.max(0, (c.alt ?? 0) - 4);
+        if (!c.alt) c.order = null;
+        return true;
+      }
+      if ((c.alt ?? 0) >= 24) {
+        this.dropPassengers(c);
+        order.phase = 'rise';
+      } else c.alt = Math.min(24, (c.alt ?? 0) + 4);
+      return true;
+    }
     if (order?.kind !== 'pickup') return false;
     const u = this.entity(order.targetId);
     if (order.phase === 'rise') {
@@ -119,11 +131,19 @@ export const transport = {
     u.y = c.y;
     this.refreshUnitCells();
   },
-  // Cargo leaves on free ground around the carrier.
+  // Order 0x16: a Transporter lowers to unload (mirroring pickup's alt phases, 0x4e7460) before
+  // rising again; a Twister, already grounded, drops its cargo at once.
   unloadAll(carrierId, owner = this.player) {
     const c = this.entity(carrierId);
-    if (!c || c.owner !== owner || !c.passengers?.length) return 'Nothing to unload.';
-    for (const id of [...c.passengers]) {
+    if (!c || c.owner !== owner || CARRIERS[c.type] === undefined) return 'Select a Transporter.';
+    if (!c.passengers?.length) return 'Nothing to unload.';
+    if (c.type === 8) c.order = { kind: 'unload' };
+    else this.dropPassengers(c);
+    return true;
+  },
+  // Cargo leaves on free ground around the carrier, with the same loading flash (119) pickup uses.
+  dropPassengers(c) {
+    for (const id of [...(c.passengers ?? [])]) {
       const u = this.entities.find(e => e.id === id),
         spot = this.freeCellNear(Math.round(c.x), Math.round(c.y));
       if (!spot) break;
@@ -131,9 +151,10 @@ export const transport = {
       delete u.carriedBy;
       u.x = spot.x;
       u.y = spot.y;
+      this.spawnEffect(119, spot.x, spot.y);
       this.refreshUnitCells();
     }
-    return c.passengers.length ? 'No room to unload everything.' : true;
+    if (c.passengers.length && c.owner === this.player) this.notify('No room to unload everything.');
   },
   // Loaded beyond half its capacity a carrier moves one MOVE step slower (0x4c7930).
   cargoSpeed(c) {

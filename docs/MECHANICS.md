@@ -228,6 +228,12 @@ Transport (0x40c550, 0x4cc650): Transporter and Twister carry at most payload by
 units whose weights (payload 0x25f: Builder 1000, Tank 4000, Heavy Tank 6000, …) fit payload
 0x265 (6000, +3000 with Extra Load / Twister Load Increase); above half capacity the carrier
 moves one MOVE step slower. Cargo is lost with its carrier.
+- Unload (order 0x16, HOT 60/104 "Unload All Units"; validity check 0x407860 case '\x16', refused
+  with STRING 423 "There are no vehicles to unload" when empty): the Transporter lowers and rises
+  by the same alt phases as a pickup (0x4e7460's effect 0x77 on the dropped cell); a grounded
+  Twister drops its cargo at once. The exact native egress per passenger (staggered walk-off vs.
+  all at once) isn't confirmed; this unloads everyone onto free ground once the Transporter
+  reaches drop altitude, notifying if some don't fit.
 
 Building actions: Demolish returns the cost in proportion as HP falls at the repair rate; robot
 buildings' Self-Repair runs the repair routine on themselves (0x4db5e0 → 0x4e20d0, flag

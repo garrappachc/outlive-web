@@ -809,8 +809,14 @@ test('transporters carry up to their weight capacity and unload on free ground',
   assert.equal(s.canCarry(carrier, tanks[1]), false, '4000 + 4000 exceeds 6000');
   assert.equal(s.canCarry(carrier, heavy), false);
   assert.equal(s.unloadAll(carrier.id), true);
+  assert.notEqual(tanks[0].carriedBy, undefined, 'still aboard while the Transporter lowers');
+  for (let i = 0; i < 400 && tanks[0].carriedBy; i++) s.tick();
   assert.equal(tanks[0].carriedBy, undefined);
   assert.equal(carrier.passengers.length, 0);
+  assert.equal(carrier.order.phase, 'rise', 'rises back up after dropping its cargo');
+  for (let i = 0; i < 400 && carrier.order; i++) s.tick();
+  assert.equal(carrier.order, null);
+  assert.equal(carrier.alt, 0, 'back at cruising altitude');
 });
 test('demolishing returns the cost as HP falls; the Recycle Facility recycles units for credits', () => {
   const map = fixture();
