@@ -73,7 +73,45 @@ const DOTS = {
   small: [[2, 2, 1, 1, 1, 1, 1], [2, 2, 1, 1, 1, 1, 1]],
   medium: [[6, 4, 3, 3, 2, 2, 2], [5, 3, 2, 2, 2, 2, 2]],
   large: [[10, 7, 5, 4, 4, 3, 3], [7, 5, 4, 3, 3, 2, 2]],
+  frame: [[27, 20, 15, 13, 11, 10, 9], [22, 15, 12, 9, 8, 7, 7]],
 };
+// The dots are rebuilt once per 15 simulation ticks (scheduler 0x55e958, task 0x65). A hit on one
+// of the player's units (0x4281d0) blinks its dot red on the 1st and 3rd rebuild after it, normal
+// on the 2nd; another hit meanwhile starts the count again (0x428280).
+const blinks = new Map();
+let dotList = [],
+  dotRound = -1;
+function rebuildDots() {
+  const { sim } = game,
+    f = game.minimapFit,
+    W = game.map.width,
+    H = game.map.height,
+    cx = x => f.x + Math.floor((x * f.w) / W),
+    cy = y => f.y + Math.floor((y * f.h) / H),
+    layer = e => (BUILDINGS.has(e.type) ? 0 : sim.airborne(e) ? 1 : 2);
+  for (const e of sim.entities)
+    if (e.hit) {
+      e.hit = false;
+      if (e.owner === sim.player) blinks.set(e.id, 0);
+    }
+  for (const [id, n] of blinks)
+    if (n >= 3 || !sim.entity(id)) blinks.delete(id);
+    else blinks.set(id, n + 1);
+  dotList = sim.entities
+    .filter(e => e.hp > 0 && !e.carriedBy && sim.type(e).minimap > 0 && sim.seen(e))
+    .sort((a, b) => layer(a) - layer(b))
+    .map(e => {
+      const cls = sim.type(e).minimap,
+        [size, back] = cls >= 5 ? [DOTS.large, 2] : cls >= 3 ? [DOTS.medium, 1] : [DOTS.small, 0];
+      return {
+        x: cx(Math.round(e.x) - back),
+        y: cy(Math.round(e.y) - back),
+        w: size[0][f.k],
+        h: size[1][f.k],
+        color: blinks.get(e.id) % 2 === 1 ? '#f00' : e.owner < 8 ? teamColor(e.owner) : rgb565(sim.type(e).minimapColor),
+      };
+    });
+}
 export async function makeMinimap() {
   const { width: W, height: H } = game.map,
     big = Math.max(W, H),
@@ -83,6 +121,8 @@ export async function makeMinimap() {
   fit.y = (96 - fit.h) >> 1;
   fit.k = Math.max(0, Math.min(6, Math.floor(big / 32) - 2));
   game.minimapFit = fit;
+  dotRound = -1;
+  blinks.clear();
   const raw = new DataView(await (await fetch(`/assets/raw/TERRAIN_${game.map.terrain.toUpperCase()}.bin`)).arrayBuffer());
   game.minimapImage = document.createElement('canvas');
   game.minimapImage.width = W;
@@ -117,29 +157,26 @@ export function drawMinimap() {
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++)
         if (!sim.explored[y * W + x]) mini.fillRect(cx(x), cy(y), cx(x + 1) - cx(x) || 1, cy(y + 1) - cy(y) || 1);
-  const layer = e => (BUILDINGS.has(e.type) ? 0 : sim.airborne(e) ? 1 : 2);
-  const dots = sim.entities
-    .filter(e => e.hp > 0 && !e.carriedBy && sim.type(e).minimap > 0 && sim.seen(e))
-    .sort((a, b) => layer(a) - layer(b));
-  for (const e of dots) {
-    const cls = sim.type(e).minimap,
-      [size, back] = cls >= 5 ? [DOTS.large, 2] : cls >= 3 ? [DOTS.medium, 1] : [DOTS.small, 0];
-    mini.fillStyle = e.owner < 8 ? teamColor(e.owner) : rgb565(sim.type(e).minimapColor);
-    mini.fillRect(cx(Math.round(e.x) - back), cy(Math.round(e.y) - back), size[0][f.k], size[1][f.k]);
+  const round = Math.floor(sim.tickCount / 15);
+  if (round !== dotRound) {
+    dotRound = round;
+    rebuildDots();
   }
-  // View frame in the side's highlight colour (0x3a00: 0xfd60 humans, 0x279f robots). The
-  // original's frame has a fixed size per map size (0x55bd14); ours follows the real view.
+  for (const d of dotList) {
+    mini.fillStyle = d.color;
+    mini.fillRect(d.x, d.y, d.w, d.h);
+  }
+  // View frame (0x427e50): a fixed box per map size (0x55bd14 / 0x55bd2c) one pixel left of the
+  // view's cell, in the side's highlight colour (0x3a00: 0xfd60 humans, 0x279f robots). The native
+  // view is 640 px wide, so the box is centred on ours.
   const human = sim.players[sim.player].faction !== 1,
-    left = (game.camera.x - game.width / 2 / game.camera.zoom) / 48,
-    top = (game.camera.y - game.height / 2 / game.camera.zoom) / 24;
+    fw = DOTS.frame[0][f.k],
+    fh = DOTS.frame[1][f.k],
+    x0 = cx(game.camera.x / 48) - (fw >> 1),
+    y0 = cy(game.camera.y / 24) - (fh >> 1);
   mini.strokeStyle = human ? 'rgb(255,174,0)' : 'rgb(33,243,255)';
   mini.lineWidth = 1;
-  mini.strokeRect(
-    cx(left) - 0.5,
-    cy(top) + 0.5,
-    ((game.width / game.camera.zoom / 48) * f.w) / W,
-    ((game.height / game.camera.zoom / 24) * f.h) / H,
-  );
+  mini.strokeRect(x0 - 1 + 0.5, y0 + 0.5, fw - 1, fh - 1);
 }
 
 // Selected units, and the one under the pointer (0x5243xx: flag 2, or the hovered id).

@@ -494,7 +494,10 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
   units, in the owner's colour (neutral objects: payload 0x23b), sized by payload 0x23a (1–2
   small, 3–4 medium from one cell up-left, 5 large from two; 0 / −1 none) using tables 0x55bd44…
   indexed by (larger map side / 32 − 2)·3 + resolution. The view frame is 0x3a00 (0xfd60 humans,
-  0x279f robots); the original's has a fixed size per map size (0x55bd14 / 0x55bd2c).
+  0x279f robots), a fixed box per map size (0x55bd14 / 0x55bd2c: 27×22 down to 9×7).
+  Dots are rebuilt once per 15 simulation ticks (scheduler table 0x55e958, task 0x65). A hit on
+  one of the player's units (0x4281d0, from 0x415270) blinks its dot red on the 1st and 3rd
+  rebuild after it (0x428280, red = 0xf800); a new hit restarts the count.
 - Fonts (0x536250): a glyph advances its width plus the record's spacing byte (+7).
 - Command panel (0x43a000 builds the list, 0x439cb0 applies it): INFOTIPO payload 0x168 + 24·page
   holds up to 12 HOT ids per page, counts at 0x1c8 + page. Page 0 is the main panel, 1 target

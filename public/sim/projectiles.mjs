@@ -33,6 +33,8 @@ export const projectiles = {
   // Native 0x415270: damage = attack − maintained armor, never below 1.
   applyDamage(target, attack, by = null) {
     if (target.hp <= 0 || this.invulnerable(target)) return;
+    // Hit flag for the minimap blink (0x4281d0 from 0x415270); the client clears it.
+    target.hit = true;
     // A hologram is only a projection: any hit dispels it.
     if (target.hologram) {
       target.hp = 0;
