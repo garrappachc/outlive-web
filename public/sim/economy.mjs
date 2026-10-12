@@ -172,7 +172,16 @@ export const economy = {
         Math.round(e.y) === y,
     );
   },
-  freeCellNear(x, y, maxRadius = 8) {
+  // ponytail: native createEntity (0x4d1870) places a spawned unit at the exact exit cell with
+  // no search, so two units can land stacked; this deliberate departure (already in place for
+  // ground units) spirals out to the nearest open cell instead. `air` checks airborne occupancy
+  // (ground units aren't blocked by aircraft and vice versa) instead of terrain/ground occupancy.
+  airUnitAt(x, y) {
+    return this.entities.some(
+      e => e.hp > 0 && !e.carriedBy && this.airborne(e) && Math.round(e.x) === x && Math.round(e.y) === y,
+    );
+  },
+  freeCellNear(x, y, air = false, maxRadius = 8) {
     const cx = Math.round(x),
       cy = Math.round(y);
     for (let r = 0; r <= maxRadius; r++)
@@ -180,8 +189,9 @@ export const economy = {
         for (let dx = -r; dx <= r; dx++)
           if (
             (Math.abs(dx) === r || Math.abs(dy) === r) &&
-            !this.blocked(cx + dx, cy + dy) &&
-            !this.groundUnitAt(cx + dx, cy + dy)
+            (air
+              ? this.inMap(cx + dx, cy + dy) && !this.edge(cx + dx, cy + dy) && !this.airUnitAt(cx + dx, cy + dy)
+              : !this.blocked(cx + dx, cy + dy) && !this.groundUnitAt(cx + dx, cy + dy))
           )
             return { x: cx + dx, y: cy + dy };
     return null;
@@ -265,7 +275,7 @@ export const economy = {
     // Units leave at the factory's exit cell (payload 0x358/0x35a, used by 0x4e0900).
     const sx = Math.round(e.x) + (t.spawnX || 0),
       sy = Math.round(e.y) + (t.spawnY || 0);
-    const spawn = this.freeCellNear(sx, sy);
+    const spawn = this.freeCellNear(sx, sy, qt.ground === false);
     if (!spawn) return;
     const unit = this.add(q.type, e.owner, spawn.x, spawn.y, { maint: p.maintenance });
     if (e.options) this.setAdvancedOptions([unit.id], e.options, e.owner);

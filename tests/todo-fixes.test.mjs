@@ -444,3 +444,23 @@ test('trees accept direct attack commands, use building weapon masks and never a
   assert.equal(s.canAttack(aa, tree, true), false, 'air-only weapons cannot hit trees');
   assert.equal(s.add(244, 8, 15, 10).hp, 25, 'dead trees start at their native burnt HP');
 });
+
+test('spawned units avoid stacking on an existing unit of the same layer only', () => {
+  const s = game(),
+    factory = s.add(14, 0, 10, 10, { progress: 1 }),
+    t = s.type(factory),
+    sx = 10 + (t.spawnX || 0),
+    sy = 10 + (t.spawnY || 0);
+  // A ground unit alone at the exit cell must not stop an aircraft spawning there (different layer).
+  s.add(0, 8, sx, sy);
+  assert.deepEqual(s.freeCellNear(sx, sy, true), { x: sx, y: sy });
+  const blockingAir = s.add(9, 8, sx, sy, { alt: 46 });
+  s.players[0].research.push(21); // Chopper's research gate
+  assert.equal(s.produce(factory.id, 9, 0), true);
+  ticksUntil(s, () => s.entities.some(e => e.type === 9 && e !== blockingAir), 3000);
+  const spawned = s.entities.find(e => e.type === 9 && e !== blockingAir);
+  assert.ok(
+    Math.round(spawned.x) !== sx || Math.round(spawned.y) !== sy,
+    'a produced Chopper does not land on an existing aircraft at the exit cell',
+  );
+});
