@@ -417,7 +417,8 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
 - Work animations are set in code:
   - Builder (0x4e3060): first turns to the site by quadrant `[14,10,2,6]` (0x55eab4, index
     `(x ≤ site.x)·2 + (y ≤ site.y)`), then hides part 0 (bit 0x2000 cleared) and shows part 1, the
-    crane with its crates, at that facing playing `[3,2,3,2]` (0x55eab8).
+    crane with its crates, at that facing playing `[3,2,3,2]` (0x55eab8), during both construction
+    and repair work.
   - Gatherers: anim 2 (lights) only on scraps; at an extractor each part takes payload 0x1cc
     (0xff, none) and unloading changes nothing.
 - 0x4d8810 mirrors every part whose facing is past south (9–15), directional or not; only

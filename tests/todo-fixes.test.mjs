@@ -159,6 +159,16 @@ test('idle neutral Abominables receive native short wandering goals', () => {
   assert.equal(abominable.order, null);
 });
 
+test('Builder repair work drives the native crane animation state', () => {
+  const s = game(), builder = s.add(0, 0, 12, 12), target = s.add(22, 0, 13, 12, { hp: 50 });
+  target.hp = Math.floor(target.maxHp / 2);
+  builder.order = { kind: 'repair', targetId: target.id, x: target.x, y: target.y };
+  s.refreshObstacles();
+  for (let i = 0; i < 200 && builder.workTick === undefined; i++) s.tick();
+  assert.equal(builder.workTick, s.tickCount);
+  assert.ok([2, 3].includes(builder.craneAnim));
+});
+
 test('a gatherer final partial load counts only the ore transferred', () => {
   const s = game(), b = s.add(16, 0, 15, 15, { richness: 100 });
   const moved = s.mine(b, s.type(b), 3).ore;

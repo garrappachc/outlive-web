@@ -325,6 +325,12 @@ export const economy = {
       if (!e.path.length) this.pathTo(e, target);
       return;
     }
+    if (e.type === 0) {
+      const q = (target.x >= e.x ? 2 : 0) + (target.y >= e.y ? 1 : 0);
+      if (!this.dock(e, BUILD_FACING[q])) return;
+      e.craneAnim = [3, 2, 3, 2][q];
+      e.workTick = this.tickCount;
+    }
     const tt = this.type(target),
       gain = Math.min(
         target.maxHp - target.hp,
