@@ -90,7 +90,14 @@ export class Simulation {
         e.richness = o.raw?.[4] || 45;
         e.oreType = o.raw?.[8] ?? 0;
       }
-      if (o.type === SCRAPS) e.resource = e.hp * (this.type(e).scrapPerHp || 200);
+      if (o.type === SCRAPS) {
+        // Native map loader 0x423140 passes raw[4..7] as ore and raw[8] as appearance.
+        e.resource = o.raw ? new DataView(Uint8Array.from(o.raw).buffer).getUint32(4, true) :
+          e.hp * (this.type(e).scrapPerHp || 200);
+        e.hp = Math.min(e.hp, Math.floor(e.resource / this.type(e).scrapPerHp));
+        e.oreType = 2;
+        e.scrapVariant = (o.raw?.[8] ?? 0) & 3;
+      }
     }
     if (research) this.initResearch(research);
     if (market) this.initMarket(market);
@@ -138,7 +145,7 @@ export class Simulation {
       autoTarget: null,
       ...extra,
     };
-    if (type === SCRAPS) e.resource = e.hp * (t.scrapPerHp || 200);
+    if (type === SCRAPS) e.resource = extra.resource ?? e.hp * (t.scrapPerHp || 200);
     // Native 0x4d1870 creates aircraft on the ground (+0x3f = 48 px, the Vampire 24) to rise.
     if (AIR.has(type) && extra.alt === undefined) e.alt = type === 11 ? 24 : 48;
     // Units start with a random facing (native 0x4d1870 uses its RNG; a hash of the id here).

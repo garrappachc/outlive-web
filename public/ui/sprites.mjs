@@ -89,6 +89,7 @@ export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir 
       d = facing(part.slot);
       col = part.directional ? (d > 8 ? 16 - d : d) : 0;
     }
+    if (e.type === 256) off = (e.scrapVariant ?? 0) * 4;
     if (off === 0xfc) continue;
     const k = off + col;
     if (k >= part.count) continue;

@@ -411,7 +411,7 @@ export const economy = {
         this.refreshObstacles();
         order.unloading = e.cargo > 0;
       } else
-        source.hp = Math.max(1, Math.ceil(source.resource / (this.type(source).scrapPerHp || 200)));
+        source.hp = Math.max(1, Math.floor(source.resource / (this.type(source).scrapPerHp || 200)));
     } else if (source.owner === e.owner && source.progress >= 1 && EXTRACTORS.has(source.type)) {
       if (!this.dockAt(e, source)) return;
       e.cargo += this.mine(source, this.type(source), t.cargo - e.cargo).ore;

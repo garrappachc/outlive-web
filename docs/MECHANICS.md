@@ -400,7 +400,16 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
 - Gatherer capacity payload 0x269 (`cargo`, 20 000 ore); unloads payload 0x265 (`unloadRate`, 900) per slow tick into a depot (0x4e6a90), up to depot capacity payload 0x371 (500 000).
 - Refining (0x4ee180): oreRate · efficiency / 256 ore per slow tick (HQ 250, Refinery 750); **40 ore = 1 credit** (0x55f7a0). Processors convert directly with divisor `[60, 90, 40][oreType]` (0x55f79c).
 - Scraps: HP × payload 0x375 (200) ore; a gatherer takes the scraps' payload 0x36d (600) per slow
-  tick (0x4ed6f0 with richness 100), HP = remaining / 0x375.
+  tick (0x4ed6f0 with richness 100), HP = max(1, floor(remaining / 0x375)), removed at zero ore.
+  Damage also removes damage × 200 ore (0x415270). Ore remainders persist through save/load.
+  Normal ground deaths (0x403c50) drop salvage with probability 1/3 for types 0,2–5,25–28
+  and 3/4 for types 1,6,7,29–31. Holograms, removed/carried units, mine explosions and the
+  scenario's no-scraps flag suppress drops; attached infiltrators suppress gatherer drops.
+  Start with 10,000–19,999 ore, repeatedly halve until floor(ore/40) ≤ the unit's cost, then
+  create only if ore > 200 and the old anchor cell is unoccupied. Failed rolls leave scorch
+  effect 135. Scraps are neutral, ore type 2, with a random appearance 0–3 (sprite offset
+  appearance × 4); each appearance has four HP sizes (0x4d8590, 0x4fd570). Map scraps load
+  exact ore from raw[4..7] and appearance from raw[8], with HP capped by the stored map HP.
 - Docking (0x4e6470 extractor/scraps, 0x4e6990 depot): the gatherer first turns, then switches to
   loading (state 0x13) or unloading (0x17). Extractors and depots: facing `[6,2,10,14][(x<tx)·2 +
   (y<ty)]` (0x55eaf4 / 0x55eb08), its back to the building. Scraps: `0x55eaf8[col·4 + row]` with

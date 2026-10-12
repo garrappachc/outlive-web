@@ -1,7 +1,7 @@
 // Targeted and timed special abilities beyond the toggled ones in abilities.mjs: burning (Napalm,
 // Incendiary Missile), Airstrike and Incubation.
 // Methods of Simulation (mixed into its prototype in simulation.mjs).
-import { BUILDINGS, EXTRACTORS, PROCESSORS, distance } from './rules.mjs';
+import { BUILDINGS, EXTRACTORS, PROCESSORS, SCRAPS, REFINE_DIVISOR, distance } from './rules.mjs';
 
 const FIXED = 65536;
 const word = (t, offset) => {
@@ -373,10 +373,37 @@ export const specials = {
       start: this.tickCount,
     });
   },
+  // 0x403c50: normal deaths may leave neutral salvage; mine explosions (0x4f)
+  // and removed/recycled/hologram units do not. Ground cell occupancy is checked after death.
+  leaveScraps(e, sourceType) {
+    const light = [0, 2, 3, 4, 5, 25, 26, 27, 28].includes(e.type),
+      heavy = [1, 6, 7, 29, 30, 31].includes(e.type);
+    if ((!light && !heavy) || e.hologram || e.sold || e.carriedBy) return;
+    if (([1, 31].includes(e.type) && e.infiltratorId) ||
+      this.random(light ? 3 : 4) >= (light ? 1 : 3) ||
+      this.players[e.owner]?.noScraps || sourceType === 0x4f) {
+      this.spawnEffect(0x87, e.x, e.y);
+      return;
+    }
+    const t = this.types.get(SCRAPS), half = t.oreCapacity >> 1;
+    let ore = half + this.random(half);
+    while (Math.floor(ore / REFINE_DIVISOR) > this.type(e).cost) ore >>= 1;
+    const cell = e.from ?? { x: Math.round(e.x), y: Math.round(e.y) };
+    if (ore <= t.scrapPerHp || this.blocked(cell.x, cell.y) ||
+      this.entities.some(u => u !== e && u.hp > 0 && !u.carriedBy &&
+        this.type(u).kind === 0 && !this.airborne(u) &&
+        ((this.cellOf(u).x === cell.x && this.cellOf(u).y === cell.y) ||
+          (u.from?.x === cell.x && u.from?.y === cell.y)))) return;
+    return this.add(SCRAPS, 8, cell.x, cell.y, {
+      resource: ore, hp: Math.floor(ore / t.scrapPerHp), oreType: 2,
+      scrapVariant: this.random(4),
+    });
+  },
   // Death handler 0x403c50: a Transporter's cargo dies with it unless Eject System (33) sets it
   // down (0x4e7860); a Vampire with Corrosive Gas (36) leaves gas 0x5d of payload 0x265 attack
   // for payload 0x267 pulses.
-  onDeath(e) {
+  onDeath(e, sourceType = null) {
+    this.leaveScraps(e, sourceType);
     // Native 0x403c50 restores the neutral mine represented by a destroyed extractor or processor
     // through getPowerSupply(type 0xff, owner 8), preserving ore type and remaining richness.
     if (EXTRACTORS.has(e.type) || PROCESSORS.has(e.type)) {

@@ -356,3 +356,67 @@ test('radioactive cloud keeps its looping body through damage pulses and fades i
   assert.equal(fade.opacityStart, 15, 'transparency starts its own fade');
   assert.equal(fade.end, 18);
 });
+
+test('native salvage chances cover light, heavy and gatherer units with exact ore bounds', () => {
+  for (const [id, outcomes, drops] of [[0,3,1],[2,3,1],[3,3,1],[4,3,1],[5,3,1],
+    [25,3,1],[26,3,1],[27,3,1],[28,3,1],[1,4,3],[6,4,3],[7,4,3],[29,4,3],[30,4,3],[31,4,3]]) {
+    for (let roll=0; roll<outcomes; roll++) {
+      const s=game(), unit=s.add(id,0,10,10), calls=[];
+      s.random = n => { calls.push(n); return calls.length === 1 ? roll : n-1; };
+      s.applyDamage(unit,100000,1);
+      const scrap=s.entities.find(e=>e.type===256);
+      assert.equal(!!scrap,roll<drops, `type ${id}, roll ${roll}`);
+      assert.equal(calls[0],outcomes);
+      if (!scrap) continue;
+      let ore=19999;
+      while(Math.floor(ore/40)>s.type(unit).cost) ore>>=1;
+      assert.equal(scrap.resource,ore);
+      assert.equal(scrap.hp,Math.floor(ore/200));
+      assert.equal(scrap.owner,8);assert.equal(scrap.scrapVariant,3);
+      assert.equal(s.blocked(10,10),true);
+    }
+  }
+});
+
+test('salvage excludes aircraft, buildings, holograms, removed units, mine kills and occupied cells', () => {
+  for (const [type, extra, source, blocked, disabled] of [
+    [8,{},null,false,false],[12,{},null,false,false],[50,{},null,false,false],
+    [6,{hologram:true},null,false,false],[6,{sold:true},null,false,false],
+    [6,{carriedBy:99},null,false,false],[6,{},79,false,false],
+    [6,{},null,true,false],[6,{},null,false,true],[1,{infiltratorId:99},null,false,false],
+  ]) {
+    const s=game(), e=s.add(type,0,10,10); Object.assign(e,extra);
+    s.random=()=>0;s.players[0].noScraps=disabled;
+    if(blocked)s.add(6,0,10,10);
+    s.applyDamage(e,100000,1,null,source);
+    assert.equal(s.entities.some(e=>e.type===256),false);
+  }
+});
+
+test('salvage ore survives save/load and damage removes ore in proportion to HP', () => {
+  const s=game(), unit=s.add(7,0,10,10);s.random=()=>0;
+  s.applyDamage(unit,100000,1);
+  const scrap=s.entities.find(e=>e.type===256), before=scrap.resource;
+  s.applyDamage(scrap,3);
+  assert.equal(scrap.resource,before-600);
+  const copy=game();copy.load(s.save());
+  assert.equal(copy.entity(scrap.id).resource,scrap.resource);
+  assert.equal(copy.entity(scrap.id).scrapVariant,0);
+  const g=s.add(1,0,11,10,{dir:8});
+  s.issue([g.id],'gather',scrap);
+  ticksUntil(s,()=>g.cargo>0);
+  assert.ok(scrap.resource<before-600);
+});
+
+
+test('map salvage loads exact ore and its appearance independently of stored HP', () => {
+  const raw = Array(13).fill(0);
+  raw[0] = 40;
+  raw[4] = 19999 & 255; raw[5] = 19999 >> 8; raw[8] = 7;
+  const s = game([{ type: 256, owner: 8, x: 10, y: 10, raw }]);
+  const scrap = s.entities[0];
+  assert.equal(scrap.resource, 19999);
+  assert.equal(scrap.hp, 40);
+  assert.equal(scrap.scrapVariant, 3);
+  assert.equal(scrap.oreType, 2);
+});

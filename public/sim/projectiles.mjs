@@ -106,7 +106,11 @@ export const projectiles = {
     if (victim && by !== null && by !== target.owner)
       victim.attackedAt = { x: target.x, y: target.y, tick: this.tickCount };
     const armor = NO_ARMOR.has(sourceType) ? 0 : this.armorOf(target);
-    target.hp -= this.shieldAbsorb(target, Math.max(1, attack - armor));
+    const damage = this.shieldAbsorb(target, Math.max(1, attack - armor));
+    target.hp -= damage;
+    // 0x415270: damaging scraps destroys the corresponding ore, too.
+    if (target.type === 256)
+      target.resource = Math.max(0, target.resource - damage * this.type(target).scrapPerHp);
     // 0x415270: a victim able to hit back and not walking calls for help.
     const source = sourceId !== null && this.entity(sourceId);
     if (target.hp > 0 && source && !target.path?.length && this.canAttack(target, source)) {
@@ -116,7 +120,7 @@ export const projectiles = {
     if (target.hp > 0) return this.checkRetreat(target);
     // Native statistics (0x421bd0) feed the scientist's research priorities.
     target.killedBy = by;
-    this.onDeath(target);
+    this.onDeath(target, sourceType);
     for (const effect of this.deathEffects(target)) this.spawnEffect(effect, target.x, target.y);
     if (target.owner === this.player) this.notify(`${this.type(target).name} lost.`);
     this.refreshObstacles();

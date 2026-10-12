@@ -80,7 +80,8 @@ function composeParts(unit, graphics, bank, span, { building = false, indices = 
   unit.graphics.forEach((g, slot) => {
     if (!g.width || !g.height || !g.sprite || !graphics.sprites[g.sprite]) return;
     const shadow = slot === 5,
-      count = Math.min(MAX_SPRITES, span(g.sprite));
+      // Scraps interleave four size parts in each of four appearance variants (0x4d8590).
+      count = unit.id === 256 ? 13 : Math.min(MAX_SPRITES, span(g.sprite));
     // Shadows take their facing from part 0 or the shadow-source part (0x4d8cb0, at draw time).
     const directional = !!(g.flags & 1);
     let cw = 1,
