@@ -5,6 +5,8 @@ import { BUILDINGS, FACTORIES, BUILD_LIST, DEPOTS, EXTRACTORS, PROCESSORS, MINE,
 // Docking facings: backwards onto extractors (0x55eaf4) and depots (0x55eb08) by
 // (x < target)·2 + (y < target); front towards scraps by column·4 + row (0x55eaf8).
 const DOCK = [6, 2, 10, 14],
+  // Builders face the site by quadrant (x ≤ site)·2 + (y ≤ site) (0x55eab4).
+  BUILD_FACING = [14, 10, 2, 6],
   SCRAP_DOCK = [14, 12, 10, 0, 0, 0, 8, 0, 2, 4, 6];
 
 export const economy = {
@@ -49,11 +51,16 @@ export const economy = {
     const { type, x, y } = builder.order,
       t = this.types.get(type),
       robot = builder.type === 25;
-    if (distance(builder, { x, y }) >= (t.footprint || 1) / 2 + 2) {
+    // 0x418210: the builder walks onto the site's nearest work cell (footprint 2–4) first.
+    const at = this.serve(builder, type, x, y, [2, 3, 4]);
+    if (at === false) return;
+    if (at === null && distance(builder, { x, y }) >= (t.footprint || 1) / 2 + 2) {
       if (!builder.path.length) this.pathTo(builder, { x, y });
       return;
     }
-    if (!this.canPlace(type, x, y, builder.owner)) {
+    // A unit standing on the footprint's solid cells blocks the site (message 5).
+    const solid = this.cells(type, x, y, true).map(c => c.y * this.map.width + c.x);
+    if (!this.canPlace(type, x, y, builder.owner) || solid.some(i => this.unitCells?.has(i))) {
       builder.order = null;
       if (builder.owner === this.player) this.notify('Construction site is blocked.');
       return;
@@ -63,6 +70,8 @@ export const economy = {
       if (builder.owner === this.player) this.notify('Not enough credits.');
       return;
     }
+    // 0x4e3060 / 0x4e2730 turn to the site (0x55eab4) before anything is paid.
+    if (!this.dock(builder, BUILD_FACING[(x >= builder.x) * 2 + (y >= builder.y)])) return;
     const mine = EXTRACTORS.has(type) || PROCESSORS.has(type) ? this.mineAt({ x, y }) : null;
     p.credits -= t.cost;
     const building = this.add(type, builder.owner, mine?.x ?? x, mine?.y ?? y, {
@@ -81,18 +90,6 @@ export const economy = {
       builder.path = [];
     }
     this.refreshObstacles();
-    this.clearFootprint(building);
-  },
-  // Ground units caught inside a new building's footprint step to the nearest free cell.
-  clearFootprint(building) {
-    const inside = new Set(this.cells(building.type, building.x, building.y, true).map(c => `${c.x},${c.y}`));
-    for (const u of this.entities) {
-      if (u.hp <= 0 || BUILDINGS.has(u.type) || this.airborne(u) || u.owner === 8) continue;
-      if (!inside.has(`${Math.round(u.x)},${Math.round(u.y)}`)) continue;
-      const cell = this.freeCellNear(u.x, u.y);
-      if (!cell) continue;
-      Object.assign(u, { x: cell.x, y: cell.y, path: [], seg: 0, from: null, next: null });
-    }
   },
   // ponytail: linear scan; spawns are rare.
   groundUnitAt(x, y) {
@@ -125,6 +122,7 @@ export const economy = {
   // Builder stays on site (human) or unattended (robot; selfBuild). Already paid upfront.
   // Every Builder on site runs 0x4e38c0 for itself, so helpers multiply the speed.
   construct(e, t, p) {
+    // A builder works once it stands on a work cell (footprint 2–4, 0x418670).
     const builders = e.selfBuild
       ? []
       : this.entities.filter(
@@ -133,13 +131,13 @@ export const economy = {
             b.owner === e.owner &&
             b.order?.kind === 'build' &&
             b.order.targetId === e.id &&
-            distance(b, e) < (t.footprint || 1) / 2 + 2,
+            this.serve(b, e.type, e.x, e.y, [2, 3, 4]),
         );
     let steps = e.selfBuild ? 1 : 0;
     for (const builder of builders) {
       // 0x4e3060: the Builder first turns to 0x55eab4[q], then works with the crane 0x55eab8[q].
       const q = (e.x >= builder.x ? 2 : 0) + (e.y >= builder.y ? 1 : 0);
-      if (!this.dock(builder, [14, 10, 2, 6][q])) continue;
+      if (!this.dock(builder, BUILD_FACING[q])) continue;
       builder.craneAnim = [3, 2, 3, 2][q];
       builder.workTick = this.tickCount;
       steps++;
@@ -236,7 +234,10 @@ export const economy = {
       e.order = null;
       return;
     }
-    if (distance(e, target) >= (this.type(target).footprint || 1) / 2 + 2) {
+    // 0x418a20: repairs from a work cell (footprint 2–4); units have none, so near will do.
+    const at = this.serve(e, target.type, target.x, target.y, [2, 3, 4]);
+    if (at === false) return;
+    if (at === null && distance(e, target) >= (this.type(target).footprint || 1) / 2 + 2) {
       if (!e.path.length) this.pathTo(e, target);
       return;
     }
@@ -287,11 +288,9 @@ export const economy = {
         n => n.owner === e.owner && n.progress >= 1 && DEPOTS.has(n.type),
       );
       if (!depot) return;
-      if (!order.unloading) {
-        order.unloading = true;
-        this.pathTo(e, depot);
-      }
-      if (distance(e, depot) < (this.type(depot).footprint || 1) / 2 + 2) {
+      order.unloading = true;
+      // 0x4195f0: unload from the depot's nearest work cell with footprint value 3.
+      if (this.serve(e, depot.type, depot.x, depot.y, [3])) {
         if (!this.dockAt(e, depot)) return;
         const moved = Math.min(e.cargo, t.unloadRate, this.type(depot).oreCapacity - depot.stock);
         e.cargo -= moved;
@@ -299,16 +298,14 @@ export const economy = {
         if (e.cargo <= 0) {
           e.cargo = 0;
           order.unloading = false;
-          if (source) this.pathTo(e, source);
-          else e.order = null;
+          if (!source) e.order = null;
         }
-      } else if (!e.path.length) this.pathTo(e, depot);
+      }
       return;
     }
-    if (distance(e, source) >= (this.type(source).footprint || 1) / 2 + 2) {
-      if (!e.path.length) this.pathTo(e, source);
-      return;
-    }
+    // 0x4190c0: load standing on a work cell with footprint value 3: beside scraps (N, E, S, W)
+    // or on an extractor's corner output.
+    if (!this.serve(e, source.type, source.x, source.y, [3])) return;
     if (source.type === SCRAPS) {
       // Facing 0x55eaf8 points the front at the scraps; the lights (animation 2) run while
       // it takes the scraps' ore rate per slow tick (0x4e6470 / 0x4ed6f0).

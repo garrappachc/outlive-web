@@ -107,8 +107,18 @@ export const specials = {
           hit.add(o);
           this.applyDamage(o, v, null);
           if ((dx || dy) && o.fire !== 5) this.flame(o);
+          this.fleeFire(o);
         }
       }
+  },
+  // 0x4171d0: an idle unit caught by the fire runs off (order 0x54); an attacking one only when
+  // it can still hit its target from the flee cell.
+  fleeFire(u) {
+    if (u.hp <= 0 || BUILDINGS.has(u.type) || u.owner === 8 || (u.order && u.order.kind !== 'attack')) return;
+    const cell = this.fleeCell(u),
+      target = u.order && this.entity(u.order.targetId);
+    if (u.order && !(target && cell && this.inRange({ ...u, ...cell }, target, this.attackRange(u)))) return;
+    this.flee(u, cell);
   },
   // Smoke drift (0x417b40, every tick): calm air lifts it, wind carries it.
   driftSmoke() {

@@ -288,6 +288,7 @@ function duel(attacker, target) {
     { type: target, owner: 1, x: 12, y: 10 },
   ];
   const s = new Simulation(map, types, { ai: false, fog: true, rangeMask });
+  for (const e of s.entities) e.alt = 0; // already airborne
   s.issue([s.entities[1].id], 'move', { x: 12, y: 10 }, 1);
   return s;
 }
@@ -1134,4 +1135,62 @@ test('a damaged tree burns, spreads fire downwind and becomes a dead tree', () =
   assert.equal(a.fire, 8);
   assert.ok(east.hp < type(225).hp, 'the eastern neighbour caught the wind-blown fire');
   assert.equal(west.hp, type(226).hp, 'nothing spreads upwind');
+});
+test('occupied goals move to the nearest free ring cell (0x4c9380); group moves keep their offsets', () => {
+  const s = game(),
+    hq = s.entities[1],
+    tank = s.add(6, 0, 10, 3);
+  s.refreshUnitCells();
+  assert.deepEqual(
+    s.approach(tank, { x: 3, y: 3 }),
+    { x: 5, y: 2 },
+    'least |dx|+|dy|, then nearest, then first clockwise',
+  );
+  assert.equal(s.blocked(0, 10), true, 'the map edge is occupied (0x440b60)');
+  const a = s.add(6, 0, 10, 10),
+    b = s.add(6, 0, 12, 10),
+    c = s.add(6, 0, 11, 12);
+  s.issue([a.id, b.id, c.id], 'move', { x: 20, y: 20 });
+  assert.deepEqual(
+    [a, b, c].map(e => [e.order.x, e.order.y]),
+    [
+      [19, 19],
+      [21, 19],
+      [20, 21],
+    ],
+  );
+  assert.ok(hq && tank);
+});
+test('gatherers load beside scraps, builders build from a footprint work cell', () => {
+  const s = game(),
+    g = s.add(1, 0, 9, 4),
+    scraps = s.add(256, 8, 12, 6);
+  s.refreshObstacles();
+  assert.equal(s.blocked(12, 6), true, 'scraps hold their cell');
+  s.issue([g.id], 'gather', scraps);
+  for (let i = 0; i < 600 && !g.cargo; i++) s.tick();
+  assert.ok(g.cargo > 0);
+  assert.equal(Math.abs(g.x - 12) + Math.abs(g.y - 6), 1, 'on an orthogonal neighbour (value 3)');
+  const builder = s.entities[0];
+  s.build(builder.id, 22, 8, 9);
+  const b = site(s, builder),
+    mask = type(22).footprintMask,
+    v = mask[(builder.x - b.x + 3) * 8 + builder.y - b.y + 4];
+  assert.ok(v >= 2 && v <= 4, `builder on work cell (value ${v})`);
+});
+test('units flee a burning tree and walk back; aircraft rise 2 px per tick after creation', () => {
+  const map = fixture();
+  map.objects.push({ type: 224, owner: 8, x: 15, y: 15 });
+  const s = new Simulation(map, types, { ai: false, rangeMask }),
+    tree = s.entities.find(e => e.type === 224),
+    tank = s.add(6, 0, 15, 16);
+  s.wind = { dir: 0, speed: 0, dirTarget: 0, speedTarget: 0, dirWait: 1e9, speedWait: 1e9 };
+  tree.hp = type(224).fire.burnAt - 1;
+  for (let i = 0; i < 60 && tank.order?.kind !== 'flee'; i++) s.tick();
+  assert.equal(tank.order?.kind, 'flee');
+  assert.deepEqual(tank.order.resume, { kind: 'move', x: 15, y: 16 });
+  const fighter = s.add(10, 0, 5, 20);
+  assert.equal(fighter.alt, 48);
+  ticks(s, 10);
+  assert.equal(fighter.alt, 28);
 });

@@ -2,6 +2,7 @@
 // Rules recovered from Outlive.exe are documented in docs/MECHANICS.md; each concern
 // lives in ./sim/*.mjs and is mixed into the Simulation prototype below.
 import {
+  AIR,
   BUILDINGS,
   BUILD_LIST,
   GATHERERS,
@@ -138,6 +139,8 @@ export class Simulation {
       ...extra,
     };
     if (type === SCRAPS) e.resource = e.hp * (t.scrapPerHp || 200);
+    // Native 0x4d1870 creates aircraft on the ground (+0x3f = 48 px, the Vampire 24) to rise.
+    if (AIR.has(type) && extra.alt === undefined) e.alt = type === 11 ? 24 : 48;
     // Units start with a random facing (native 0x4d1870 uses its RNG; a hash of the id here).
     if (!BUILDINGS.has(type) && t.graphics?.[0]?.flags & 1 && extra.dir === undefined) {
       e.dir = (e.id * 7 + 3) % 16;
@@ -176,9 +179,13 @@ export class Simulation {
     if (this.pings.length > 32) this.pings.shift();
   }
   issue(ids, kind, target, owner = this.player) {
-    const selected = ids.map(id => this.entity(id)).filter(e => e && e.owner === owner);
+    const selected = ids.map(id => this.entity(id)).filter(e => e && e.owner === owner),
+      xs = selected.map(e => Math.round(e.x)),
+      ys = selected.map(e => Math.round(e.y)),
+      mid = v => Math.min(...v) + ((Math.max(...v) - Math.min(...v)) >> 1),
+      box = selected.length && { x: mid(xs), y: mid(ys) };
     let accepted = 0;
-    selected.forEach((e, index) => {
+    selected.forEach(e => {
       if (e.order?.kind === 'sell') this.cancelSale(e);
       if (kind === 'attack' && (!this.canAttack(e, target) || !this.canSee(owner, target))) return;
       if (kind === 'repair' && target?.progress < 1) {
@@ -206,12 +213,13 @@ export class Simulation {
         y: target?.y ?? e.y,
         origin: { x: e.x, y: e.y },
       };
-      const dest = { x: e.order.x, y: e.order.y };
-      if (selected.length > 1 && !target?.id) {
-        dest.x += (index % 3) - 1;
-        dest.y += Math.floor(index / 3);
+      // A group move (0x4ce680 command 5) keeps each unit's offset from the centre of the
+      // selection's bounding box, clamped inside the map edge; other orders share the goal.
+      if (kind === 'move' && !target?.id && box) {
+        e.order.x = clamp(Math.round(e.x) - box.x + Math.round(e.order.x), 1, this.map.width - 2);
+        e.order.y = clamp(Math.round(e.y) - box.y + Math.round(e.order.y), 1, this.map.height - 2);
       }
-      if (!BUILDINGS.has(e.type)) this.pathTo(e, dest);
+      if (!BUILDINGS.has(e.type)) this.pathTo(e, e.order);
     });
     if (kind === 'attack' && !accepted && owner === this.player)
       this.notify('No selected unit can attack that target.');
@@ -290,6 +298,11 @@ export class Simulation {
       if (e.hp <= 0 || e.owner === 8 || e.carriedBy) continue;
       e.cooldowns = e.cooldowns.map(c => Math.max(0, c - 1));
       this.turn(e);
+      // Aircraft take off first (state 0x27): +0x3f lowers their parts, 2 px per tick.
+      if (e.alt > 0) {
+        e.alt = Math.max(0, e.alt - 2);
+        continue;
+      }
       if (e.progress < 1 || this.locked(e)) continue;
       const t = this.type(e),
         order = e.order,
@@ -310,8 +323,7 @@ export class Simulation {
       if (enemy) {
         if (this.inRange(e, enemy, this.attackRange(e))) {
           e.path = [];
-          e.seg = 0;
-          e.from = null;
+          if (e.next) this.travel(e); // a started step is finished
           for (const weapon of this.weapons(e, enemy)) {
             if (enemy.hp <= 0) break;
             this.shoot(e, enemy, weapon);
@@ -328,6 +340,11 @@ export class Simulation {
         this.pathTo(e, end);
       }
       if (order && ['move', 'attackMove'].includes(order.kind) && !e.path.length) e.order = null;
+      // After fleeing (order 0x54) the queued order resumes (0x4df110).
+      if (order?.kind === 'flee' && !e.path.length) {
+        e.order = order.resume;
+        if (e.order.kind === 'move') this.pathTo(e, e.order);
+      }
       if (order?.kind === 'attack' && !target) {
         e.order = null;
         e.path = [];

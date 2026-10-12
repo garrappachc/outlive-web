@@ -2,12 +2,9 @@
 
 Source: the unwrapped gameplay executable `~/Outlive.exe` (SHA-256 `facef605…e984`), analysed with Ghidra 12.1.4 — the engine REA drives — in one headless pass (`tools/ghidra/ExportDecomp.java`, ~2,700 functions). Addresses are virtual addresses in that binary. "Payload" offsets are INFOTIPO record offsets *without* the 4-byte ID; `public/assets/units.json` field names are given where exported. Implemented in `public/simulation.mjs` unless marked open.
 
-Reproduce:
-
-```sh
-analyzeHeadless <dir> proj -import ~/Outlive.exe -scriptPath tools/ghidra -postScript ExportDecomp.java <dir>/outlive.c
-python3 tools/ghidra/callers.py <dir>/outlive.c 4e0900   # which tick rate runs a function
-```
+Rebuild the annotated project and export with `tools/ghidra/rebuild.sh ~/Outlive.exe`.
+See [the Ghidra tooling README](../tools/ghidra/README.md) for setup, output paths,
+annotation evidence, and inspection commands. Generated game content stays outside git.
 
 ## Entity record
 
@@ -47,8 +44,13 @@ Entities are 0xd7-byte records in the array at `DAT_00597a24`.
 - Modifiers (0x4c7930): Gatherer/Marauder −1 while loaded; Explorer nitro + payload 0x265; research bonuses for several types.
 - Terrain (map tile word): 0x1000 water/chasm and 0x2000 cliffs/rocks block ground units (tests `high byte & 0x30` at 0x4c99d0 and in placement 0x436740); 0x8000 is high ground. Ground fire from low ground at a ground target on high ground loses 25% (0x4da650).
 - Pathing (0x4c8fa0): each unit follows a waypoint list (pool at +0x80b00, heads at +0x88b00). `0x4c99d0` walks the straight Bresenham line to the next waypoint when every cell is clear; otherwise `0x4c9c70` searches, limited by a shared per-tick node budget (0x800; units over budget wait). Our search is an 8-neighbour A*; the budget is not modelled.
-- Steering (0x4c7930): the unit turns until its facing equals 2 × the cell direction (direction tables 0x55be50/0x55be30: 0 north, clockwise), reserves the next cell (0x4cbe70) and only then moves. Units wait behind a unit in the way and here repath around it after 15 ticks.
-- Open: exact sub-cell curves (we interpolate linearly), formations.
+- Steering (0x4c7930): the unit turns until its facing equals 2 × the cell direction (direction tables 0x55be50/0x55be30: 0 north, clockwise), reserves the next cell (0x4cbe70) and only then moves.
+- Occupancy (cell word): 0x4000000 ground, 0x8000000 air. A unit holds the cell it is entering from the start of the step (0x4cbe70 clears the old one), while the occupant id moves only when the step ends (0x4cbf60); a unit waits while its next cell's occupant is still leaving it (0x4c7930 state 2). 0x440b60 marks the map's outer ring occupied for both layers.
+- Re-planning: 0x4c8fa0 runs at every cell. The goal (+0x4e/+0x4f) is re-adjusted by 0x4c9380: when it is occupied (unit, building, water/cliff, edge), it becomes the free cell of the smallest ring around it with the least |dx|+|dy|, ties to the cell nearest the unit (Manhattan) and then the first in the clockwise walk from (−r,−r); the unit's own cell counts as free, so a unit next to an occupied goal stops there. Only the first step checks other units (the straight line's first cell, the search's first ring); farther cells use the static map. A goal the search cannot reach is replaced by the reached cell nearest it (0x4cb630).
+- Group move (0x4ce680, command 5): each unit's goal is its cell minus the centre of the selection's bounding box (`min + (max − min) >> 1`) plus the clicked cell, clamped to 1…size−2. Other commands give every unit the same goal.
+- Aircraft are created on the ground (0x4d1870: +0x3f = 48 px, Vampire 24) in state 0x27, which lowers +0x3f by 2 per tick before they can act. Parts add +0x3f to their y (0x4d8810), shadows do not; there is no hover bob.
+- Fire (0x4171d0): units on a burning tree's damage cells whose order is idle (1, 6, 0x11), or attack (3) when the target stays in range from the flee cell, get order 0x54. It runs to a cell from 0x4cb170 (a flood fill from the unit, diagonals first, other units counted on the first ring only, stopping at 50 cells, one picked at random); 0x4df110 queues the interrupted order, so an idle unit walks back.
+- Open: exact sub-cell curves (we interpolate linearly).
 
 ## Ranges and sight
 
@@ -103,8 +105,15 @@ count with ids at +22; +42 icon; +44 effect value; +48 category (0 building, 1 u
 +54; +74 default state (bit 0 available, bit 1 researched).
 
 - Per player and research (0x4b05 + (player·256 + id)·6): bit 0 available, bit 1 researched,
-  bit 4 researchable now (0x5071b0: available, not researched, all prerequisites researched).
+  bit 2 (mask 4) researchable now (0x5071b0: available, not researched, all prerequisites researched).
   New games take the bits from the map's player record or the record defaults (0x506040).
+- In-memory records start at the research object's offset 0, with a 0x4b-byte stride
+  (0x505ee0); +0x12 is prerequisite count and +0x2c is value. Player status starts at
+  +0x4b00 with six-byte records: 16.16 progress, percent, then flags at +5 (0x507a30).
+- Open parity detail found while annotating 0x5071b0: an unavailable prerequisite does
+  not block native researchability. The browser currently requires every listed
+  prerequisite to be researched (`public/sim/research.mjs`); this exception remains
+  to be implemented and tested for maps that disable prerequisite research.
 - Table 0x5604c4 gives the research that unlocks each type. Every command button is gated by
   RESEARCH_BUTTON (`u32 count`, then 16-byte records of up to four research ids per HOT button
   index): disabled until all are researched (0x506150), hidden when one is unavailable in the game
@@ -340,7 +349,9 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
 - Production 0x4e0900 (5 Hz): progress += maxHP · efficiency / buildTicks; done after `productionTicks` slow ticks at full efficiency. Units are paid when queued (UI path 0x484320). Finished units appear at the factory's exit cell, payload 0x358/0x35a (`spawnX/Y`), or the nearest free cell around it.
 - Repair 0x4e20d0: same HP rate as construction, cost ∝ HP restored.
 - Building efficiency (0x500260): `power ratio`, floored at 64/256 and capped by HP quarter `[64,192,192,256,256]` (table 0x55f070).
-- Footprint: payload 700 is a 6×8 mask (`footprintMask`); mask cell (c,r) covers map cell (x+c−3, y+r−4) (0x4d3ec0). Only value 1 blocks (0x4cbc60); 2–4 are walkable work cells (0x417eb0), e.g. the four corner outputs (3) of Ore Extractors, Mining Facilities and Refineries, where gatherers dock.
+- Footprint: payload 700 is a 6×8 mask (`footprintMask`); mask cell (c,r) covers map cell (x+c−3, y+r−4) (0x4d3ec0). Only value 1 blocks (0x4cbc60); 2–4 are walkable work cells (0x417eb0), e.g. the four corner outputs (3) of Ore Extractors, Mining Facilities and Refineries, where gatherers dock. Scraps block their own cell (1) and are loaded from the four cells beside it (3).
+- Work cells (0x4190c0 gather, 0x4195f0 unload: value 3; 0x418210 build site, 0x418670 help build, 0x418a20 repair: values 2–4): the unit heads for the matching cell nearest to it (Manhattan, row-major scan, first wins), a free one if any, otherwise an occupied one, and has arrived once it stands on one. The HQ unloads at (−1,−2), (−1,2) and (1,−2).
+- Build site (0x418210): once the builder is on a work cell, a unit on any value-1 cell blocks the site (message, order dropped). 0x4e3060 / 0x4e2730 then turn the builder to `0x55eab4[(x ≤ site.x)·2 + (y ≤ site.y)]` before paying.
 
 ## Tree fires
 
@@ -379,7 +390,8 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
 
 - Sprite origin = `cell × (48, 24) + payload (0x15c, 0x15e)` (`drawX`, `drawY`; 0x4d3ce0). Verified against the running original on Duel.
 - Graphics part flag 0x400 = always drawn; parts without it are conditional (Heavy Tank slot 1 = Invulnerability glow).
-- Graphics slot 5 is the ground shadow; aircraft draw it 51–52 px lower.
+- Graphics slot 5 is the ground shadow; aircraft draw it 51–52 px lower. 0x4d8cb0: with payload 0x162 (entity +0x40) = 255 the shadow sprite is slot 5's base + part 0's facing (mirrored past south), no animation; otherwise it is slot 5's base + the animation frame of that part, + its facing only when that part is directional, and only while that part is visible (aircraft, Morpher, Electro, Chaos and the Wind Power Plant rotor use part 0).
+- Draw lists (0x5241d0): effects and projectiles first go into list payload 0x168 (0 under everything, 1, 4, 9 on top); then the visible cells are walked row by row, left to right. An air unit's cell (0x2000000 anchor) adds its shadow to list 3, its ellipse to 7, bars and parts to 8; a ground object's cell (0x1000000 anchor: a moving unit's anchor stays on the cell it leaves until the step ends) adds its ellipse to 1 and bars, building grid, shadow and parts to 2 (mines to 0). The lists are drawn 0 → 9.
 - Building grids (0x4fd570): while under construction the stage is `table 0x55f000[percent]` (0–24% → 0 … 88–99% → 6). Once complete it is `[9,8,8,7,7][HP·4/max]` (table 0x55f068), so **stage 7 is the intact building**. Grids 10–19 are the matching shadows.
 - Grids are drawn at `cell × (48,24) − (144, 96)`, so grid cell (3,4) is the object's own cell. Animated overlays (slots 0–4, shadow slot 5) are drawn at `cell × (48,24) + draw offset + record (x,y)`; frame counts are the sprite runs up to the next referenced sprite.
 - Animation (0x4d8810 draw, 0x4d8390 advance): each graphics part has a state word with a 3-bit animation id and a frame index. Part sprite = record base + `animFrames[animStart[id] + frame]` (+ facing 0–8 when flag bit 0; 9–15 mirrored). Tables: payload 0x54 (`animStart`) and 0x5c (`animFrames`); entries 0xfe loop, 0xff stop, 0xfd hold, 0xfc hide. One entry per tick for units (5 Hz for building parts).
@@ -414,7 +426,7 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
 - Turning (0x4d8290, every tick): each part steps its facing one sixteenth the shorter way every `max(1, (graphics flags & 0x3e0) >> 5)` ticks (0x4d9830; Explorer on nitro `(flags & 0x3c0) >> 6`). The Tank hull turns every 2 ticks, most bodies and turrets every tick. Turrets (part 1) aim at the target independently. Units spawn with a random facing (native RNG; an id hash here).
 - Part visibility (0x4d1870): part 0 of every mobile unit; part 1 only for Rocket Launcher, Flamethrower, Tank, Chopper (rotor, anim 1 from creation), Tempest and types 11/30. The Heavy Tank's part 1 is its invulnerability glow and the Builder's is its crane. Building parts show once complete.
 - Selection-panel miniatures are the SIMBOLO type icons drawn with the unit's SUBPALETA team bank.
-- Unit sprites are `base + frame × 9 + facing` (9 facings, mirrored for 9–15); the shadow slot reuses the body sprite (and so turns with it) when it shares the base.
+- Unit sprites are `base + frame × 9 + facing` (9 facings, mirrored for 9–15).
 
 ## Original interface (HUD)
 
