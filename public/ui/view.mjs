@@ -681,7 +681,6 @@ export function hudState() {
     sim: game.sim,
     selected: game.selected,
     menu: game.hudMenu,
-    scroll: game.hudScroll ?? 0,
     options: game.hudOptions,
     mode: game.hudMode,
     color: p.color,

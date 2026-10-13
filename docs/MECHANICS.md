@@ -153,9 +153,25 @@ count with ids at +22; +42 icon; +44 effect value; +48 category (0 building, 1 u
   index): disabled until all are researched (0x506150), hidden when one is unavailable in the game
   (0x5061a0). E.g. 33 Land Mine (28), 49 Time Bomb (31), 50/51 Nitro (30), 64 ICBM (26), 65
   Abominable (25), 156 Freeze Device (107).
-- Only the Research Lab and Tech Center open research pages (panel modes 8–14, 0x50ae90; the
-  pages list the buildings and units, then that type's research), so all research, building
-  upgrades and intelligence included, runs at the faction's laboratory.
+- Only the Research Lab and Tech Center open research pages (panel modes 8–14, 0x50ae90), so all
+  research, building upgrades and intelligence included, runs at the faction's laboratory. Page 8:
+  four category buttons (HOT 432–435, robots 436–439 → pages 9–12) and All Researches (440 → page
+  14). A category page shows a button per type whose unlocking research is available; it opens
+  that type's list (page 13: every available record listing the type, researched ones too, by
+  id; 0x5070b0). Page 14 lists every available, unresearched record. Right-click returns from
+  page 13 to its category, from the others to page 8 (0x456a10). Research HOTs 432–490 use the
+  active icon ramp, and their tooltip adds STRING 535, once no available unresearched record
+  lists one of their types (table 0x560588, 0x50ad70 → 0x4b1a80).
+- Lists (0x509e20, wide frame 0x4b3210): five rows (HOT 319–323), headers STRING 215–217, a
+  bullet, the name — with " (N)" unresearched prerequisites when it cannot start — the cost and
+  time still needed by it and its available unresearched direct prerequisites ("%d %03d"; time
+  "%02d:%02d" / "%d:%02d:%02d" in 5 Hz ticks, STRING 218 "Stopped" at 0% budget or no rate;
+  0x507320 / 0x509b60), the hovered row highlighted (tiles 357/358). Researched rows show the
+  name and STRING 557 in the active ramp (robots: hover ramp). Longer lists add the arrows
+  (HOT 324/325, repeating every 16/120 s) and the thumb track (326; thumb tile 356 proportional,
+  dragging scrolls to the pointer's share; 0x507690 / 0x5077c0 / 0x5078e0). A research
+  completing rebuilds the open list at the top. An idle lab with nothing left says STRING
+  355/356.
 - Laboratory tick 0x4ef6c0 (5 Hz): progress (16.16 credits, kept per player and research) grows by
   `cost · efficiency · percent / 100 / time`, whole credits are charged as they accrue, and the
   lab stalls while the player cannot pay. Percent is the player's research investment (+0xdcfe,

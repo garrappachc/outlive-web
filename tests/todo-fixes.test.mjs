@@ -5,7 +5,14 @@ import { Simulation, FACTORIES } from '../public/simulation.mjs';
 import { parseUnitMetadata, parseResearch } from '../tools/metadata.mjs';
 import { contextCommand, attackClickTarget } from '../public/ui/context-command.mjs';
 import { hitsEntity, hitTestWorld } from '../public/ui/hit-test.mjs';
-import { statSlots, researchNoticeText } from '../public/hud.mjs';
+import {
+  statSlots,
+  researchNoticeText,
+  researchList,
+  researchRow,
+  researchDone,
+  thumbAt,
+} from '../public/hud.mjs';
 import { researchScore } from '../public/sim/research-choice.mjs';
 
 const raw = name => fs.readFileSync(new URL(`../public/assets/raw/${name}.bin`, import.meta.url)),
@@ -693,4 +700,33 @@ test('gatherers keep ore types apart from extractor to depot', () => {
   s.gather(g, s.type(g), s.players[0]);
   assert.deepEqual(hq.ores, [100, 50, 0]);
   assert.equal(g.cargo, 0);
+});
+
+test('laboratory research lists follow the native pages, rows and scroll thumb', () => {
+  const s = game([{ type: 44, owner: 0, x: 10, y: 10 }]),
+    lab = s.entities.find(e => e.type === 44),
+    open = research.filter(r => r.faction === 1 && r.available && !s.researched(0, r.id));
+  // Page 14 lists everything still open; page 13 a type's records, researched ones included.
+  assert.deepEqual(researchList(s, 1, null), open.map(r => r.id).sort((a, b) => a - b));
+  const tech = researchList(s, 1, 36);
+  assert.ok(tech.some(id => s.researched(0, id)) && tech.some(id => !s.researched(0, id)));
+  // A row needing prerequisites names how many and adds their cost.
+  const r = open.find(r => r.prerequisites.some(q => !s.researched(0, q))),
+    missing = r.prerequisites.filter(q => !s.researched(0, q) && s.researchInfo.get(q).available),
+    row = researchRow(s, lab, r.id),
+    cost = [r.id, ...missing].reduce((n, q) => n + s.researchInfo.get(q).cost, 0);
+  assert.equal(row.name, `${r.name} (${missing.length})`);
+  assert.equal(row.cost.replace(' ', ''), String(cost));
+  assert.match(row.time, /^(\d+:)?\d\d:\d\d$/);
+  s.players[0].researchPercent = 0;
+  assert.equal(researchRow(s, lab, r.id).time, null, 'Stopped');
+  // A type button lights up once nothing for its type is left (HOT 467: Control Center).
+  assert.equal(researchDone(s, 467), false);
+  for (const id of tech) if (!s.researched(0, id)) s.players[0].research.push(id);
+  assert.equal(researchDone(s, 467), true);
+  assert.equal(researchDone(s, 440), false, 'All Researches never lights up');
+  // Thumb: 0 at the top, pinned to the end, proportional between (track 38, thumb 12).
+  assert.equal(thumbAt(0, 10, 38, 12), 0);
+  assert.equal(thumbAt(5, 10, 38, 12), 26);
+  assert.equal(thumbAt(2, 10, 38, 12), 10);
 });

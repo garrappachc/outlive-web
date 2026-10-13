@@ -2,6 +2,7 @@
 // HOT (hotspots), SIMBOLO (icons) and FONT layouts (tools/interface-images.mjs).
 import { maintained, ORE_DIVISOR } from './sim/rules.mjs';
 import { NO_HELP } from './sim/orders.mjs';
+import { TYPE_RESEARCH } from './sim/research.mjs';
 
 const FRAME_W = 640,
   FRAME_H = 480;
@@ -192,21 +193,105 @@ export const BUILDING_GROUPS = {
   resource: [15, 16, 17, 22, 23, 24, 39, 40, 41, 47, 48],
 };
 
-// Laboratory research menus (HOT 432–440): records grouped by their first listed type.
-const AIRCRAFT = new Set([8, 9, 10, 11, 32, 33, 34, 35]),
-  ADVANCED_VEHICLES = new Set([28, 29, 30, 34, 35]);
-function researchGroup(r) {
-  const t = r.types[0];
-  if (BUILDING_GROUPS.resource.includes(t)) return 'resource';
-  if (BUILDING_GROUPS.basic.includes(t)) return 'basic';
-  if (r.faction === 1) return ADVANCED_VEHICLES.has(t) ? 'advanced' : 'vehicles';
-  return AIRCRAFT.has(t) ? 'aircraft' : 'vehicles';
-}
-const RESEARCH_MENUS = {
-  hum: { 432: 'basic', 433: 'resource', 434: 'vehicles', 435: 'aircraft' },
-  rob: { 436: 'basic', 437: 'resource', 438: 'vehicles', 439: 'advanced' },
+// Laboratory pages (0x50ae90): page 8 opens the category pages 9–12 (HOT 432–435, robots
+// 436–439) and the All Researches list (HOT 440, page 14). A category page lists one button per
+// type whose unlocking research is in the game; each opens that type's research list (page 13).
+const RESEARCH_PAGES = {
+  hum: {
+    9: [441, 445, 446, 447, 448, 449, 450],
+    10: [442, 443, 444, 451, 452, 453],
+    11: [454, 455, 456, 457, 459, 458, 460, 461, 462],
+    12: [463, 464, 465, 466],
+  },
+  rob: {
+    9: [467, 471, 472, 473, 474, 475, 476, 479],
+    10: [468, 469, 470, 477, 478],
+    11: [480, 486, 481, 487, 482, 483, 488],
+    12: [484, 489, 485, 490],
+  },
 };
-const LIST_ROWS = 4;
+// Table 0x560588: the types behind each research HOT 432–490 (a type button's own type first).
+const RESEARCH_HOT_TYPES = [
+  [12, 13, 14, 18, 20, 19, 21], [15, 16, 17, 22, 23, 24], [0, 1, 2, 3, 5, 4, 6, 7, 50],
+  [8, 9, 10, 11], [36, 37, 38, 42, 45, 44, 46, 43], [39, 40, 41, 47, 48],
+  [25, 31, 26, 32, 27, 28, 33], [29, 34, 30, 35], [],
+  ...[12, 15, 16, 17, 13, 14, 18, 20, 19, 21, 22, 23, 24, 0, 1, 2, 3, 4, 5, 6, 7, 50, 8, 9, 10,
+    11, 36, 39, 40, 41, 37, 38, 42, 45, 44, 46, 47, 48, 43, 25, 26, 27, 28, 29, 30, 31, 32, 33,
+    34, 35].map(t => [t]),
+];
+const hotTypes = i => RESEARCH_HOT_TYPES[i - 432] ?? [];
+const typeResearch = t => (t === 50 ? 25 : TYPE_RESEARCH[t]);
+const LIST_ROWS = 5;
+const LIST_HOT = 319,
+  SCROLL_HOT = 326;
+// Research list of page 13 (one type: every available record listing it, researched ones too)
+// or page 14 (type null: everything available and not yet researched), by id (0x5070b0).
+export function researchList(sim, faction, type) {
+  return [...sim.researchInfo.values()]
+    .filter(
+      r =>
+        r.available &&
+        r.faction === faction &&
+        (type === null ? !sim.researched(sim.player, r.id) : r.types.includes(type)),
+    )
+    .sort((a, b) => a.id - b.id)
+    .map(r => r.id);
+}
+// A research HOT shows the active icon palette once nothing it covers is left (0x50ad70 →
+// 0x4b1a80): no available, unresearched record lists one of its types that is in the game.
+export function researchDone(sim, i) {
+  if (i === 440) return false;
+  const types = hotTypes(i);
+  return ![...sim.researchInfo.values()].some(
+    r =>
+      r.available &&
+      !sim.researched(sim.player, r.id) &&
+      r.types.some(t => types.includes(t) && sim.researchInfo.get(typeResearch(t))?.available),
+  );
+}
+// One list row (0x509e20 / 0x507320 / 0x509b60): the research and its available, unresearched
+// direct prerequisites; cost and time are what all of them still need. `missing` counts the
+// prerequisites; the name shows it when the research cannot start yet (status bit 4).
+export function researchRow(sim, lab, id) {
+  const r = sim.researchInfo.get(id),
+    p = sim.player,
+    open = q => !sim.researched(p, q) && sim.researchInfo.get(q)?.available,
+    ids = [...new Set([...(sim.researched(p, id) ? [] : [id]), ...r.prerequisites.filter(open)])],
+    left = q => sim.researchInfo.get(q).cost - Math.floor(sim.researchPaid(p, q)),
+    cost = ids.reduce((s, q) => s + left(q), 0),
+    percent = sim.players[p].researchPercent ?? 100,
+    // 0x5074b0: remaining credits ≪ 16 over the 16.16 rate per 5 Hz tick; −1 without a rate.
+    ticks = q => {
+      const x = sim.researchInfo.get(q),
+        rate = Math.floor(
+          (x.cost * Math.floor((percent * 256) / 100) * sim.efficiency(lab)) / x.time,
+        );
+      return rate ? Math.floor((left(q) * 65536) / rate) : 0xffffffff;
+    },
+    total = ids.reduce((s, q) => (s + ticks(q)) >>> 0, 0),
+    ready = r.prerequisites.every(
+      q => sim.researchInfo.get(q)?.available === false || sim.researched(p, q),
+    );
+  return {
+    researched: sim.researched(p, id),
+    name: ready || sim.researched(p, id) ? r.name : `${r.name} (${ids.length - 1})`,
+    cost: cost >= 1000 ? `${Math.floor(cost / 1000)} ${String(cost % 1000).padStart(3, '0')}` : `${cost}`,
+    // "%02d:%02d" minutes:seconds, "%d:%02d:%02d" from an hour; STRING 218 "Stopped".
+    time:
+      !percent || total === 0xffffffff
+        ? null
+        : (total >= 18000 ? `${Math.floor(total / 18000)}:` : '') +
+          [Math.floor((total % 18000) / 300), Math.floor((total % 300) / 5)]
+            .map(n => String(n).padStart(2, '0'))
+            .join(':'),
+  };
+}
+// Scroll thumb offset in HOT 326 (0x507690 / 0x5077c0): proportional, pinned to the ends.
+export function thumbAt(first, count, track, thumb) {
+  if (!first) return 0;
+  if (first + LIST_ROWS === count) return track - thumb;
+  return Math.floor(((track - thumb) * Math.floor((first * 100) / (count - LIST_ROWS))) / 100);
+}
 export const MODES = ['info', 'paths', 'messages', 'diplomacy'];
 
 // Selection-panel stat slots (0x4bc730 → 0x4b4370): HOT 312–317 in order, each a SIMBOLO stat
@@ -612,6 +697,8 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     budget = { open: false, y: null, at: 0 },
     menu = { page: 0, next: 0, top: null, at: 0, row: 0 },
     comm = { sim: null, queue: [], state: 0, y: 0, at: 0, shownAt: 0 },
+    // The open research list (0x5070b0): ids, first row, thumb offset, held arrow / thumb.
+    listing = { menu: null, done: -1, ids: [], first: 0, thumb: 0, held: null },
     minimized = false,
     buffer = null;
   const groupsOf = s => manifest.interfaces[`GRAPH_INT_${s.toUpperCase()}_640`].groups;
@@ -809,30 +896,8 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       }
     }
     if ([19, 44].includes(e.type) && e.progress >= 1 && sim.researchInfo) {
-      // Laboratories only (0x50ae90): research lists, Auto-Research, and on the Tech Center
+      // Laboratories only (0x50ae90): research pages, Auto-Research, and on the Tech Center
       // Self-Repair / Demolish.
-      const options = sim.researchOptions(e);
-      if (menu?.startsWith('research')) {
-        const group = menu.slice(9),
-          items = options.filter(
-            r => sim.researchable(sim.player, r.id) && (!group || researchGroup(r) === group),
-          ),
-          first = Math.min(state.scroll, Math.max(0, items.length - LIST_ROWS));
-        items.slice(first, first + LIST_ROWS).forEach((r, k) =>
-          add(hot(320 + k), { research: r.id }, null, {
-            label: `${r.name} (${r.cost})`,
-            // ponytail: the help line is one row wide, so long descriptions are cut.
-            tip: r.description.length > 72 ? `${r.description.slice(0, 69)}...` : r.description,
-          }),
-        );
-        if (first > 0) add(hot(324), { scroll: -1 }, null);
-        if (first + LIST_ROWS < items.length) add(hot(325), { scroll: 1 }, null);
-        add(hot(495), { menu: null });
-        return list;
-      }
-      // Page 8 (0x50ae90): the research menus and Auto-Research (HOT 491/492, robots 493/494);
-      // nothing but the Tech Center's own buttons once the race has nothing left to research.
-      // Page 15 while researching (0x50b750): Stop Research and Auto-Research.
       const auto = () =>
           add(hot((e.type === 44 ? 493 : 491) + (e.autoResearch ? 1 : 0)), { autoResearch: true }),
         techCenter = () => {
@@ -851,12 +916,57 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       const left = [...sim.researchInfo.values()].some(
         r => r.faction === t.faction && r.available && !sim.researched(sim.player, r.id),
       );
-      if (left) {
-        for (const [i, group] of Object.entries(RESEARCH_MENUS[side]))
-          add(hot(Number(i)), { menu: `research:${group}` });
-        add(hot(440), { menu: 'research:' });
-        auto();
+      if (!left) {
+        techCenter();
+        return list;
       }
+      // Research HOTs 432–490: the active icon palette once fully researched; the tooltip's
+      // second line then says so (STRING 535, 0x5061f0).
+      const page = (i, run) => {
+        const done = researchDone(sim, i);
+        add(hot(i), run, undefined, {
+          current: done,
+          tip: tipOf(hot(i)).split('\x02')[0] + (done ? `\x02${strings[535]}` : ''),
+        });
+      };
+      const [, at, from, type] = (menu ?? '').split(':').map(Number);
+      if (at === 13 || at === 14) {
+        // Pages 13 / 14: five rows (HOT 319–323), then the arrows and the thumb track
+        // (HOT 324–326) when the list is longer. A completed row does nothing.
+        const key = sim.players[sim.player].research?.length;
+        if (listing.menu !== menu || listing.done !== key || listing.sim !== sim) {
+          const ids = researchList(sim, t.faction, at === 13 ? type : null);
+          listing = { menu, done: key, sim, ids, first: 0, thumb: 0, held: null };
+        }
+        const { ids, first } = listing;
+        ids.slice(first, first + LIST_ROWS).forEach((id, k) => {
+          const r = sim.researchInfo.get(id);
+          add(hot(LIST_HOT + k), sim.researched(sim.player, id) ? {} : { research: id }, null, {
+            drawn: true,
+            // ponytail: the help line is one row wide, so long descriptions are cut.
+            tip: r.description.length > 72 ? `${r.description.slice(0, 69)}...` : r.description,
+          });
+        });
+        if (ids.length > LIST_ROWS) {
+          add(hot(324), { listScroll: -1 }, null, { drawn: true });
+          add(hot(325), { listScroll: 1 }, null, { drawn: true });
+          add(hot(SCROLL_HOT), { listThumb: true }, null, { drawn: true });
+        }
+        return list;
+      }
+      if (at >= 9 && at <= 12) {
+        // Pages 9–12: a button per type whose unlocking research is in the game.
+        for (const i of RESEARCH_PAGES[t.faction ? 'rob' : 'hum'][at])
+          if (sim.researchInfo.get(typeResearch(hotTypes(i)[0]))?.available)
+            page(i, { menu: `research:13:${at}:${hotTypes(i)[0]}` });
+        techCenter();
+        add(hot(495), { menu: null });
+        return list;
+      }
+      const first = t.faction ? 436 : 432;
+      for (let k = 0; k < 4; k++) page(first + k, { menu: `research:${9 + k}` });
+      page(440, { menu: 'research:14' });
+      auto();
       techCenter();
       return list;
     }
@@ -931,6 +1041,78 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     if (value) text(ctx, value, L(0xdc + 4 * k), L(0xde + 4 * k));
     hotspots.push({ h, text: tipText });
   }
+  // Research list pages 13 / 14 (0x509e20): headers "Select a Research", "Cost", "Time"; per
+  // row a bullet, the name, the cost and time still needed — the hovered row highlighted — or,
+  // once researched, the name and "Completed" in the active palette (robots: the hover one);
+  // the scroll thumb in HOT 326.
+  function drawResearchList(ctx, sim, e) {
+    text(ctx, strings[215], L(0x248), L(0x24a));
+    text(ctx, strings[216], L(0x24c), L(0x24e), 0, 'center');
+    text(ctx, strings[217], L(0x250), L(0x252), 0, 'center');
+    const { ids, first } = listing,
+      step = L(0x26c),
+      done = TINTS[side][side === 'hum' ? 2 : 1];
+    ids.slice(first, first + LIST_ROWS).forEach((id, k) => {
+      const row = researchRow(sim, e, id),
+        dy = k * step;
+      if (!row.researched && hover?.h.i === LIST_HOT + k) {
+        drawTile(ctx, L(0x278), L(0x27c), L(0x27e) + dy);
+        drawTile(ctx, L(0x278) + 1, L(0x280), L(0x282) + dy);
+      }
+      drawTile(ctx, L(0x254), L(0x258), L(0x25a) + dy);
+      text(ctx, row.name, L(0x260), L(0x262) + dy, 0, 'left', row.researched ? done : WHITE);
+      if (row.researched) {
+        text(ctx, strings[557], L(0x268), L(0x262) + dy, 0, 'right', done);
+        return;
+      }
+      text(ctx, row.cost, L(0x264), L(0x266) + dy, 0, 'right');
+      text(ctx, row.time ?? strings[218], L(0x268), L(0x26a) + dy, 0, 'right');
+    });
+    if (ids.length > LIST_ROWS) {
+      for (const i of [324, 325, SCROLL_HOT]) {
+        const h = hot(i);
+        drawTile(ctx, h.tiles[listing.held?.i === i ? 2 : hover?.h.i === i ? 1 : 0], h.x, h.y);
+      }
+      const h = hot(SCROLL_HOT);
+      drawTile(ctx, L(0x270), h.x, h.y + listing.thumb);
+    }
+  }
+  // Arrows (0x5077c0 / 0x507690) move one row; HOT 324/325 repeat every 16 ticks of the
+  // 120 Hz timer while held, firing at once on the press (0x537030 kind 2).
+  function scrollList(dir) {
+    const { ids, first } = listing,
+      next = first + dir;
+    if (ids.length <= LIST_ROWS || next < 0 || next + LIST_ROWS > ids.length) return false;
+    listing.first = next;
+    listing.thumb = thumbAt(next, ids.length, hot(SCROLL_HOT).h, L(0x276));
+    return true;
+  }
+  // Thumb track (0x5078e0, kind 4): while held, the row under the pointer's share of the track
+  // is scrolled to and the thumb centres on the pointer, kept inside the track.
+  function dragThumb(y) {
+    const h = hot(SCROLL_HOT),
+      rel = Math.max(0, Math.min(h.h - 1, Math.floor(y - h.y))),
+      thumb = L(0x276),
+      pct = Math.floor((rel * 100) / (h.h - 1)),
+      target = Math.floor(((listing.ids.length - LIST_ROWS) * pct) / 100);
+    while (listing.first !== target && scrollList(listing.first < target ? 1 : -1));
+    listing.thumb = Math.max(0, Math.min(h.h - thumb, rel - (thumb >> 1)));
+  }
+  function holdList(now) {
+    const held = listing.held;
+    if (!held || held.i === SCROLL_HOT) return;
+    if (!pointer || !within(pointer, hot(held.i))) {
+      listing.held = null;
+      return;
+    }
+    while (now >= held.at) {
+      scrollList(held.i === 324 ? -1 : 1);
+      held.at += 16 / 120;
+    }
+  }
+  function release() {
+    listing.held = null;
+  }
   function miniature(ctx, e, state) {
     const mini = load(`/assets/interface/mini-${side}-${e.type}-${state.colorOf(e)}.png`);
     if (mini.complete && mini.naturalWidth)
@@ -972,7 +1154,14 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     }
     const t = sim.type(e),
       building = state.isBuilding(e),
-      wide = /^research/.test(state.menu ?? '');
+      lab =
+        [19, 44].includes(e.type) &&
+        e.owner === sim.player &&
+        e.progress >= 1 &&
+        !e.researching &&
+        !!sim.researchInfo,
+      // The lists take the wide frame (0x4b3210) unless the lab is paralysed.
+      wide = lab && /^research:1[34]/.test(state.menu ?? '') && !sim.locked(e);
     drawFrame(ctx, wide);
     text(
       ctx,
@@ -981,7 +1170,10 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       2,
       'center',
     );
-    if (wide) return;
+    if (wide) {
+      drawResearchList(ctx, sim, e);
+      return;
+    }
     miniature(ctx, e, state);
     text(ctx, `${Math.ceil(e.hp)}/${e.maxHp}`, L(0xd4), L(0xd6), 0, 'center');
     const status =
@@ -995,6 +1187,14 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     statSlots(sim, e, building).forEach((s, k) =>
       drawSlot(ctx, k, sides[side].symbols.stats[s.icon], s.value, s.tip),
     );
+    // 0x509e20: an idle laboratory with nothing left to research says so (STRING 355 / 356).
+    const left = [...(sim.researchInfo?.values() ?? [])].some(
+      r => r.faction === t.faction && r.available && !sim.researched(sim.player, r.id),
+    );
+    if (lab && !left) {
+      text(ctx, strings[355], L(0x33c), L(0x33e), 0, 'center');
+      text(ctx, strings[356], L(0x33c), L(0x33e) + sides[side].fonts[0].line, 0, 'center');
+    }
     const own = e.owner === sim.player,
       queue = own && e.queue?.length ? e.queue : null;
     // What is being made or researched (0x4b5aa0 / 0x4b6070 → 0x4bf820): its name at CONST
@@ -1061,6 +1261,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
   function draw(ctx, state) {
     side = state.faction === 1 ? 'rob' : 'hum';
     if (!sides[side]) return;
+    holdList(performance.now() / 1000);
     const dpr = ctx.getTransform().a,
       k = Math.max(1, Math.ceil(scale * dpr)),
       bw = Math.ceil((width / scale) * k),
@@ -1630,6 +1831,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
   function move(x, y) {
     pointer = toFrame(x, y);
     hover = at(x, y);
+    if (listing.held?.i === SCROLL_HOT) dragThumb(pointer.y);
     hoverHot =
       (minimized ? [174] : [13, 14, 15, 16, 171, 172, 173, 175]).find(i =>
         within(pointer, hot(i)),
@@ -1662,6 +1864,18 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
         ],
       };
     }
+    if (b?.run.listScroll) {
+      const now = performance.now() / 1000;
+      pointer = p;
+      listing.held = { i: b.h.i, at: now };
+      holdList(now);
+      return { menuSound: true };
+    }
+    if (b?.run.listThumb) {
+      listing.held = { i: SCROLL_HOT };
+      dragThumb(p.y);
+      return { menuSound: true };
+    }
     return b && !b.disabled ? b.run : null;
   }
   function key(k) {
@@ -1679,5 +1893,5 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       ? { x: p.x - 20, y: p.y - 372 }
       : null;
   };
-  return { init, draw, resize, inside, move, click, key, toggleMenu, minimize, minimapAt };
+  return { init, draw, resize, inside, move, click, release, key, toggleMenu, minimize, minimapAt };
 }

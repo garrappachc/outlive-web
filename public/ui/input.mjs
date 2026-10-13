@@ -270,7 +270,6 @@ function runHud(r) {
   if (r.order) setOrder(r.order);
   if ('menu' in r) {
     game.hudMenu = r.menu;
-    game.hudScroll = 0;
     game.placement = null;
     if (r.menu === 'advanced') game.hudOptions = game.sim.advancedOptions(game.selected);
   }
@@ -289,7 +288,6 @@ function runHud(r) {
     game.hudMenu = null;
   }
   if (r.returnOre) game.sim.returnOre(game.selected);
-  if (r.scroll) game.hudScroll = Math.max(0, (game.hudScroll ?? 0) + r.scroll);
   if ('research' in r && e) {
     const result = game.sim.startResearchGoal(e.id, r.research);
     if (result !== true) notify(result);
@@ -391,7 +389,10 @@ export function initInput() {
           command(p.x, p.y);
           return;
         }
-        game.hudMenu = null;
+        // A type's research list steps back to its category page, other pages to the first
+        // (0x456a10).
+        const m = /^research:13:(\d+)/.exec(game.hudMenu ?? '');
+        game.hudMenu = m ? `research:${m[1]}` : null;
         game.placement = null;
         game.action = null;
         updateUI();
@@ -436,6 +437,7 @@ export function initInput() {
     }
   });
   canvas.addEventListener('pointerup', e => {
+    game.hud?.release();
     if (!game.drag || game.drag.button !== 0) {
       game.drag = null;
       return;
