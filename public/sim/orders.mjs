@@ -187,13 +187,19 @@ export const orders = {
       ay = Math.round(attacker.y);
     for (const h of this.entities) {
       if (h.hp <= 0 || h.carriedBy || h.owner !== victim.owner || BUILDINGS.has(h.type)) continue;
-      if (h.order && h.order.kind !== 'attackMove') continue;
+      // Roaming and standing neutral Abominables answer too (flag 0x4000), unless fleeing
+      // (state 0x1c); no Abominable answers against another (0x406aa0).
+      if (h.order && !['attackMove', 'roam', 'stand'].includes(h.order.kind)) continue;
+      if (h.abState === 0x1c || (h.type === 50 && attacker.type === 50) || h.hatch) continue;
       if (Math.abs(Math.round(h.x) - Math.round(victim.x)) > r) continue;
       if (Math.abs(Math.round(h.y) - Math.round(victim.y)) > r) continue;
       if ((Math.round(h.x) === ax && Math.round(h.y) === ay) || !this.canAttack(h, attacker))
         continue;
       if (!this.inRange(h, attacker, this.attackRange(h) + this.helpRadius(h))) continue;
-      if (h.type === 50) this.provoke(h);
+      if (h.type === 50) {
+        this.provoke(h);
+        if (h.owner === 8) h.abState = 0x1b;
+      }
       h.order = {
         kind: 'attack',
         targetId: attacker.id,

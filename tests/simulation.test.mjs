@@ -1693,6 +1693,7 @@ test('Abominables acquire only once provoked, and calm down with nothing listed 
   const s = game(),
     enemy = s.add(6, 1, 12, 10),
     abom = s.add(50, 0, 10, 10);
+  delete abom.hatch;
   assert.ok(abom.cands.includes(enemy.id));
   assert.equal(abom.autoTarget, null, 'not provoked: no target');
   s.applyDamage(abom, 30, 1, enemy.id);
@@ -1702,6 +1703,64 @@ test('Abominables acquire only once provoked, and calm down with nothing listed 
   s.targetingSweep();
   slowTicks(s, 1);
   assert.equal(abom.aggro, 0, 'nothing left in its list');
+});
+test('unprovoked Abominables are ignored; provoked ones are targets (0x4ffe50 table 0x55f900)', () => {
+  const s = game(),
+    wild = s.add(50, 8, 12, 10),
+    owned = s.add(50, 1, 8, 10),
+    tank = s.add(6, 0, 10, 10);
+  delete wild.hatch;
+  delete owned.hatch;
+  assert.equal(s.listTarget(tank), null, 'calm Abominables of any owner are not acquired');
+  s.provoke(owned);
+  assert.equal(s.listTarget(tank), owned);
+  s.provoke(wild);
+  assert.ok(s.hostile(wild, tank), 'a provoked neutral one attacks any player');
+  assert.ok(!s.hostile(wild, owned), 'but not an Abominable');
+});
+test('neutral Abominables: provoked when hit, flee below a quarter, recover above half (0x415270, 0x4ece20)', () => {
+  const s = game(),
+    wild = s.add(50, 8, 20, 20),
+    tank = s.add(6, 0, 23, 20);
+  for (let i = 0; i < 10; i++) s.tick();
+  s.applyDamage(wild, 1, 0, tank.id);
+  assert.equal(wild.abState, 0x1b);
+  assert.equal(wild.aggro, 1);
+  wild.hp = Math.floor(wild.maxHp / 4) - 1;
+  s.applyDamage(wild, 1, 0, tank.id);
+  assert.equal(wild.abState, 0x1c);
+  const before = { ...wild.order };
+  s.abominableState(wild);
+  assert.ok(wild.order.x !== before.x || wild.order.y !== before.y, 'a threat in sight: run anywhere');
+  wild.hp = Math.floor(wild.maxHp / 2) + 1;
+  s.abominableState(wild);
+  assert.equal(wild.abState, 0x1a);
+  assert.equal(wild.aggro, 0);
+});
+test('a fleeing neutral Abominable ranks behind anything that can hit back (0x4f8250)', () => {
+  const s = game(),
+    tank = s.add(6, 0, 10, 10),
+    rival = s.add(6, 1, 12, 10),
+    wild = s.add(50, 8, 8, 10);
+  wild.abState = 0x1c;
+  wild.hp = 1;
+  assert.equal(s.acquireTarget(tank, [wild, rival]), rival);
+  wild.abState = 0x1b;
+  assert.equal(s.acquireTarget(tank, [wild, rival]), wild, 'provoked, it can hit back: lowest HP');
+});
+test('a neutral Abominable hit by an Abominable attacks it; the map sets the provocation rate', () => {
+  const s = game(),
+    wild = s.add(50, 8, 20, 20),
+    other = s.add(50, 1, 22, 20);
+  for (let i = 0; i < 10; i++) s.tick();
+  s.applyDamage(wild, 1, 1, other.id);
+  assert.equal(wild.order.kind, 'attack');
+  assert.equal(wild.order.targetId, other.id);
+  const s2 = game();
+  s2.map.abominableRate = 6;
+  const calm = s2.add(50, 8, 20, 20);
+  for (let i = 0; i < 11; i++) s2.tick();
+  assert.equal(calm.abState, 0x1b, 'rate index 6: 1 000 000 in 1 000 000 per tick (0x41d770)');
 });
 test('a unit keeps moving while it fires on a target in range, instead of halting (0x405700/0x4c7930)', () => {
   const map = fixture();

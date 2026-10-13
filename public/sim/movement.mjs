@@ -394,7 +394,8 @@ export const movement = {
     if (d === -1 && !exempt) e.stuck = (e.stuck ?? 0) + 1;
     if ((e.stuck ?? 0) < 7 && !(e.type === 50 && e.owner === 8)) return;
     e.stuck = 0;
-    e.order = null;
+    // A neutral Abominable keeps its order and tries again (0x4060a0 only cleans up).
+    if (!(e.type === 50 && e.owner === 8)) e.order = null;
     e.goal = null;
     this.restMove(e, true);
   },

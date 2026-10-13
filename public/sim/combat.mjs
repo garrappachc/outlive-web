@@ -3,6 +3,16 @@
 import { BUILDINGS } from './rules.mjs';
 import { TARGET, weaponEnabled } from './weapons.mjs';
 
+// prettier-ignore
+const HOSTILITY = [
+  1, 1, 1, 1, 1, 0,
+  1, 3, 4, 4, 1, 3,
+  1, 4, 4, 4, 1, 4,
+  1, 4, 4, 5, 1, 5,
+  1, 1, 1, 1, 1, 1,
+  0, 3, 4, 5, 1, 3,
+];
+
 export const combat = {
   targetClass(e) {
     return this.type(e).kind === 1 ? TARGET.building : this.airborne(e) ? TARGET.air : TARGET.ground;
@@ -28,17 +38,18 @@ export const combat = {
   // Native 0x4f8250 picks from the candidates in reach: first one with an enabled weapon that
   // can hit the scanner's layer, else any other (unarmed units, plain buildings), else an
   // invulnerable Heavy Tank; within each, the lowest HP, the first listed on a tie. A
-  // Flamethrower ranks burning targets (+0x37 fire) with the second group. A unit dominated away
+  // Flamethrower ranks burning targets (+0x37 fire), and every scanner a fleeing neutral
+  // Abominable (state 0x1c), with the second group. A unit dominated away
   // from the scanner's side (+0x35 link, researchOwner allied) counts the link's strength
   // (effect payload 0x16d, 150 for 0x59/0x5a) instead of HP.
-  // `candidates` come in native order (see candidateList / moveTarget).
+  // `candidates` come in native order (see listTarget / discPick).
   acquireTarget(e, candidates) {
     const best = [null, null, null],
       low = [Infinity, Infinity, Infinity];
     for (const n of candidates) {
       const tier = this.invulnerable(n)
           ? 2
-          : this.weapons(n, e).length && !(e.type === 5 && n.burn)
+          : this.weapons(n, e).length && !(e.type === 5 && n.burn) && n.abState !== 0x1c
             ? 0
             : 1,
         hp = n.dominatedBy !== undefined && this.relation(n.originalOwner, e.owner) === 2 ? 150 : n.hp;
@@ -189,32 +200,48 @@ export const combat = {
       !this.weapons(e).length
     );
   },
+  // Native 0x500150 → table 0x55f900 (0x4ffe50): whether `a` may acquire `b`, by class — 0 a
+  // provoked neutral Abominable, 2 / 3 a calm / provoked owned one (2 also a camouflaged Raider),
+  // 4 any other neutral object or a calm neutral Abominable, 5 any other owned entity. Owned
+  // classes against each other look at the diplomacy (3: enemies, 5: not allied).
+  hostileClass(e) {
+    if (e.type === 50) return e.owner === 8 ? (e.aggro ? 0 : 4) : e.aggro ? 3 : 2;
+    if (e.type === 26 && e.active) return 2;
+    return e.owner === 8 ? 4 : 5;
+  },
+  hostile(a, b) {
+    const v = HOSTILITY[this.hostileClass(a) * 6 + this.hostileClass(b)];
+    if (v === 0) return true;
+    if (v === 3) return this.relation(a.owner, b.owner) === 0;
+    if (v === 5) return this.relation(a.owner, b.owner) !== 2;
+    return false;
+  },
   eligible(e, n) {
-    return !!n && this.canAttack(e, n) && !this.hidden(n, e.owner);
+    return (
+      !!n &&
+      n.hp > 0 &&
+      !n.carriedBy &&
+      this.hostile(e, n) &&
+      this.weapons(e, n).length > 0 &&
+      !this.hidden(n, e.owner)
+    );
   },
   // Native 0x4f8250 over the registered list.
   listTarget(e) {
     if (!e.watch || this.scansNothing(e)) return null;
     return this.acquireTarget(e, e.cands.map(id => this.byId(id)).filter(n => this.eligible(e, n)));
   },
-  // Native 0x4fb7b0: the same choice over the range disc around the cell just entered, each
-  // cell's air then ground occupant, made at every cell boundary of a move (0x4c7930 state 4,
-  // stored at +0x6d). Exploring (state 0x28), an Abominable and a camouflaged Raider pick
-  // nothing; an attack order's own target is kept while in reach of the new cell.
-  moveTarget(e) {
-    const order = e.order,
-      target = order?.kind === 'attack' ? this.byId(order.targetId) : null;
-    if (order?.kind === 'explore' || e.type === 50 || this.scansNothing(e)) return null;
-    const at = { x: Math.round(target?.x), y: Math.round(target?.y) };
-    if (target && this.eligible(e, target) && this.reaches(target, at, e.at.x, e.at.y, this.attackRange(e)))
-      return target;
+  // Native 0x4fb7b0: the same choice over a disc of radius r around a cell, each cell's air then
+  // ground occupant in GUARD_MSK order.
+  discPick(e, at, r) {
+    if (this.scansNothing(e)) return null;
     const g = this.slots(),
       w = this.map.width,
       n = w * this.map.height,
       list = [];
-    for (const [dx, dy] of this.discOffsets(this.attackRange(e))) {
-      const cx = e.at.x + dx,
-        cy = e.at.y + dy;
+    for (const [dx, dy] of this.discOffsets(r)) {
+      const cx = at.x + dx,
+        cy = at.y + dy;
       if (cx <= 0 || cy <= 0 || cx >= w - 1 || cy >= this.map.height - 1 || (!dx && !dy)) continue;
       for (const id of [g[n + cy * w + cx], g[cy * w + cx]]) {
         const c = id && this.byId(id);
@@ -222,6 +249,19 @@ export const combat = {
       }
     }
     return this.acquireTarget(e, list);
+  },
+  // At every cell boundary of a move (0x4c7930 state 4) +0x6d becomes the disc pick around the
+  // cell entered. Exploring (state 0x28), an Abominable and a camouflaged Raider pick nothing; an
+  // attack order's own target is kept while in reach of the new cell.
+  moveTarget(e) {
+    const order = e.order,
+      target = order?.kind === 'attack' ? this.byId(order.targetId) : null;
+    if (order?.kind === 'explore' || e.type === 50) return null;
+    const at = { x: Math.round(target?.x), y: Math.round(target?.y) };
+    if (target && this.eligible(e, target) && !this.scansNothing(e) &&
+        this.reaches(target, at, e.at.x, e.at.y, this.attackRange(e)))
+      return target;
+    return this.discPick(e, e.at, this.attackRange(e));
   },
   // Native 0x4ecdf0: an Abominable (any owner) acquires nothing until provoked (+0xa1): hit
   // (0x415270), firing (0x4da650), a Freeze Device (0x4f2940) or a call for help (0x406aa0).

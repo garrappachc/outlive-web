@@ -762,9 +762,29 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
   (flag 8) standing still that could hit the attacker but has no acquired target flees: order
   0x54 queues its order (0x4df110) and becomes Scatter (0x18), a run to a cell from the 0x4cb170
   flood fill, after which it walks back. The Scatter button uses the same flood fill.
-- Neutral Abominables (type 0x32, owner 8) that have no target or order occasionally choose a
-  random destination within two cells and walk there; the native scan gates this on an eight-slot
-  cadence and a 50% roll (0x405700 → 0x4ec220).
+- Abominables (0x4d1870 → state 0x3a) hatch on the 15 Hz pass after part 1's animation 2 reaches
+  its 0xfd hold (0x4ed110, 10 ticks): a neutral one roams (state 0x1a, order 0x11, +0x47 = 0x40),
+  others stand (order 1). Hostility (0x4ffe50, classes 0x500150, table 0x55f900): calm Abominables
+  of any owner (and camouflaged Raiders) are not acquired; a provoked neutral one attacks every
+  player but no Abominable; a provoked owned one is a normal enemy.
+- Neutral states (0x4ece20, 15 Hz): 0x1a below a quarter of its HP → 0x1c (provoked); otherwise
+  when +0x47 runs out, 1 in 4 turns it (0x4ec220: a random facing 1 in 5, else its quadrant's
+  diagonal; already facing it, an idle animation that clears part 0's bit 0x2000) and waits 0x80,
+  else it waits 64–127 and sets its order cell within ±2 of the nearest camouflaged Raider, else
+  Abominable, in sight (0x4ed260, Manhattan), or within ±4 of itself, then the nearest free cell
+  (0x4fc800). 0x1b returns to 0x1a once calm. 0x1c returns to 0x1a (calm) above half its HP, and
+  while anything it could hit is in sight (0x4fb7b0) runs to a random cell of the map.
+- Order 0x11 (0x41d770): each tick, while part 0's bit 0x2000 is set, 0x1b with chance
+  `0x55f7c0[map header 0xe48]` in 1 000 000 (0, 37, 56, 111, 556, 1667, 1 000 000; King 556,
+  Twenty-One 111, other maps 0); it walks to its order cell and, in 0x1b only, fights there.
+  Order 1 (0x417ca0) walks to its cell and fights there.
+- Hit (0x415270), a hatched Abominable is provoked; a neutral one hit by an Abominable attacks it,
+  by anything else drops an attack (order 1), goes 0x1a → 0x1b, or 0x1c below a quarter of its HP.
+  Called for help (0x406aa0) it is provoked and goes 0x1b; fleeing ones and Abominables against an
+  Abominable never answer. A stuck neutral Abominable keeps its order.
+- Every 32 ticks, when (id ^ 32-tick count) & 7 = 0, an Abominable or camouflaged Raider standing
+  on order 1 with nothing listed walks to a random cell within two half the time, else turns
+  (0x405700 → 0x4ec220).
 - Regeneration (0x4de810, 5 Hz, units only): non-robot units heal payload 0x261 (6000; Vampire
   1200, Abominable 12000) · maintenance / 100 HP in 16.16 up to their maximum; holograms do not.
 - Progress (0x4b5aa0 production, 0x4b6070 research → 0x4bf820): name at CONST 0x114, bar in HOT 318

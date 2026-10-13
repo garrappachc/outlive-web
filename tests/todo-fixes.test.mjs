@@ -233,14 +233,16 @@ test('destroyed extractors and processors restore their neutral mine payload', (
   }
 });
 
-test('idle neutral Abominables receive native short wandering goals', () => {
+test('neutral Abominables hatch, then roam to cells within four of their own (0x4ed110, 0x4ece20)', () => {
   const s = game(),
     abominable = s.add(50, 8, 20, 20);
-  for (let i = 0; i < 80 && !abominable.goal; i++) s.tick();
-  assert.ok(abominable.goal, 'idle neutral Abominable eventually receives a goal');
-  assert.ok(Math.abs(abominable.goal.x - 20) <= 2);
-  assert.ok(Math.abs(abominable.goal.y - 20) <= 2);
-  assert.equal(abominable.order, null);
+  assert.equal(abominable.hatch, 10, 'part 1 animation 2: nine frames, then the 0xfd hold');
+  for (let i = 0; i < 10; i++) s.tick();
+  assert.deepEqual(abominable.order, { kind: 'roam', x: 20, y: 20 });
+  assert.equal(abominable.abState, 0x1a);
+  for (let i = 0; i < 3000 && abominable.order.x === 20 && abominable.order.y === 20; i++) s.tick();
+  assert.ok(abominable.order.x !== 20 || abominable.order.y !== 20, 'a new roaming cell');
+  assert.ok(Math.abs(abominable.order.x - 20) <= 5 && Math.abs(abominable.order.y - 20) <= 5);
 });
 
 test('Builder repair work drives the native crane animation state', () => {

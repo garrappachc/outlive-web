@@ -34,6 +34,7 @@ import { abilities, ABILITIES } from './sim/abilities.mjs';
 import { transport } from './sim/transport.mjs';
 import { specials } from './sim/specials.mjs';
 import { orders } from './sim/orders.mjs';
+import { creatures } from './sim/creatures.mjs';
 import { intelligence, INTEL_CENTERS } from './sim/intelligence.mjs';
 
 export * from './sim/rules.mjs';
@@ -165,6 +166,11 @@ export class Simulation {
       e.dir = (e.id * 7 + 3) % 16;
       const g1 = t.graphics[1];
       if (g1?.width && g1.flags & 1 && g1.flags & 0x20) e.dir1 = e.dir;
+    }
+    // createEntity starts an Abominable hatching (state 0x3a); it is not provoked (+0xa1).
+    if (type === 50) {
+      e.hatch = this.hatchTicks(t);
+      e.aggro = 0;
     }
     this.entities.push(e);
     // createEntity (0x4d1870) registers it and enters it in the lists around it.
@@ -333,18 +339,6 @@ export class Simulation {
     }
     return best;
   }
-  // Native 0x4ec220 gives idle neutral Abominables a short random walk when their scan slot fires.
-  neutralWander(e) {
-    if (e.type !== 50 || e.order || e.path.length || ((this.tickCount + e.id) & 7)) return;
-    if (this.random(2)) return;
-    let x = Math.round(e.x) + this.random(5) - 2,
-      y = Math.round(e.y) + this.random(5) - 2;
-    if (x === Math.round(e.x) && y === Math.round(e.y)) x++;
-    this.pathTo(e, {
-      x: clamp(x, 1, this.map.width - 2),
-      y: clamp(y, 1, this.map.height - 2),
-    });
-  }
   step(dt) {
     if (this.paused || this.result) return;
     if (!Number.isFinite(dt) || dt <= 0) return;
@@ -372,12 +366,18 @@ export class Simulation {
     if (this.tickCount % SLOW_EVERY === 0) this.slowTick();
     for (const e of this.entities) {
       if (e.hp <= 0 || e.carriedBy) continue;
-      if (e.owner === 8) {
-        this.neutralWander(e);
+      if (e.owner === 8 && e.type !== 50) {
         if (e.path.length) this.travel(e);
         continue;
       }
       e.cooldowns = e.cooldowns.map(c => Math.max(0, c - 1));
+      if (e.type === 50) {
+        if (this.abominableTick(e)) continue;
+        if ([0x1a, 0x1b, 0x1c].includes(e.abState)) this.abominableState(e);
+      }
+      // An idle Abominable or camouflaged Raider standing with nothing listed (0x405700 → 0x4ec220).
+      if ((e.type === 50 || (e.type === 26 && e.active)) && e.watch && (!e.order || e.roamFight))
+        this.idleWander(e);
       if (!e.order && e.pending?.length) {
         const [p, ...rest] = e.pending;
         this.issue([e.id], p.kind, p.id ? this.entity(p.id) : { x: p.x, y: p.y }, e.owner);
@@ -402,10 +402,11 @@ export class Simulation {
         order.x = target.x;
         order.y = target.y;
       } else if (
-        e.autoTarget &&
-        this.canAttack(e, e.autoTarget) &&
-        (!order ||
-          ['hold', 'patrol', 'attackMove', 'escort', 'harass', 'explore'].includes(order.kind))
+        this.eligible(e, e.autoTarget) &&
+        (['roam', 'stand'].includes(order?.kind)
+          ? e.roamFight
+          : !order ||
+            ['hold', 'patrol', 'attackMove', 'escort', 'harass', 'explore'].includes(order.kind))
       )
         enemy = e.autoTarget;
       // On the move (0x4060a0 states 3/4) a unit fires at +0x6d, whatever its order, and calls
@@ -427,7 +428,7 @@ export class Simulation {
             if (enemy.hp <= 0) break;
             if (this.aimed(e, enemy, weapon, moving)) this.shoot(e, enemy, weapon);
           }
-        } else if (!BUILDINGS.has(e.type) && order?.kind !== 'hold' && !e.path.length)
+        } else if (!BUILDINGS.has(e.type) && !['hold', 'roam', 'stand'].includes(order?.kind) && !e.path.length)
           this.pathTo(e, enemy);
       }
       if (!BUILDINGS.has(e.type)) this.travel(e);
@@ -550,6 +551,7 @@ Object.assign(
   transport,
   specials,
   orders,
+  creatures,
   intelligence,
   power,
   economy,
