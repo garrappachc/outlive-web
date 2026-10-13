@@ -28,6 +28,12 @@ function hitTest(x, y) {
   const world = toWorld(x, y);
   return hitTestWorld(game.sim, world.x, world.y, remembered());
 }
+// A refused order shows why; an accepted one is answered (0x44b200): attack-type orders aimed
+// at a unit with the attack line, the rest with the order line.
+function answer(result, kind = 'order') {
+  if (result !== true) notify(result);
+  else voice(kind);
+}
 // `mods`: Alt sends a formation move, Shift queues the order (0x44d8d0).
 function command(x, y, explicit = null, mods = {}) {
   if (game.exploring) return;
@@ -42,7 +48,7 @@ function command(x, y, explicit = null, mods = {}) {
   if (['incineratorBeam', 'energySteal'].includes(explicit)) {
     const target = hitTest(x, y),
       result = target ? game.sim[explicit](game.selected[0], target.id) : 'Choose a target.';
-    if (result !== true) notify(result);
+    answer(result, 'attack');
     game.action = null;
     return updateUI();
   }
@@ -56,7 +62,7 @@ function command(x, y, explicit = null, mods = {}) {
             ? game.sim.incubate(id, target.id)
             : 'Choose an Abominable.'
           : game.sim[explicit](id, { x: Math.round(at.x), y: Math.round(at.y) });
-    if (result !== true) notify(result);
+    answer(result, explicit === 'incubate' ? 'attack' : 'order');
     game.action = null;
     return updateUI();
   }
@@ -74,26 +80,26 @@ function command(x, y, explicit = null, mods = {}) {
   }
   if (explicit === 'freezeDevices') {
     const result = game.sim.freezeDevices(game.selected[0], cellAt(x, y));
-    if (result !== true) notify(result);
+    answer(result);
     game.action = null;
     return updateUI();
   }
   if (explicit === 'landMine') {
     const result = game.sim.layMine(game.selected[0], cellAt(x, y));
-    if (result !== true) notify(result);
+    answer(result);
     game.action = null;
     return updateUI();
   }
   if (explicit === 'timeBomb') {
     const result = game.sim.plantBomb(game.selected[0], cellAt(x, y));
-    if (result !== true) notify(result);
+    answer(result);
     game.action = null;
     return updateUI();
   }
   if (explicit === 'dominate') {
     const target = hitTest(x, y),
       result = target ? game.sim.dominate(game.selected[0], target.id) : 'Choose an enemy unit.';
-    if (result !== true) notify(result);
+    answer(result, 'attack');
     game.action = null;
     return updateUI();
   }
@@ -102,7 +108,7 @@ function command(x, y, explicit = null, mods = {}) {
       result = target
         ? game.sim.sendToFacility([target.id], game.selected[0], explicit)
         : 'Choose a unit.';
-    if (result !== true) notify(result);
+    answer(result);
     game.action = null;
     return updateUI();
   }
@@ -111,7 +117,7 @@ function command(x, y, explicit = null, mods = {}) {
       result = target
         ? game.sim.pickUp(game.selected[0], target.id)
         : 'Choose a unit to load.';
-    if (result !== true) notify(result);
+    answer(result);
     game.action = null;
     return updateUI();
   }
@@ -125,7 +131,7 @@ function command(x, y, explicit = null, mods = {}) {
   if (explicit === 'demolish') {
     const target = hitTest(x, y),
       result = target ? game.sim.demolishWith(game.selected, target.id) : 'Choose a building.';
-    if (result !== true) notify(result);
+    answer(result);
     game.action = null;
     return updateUI();
   }
@@ -171,7 +177,8 @@ function command(x, y, explicit = null, mods = {}) {
   if (target && !(game.selected.length === 1 && game.selected[0] === target.id))
     markOrderTarget(target.id);
   game.action = null;
-  voice(kind === 'attack' || kind === 'attackMove' ? 'attack' : 'order');
+  // Attack (command 3) and Harass aimed at a unit use the attack line; on the ground, the order line.
+  voice(kind === 'attack' || (kind === 'harass' && target) ? 'attack' : 'order');
   updateUI();
 }
 
@@ -327,7 +334,7 @@ function runHud(r) {
     game.sim.setAdvancedOptions(game.selected, game.hudOptions);
     game.hudMenu = null;
   }
-  if (r.returnOre) game.sim.returnOre(game.selected);
+  if (r.returnOre) answer(game.sim.returnOre(game.selected));
   if ('research' in r && e) {
     const result = game.sim.startResearchGoal(e.id, r.research);
     if (result !== true) notify(result);
@@ -378,17 +385,22 @@ function runHud(r) {
   if (r.nova)
     for (const id of game.selected) if (game.sim.entity(id)?.type === 27) game.sim.nova(id);
   if (r.selfRepair && e) game.sim.toggleSelfRepair(e.id);
-  if (r.scatter) game.sim.scatter(game.selected);
-  if (r.retreat) game.sim.retreat(game.selected);
-  if (r.explore)
+  if (r.scatter) {
+    game.sim.scatter(game.selected);
+    voice('order');
+  }
+  if (r.retreat) {
+    game.sim.retreat(game.selected);
+    voice('order');
+  }
+  if (r.explore) {
     for (const id of game.selected) {
       const u = game.sim.entity(id);
       if (u) game.sim.issue([id], 'explore', { x: u.x, y: u.y });
     }
-  if (r.unload && e) {
-    const result = game.sim.unloadAll(e.id);
-    if (result !== true) notify(result);
+    voice('order');
   }
+  if (r.unload && e) answer(game.sim.unloadAll(e.id));
   if (r.ability)
     for (const u of game.selected.map(id => game.sim.entity(id)).filter(u => u?.type === e?.type))
       if (u.active && [2, 5, 10, 26].includes(u.type)) game.sim.deactivate(u);
@@ -487,6 +499,9 @@ export function initInput() {
       game.drag = null;
       return;
     }
+    // Only a click that selects answers with the select line (0x44b040); a placed building is
+    // a build order (command 10 / 0x3e), answered with the order line (0x44b200).
+    let selecting = false;
     if (game.placement) {
       const p = cellAt(game.pointer.x, game.pointer.y),
         result = game.sim.build(
@@ -496,10 +511,14 @@ export function initInput() {
           Math.round(p.y),
         );
       if (typeof result === 'string') notify(result);
-      else game.placement = null;
+      else {
+        game.placement = null;
+        voice('order');
+      }
     } else if (game.action)
       command(game.pointer.x, game.pointer.y, game.action, { alt: e.altKey, shift: e.shiftKey });
     else if (game.drag.moved) {
+      selecting = true;
       const x1 = Math.min(game.drag.x, game.pointer.x),
         x2 = Math.max(game.drag.x, game.pointer.x),
         y1 = Math.min(game.drag.y, game.pointer.y),
@@ -521,6 +540,7 @@ export function initInput() {
         game.drag = null;
         return;
       }
+      selecting = true;
       if (game.drag.shift && hit)
         game.selected = game.selected.includes(hit.id)
           ? game.selected.filter(id => id !== hit.id)
@@ -530,7 +550,7 @@ export function initInput() {
     game.drag = null;
     game.hudMenu = null;
     updateUI();
-    if (game.selected.length) voice('select');
+    if (selecting && game.selected.length) voice('select');
   });
   canvas.addEventListener('pointercancel', () => (game.drag = null));
   canvas.addEventListener(

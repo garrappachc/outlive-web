@@ -112,7 +112,12 @@ export const market = {
     m.demand[type] = Math.max(-(this.marketInfo.prices.length >> 1), m.demand[type] - 1);
     m.offers.splice(slot, 1);
     m.count--;
-    this.add(type, owner, spawn.x, spawn.y, { maint: p.maintenance });
+    const unit = this.add(type, owner, spawn.x, spawn.y, { maint: p.maintenance });
+    // The vehicle takes the Market's Advanced Options, heads for its rally point (order 0x83)
+    // and, for the player, answers with its ready voice (payload 0x23f).
+    if (b.options) this.setAdvancedOptions([unit.id], b.options, owner);
+    if (b.rally) this.issue([unit.id], 'move', b.rally, owner);
+    if (owner === this.player) this.sound(this.types.get(type).voice?.ready);
     return true;
   },
   // Native 0x48ad20 / 0x48ad40: the vehicle drives into the Market and is paid the price quoted

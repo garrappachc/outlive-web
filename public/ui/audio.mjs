@@ -91,18 +91,25 @@ export function playQueued() {
     .forEach(([id, p]) => play(id, p.left, p.right));
 }
 
-// Native 0x44b040 / 0x44b200 / 0x456200: the first selected unit answers with the next line
-// of its select, order or attack sequence; other players' units give the generic click (CONST 0x3a8).
+// Native 0x44b040 / 0x44b200 / 0x456200: a selected unit answers with the next line of its
+// select, order or attack sequence; other players' units give the generic click (CONST 0x3a8).
+// Of several units the speaker is one of the most numerous type (0x44b570). The order and attack
+// counters are per type; playing a line the other sequence is about to play skips it there.
 export function voice(kind) {
-  const e = game.sim.entity(game.selected[0]);
+  const units = game.selected.map(id => game.sim.entity(id)).filter(Boolean),
+    count = t => units.filter(u => u.type === t).length,
+    e = units.reduce((best, u) => (count(u.type) > count(best.type) ? u : best), units[0]);
   if (!e) return;
   if (e.owner !== game.sim.player) return kind === 'select' && play(2, volume.voices);
   const v = game.sim.type(e).voice,
     lines = v?.[kind];
   if (!lines?.length || v.base < 0) return kind === 'select' && play(2, volume.voices);
-  const key = `${e.type}:${kind}`,
-    i = (turns.get(key) ?? 0) % lines.length;
-  turns.set(key, i + 1);
+  const turn = k => (turns.get(`${e.type}:${k}`) ?? 0) % (v[k]?.length || 1),
+    i = turn(kind),
+    other = { order: 'attack', attack: 'order' }[kind];
+  if (other && v[other]?.length && v[other][turn(other)] === lines[i])
+    turns.set(`${e.type}:${other}`, turn(other) + 1);
+  turns.set(`${e.type}:${kind}`, i + 1);
   play(v.base + lines[i], volume.voices);
 }
 // HUD buttons click with CONST 0x3a4 (native command handler 0x44db60).
