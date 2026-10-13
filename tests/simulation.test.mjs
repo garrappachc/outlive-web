@@ -1446,6 +1446,29 @@ test('units acquire within attack range; allies in reach answer the call for hel
   assert.equal(b.order?.targetId, enemy.id);
   assert.deepEqual(b.order.resume, { kind: 'move', x: 10, y: 13 });
 });
+test('a unit keeps moving while it fires on a target in range, instead of halting (0x405700/0x4c7930)', () => {
+  const map = fixture();
+  map.objects = [
+    { type: 6, owner: 0, x: 10, y: 10 },
+    { type: 6, owner: 1, x: 12, y: 10 },
+  ];
+  const s = new Simulation(map, types, { ai: false, fog: false, rangeMask }),
+    [tank, enemy] = s.entities;
+  s.issue([tank.id], 'attackMove', { x: 10, y: 14 });
+  let hits = 0,
+    lastHp = enemy.hp,
+    pathAfterSecondHit;
+  for (let i = 0; i < 200 && !pathAfterSecondHit; i++) {
+    s.tick();
+    if (enemy.hp < lastHp) {
+      lastHp = enemy.hp;
+      if (++hits === 2) pathAfterSecondHit = tank.path.length;
+    }
+  }
+  // The old behaviour cleared the path on the very first shot, so by the second it was long gone.
+  assert.ok(pathAfterSecondHit > 0, 'the attack-move path survives repeated firing, instead of being cleared on first contact');
+  assert.ok(tank.y > 10.5, 'and the tank keeps advancing toward its goal cell by cell while it fires');
+});
 test('an idle unit hit from beyond its reach flees and then walks back (0x415270 → 0x54)', () => {
   const map = fixture(),
     r = type(6).attackRange;

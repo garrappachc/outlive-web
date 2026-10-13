@@ -70,6 +70,11 @@ Firing, 0x4da650 (15 Hz path):
 6. Before spawning the shot, 0x4da650 sets each directional weapon part's facing to the target
    angle and marks it for the normal turn step; defensive buildings therefore rotate their cannon
    or tower weapon while their base remains fixed.
+7. Target tracking/firing (0x405700 → 0x4da2a0 → fireWeapons) and movement (0x4c7930) are
+   independent systems: neither stops the other for any unit type. A unit under attack-move
+   (or otherwise auto-targeting, +0x4000) keeps walking its path while a target stays in range,
+   firing on the move instead of halting; an explicit attack order's path naturally runs out once
+   the unit is close enough to its target to begin with.
 
 Impact, 0x415270:
 

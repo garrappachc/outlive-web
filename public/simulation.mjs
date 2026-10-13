@@ -359,15 +359,14 @@ export class Simulation {
       if (e.dir1 !== undefined && !enemy) e.wantDir1 = e.wantDir ?? e.dir;
       if (enemy) {
         if (this.inRange(e, enemy, this.attackRange(e))) {
-          e.path = [];
-          if (e.next) this.travel(e); // a started step is finished
+          // Native 0x405700/0x4da2a0 track and fire a weapon independently of 0x4c7930's
+          // movement each tick; neither stops the other, so a unit already travelling keeps
+          // going while a target stays in range instead of halting to shoot.
           for (const weapon of this.weapons(e, enemy)) {
             if (enemy.hp <= 0) break;
             this.shoot(e, enemy, weapon);
           }
-          continue;
-        }
-        if (!BUILDINGS.has(e.type) && order?.kind !== 'hold' && !e.path.length)
+        } else if (!BUILDINGS.has(e.type) && order?.kind !== 'hold' && !e.path.length)
           this.pathTo(e, enemy);
       }
       if (!BUILDINGS.has(e.type)) this.travel(e);
