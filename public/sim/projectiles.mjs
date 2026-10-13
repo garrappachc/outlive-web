@@ -5,6 +5,8 @@ import { GAS, LEAK, NO_ARMOR } from './specials.mjs';
 
 const BEAM = 165,
   MISSILE = 0xa8,
+  SONIC = 0xa9,
+  AMPLIFIED_SONIC = 0xaa,
   HEAVY_TANK_SHELL = 81,
   AIRSTRIKE_BOMB = 0x48,
   INCENDIARY = 0x6c,
@@ -22,6 +24,26 @@ const HEAD_DX = [0, 50, 98, 142, 181, 213, 237, 251, 256, 251, 237, 213, 181, 14
   DIAGONAL_STEP = [7, 7, 5, 5, 1, 1, 3, 3],
   STEP_DX = [0, 1, 1, 1, 0, -1, -1, -1],
   STEP_DY = [-1, -1, 0, 1, 1, 1, 0, -1];
+// Sonic wave cones (0x55b2c8): 11×11 multipliers in eighths around the shooter's cell for
+// the wave's facings 0–3, rows north first; the other facings turn or mirror them (0x4127b0).
+const SONIC_CONE = [
+  [0,0,0,5,8,8,8,5,0,0,0, 0,0,0,7,8,8,8,7,0,0,0, 0,0,0,2,8,8,8,2,0,0,0, 0,0,0,0,6,8,6,0,0,0,0,
+    0,0,0,0,1,8,1,0,0,0,0],
+  [0,0,0,0,2,8,8,8,1,0,0, 0,0,0,0,1,8,8,8,8,2,0, 0,0,0,0,0,8,8,8,8,3,0, 0,0,0,0,0,7,8,8,2,0,0,
+    0,0,0,0,0,6,6,0,0,0,0],
+  [0,0,0,0,0,0,1,5,1,0,0, 0,0,0,0,0,0,4,8,8,8,0, 0,0,0,0,0,0,6,8,8,8,1, 0,0,0,0,0,0,8,8,8,8,5,
+    0,0,0,0,0,2,8,8,6,4,1, 0,0,0,0,0,0,2,0,0,0,0],
+  [0,0,0,0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,3,2,0, 0,0,0,0,0,0,0,2,8,8,1, 0,0,0,0,0,0,0,8,8,8,8,
+    0,0,0,0,0,0,6,8,8,8,8, 0,0,0,0,0,0,6,7,8,8,8, 0,0,0,0,0,0,0,0,0,1,2],
+];
+function sonicCone(facing, row, col) {
+  const k = facing & 3,
+    at = (r, c) => SONIC_CONE[k][r * 11 + c] ?? 0;
+  if (facing < 4) return at(row, col);
+  if (facing < 8) return at(10 - col, row);
+  if (facing < 12) return at(10 - row, 10 - col);
+  return at(col, 10 - row);
+}
 // Splash cells around an impact: centre first (tables 0x55b040 / 0x55b064).
 const AROUND_DX = [0, 0, 1, 1, 1, 0, -1, -1, -1],
   AROUND_DY = [0, -1, -1, 0, 1, 1, 1, 0, -1];
@@ -181,6 +203,28 @@ export const projectiles = {
     // Native 0x4d53d0 plays the spawned type's sound (+ random variant) at its position.
     if (weapon.projectile) this.sound(kind.sound, e, kind.soundVariants);
     if (weapon.projectile === MISSILE) return this.launchMissiles(e, target, shot);
+    // Sonic wave 0xa9 (0xaa with the Amplifier on; 0x4da650 / 0x4d53d0 state 0x94): from the
+    // shooter's cell centre it rolls out along heading 2f for its weapon range, starting at
+    // payload 0x22f, then hits the cone in front of the shooter.
+    if (weapon.projectile === SONIC) {
+      const t = this.type(e),
+        f = e.dir ?? 0,
+        w = {
+          ...shot,
+          type: e.active ? AMPLIFIED_SONIC : SONIC,
+          wave: true,
+          facing: f,
+          heading: 2 * f,
+          sx: Math.round(e.x) * 48 + 24,
+          sy: Math.round(e.y) * 24 + 12,
+          cx: Math.round(e.x),
+          cy: Math.round(e.y),
+          reach: this.attackRange(e) * 48,
+          travelled: 0,
+        };
+      this.rollWave(w, t.launchStep ?? 0);
+      return void this.projectiles.push(w);
+    }
     if (kind.speed) return void this.projectiles.push(shot);
     // Beam 0xa5 (0x4d53d0, states 0x92): it lasts the shooter's payload 0x265 slow ticks, each
     // hitting for attack / that (0x4da650), drawn in the colour at the Incinerator's payload 0x267.
@@ -292,6 +336,40 @@ export const projectiles = {
     }
     return false;
   },
+  // Native 0x4f1bb0: true once the wave has rolled past its reach.
+  rollWave(w, speed) {
+    w.travelled += speed;
+    const mx = w.sx + Math.floor((HEAD_DX[w.heading] * w.travelled) / 256),
+      my = w.sy + Math.floor((HEAD_DY[w.heading] * w.travelled) / 256);
+    [w.x, w.y] = [mx / 48 - 0.5, my / 24 - 0.5];
+    return w.reach < w.travelled;
+  },
+  // 0x4127b0 case 0xa9: each ground occupant of the cone, enemy, neutral or the target, takes
+  // multiplier · attack / 8 once, at its highest multiplier; an empty mined cell reveals the mine.
+  sonicImpact(w) {
+    const g = this.slots(),
+      best = new Map();
+    for (let row = 0; row < 11; row++)
+      for (let col = 0; col < 11; col++) {
+        const mul = sonicCone(w.facing, row, col),
+          x = w.cx - 5 + col,
+          y = w.cy - 5 + row;
+        if (!mul || x <= 0 || y <= 0 || x > this.map.width - 2 || y > this.map.height - 2) continue;
+        const v = this.byId(g[y * this.map.width + x]);
+        if (!v) {
+          if (!w.hologram) for (const m of this.mines ?? []) if (m.x === x && m.y === y) m.revealed = true;
+          continue;
+        }
+        const shooter = this.entity(w.sourceId);
+        if (v.id !== w.targetId && v.owner !== 8 && !(shooter ? this.hostile(shooter, v) : v.owner !== w.owner))
+          continue;
+        const had = best.get(v.id) ?? 0;
+        if (mul <= had) continue;
+        best.set(v.id, mul);
+        if (!w.hologram)
+          this.applyDamage(v, ((mul * w.attack) >> 3) - ((had * w.attack) >> 3), w.owner, w.sourceId, w.type);
+      }
+  },
   // 15 Hz (state 0x92): a beam ends once its hits are spent or its target is gone or hidden;
   // meanwhile both ends follow the shooter and the target.
   beamTick() {
@@ -315,6 +393,11 @@ export const projectiles = {
     this.projectiles = this.projectiles.filter(p => {
       // State 0x93: steer; a hit spawns the impact at the target point, otherwise a trail
       // (payload 0x170) is left every payload 0x16f ticks.
+      if (p.wave) {
+        if (!this.rollWave(p, this.types.get(p.type).projectile.speed)) return true;
+        this.sonicImpact(p);
+        return false;
+      }
       if (p.homing) {
         const k = this.types.get(p.type).projectile;
         if (this.steer(p, k.speed)) {

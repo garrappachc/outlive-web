@@ -3,7 +3,7 @@ import { BUILDINGS, BUILDERS } from '../simulation.mjs';
 import { game } from './state.mjs';
 import { ctx } from './canvas.mjs';
 import { atlas } from './assets.mjs';
-import { drawTintedSprite, drawTranslucentSprite, cloudTransparency } from './effect-blend.mjs';
+import { drawTintedSprite, drawTranslucentSprite, drawDisplacedSprite, cloudTransparency } from './effect-blend.mjs';
 import { PART1_SHOWN, animate, offsetOf } from './animation.mjs';
 
 // Native 0x4fd570: construction stage from percent (table 0x55f000), then 7 intact,
@@ -58,7 +58,7 @@ export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir 
     shown = slot =>
       single !== undefined
         ? slot === single
-        : [138, 139].includes(e.type)
+        : [138, 139, 169, 170].includes(e.type)
           ? slot < 2
         : BUILDINGS.has(e.type) || e.owner === 8
           ? info.parts.some(p => p.slot === slot && p.visible) &&
@@ -99,9 +99,14 @@ export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir 
     ctx.save();
     ctx.translate(mirror ? x + part.cw : x, y);
     if (mirror) ctx.scale(-1, 1);
-    const mask = t.renderMode === 2 && part.slot === 0 ? atlas(e.type, 0, '-mask') : null;
+    // Render modes (0x4d8810): 2 tints part 0 with payload 0x166; 3 and 4 refract behind part 0;
+    // 4 tints the other parts with payload 0x166.
+    const mode = t.renderMode,
+      refract = (mode === 3 || mode === 4) && part.slot === 0,
+      tint = (mode === 2 && part.slot === 0) || (mode === 4 && part.slot !== 0),
+      mask = refract || tint ? atlas(e.type, 0, '-mask') : null;
     if (mask?.complete && mask.naturalWidth) {
-      drawTintedSprite(ctx, mask, (k % part.cols) * part.cw,
+      (refract ? drawDisplacedSprite : drawTintedSprite)(ctx, mask, (k % part.cols) * part.cw,
         part.top + Math.floor(k / part.cols) * part.ch, part.cw, part.ch, t.renderColor);
     } else if (transparency) {
       drawTranslucentSprite(ctx, im, (k % part.cols) * part.cw,
@@ -222,6 +227,8 @@ export function drawProjectile(p) {
   const idx = (game.sim.tickCount - p.start) % Math.max(1, length);
   // A homing missile has 17 sprites per frame for its 32 headings, north through south; past
   // south it is mirrored (0x4f2090 sets part facing 4 or 12).
+  // A sonic wave shows both parts at facing zero (0x4d53d0 case 0xa9).
+  if (p.wave) return drawFlying({ ...p, dir: 0 }, idx);
   if (p.homing)
     return drawFlying({ ...p, dir: p.heading > 16 ? 12 : 4 }, idx, 0, p.heading > 16 ? 32 - p.heading : p.heading);
   // 0x4d53d0 leaves both Electro effect parts at facing zero.

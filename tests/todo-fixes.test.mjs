@@ -900,3 +900,20 @@ test('the Apocalypse fires four homing missiles that steer onto the target (0x4d
   assert.ok(tank.hp < hp, 'and hit');
   assert.ok(s.effects.some(f => f.type === 102), 'leaving a trail (payload 0x170)');
 });
+
+test('a Thunder sonic wave rolls out its range, then hits the cone in front of the shooter (0x4f1bb0, 0x4127b0)', () => {
+  const s = game(),
+    th = s.add(34, 0, 10, 10),
+    near = s.add(6, 1, 10, 8),
+    behind = s.add(6, 1, 10, 13);
+  th.dir = 0;
+  s.launch(th, near, { projectile: 0xa9 }, 80);
+  const [w] = s.projectiles.filter(p => p.wave);
+  assert.equal(w.heading, 0);
+  const hp = near.hp,
+    hp2 = behind.hp;
+  for (let i = 0; i < 40 && s.projectiles.includes(w); i++) s.moveProjectiles();
+  assert.ok(!s.projectiles.includes(w));
+  assert.equal(hp - near.hp, 80 - s.armorOf(near), 'multiplier 8/8 two rows north');
+  assert.equal(behind.hp, hp2, 'nothing behind');
+});
