@@ -88,8 +88,11 @@ test('defensive buildings turn toward the target when they fire', () => {
   const weapon = s.weapons(tower, target)[0];
   assert.ok(weapon);
   assert.equal(tower.wantDir, undefined);
-  s.shoot(tower, target, weapon);
+  tower.dir = 0;
+  assert.equal(s.aimed(tower, target, weapon, false), false, 'facing north, it cannot fire yet');
   assert.equal(tower.wantDir, 4, 'tower aims east at its target');
+  tower.dir = 4;
+  assert.equal(s.aimed(tower, target, weapon, false), true, 'it fires once it faces the target');
 });
 
 for (const carrierType of [8, 32]) {

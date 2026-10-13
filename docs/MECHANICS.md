@@ -71,9 +71,12 @@ Firing, 0x4da650 (15 Hz path):
 3. Units (not buildings): `maintained(damage, +0x9c)`, where **`maintained(v, m) = ⌊v·25/100⌋ + ⌊(v − ⌊v·25/100⌋)·m/100⌋`** (0x435880).
 4. Ground attacker on low ground vs. ground target on high ground (tile flag 0x8000): damage −25%.
 5. The weapon's projectile (an INFOTIPO type) is spawned by 0x4d53d0; damage lands on impact.
-6. Before spawning the shot, 0x4da650 sets each directional weapon part's facing to the target
-   angle and marks it for the normal turn step; defensive buildings therefore rotate their cannon
-   or tower weapon while their base remains fixed.
+6. Aim (0x4d9d00, called by 0x4da2a0 before 0x4da650): a weapon fires only once the part it
+   aims with (type +0x1e7 + slot; 0xff none) faces the target (16 facings from the cell-space
+   offset). Until then the part's wanted facing is set and it turns at its normal rate (0x4d8290),
+   even while the weapon is cooling down, so a standing unit first turns, then fires; defensive
+   buildings rotate their cannon or tower this way. The Apocalypse's beam (projectile 0xa8) fires
+   while turning. 0x4da650 itself only switches the parts to their firing animation.
 7. Firing does not stop a travelling unit: while its order moves it (0x40b1a0 returns 2, +0x59 = 3),
    0x4060a0 steps it (0x4c7930) and fires through 0x4da2a0/0x4d9d00 with the "moving" flag. A
    weapon then fires only if the part it aims with (type +0x1e7 + slot; 0xff none) already faces

@@ -379,15 +379,14 @@ export class Simulation {
       if (e.dir1 !== undefined && !enemy) e.wantDir1 = e.wantDir ?? e.dir;
       if (enemy) {
         if (this.inRange(e, enemy, this.attackRange(e))) {
-          // Native 0x405700/0x4060a0 fire without stopping a unit already travelling, but only
-          // with weapons whose aiming part already faces the target (aimedOnTheMove). An attack
-          // order whose target is in range does not start a move (0x40b1a0 returns 0).
+          // Native 0x405700/0x4060a0 fire without stopping a unit already travelling, each weapon
+          // once its aiming part faces the target (aimed). An attack order whose target is in
+          // range does not start a move (0x40b1a0 returns 0).
           if (order?.kind === 'attack' && !e.mv) e.path = [];
           const moving = e.path.length > 0 || this.stepping(e);
           for (const weapon of this.weapons(e, enemy)) {
             if (enemy.hp <= 0) break;
-            if (moving && !this.aimedOnTheMove(e, enemy, weapon)) continue;
-            this.shoot(e, enemy, weapon, moving);
+            if (this.aimed(e, enemy, weapon, moving)) this.shoot(e, enemy, weapon);
           }
         } else if (!BUILDINGS.has(e.type) && order?.kind !== 'hold' && !e.path.length)
           this.pathTo(e, enemy);

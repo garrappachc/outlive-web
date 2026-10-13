@@ -395,7 +395,7 @@ test('combat reduces enemy HP, fog hides enemies, save restores orders and econo
   const tank = s.add(6, 0, 18, 18),
     enemy = s.add(2, 1, 20, 18);
   s.issue([tank.id], 'attack', enemy);
-  ticks(s, 10);
+  ticks(s, 20); // the turret turns to face it before the first shot
   assert.ok(enemy.hp < enemy.maxHp);
   const saved = s.save(),
     restored = game();
@@ -418,6 +418,10 @@ function duel(attacker, target) {
   ];
   const s = new Simulation(map, types, { ai: false, move, fog: true, rangeMask });
   for (const e of s.entities) e.alt = 0; // already airborne
+  // Already aimed east at the target, so the first shot needs no turn (0x4d9d00).
+  const a = s.entities[0];
+  a.dir = a.wantDir = 4;
+  if (a.dir1 !== undefined) a.dir1 = a.wantDir1 = 4;
   s.issue([s.entities[1].id], 'move', { x: 12, y: 10 }, 1);
   return s;
 }
@@ -1657,6 +1661,24 @@ test('on the move only turret weapons turn to fire; hull weapons and robots hold
     }
     assert.equal(fired, fires, `${type(id).name} ${fires ? 'fires' : 'holds fire'} on the move`);
   }
+});
+test('a standing unit turns its aiming part to the target before the first shot (0x4d9d00)', () => {
+  const s = duel(7, 12),
+    [heavy, target] = s.entities;
+  heavy.dir = heavy.wantDir = 0; // facing north, the target is east
+  s.issue([heavy.id], 'attack', target);
+  let ticksToShot = 0;
+  while (!heavy.fired && ticksToShot < 30) {
+    s.tick();
+    ticksToShot++;
+  }
+  assert.equal(heavy.dir, 4, 'it fires only once the hull faces east');
+  assert.ok(ticksToShot >= 4, 'after turning a sixteenth at a time');
+  const apocalypse = s.add(35, 0, 10, 14),
+    beam = type(35).weapons[0];
+  apocalypse.dir = 0;
+  assert.equal(s.aimed(apocalypse, target, beam, false), true, 'the 0xa8 beam fires while turning');
+  assert.notEqual(apocalypse.wantDir, 0);
 });
 test('an idle unit hit from beyond its reach flees and then walks back (0x415270 → 0x54)', () => {
   const map = fixture(),
