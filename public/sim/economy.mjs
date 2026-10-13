@@ -150,6 +150,8 @@ export const economy = {
       ...(mine && { richness: mine.richness, oreType: mine.oreType }),
     });
     if (mine) mine.hp = 0; // ponytail: the mine is not restored if the building is destroyed.
+    // Computer player events 2 (Builder) / 6 (Morpher) hand the request on to the building.
+    this.aiEvent(builder.owner, robot ? 6 : 2, building.id, builder.id);
     if (robot) {
       builder.hp = 0;
       builder.order = null;
@@ -280,6 +282,7 @@ export const economy = {
     const unit = this.add(q.type, e.owner, spawn.x, spawn.y, { maint: p.maintenance });
     if (e.options) this.setAdvancedOptions([unit.id], e.options, e.owner);
     e.queue.shift();
+    this.aiEvent(e.owner, 10, unit.id, e.id);
     if (e.rally) this.issue([unit.id], 'move', e.rally, e.owner);
     if (e.owner === this.player) {
       this.notify(`${qt.name} ready.`);
@@ -295,6 +298,7 @@ export const economy = {
       total = (e.refineCarry || 0) + ore;
     e.stock -= ore;
     p.credits += Math.floor(total / REFINE_DIVISOR);
+    this.creditIn(e.owner, Math.floor(total / REFINE_DIVISOR));
     e.refineCarry = total % REFINE_DIVISOR;
   },
   // Native 0x4edbb0/0x4ed6f0: oreRate·richness·efficiency/25600 ore per slow
@@ -320,6 +324,7 @@ export const economy = {
       total = (e.oreCarry || 0) + ore,
       div = ORE_DIVISOR[oreType] ?? 60;
     p.credits += Math.floor(total / div);
+    this.creditIn(e.owner, Math.floor(total / div));
     e.oreCarry = total % div;
   },
   repair(e, p) {
@@ -482,6 +487,7 @@ export const economy = {
       const due = Math.floor(fixed / 65536), available = Math.floor(p.credits);
       // Keep the fractional balance even when the integer bill cannot be paid.
       p.upkeep = (fixed % 65536) / 65536;
+      this.creditOut(p.id, due);
       if (available > 0 && available >= due) {
         p.credits -= due;
         p.maintenance = setting;

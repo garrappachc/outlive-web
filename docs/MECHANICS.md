@@ -355,18 +355,52 @@ All special abilities in the original's order table (0x407860) are now modelled.
 
 ## AI
 
-Native structure (0x45c7a0–0x480c50, object `DAT_00596ed8`, 0x42ec bytes per player): an AI tick
-(event 0x67) serves one computer player in turn (0x45cc90); each player runs up to 16 modules
-whose period byte divides its tick count (module table +0x1c0a, 0x1d bytes each; dispatcher
-0x4704c0 with 12 modules), fed by game events (0x45ca60: unit created, destroyed, attacked…).
-Debug output (0x513300) names the parts: request lists (reqWork/reqOrf with dependencies,
-credits, timeouts), reconnaissance (8×8-cell explored mask, 0x41ded0), intelligence
-(steal/freeze), research modules, per-player aggression, main base, committed credits, and
-per-enemy ground/air damage and HP statistics used to pick units.
+Ported from the native AI (0x45c7a0–0x480c50, object `DAT_00596ed8`, 0x42ec bytes per player);
+code in `public/sim/ai.mjs` (planner), `ai-knowledge.mjs` (engine-side knowledge),
+`ai-modules.mjs`, `ai-defence.mjs`, `ai-attack.mjs`.
 
-The browser AI follows that layout (round-robin players, periodic modules: economy, research,
-production with an air/ground counter-mix, reconnaissance, defence on attack, attack waves,
-espionage, abilities) but its decisions are new heuristics.
+- **Clock.** Scheduler table 0x55e958 runs task 0x67 on 8 of every 15 ticks (tick % 15 even),
+  before the simulation step; each run serves the next of 8 player slots (cursor starts at 7).
+  A computer player then times out requests (0x45cd40), plans (0x45cf50), increments its
+  counter and runs every enabled module whose period divides it (dispatcher 0x4704c0).
+- **Difficulty** byte 0x593c33: 0 easy, 1 normal (default), 2 hard. It scales army caps
+  (0x55d770: 2500/7500/15000), the weak-army ratio (0x55d780: 0.33/0.5/0.66), retry delays
+  after a failed attack (0x55d448: 1200/600/0 ticks), troop shares (0x55dc3c) and which attack
+  strategies are allowed.
+- **Requests.** Modules post requests (kind 0 credit reservation, 1 build at x,y, 2 obtain unit,
+  3 obtain building, 4 worker, 5 use entity, 6 group, 7 transport, 8 replace, 9 repair; status
+  0 wait, 1 admitted, 2 done, 3 failed, 4 group done, 5 cancelled, 6 retry). The planner expands
+  each admitted request into a work stack of up to 12 dependencies (unit ← factory ← builder …),
+  16 stacks per player, plus 16 orphan records for workers whose request vanished. A stride
+  scheduler (0x460bb0) admits one request per tick: score = prior/Σprior + history, winner −1;
+  modules with priority ≥ 100 are exclusive. Entities carry use/alloc marks naming the request
+  that holds them.
+- **Knowledge.** Per player, 8×8-cell quad records (enemy/own ground, air, tower HP and DPS,
+  building value, counts, losses, scrap, owners) refreshed at 5 Hz (≤ 4 quads per tick, 0x41ded0)
+  and when units enter a quad or die; known mines; own building clusters (base list, including the
+  native split that drops nodes); credit statistics (income/upkeep per minute, four-minute average).
+- **Modules.** 0 master (enables the others by race and economy), 1 research (scientist priorities,
+  research rate), 2 intelligence (missions, viruses, ICBM defence), 3 reconnaissance (scouts,
+  holograms, Open Sight, enemy statistics), 4 mining (claims mines by value, extractors/processors,
+  depots, scrap collection), 5 energy (plants by grid demand, substations, solar, surplus
+  demolition), 6 defence (base area, towers, land mines, troops, Abominable hunting), 7 auxiliary
+  defence (garrisons), 8 maintenance (slider, repairs), 9 attack, 10 recycling (selling to the
+  Market), 11 diplomacy (credit gifts only — no alliances in this port).
+- **Attack (module 9).** Positions are enemy building clusters split to ≤ 16×16 cells (0x4685a0),
+  known enemy mines, or else any known enemy (max 32). Entry quads within 3 rings must be free of
+  enemy fire and within route cost 100 from the main base (Dijkstra 0x468c40). Strategies:
+  0 assault with two unit types, 1 ICBM on a mine, 2 ICBM on towers then assault, 3 two assaults
+  on one player (hard only), 4 Lock Buildings then assault; 5 (flag raid) is never enabled.
+  An assault's score (0x46a240) combines the battle estimate (0x46d4f0, clamped 30–150) with
+  nearby ore, distance from the base, losses taken there, buildings and defenders, and each
+  enemy's factor (0x46ca60: mine share, last building killer +1000, human +1000, capped 1.5).
+  The army is requested, reinforced from idle units, carried to the entry, then fights quad by
+  quad (0x46bb30 / 0x46c570). A separate state machine sends a charged Chopper (Incendiary) or
+  Chaos (Radioactive Cloud) at the densest enemy minefield.
+
+Approximations: the native path search (0x4ca1a0) is replaced by the JS pathfinder for
+reachability and length; grid identity uses the JS power grids; unit Advanced Options orders
+(0x1a) and alliances are skipped.
 
 ## Sounds
 
@@ -688,7 +722,7 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
 
 ## Still open
 
-Special abilities, research tree effects (RESEARCH section), market, intelligence, AI behaviour, animation timing, sound event mapping.
+Special abilities, research tree effects (RESEARCH section), market, intelligence, animation timing, sound event mapping.
 
 ### Fog palette rendering
 

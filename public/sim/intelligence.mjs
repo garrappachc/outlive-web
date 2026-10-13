@@ -168,6 +168,8 @@ export const intelligence = {
         // Native 0x431d00/0x431280: the drop-down summary (STRING 302 "Espionage Completed").
         (this.notices ??= []).push({ kind: 'espionage', lab: c.id, mission, success, captured, robot });
       }
+      // The computer player learns the outcome (0x45ca60 event 0xe).
+      this.aiEvent(c.owner, 0xe, 0, -1);
       return;
     }
     const until = ticks => this.tickCount + ticks * 3;
@@ -219,6 +221,7 @@ export const intelligence = {
       if (mission !== 0 && mission !== 2) this.notify('Espionage Completed');
       (this.notices ??= []).push({ kind: 'espionage', lab: c.id, mission, success, captured, robot, found, detail });
     }
+    this.aiEvent(c.owner, 0xe, 1, mission === 2 ? +found : -1);
     // A completed mission aimed at a place gets a green ping there (0x484800).
     if (mine && (mission === 1 || mission === 4)) this.ping(at.x, at.y, true, null, true);
   },

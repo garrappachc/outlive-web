@@ -678,7 +678,9 @@ export const specials = {
     e.icbmCharge = 0;
     e.icbmInFlight = true;
     const raw = this.type(e).copies;
+    const id = (this.icbmSerial = (this.icbmSerial ?? 0) + 1);
     (this.icbms ??= []).push({
+      id,
       owner,
       hqId: e.id,
       x: Math.round(at.x),
@@ -690,6 +692,8 @@ export const specials = {
     });
     this.notify(owner === this.player ? 'ICBM launched.' : 'Enemy ICBM launched!');
     this.sound(91);
+    // Every player is told (0x45ca60 event 0x10).
+    for (const p of this.players) if (p.id !== owner) this.aiEvent(p.id, 0x10, id);
     return true;
   },
   // Missiles a player's spies can act on: not their own, not already redirected (0x484800 case 5).
@@ -731,13 +735,14 @@ export const specials = {
         speed: kind.speed,
         travelled: 0,
         start: this.tickCount,
-        icbm: { radius: m.radius },
+        icbm: { radius: m.radius, id: m.id },
       });
     }
   },
   // Impact of the falling missile (0x4127b0 case 0x6e): everything in the disc, each once.
   icbmImpact(p) {
     this.spawnEffect(0x86, p.tx, p.ty);
+    this.aiEvent(p.owner, 0x14, p.icbm.id, p.tx, p.ty);
     const centre = { x: p.tx, y: p.ty };
     for (const v of this.entities)
       if (v.hp > 0 && !v.carriedBy && this.inRange(centre, v, p.icbm.radius))

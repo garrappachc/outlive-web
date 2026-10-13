@@ -69,6 +69,7 @@ async function enter(explore = false, saved = null) {
     game.sim = new Simulation(game.map, game.types, {
       player: Number($('army-select').value) || 0,
       ai: explore ? false : $('ai-option').checked,
+      difficulty: Number($('difficulty-select').value),
       fog: explore ? false : $('fog-option').checked,
       rangeMask: game.rangeMask,
       research: game.research,

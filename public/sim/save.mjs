@@ -26,6 +26,11 @@ export const save = {
       slowCount: this.slowCount,
       accumulator: this.accumulator,
       ai: this.ai,
+      difficulty: this.difficulty,
+      aiState: this.aiState ?? null,
+      knowledge: this.knowledge ?? null,
+      statsClock: this.statsClock ?? 0,
+      icbmSerial: this.icbmSerial ?? 0,
       fog: this.fog,
       explored: [...this.explored],
     });
@@ -105,6 +110,13 @@ export const save = {
     this.slowCount = s.slowCount;
     this.accumulator = s.accumulator;
     this.ai = s.ai;
+    this.difficulty = s.difficulty ?? 1;
+    // Saves without computer-player state start it afresh.
+    this.aiState = s.aiState ?? null;
+    this.knowledge = s.knowledge ?? null;
+    this.knowledgeReady = !!s.knowledge;
+    this.statsClock = s.statsClock ?? 0;
+    this.icbmSerial = s.icbmSerial ?? 0;
     this.fog = s.fog;
     this.explored.set(s.explored);
     this.result = null;

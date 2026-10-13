@@ -100,11 +100,7 @@ export const projectiles = {
       target.sold = true;
       return;
     }
-    // Attack event for the computer player (native AI event callbacks 0x45ca60).
-    const victim = this.players[target.owner];
     if (target.type === 26 && target.active && by !== target.owner) this.deactivate(target);
-    if (victim && by !== null && by !== target.owner)
-      victim.attackedAt = { x: target.x, y: target.y, tick: this.tickCount };
     const armor = NO_ARMOR.has(sourceType) ? 0 : this.armorOf(target);
     const damage = this.shieldAbsorb(target, Math.max(1, attack - armor));
     target.hp -= damage;
@@ -120,6 +116,9 @@ export const projectiles = {
     if (target.hp > 0) return this.checkRetreat(target);
     // Native statistics (0x421bd0) feed the scientist's research priorities.
     target.killedBy = by;
+    // Player +0xdd36: who destroyed this player's last building (computer attack choice 0x46ca60).
+    if (BUILDINGS.has(target.type) && by !== null && this.players[target.owner])
+      this.players[target.owner].lastKiller = by;
     this.onDeath(target, sourceType);
     for (const effect of this.deathEffects(target)) this.spawnEffect(effect, target.x, target.y);
     if (target.owner === this.player) this.notify(`${this.type(target).name} lost.`);

@@ -20,7 +20,11 @@ import { movement } from './sim/movement.mjs';
 import { combat } from './sim/combat.mjs';
 import { power } from './sim/power.mjs';
 import { economy } from './sim/economy.mjs';
-import { ai, AI_EVERY } from './sim/ai.mjs';
+import { ai } from './sim/ai.mjs';
+import { knowledge } from './sim/ai-knowledge.mjs';
+import { aiModules } from './sim/ai-modules.mjs';
+import { aiDefence } from './sim/ai-defence.mjs';
+import { aiAttack } from './sim/ai-attack.mjs';
 import { save } from './sim/save.mjs';
 import { projectiles } from './sim/projectiles.mjs';
 import { research } from './sim/research.mjs';
@@ -42,6 +46,7 @@ export class Simulation {
     {
       player = 0,
       ai = true,
+      difficulty = 1,
       fog = true,
       rangeMask = null,
       research = null,
@@ -54,6 +59,8 @@ export class Simulation {
     this.types = new Map(types.map(t => [t.id, t]));
     this.player = player;
     this.ai = ai;
+    // Computer difficulty 0 easy, 1 normal, 2 hard (native byte 0x593c33).
+    this.difficulty = difficulty;
     this.fog = fog;
     this.rangeMask = rangeMask;
     this.seed = seed >>> 0 || 1;
@@ -155,6 +162,7 @@ export class Simulation {
       if (g1?.width && g1.flags & 1 && g1.flags & 0x20) e.dir1 = e.dir;
     }
     this.entities.push(e);
+    if (owner < 8) this.aiEvent(owner, 0x13, e.id);
     return e;
   }
   entity(id) {
@@ -315,6 +323,12 @@ export class Simulation {
     }
   }
   tick() {
+    // The AI task runs before the simulation step (scheduler 0x55e958).
+    if (this.ai) {
+      this.aiTick();
+      this.knowledgeTick();
+      this.aiRemovals();
+    }
     this.time += STEP_SECONDS;
     this.tickCount++;
     this.effects = this.effects.filter(f => f.end > this.tickCount);
@@ -323,7 +337,6 @@ export class Simulation {
     this.novaTick();
     this.refreshUnitCells();
     if (this.tickCount % SLOW_EVERY === 0) this.slowTick();
-    if (this.ai && this.tickCount % AI_EVERY === 0) this.think();
     for (const e of this.entities) {
       if (e.hp <= 0 || e.carriedBy) continue;
       if (e.owner === 8) {
@@ -332,6 +345,7 @@ export class Simulation {
         continue;
       }
       e.cooldowns = e.cooldowns.map(c => Math.max(0, c - 1));
+      if (e.aiQueue) this.aiQueueTick(e);
       this.turn(e);
       if (!this.locked(e) && this.transportTick(e)) continue;
       if (e.order?.kind === 'board') this.board(e);
@@ -401,6 +415,10 @@ export class Simulation {
     for (const e of this.entities)
       if (e.hp > 0 && (BUILDINGS.has(e.type) || e.type === 255)) this.leakTick(e);
     this.icbmTick();
+    if (this.ai) {
+      for (const p of this.players) this.reconTick(p.id);
+      this.statsTick();
+    }
     // Fires and incubations run on every entity, neutral creatures included.
     for (const e of this.entities) {
       if (e.hp > 0 && e.burn) this.burnTick(e);
@@ -493,6 +511,10 @@ Object.assign(
   intelligence,
   power,
   economy,
+  knowledge,
   ai,
+  aiModules,
+  aiDefence,
+  aiAttack,
   save,
 );
