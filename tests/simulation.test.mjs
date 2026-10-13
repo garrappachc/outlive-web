@@ -1501,7 +1501,7 @@ test('a damaged tree burns, spreads fire downwind and becomes a dead tree', () =
   assert.ok(east.hp < type(225).hp, 'the eastern neighbour caught the wind-blown fire');
   assert.equal(west.hp, type(226).hp, 'nothing spreads upwind');
 });
-test('occupied goals move to the nearest free ring cell (0x4c9380); group moves keep their offsets', () => {
+test('occupied goals move to the nearest free ring cell (0x4c9380); only Alt moves keep offsets', () => {
   const s = game(),
     hq = s.entities[1],
     tank = s.add(6, 0, 10, 3);
@@ -1519,10 +1519,21 @@ test('occupied goals move to the nearest free ring cell (0x4c9380); group moves 
   assert.deepEqual(
     [a, b, c].map(e => [e.order.x, e.order.y]),
     [
+      [20, 20],
+      [20, 20],
+      [20, 20],
+    ],
+    'command 2: one shared goal',
+  );
+  s.issue([a.id, b.id, c.id], 'move', { x: 20, y: 20 }, 0, true);
+  assert.deepEqual(
+    [a, b, c].map(e => [e.order.x, e.order.y]),
+    [
       [19, 19],
       [21, 19],
       [20, 21],
     ],
+    'command 5 (Alt, 0x44d8d0 → 0x4ce680): offsets from the bounding box centre',
   );
   assert.ok(hq && tank);
 });
@@ -1615,6 +1626,23 @@ test('units acquire within attack range; allies in reach answer the call for hel
   assert.equal(a.order?.kind, 'attack');
   assert.equal(b.order?.targetId, enemy.id);
   assert.deepEqual(b.order.resume, { kind: 'move', x: 10, y: 13 });
+});
+test('acquisition prefers what can hit back, then the rest, lowest HP first (0x4f8250)', () => {
+  const s = game(),
+    tank = s.add(6, 0, 10, 10),
+    hq = s.entities[1],
+    rockets = s.add(4, 1, 11, 10), // air-only weapon: cannot hit the ground tank
+    rival = s.add(6, 1, 12, 10),
+    weak = s.add(6, 1, 10, 12);
+  rockets.hp = 1;
+  hq.hp = 2;
+  weak.hp = rival.hp - 1;
+  assert.equal(s.acquireTarget(tank, [hq, rockets, rival, weak]), weak, 'a threat, the weakest');
+  assert.equal(s.acquireTarget(tank, [hq, rockets]), rockets, 'otherwise the lowest HP');
+  weak.type = 7;
+  weak.active = true;
+  assert.equal(s.acquireTarget(tank, [weak, hq]), hq, 'an invulnerable Heavy Tank last');
+  assert.equal(s.acquireTarget(tank, [weak]), weak);
 });
 test('a unit keeps moving while it fires on a target in range, instead of halting (0x405700/0x4c7930)', () => {
   const map = fixture();

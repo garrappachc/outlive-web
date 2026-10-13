@@ -27,7 +27,7 @@ function hitTest(x, y) {
   const world = toWorld(x, y);
   return hitTestWorld(game.sim, world.x, world.y, remembered());
 }
-function command(x, y, explicit = null) {
+function command(x, y, explicit = null, formation = false) {
   if (game.exploring) return;
   if (explicit === 'sell') return sellTo(hitTest(x, y));
   if (explicit === 'clone' || explicit === 'hologram') {
@@ -164,7 +164,7 @@ function command(x, y, explicit = null) {
   let ids = own.map(e => e.id);
   if (kind === 'repair') ids = own.filter(e => BUILDERS.has(e.type)).map(e => e.id);
   if (kind === 'gather') ids = own.filter(e => GATHERERS.has(e.type)).map(e => e.id);
-  game.sim.issue(ids, kind, target || cell);
+  game.sim.issue(ids, kind, target || cell, game.sim.player, formation);
   // 0x447500 → 0x42c210 case 1: an order aimed at a unit blinks that unit's minimap dot dimmed.
   if (target && !(game.selected.length === 1 && game.selected[0] === target.id))
     markOrderTarget(target.id);
@@ -448,7 +448,7 @@ export function initInput() {
         game.placement = null;
         game.action = null;
         updateUI();
-      } else command(game.pointer.x, game.pointer.y);
+      } else command(game.pointer.x, game.pointer.y, null, e.altKey);
       return;
     }
     game.drag = {
@@ -495,7 +495,7 @@ export function initInput() {
         );
       if (typeof result === 'string') notify(result);
       else game.placement = null;
-    } else if (game.action) command(game.pointer.x, game.pointer.y, game.action);
+    } else if (game.action) command(game.pointer.x, game.pointer.y, game.action, e.altKey);
     else if (game.drag.moved) {
       const x1 = Math.min(game.drag.x, game.pointer.x),
         x2 = Math.max(game.drag.x, game.pointer.x),

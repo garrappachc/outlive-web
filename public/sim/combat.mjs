@@ -25,6 +25,31 @@ export const combat = {
       this.weapons(e, target).length > 0
     );
   },
+  // Native 0x4f8250 picks from the candidates in reach: first one with an enabled weapon that
+  // can hit the scanner's layer, else any other (unarmed units, plain buildings), else an
+  // invulnerable Heavy Tank; within each, the lowest HP, the first listed on a tie. A
+  // Flamethrower ranks burning targets (+0x37 fire) with the second group. A unit dominated away
+  // from the scanner's side (+0x35 link, researchOwner allied) counts the link's strength
+  // (effect payload 0x16d, 150 for 0x59/0x5a) instead of HP.
+  // ponytail: ties go to entity order; native lists candidates in the order they came in range
+  // (0x4f5730 → 0x4f2e90). The neutral Abominable's hurt state 0x1c (second group) is not modelled.
+  acquireTarget(e, candidates) {
+    const best = [null, null, null],
+      low = [Infinity, Infinity, Infinity];
+    for (const n of candidates) {
+      const tier = this.invulnerable(n)
+          ? 2
+          : this.weapons(n, e).length && !(e.type === 5 && n.burn)
+            ? 0
+            : 1,
+        hp = n.dominatedBy !== undefined && this.relation(n.originalOwner, e.owner) === 2 ? 150 : n.hp;
+      if (hp < low[tier]) {
+        low[tier] = hp;
+        best[tier] = n;
+      }
+    }
+    return best[0] ?? best[1] ?? best[2];
+  },
   // Native 0x4f81f0: cell offsets tested against the GUARD_MSK disc for r<16.
   inRange(a, b, r) {
     const dx = Math.round(b.x) - Math.round(a.x),

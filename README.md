@@ -24,7 +24,7 @@ Campaigns are deferred. Core rules come from the decompiled game ([MECHANICS.md]
 The battle screen uses the original interface graphics and button layout (HOT/SIMBOLO/FONT sections). Pause, save, music and leaving the battle are in the original **Menu** tab above the console.
 
 - Click a unit, or drag to select several. Shift adds to the selection.
-- Right-click to move or attack. Right-click an extractor/scraps with a Gatherer/Marauder to collect ore; a damaged allied building with a Builder/Morpher to repair.
+- Right-click to move or attack; a squad gathers around the clicked cell, Alt+right-click keeps its formation. Right-click an extractor/scraps with a Gatherer/Marauder to collect ore; a damaged allied building with a Builder/Morpher to repair.
 - Select a Builder/Morpher to place buildings; select a Headquarters/Control Center/factory to queue units. Mining buildings must be placed on a mine. Robot construction consumes the Morpher.
 - Stop suspends construction; right-click the unfinished building with a compatible Builder/Morpher to resume it without paying again.
 - M: move; A: attack-move; S: stop; H: hold; P: patrol; R: repair. Escape cancels placement or selection.

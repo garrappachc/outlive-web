@@ -209,7 +209,7 @@ export class Simulation {
     (this.pings ??= []).push({ x, y, green, unit, force });
     if (this.pings.length > 32) this.pings.shift();
   }
-  issue(ids, kind, target, owner = this.player) {
+  issue(ids, kind, target, owner = this.player, formation = false) {
     const selected = ids.map(id => this.entity(id)).filter(e => e && e.owner === owner),
       xs = selected.map(e => Math.round(e.x)),
       ys = selected.map(e => Math.round(e.y)),
@@ -244,9 +244,11 @@ export class Simulation {
         y: target?.y ?? e.y,
         origin: { x: e.x, y: e.y },
       };
-      // A group move (0x4ce680 command 5) keeps each unit's offset from the centre of the
-      // selection's bounding box, clamped inside the map edge; other orders share the goal.
-      if (kind === 'move' && !target?.id && box) {
+      // A move is command 2: every unit gets the same goal, which each moves off occupied cells
+      // (0x4c9380). Only with Alt held (0x44d8d0) it is command 5, which keeps each unit's offset
+      // from the centre of the selection's bounding box, clamped inside the map edge (0x4ce680).
+      if (kind === 'move' && formation && box) {
+        e.order.targetId = null;
         e.order.x = clamp(Math.round(e.x) - box.x + Math.round(e.order.x), 1, this.map.width - 2);
         e.order.y = clamp(Math.round(e.y) - box.y + Math.round(e.order.y), 1, this.map.height - 2);
       }
@@ -452,13 +454,15 @@ export class Simulation {
       // enemies within attack range (+ range research) but off the unit's own cell (payload 0x224,
       // 0 for every type, 0x4f8060); a find calls the unit's allies for help (0x406aa0).
       if ((e.id & 3) === scan && this.weapons(e).length) {
-        e.autoTarget = this.nearest(
+        e.autoTarget = this.acquireTarget(
           e,
-          n =>
-            this.canAttack(e, n) &&
-            (Math.round(n.x) !== Math.round(e.x) || Math.round(n.y) !== Math.round(e.y)) &&
-            this.inRange(e, n, this.attackRange(e)) &&
-            this.canSee(e.owner, n),
+          this.entities.filter(
+            n =>
+              this.canAttack(e, n) &&
+              (Math.round(n.x) !== Math.round(e.x) || Math.round(n.y) !== Math.round(e.y)) &&
+              this.inRange(e, n, this.attackRange(e)) &&
+              this.canSee(e.owner, n),
+          ),
         );
         if (e.autoTarget) this.callForHelp(e, e.autoTarget);
       }
