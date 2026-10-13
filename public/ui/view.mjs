@@ -355,7 +355,7 @@ export function drawMinimap() {
 }
 
 // Selected units, and the one under the pointer (0x5243xx: flag 2, or the hovered id).
-const marked = e => e.owner < 8 && (game.selected.includes(e.id) || game.hovered === e.id);
+const marked = e => game.selected.includes(e.id) || game.hovered === e.id;
 function spriteImage(id, palette = 0) {
   const s = game.manifest.sprites[id];
   if (!s) return null;
