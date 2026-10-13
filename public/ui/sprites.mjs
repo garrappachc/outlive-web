@@ -187,19 +187,19 @@ const css565 = c => {
     b = c & 31;
   return `rgb(${(r << 3) | (r >> 2)},${(g << 2) | (g >> 4)},${(b << 3) | (b >> 2)})`;
 };
-// Beam 0xa5 (0x5241d0 item kind 3 → 0x531d00, top list): a line from the target's extent point
-// (payload 0x227/0x229) to the shooter's fire point (0x22b/0x22d) in the beam colour over a dark
-// 0x4208 one a pixel lower, and the beam's own sprite animating at the fire point.
+// Beam 0xa5 (0x5241d0 item kind 3 → 0x531d00, top list): a line from the shooter's extent point
+// (payload 0x227/0x229) to the target's fire point (0x22b/0x22d) in the beam colour over a dark
+// 0x4208 one a pixel lower, and the beam's own sprite animating at the target's end.
 export function drawBeam(b) {
   const sh = game.sim.entity(b.sourceId),
     tg = game.sim.entity(b.targetId);
-  if (!sh) return;
+  if (!sh || !tg) return;
   const st = game.sim.type(sh),
-    sx = sh.x * 48 + st.drawX + st.fireX,
-    sy = sh.y * 24 + st.drawY + st.fireY,
-    tt = tg && game.sim.type(tg),
-    ex = tg ? tg.x * 48 + tt.drawX + tt.extentX : (b.tx + 0.5) * 48,
-    ey = tg ? tg.y * 24 + tt.drawY + tt.extentY : (b.ty + 0.5) * 24;
+    tt = game.sim.type(tg),
+    sx = sh.x * 48 + st.drawX + st.extentX,
+    sy = sh.y * 24 + st.drawY + st.extentY,
+    ex = tg.x * 48 + tt.drawX + tt.fireX,
+    ey = tg.y * 24 + tt.drawY + tt.fireY;
   ctx.lineWidth = 1;
   for (const [color, dy] of [
     [css565(0x4208), 1],
@@ -207,11 +207,11 @@ export function drawBeam(b) {
   ]) {
     ctx.strokeStyle = color;
     ctx.beginPath();
-    ctx.moveTo(ex + 0.5, ey + 0.5 + dy);
-    ctx.lineTo(sx + 0.5, sy + 0.5 + dy);
+    ctx.moveTo(sx + 0.5, sy + 0.5 + dy);
+    ctx.lineTo(ex + 0.5, ey + 0.5 + dy);
     ctx.stroke();
   }
-  drawEffect({ type: b.type, x: sx / 48 - 0.5, y: sy / 24 - 0.5, start: b.start, loop: true });
+  drawEffect({ type: b.type, x: ex / 48 - 0.5, y: ey / 24 - 0.5, start: b.start, loop: true });
 }
 export function drawProjectile(p) {
   const t = game.sim.types.get(p.type),

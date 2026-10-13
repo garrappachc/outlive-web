@@ -183,11 +183,12 @@ export const projectiles = {
     if (weapon.projectile === MISSILE) return this.launchMissiles(e, target, shot);
     if (kind.speed) return void this.projectiles.push(shot);
     // Beam 0xa5 (0x4d53d0, states 0x92): it lasts the shooter's payload 0x265 slow ticks, each
-    // hitting for attack / that (0x4da650), drawn in the colour at payload 0x267.
+    // hitting for attack / that (0x4da650), drawn in the colour at the Incinerator's payload 0x267.
     if (weapon.projectile === BEAM) {
       const d = this.type(e).ability?.data ?? [],
         n = d[0] | (d[1] << 8) || 1;
-      this.beams.push({ ...shot, attack: Math.floor(attack / n), left: n, color: d[2] | (d[3] << 8) });
+      const c = this.types.get(30).ability?.data ?? [];
+      this.beams.push({ ...shot, attack: Math.floor(attack / n), left: n, color: c[2] | (c[3] << 8) });
       return;
     }
     if (weapon.projectile && !kind.impact) {
@@ -291,14 +292,13 @@ export const projectiles = {
     }
     return false;
   },
-  // 15 Hz (state 0x92): a beam ends once its hits are spent or its shooter is gone; meanwhile
-  // both ends follow the shooter and the target.
+  // 15 Hz (state 0x92): a beam ends once its hits are spent or its target is gone or hidden;
+  // meanwhile both ends follow the shooter and the target.
   beamTick() {
     this.beams = this.beams.filter(b => {
-      const shooter = this.entity(b.sourceId),
-        target = this.entity(b.targetId);
-      if (!b.left || !(shooter?.hp > 0) || shooter.carriedBy) return false;
-      if (target) [b.tx, b.ty] = [Math.round(target.x), Math.round(target.y)];
+      const target = this.entity(b.targetId);
+      if (!b.left || !(target?.hp > 0) || target.carriedBy || this.hidden(target, b.owner)) return false;
+      [b.tx, b.ty] = [Math.round(target.x), Math.round(target.y)];
       return true;
     });
   },
