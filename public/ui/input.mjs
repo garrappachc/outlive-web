@@ -27,7 +27,8 @@ function hitTest(x, y) {
   const world = toWorld(x, y);
   return hitTestWorld(game.sim, world.x, world.y, remembered());
 }
-function command(x, y, explicit = null, formation = false) {
+// `mods`: Alt sends a formation move, Shift queues the order (0x44d8d0).
+function command(x, y, explicit = null, mods = {}) {
   if (game.exploring) return;
   if (explicit === 'sell') return sellTo(hitTest(x, y));
   if (explicit === 'clone' || explicit === 'hologram') {
@@ -164,7 +165,7 @@ function command(x, y, explicit = null, formation = false) {
   let ids = own.map(e => e.id);
   if (kind === 'repair') ids = own.filter(e => BUILDERS.has(e.type)).map(e => e.id);
   if (kind === 'gather') ids = own.filter(e => GATHERERS.has(e.type)).map(e => e.id);
-  game.sim.issue(ids, kind, target || cell, game.sim.player, formation);
+  game.sim.issue(ids, kind, target || cell, game.sim.player, !!mods.alt, !!mods.shift);
   // 0x447500 → 0x42c210 case 1: an order aimed at a unit blinks that unit's minimap dot dimmed.
   if (target && !(game.selected.length === 1 && game.selected[0] === target.id))
     markOrderTarget(target.id);
@@ -429,7 +430,7 @@ export function initInput() {
           cell = at && minimapCell(at.x, at.y);
         if (cell && game.selected.length) {
           const p = screenOf({ x: cell.x - 0.5, y: cell.y - 0.5 });
-          command(p.x, p.y);
+          command(p.x, p.y, null, { alt: e.altKey, shift: e.shiftKey });
           return;
         }
         // A type's research list steps back to its category page, other pages to the first
@@ -448,7 +449,7 @@ export function initInput() {
         game.placement = null;
         game.action = null;
         updateUI();
-      } else command(game.pointer.x, game.pointer.y, null, e.altKey);
+      } else command(game.pointer.x, game.pointer.y, null, { alt: e.altKey, shift: e.shiftKey });
       return;
     }
     game.drag = {
@@ -495,7 +496,8 @@ export function initInput() {
         );
       if (typeof result === 'string') notify(result);
       else game.placement = null;
-    } else if (game.action) command(game.pointer.x, game.pointer.y, game.action, e.altKey);
+    } else if (game.action)
+      command(game.pointer.x, game.pointer.y, game.action, { alt: e.altKey, shift: e.shiftKey });
     else if (game.drag.moved) {
       const x1 = Math.min(game.drag.x, game.pointer.x),
         x2 = Math.max(game.drag.x, game.pointer.x),

@@ -209,7 +209,11 @@ export class Simulation {
     (this.pings ??= []).push({ x, y, green, unit, force });
     if (this.pings.length > 32) this.pings.shift();
   }
-  issue(ids, kind, target, owner = this.player, formation = false) {
+  // `queued` is Shift (command bit 0x80, 0x44d8d0): the order waits in the unit's queue
+  // (0x4d08a0 appends) until its current one is done; any other order clears that queue
+  // (0x4d0b30). Each 15 Hz tick a unit takes its first queued order once idle (0x407780 →
+  // 0x4d0be0, flag 0x2000).
+  issue(ids, kind, target, owner = this.player, formation = false, queued = false) {
     const selected = ids.map(id => this.entity(id)).filter(e => e && e.owner === owner),
       xs = selected.map(e => Math.round(e.x)),
       ys = selected.map(e => Math.round(e.y)),
@@ -219,6 +223,22 @@ export class Simulation {
     selected.forEach(e => {
       if (e.order?.kind === 'sell') this.cancelSale(e);
       if (kind === 'attack' && (!this.canAttack(e, target, true) || !this.canSee(owner, target))) return;
+      // A move is command 2: every unit gets the same goal, which each moves off occupied cells
+      // (0x4c9380). Only with Alt held (0x44d8d0) it is command 5, which keeps each unit's offset
+      // from the centre of the selection's bounding box, clamped inside the map edge (0x4ce680).
+      const at =
+        kind === 'move' && formation && box
+          ? {
+              x: clamp(Math.round(e.x) - box.x + Math.round(target.x), 1, this.map.width - 2),
+              y: clamp(Math.round(e.y) - box.y + Math.round(target.y), 1, this.map.height - 2),
+            }
+          : target;
+      if (queued && e.order && !BUILDINGS.has(e.type)) {
+        (e.pending ??= []).push({ kind, id: at?.id ?? null, x: at?.x, y: at?.y });
+        accepted++;
+        return;
+      }
+      e.pending = [];
       if (kind === 'repair' && target?.progress < 1) {
         // Builders sent to an unfinished site help build it (0x401000 state 0xe → 0xb).
         if (target.owner !== owner || !BUILD_LIST[e.type]?.includes(target.type)) return;
@@ -239,19 +259,11 @@ export class Simulation {
       }
       e.order = {
         kind,
-        targetId: target?.id ?? null,
-        x: target?.x ?? e.x,
-        y: target?.y ?? e.y,
+        targetId: at?.id ?? null,
+        x: at?.x ?? e.x,
+        y: at?.y ?? e.y,
         origin: { x: e.x, y: e.y },
       };
-      // A move is command 2: every unit gets the same goal, which each moves off occupied cells
-      // (0x4c9380). Only with Alt held (0x44d8d0) it is command 5, which keeps each unit's offset
-      // from the centre of the selection's bounding box, clamped inside the map edge (0x4ce680).
-      if (kind === 'move' && formation && box) {
-        e.order.targetId = null;
-        e.order.x = clamp(Math.round(e.x) - box.x + Math.round(e.order.x), 1, this.map.width - 2);
-        e.order.y = clamp(Math.round(e.y) - box.y + Math.round(e.order.y), 1, this.map.height - 2);
-      }
       if (!BUILDINGS.has(e.type)) this.pathTo(e, e.order);
     });
     if (kind === 'attack' && !accepted && owner === this.player)
@@ -353,6 +365,11 @@ export class Simulation {
         continue;
       }
       e.cooldowns = e.cooldowns.map(c => Math.max(0, c - 1));
+      if (!e.order && e.pending?.length) {
+        const [p, ...rest] = e.pending;
+        this.issue([e.id], p.kind, p.id ? this.entity(p.id) : { x: p.x, y: p.y }, e.owner);
+        e.pending = rest;
+      }
       if (e.aiQueue) this.aiQueueTick(e);
       this.turn(e);
       if (!this.locked(e) && this.transportTick(e)) continue;

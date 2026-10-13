@@ -1537,6 +1537,23 @@ test('occupied goals move to the nearest free ring cell (0x4c9380); only Alt mov
   );
   assert.ok(hq && tank);
 });
+test('Shift queues orders until the current one is done; a plain order clears the queue', () => {
+  const s = game(),
+    tank = s.add(6, 0, 10, 10);
+  s.issue([tank.id], 'move', { x: 13, y: 10 });
+  s.issue([tank.id], 'move', { x: 13, y: 13 }, 0, false, true);
+  s.issue([tank.id], 'move', { x: 10, y: 13 }, 0, false, true);
+  assert.deepEqual([tank.order.x, tank.order.y], [13, 10], 'the first order runs');
+  assert.equal(tank.pending.length, 2);
+  for (let i = 0; i < 2000 && (Math.round(tank.x) !== 13 || Math.round(tank.y) !== 13); i++) s.tick();
+  assert.deepEqual([Math.round(tank.x), Math.round(tank.y)], [13, 13], 'then the second');
+  assert.deepEqual(tank.pending.map(p => [p.x, p.y]), [[10, 13]]);
+  s.issue([tank.id], 'move', { x: 20, y: 20 });
+  assert.deepEqual(tank.pending, [], 'a plain order replaces the queue');
+  const idle = s.add(6, 0, 20, 10);
+  s.issue([idle.id], 'move', { x: 22, y: 10 }, 0, false, true);
+  assert.deepEqual([idle.order.x, idle.order.y], [22, 10], 'an idle unit takes it at once');
+});
 test('gatherers load beside scraps, builders build from a footprint work cell', () => {
   const s = game(),
     g = s.add(1, 0, 9, 4),
