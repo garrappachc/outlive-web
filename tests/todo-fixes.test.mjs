@@ -664,6 +664,8 @@ test('Builders demolishing a building step it back down through the construction
   builder.order = { kind: 'demolish', targetId: hq.id, x: hq.x, y: hq.y };
   s.demolishWith([s.add(0, 1, 11, 10).id], hq.id, 1);
   ticksUntil(s, () => hq.sold, 2000);
+  // The Builder that did not take the last step lets go on its next slow tick.
+  for (let i = 0; i < 3 && builder.order; i++) s.tick();
   assert.equal(hq.hp, 0);
   assert.ok(s.players[1].credits > before, 'HP lost is refunded as it falls');
   assert.equal(builder.order, null, 'both Builders are released once the HQ is gone');
@@ -849,4 +851,23 @@ test('the spied-on player hears native 0x488510 notices and their CONST sounds',
   assert.deepEqual([spy(0, false, true).text, spy(0, false, true).sound], ['Player 1 tried to steal some information', 0x428]);
   assert.deepEqual([spy(2, false, false).text, spy(2, false, false).sound], ['Player 1 tried to steal one of our researches', 0x42c]);
   assert.equal(spy(1, true, false), undefined, 'Open Sight has no victim');
+});
+
+test('idle towers and units look around every 512 ticks in their slot (0x405700)', () => {
+  const s = game(),
+    tower = s.add(18, 1, 10, 10),
+    tank = s.add(6, 1, 20, 20),
+    builder = s.add(0, 1, 30, 30);
+  tower.progress = 1;
+  const seen = { tower: new Set(), tank: new Set(), builder: new Set() };
+  for (let i = 0; i < 512 * 6; i++) {
+    s.tick();
+    seen.tower.add(tower.wantDir);
+    seen.tank.add(tank.wantDir1);
+    seen.builder.add(builder.wantDir);
+  }
+  assert.ok(seen.tower.size > 2, 'tower gun turns');
+  assert.ok(seen.tank.size > 2, 'Tank turret (payload 0x25e = 1) turns');
+  assert.ok(seen.builder.size > 2, 'Builder body turns');
+  assert.equal(types.find(t => t.id === 6).idlePart, 1);
 });

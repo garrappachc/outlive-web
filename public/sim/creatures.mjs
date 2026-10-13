@@ -137,6 +137,19 @@ export const creatures = {
     if (f !== e.dir) e.wantDir = f;
     else e.idleAnim = true;
   },
+  // 0x405700, the same cadence with id & 15 == slot: an idle unit (no order, Hold) or a built
+  // Defense Tower / Cannon / Anti-Aircraft Cannon standing with nothing listed gets a random wanted
+  // facing for its look-around part (towers part 0, units payload 0x25e) and turns to it.
+  idleLook(e) {
+    if (this.tickCount % 32 || (e.id & 15) !== ((this.tickCount >> 5) & 15)) return;
+    if (e.mv > 0 || e.path?.length || e.autoTarget || this.locked(e)) return;
+    const tower = [18, 42, 43].includes(e.type);
+    if (tower ? e.progress < 1 || e.demolishing : this.type(e).kind !== 0) return;
+    if (!tower && e.order && e.order.kind !== 'hold') return;
+    const part = tower ? 0 : this.type(e).idlePart;
+    if (part === 0) e.wantDir = this.random(16);
+    else if (part === 1 && e.dir1 !== undefined) e.wantDir1 = this.random(16);
+  },
   // 0x405700 → 0x4ec220(…, 1): every 32 ticks, when (id ^ slot) & 7 == 0 (slot = 32-tick count & 15),
   // an Abominable or camouflaged Raider standing idle (order 1) with nothing listed walks to a
   // random cell within two (not its own) half the time, else turns as above.

@@ -380,6 +380,7 @@ export class Simulation {
       // An idle Abominable or camouflaged Raider standing with nothing listed (0x405700 → 0x4ec220).
       if ((e.type === 50 || (e.type === 26 && e.active)) && e.watch && (!e.order || e.roamFight))
         this.idleWander(e);
+      else if (e.type !== 50 && !(e.type === 26 && e.active)) this.idleLook(e);
       if (!e.order && e.pending?.length) {
         const [p, ...rest] = e.pending;
         this.issue([e.id], p.kind, p.id ? this.entity(p.id) : { x: p.x, y: p.y }, e.owner);
@@ -418,7 +419,9 @@ export class Simulation {
         enemy = e.autoTarget;
         if (enemy) this.callForHelp(e, enemy);
       }
-      if (e.dir1 !== undefined && !enemy) e.wantDir1 = e.wantDir ?? e.dir;
+      // A free turret follows the hull on the move; standing, it keeps its facing (idle units look
+      // around with it, 0x405700).
+      if (e.dir1 !== undefined && !enemy && (e.mv > 0 || e.path.length)) e.wantDir1 = e.wantDir ?? e.dir;
       if (enemy) {
         if (this.inRange(e, enemy, this.attackRange(e))) {
           // Native 0x405700/0x4060a0 fire without stopping a unit already travelling, each weapon

@@ -1385,7 +1385,8 @@ test('gatherers back onto depots and extractors, face scraps, and take the scrap
   g.cargo = 900;
   g.ores = [0, 0, 900];
   s.returnOre([g.id]);
-  slowTicks(s, 200);
+  // Checked as the last ore leaves: standing idle afterwards it looks around (0x405700).
+  for (let i = 0; i < 600 && g.cargo; i++) s.tick();
   assert.equal(g.cargo, 0);
   const hq = s.entities.find(e => e.type === 12 && e.owner === 0);
   assert.equal(g.dir, [6, 2, 10, 14][(g.x < hq.x) * 2 + (g.y < hq.y)], 'backs onto the depot');

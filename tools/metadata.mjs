@@ -155,6 +155,8 @@ export function parseUnitMetadata(buffer) {
       // Shadow source (payload 0x162 → entity +0x40, 0x4d8cb0): 255 draws slot 5 at part 0's
       // facing only; otherwise slot 5 follows that part's animation frame and facing.
       shadowPart: buffer[p + 4 + 0x162],
+      // Part an idle unit turns now and then to look around (payload 0x25e, 0x405700).
+      idlePart: buffer[p + 4 + 0x25e],
       // Draw list of effects and projectiles (payload 0x168, 0x5241d0): 0 under everything,
       // 1 with ground ellipses, 4 between air shadows and aircraft, 9 on top. (On units and
       // buildings the same bytes hold the command buttons.)
