@@ -461,7 +461,9 @@ Approximations: unit Advanced Options orders (0x1a) and alliances are skipped.
   centre; volume full for `d < 4`, `(3170 − 90d) / 2900` up to 32, a tenth beyond. The channel
   away from the sound gets `(10 − |dx|)·100/700` for `3 < |dx| < 11`, silence beyond. A sound
   already playing this frame is only made louder, not restarted. Sounds of hidden entities are
-  skipped (0x4d8ef0).
+  skipped (0x4d8ef0). Both channel volumes are percents of the effects volume; DirectSound
+  gets the louder as volume and the difference as pan (0x542140), each through the table built in
+  0x5415d0: `−1000·log2(100 / v)` hundredths of a dB, −10000 at 0 — so a tenth is −33 dB.
 - Every INFOTIPO spawn (0x4d53d0: projectiles, impacts, explosions, trails) plays payload 0x16a
   (+ random(payload 0x16c) variants) unless it is −1.
 - Voices (non-positional 0x502200, voice volume): payload 0x23d base; selection

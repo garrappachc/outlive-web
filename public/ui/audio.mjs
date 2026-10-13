@@ -1,7 +1,8 @@
 // Sound effects and voices from the SOUND bank, mixed like the native player (0x501f40, 0x502200).
 import { game } from './state.mjs';
 
-export const volume = { effects: 0.6, voices: 0.8 };
+// Percent, like the native options (profile +0x2580 effects, +0x257c voices).
+export const volume = { effects: 60, voices: 80 };
 let context = null;
 const buffers = new Map(),
   turns = new Map();
@@ -25,8 +26,11 @@ function load(id) {
 // Each sound id owns one buffer in the original (0x542140), so replaying an id restarts it
 // instead of layering another copy.
 const playing = new Map();
-async function play(id, gain, pan = 0) {
-  if (id < 0 || gain <= 0) return;
+// Volumes are percents (0–100) per channel. The native table (0x5415d0) turns a percent into
+// −1000·log2(100 / v) hundredths of a dB (−100 dB at 0), so each halving is −10 dB.
+export const level = v => (v > 0 ? 10 ** (-Math.log2(100 / Math.min(100, v)) / 2) : 0);
+async function play(id, left, right = left) {
+  if (id < 0 || (left <= 0 && right <= 0)) return;
   const buffer = await load(id);
   if (!buffer) return;
   try {
@@ -36,33 +40,38 @@ async function play(id, gain, pan = 0) {
   }
   const ac = audio(),
     source = ac.createBufferSource(),
-    level = ac.createGain(),
-    panner = ac.createStereoPanner();
+    merger = ac.createChannelMerger(2);
   source.buffer = buffer;
-  level.gain.value = gain;
-  panner.pan.value = pan;
-  source.connect(level).connect(panner).connect(ac.destination);
+  // DirectSound volume is the louder channel, pan the difference (0x542140): each channel
+  // ends up at its own table level.
+  [left, right].forEach((v, channel) => {
+    const g = ac.createGain();
+    g.gain.value = level(v);
+    source.connect(g).connect(merger, 0, channel);
+  });
+  merger.connect(ac.destination);
   source.onended = () => playing.get(id) === source && playing.delete(id);
   playing.set(id, source);
   source.start();
 }
 
-// Native 0x501f40, distances in cells from the screen centre: full volume within 4,
-// falling linearly to a tenth at 32; the far channel fades out between 4 and 10 cells.
-export function positional(dx, dy) {
+// Native 0x501f40, distances in cells from the screen centre, volume V in percent: the near
+// channel is V within 4, (3170 − 90d)·V / 2900 to 32, V / 10 beyond; the far channel equals it
+// within 3 cells sideways, falls to (10 − side)·near·100 / 700 and is silent from 11.
+export function positional(dx, dy, V) {
   const d = Math.max(Math.abs(dx), Math.abs(dy)),
-    near = d < 4 ? 1 : d < 32 ? (3170 - 90 * d) / 2900 : 0.1,
     side = Math.abs(dx),
-    far = side <= 3 ? 1 : side < 11 ? ((10 - side) * 100) / 700 : 0;
-  return { gain: near, pan: Math.sign(dx) * (1 - far) };
+    near = d < 4 ? V : Math.trunc(d < 32 ? ((3170 - 90 * d) * V) / 2900 : V / 10),
+    far = side <= 3 ? near : side < 11 ? Math.trunc(((10 - side) * near * 100) / 700) : 0;
+  return dx < 0 ? { left: near, right: far } : { left: far, right: near };
 }
 
 // Plays the simulation's queued sounds; one copy of each id per frame (the loudest).
 export function playQueued() {
   const queued = game.sim.sounds.splice(0),
     loudest = new Map(),
-    cx = game.camera.x / 48 - 0.5,
-    cy = game.camera.y / 24 - 0.5;
+    cx = Math.trunc(game.camera.x / 48),
+    cy = Math.trunc(game.camera.y / 24);
   for (const s of queued) {
     const id = s.id + Math.floor(Math.random() * Math.max(1, s.variants));
     if (s.x === undefined) {
@@ -70,15 +79,16 @@ export function playQueued() {
       continue;
     }
     if (game.sim.fog && !game.sim.seen({ owner: 8, x: s.x, y: s.y })) continue;
-    const p = positional(s.x - cx, s.y - cy);
-    if ((loudest.get(id)?.gain ?? -1) < p.gain) loudest.set(id, p);
+    const p = positional(Math.round(s.x) - cx, Math.round(s.y) - cy, volume.effects),
+      sum = q => q.left + q.right;
+    if (!loudest.has(id) || sum(loudest.get(id)) < sum(p)) loudest.set(id, p);
   }
   // At most 16 positional sounds per frame; the lowest priority goes first (0x501f40).
   const priority = id => game.manifest.audio[id]?.priority ?? 0;
   [...loudest]
-    .sort((a, b) => priority(b[0]) - priority(a[0]) || b[1].gain - a[1].gain)
+    .sort((a, b) => priority(b[0]) - priority(a[0]) || b[1].left + b[1].right - a[1].left - a[1].right)
     .slice(0, 16)
-    .forEach(([id, p]) => play(id, p.gain * volume.effects, p.pan));
+    .forEach(([id, p]) => play(id, p.left, p.right));
 }
 
 // Native 0x44b040 / 0x44b200 / 0x456200: the first selected unit answers with the next line

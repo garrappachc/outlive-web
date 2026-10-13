@@ -25,9 +25,9 @@ export const speedFactor = () => 8 / PERIODS[settings.speed];
 export const scrollFactor = () => settings.scroll / 5;
 
 function apply() {
-  volume.effects = settings.effects / 100;
-  volume.voices = settings.voices / 100;
-  setMusicVolume(settings.music / 100);
+  volume.effects = settings.effects;
+  volume.voices = settings.voices;
+  setMusicVolume(settings.music);
   // ponytail: gamma as a CSS brightness ramp over the battlefield canvas.
   document.getElementById('world').style.filter = `brightness(${0.6 + settings.gamma * 0.1})`;
 }

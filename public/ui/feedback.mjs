@@ -1,5 +1,6 @@
 // Player feedback: on-screen notices, menu click sound and the music toggle.
 import { $, game } from './state.mjs';
+import { level } from './audio.mjs';
 
 // Messages go to the HUD's message lines (hud.mjs); the hidden status element reads them out.
 // A repeat of the last message is dropped (0x429760).
@@ -18,8 +19,8 @@ export function clearNotice() {
 
 const soundtrack = new Audio();
 soundtrack.loop = true;
-soundtrack.volume = 0.24;
-export const setMusicVolume = v => (soundtrack.volume = v);
+// The music buffer goes through the same percent → dB table (0x5415d0) as effects.
+export const setMusicVolume = v => (soundtrack.volume = level(v));
 let musicOn = false;
 
 export async function toggleMusic() {
