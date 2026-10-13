@@ -454,6 +454,7 @@ export const economy = {
         if (e.cargo <= 0) {
           e.cargo = 0;
           order.unloading = false;
+          order.returning = false;
           order.depotId = 0;
           order.depotWait = 0;
           if (!source) e.order = null;

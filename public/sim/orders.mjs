@@ -240,7 +240,7 @@ export const orders = {
     }
     for (const u of units) {
       if (!(u.cargo > 0)) continue;
-      u.order = { kind: 'gather', sourceId: u.order?.sourceId ?? null, unloading: true, depotId };
+      u.order = { kind: 'gather', sourceId: u.order?.sourceId ?? null, unloading: true, depotId, returning: true };
       u.path = [];
     }
     return true;
