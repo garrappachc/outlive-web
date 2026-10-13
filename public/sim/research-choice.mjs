@@ -2,13 +2,14 @@
 // is a priority, not an icon. Counts 0x34/0x35/0x36 mean ground/air/all entities.
 const DECLINED = [0, -4, -10, -18, -28, -40, -54, -70, -88, -100];
 
-export function researchScore(sim, owner, r) {
+// counts: memo shared by one pass over the options (entities do not change during it).
+export function researchScore(sim, owner, r, counts = new Map()) {
   const p = sim.players[owner],
     matches = (e, id) => id === 54 ? e.type < 52 : id === 52 ? sim.type(e).kind === 0 && !sim.airborne(e) :
       id === 53 ? sim.type(e).kind === 0 && sim.airborne(e) : (e.type === 51 ? 26 : e.type) === id,
-    count = (id, mode = 5) => sim.entities.filter(e => e.type < 52 && !e.hologram && matches(e, id) &&
+    count = (id, mode = 5) => counts.get(id * 8 + mode) ?? counts.set(id * 8 + mode, sim.entities.filter(e => e.type < 52 && !e.hologram && matches(e, id) &&
       (mode === 3 ? e.killedBy === owner && e.owner !== owner : e.owner === owner &&
-        (mode === 2 ? e.killedBy !== undefined : e.hp > 0 && e.progress >= 1))).length,
+        (mode === 2 ? e.killedBy !== undefined : e.hp > 0 && e.progress >= 1))).length).get(id * 8 + mode),
     c = id => count(id),
     kills = count(52, 3) - count(53, 3),
     neutralMines = Object.values(p.knownMines ?? {}).filter(m => m.owner === 8).length,

@@ -170,8 +170,19 @@ export class Simulation {
     if (owner < 8) this.aiEvent(owner, 0x13, e.id);
     return e;
   }
+  // Entities are append-only in id order (add, save/load), so a binary search finds one.
   entity(id) {
-    return this.entities.find(e => e.id === id && e.hp > 0);
+    const a = this.entities;
+    if (!Number.isInteger(id)) return undefined;
+    let lo = 0,
+      hi = a.length - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (a[mid].id < id) lo = mid + 1;
+      else if (a[mid].id > id) hi = mid - 1;
+      else return a[mid].hp > 0 ? a[mid] : undefined;
+    }
+    return undefined;
   }
   owned(owner = this.player) {
     return this.entities.filter(e => e.owner === owner && e.hp > 0);

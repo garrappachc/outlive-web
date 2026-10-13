@@ -1456,7 +1456,8 @@ export const ai = {
   // Native 0x463770: the 7×7 mask around (x, y) is free of terrain/buildings/foreign objects.
   siteClear(x, y, cls) {
     const mask = MASKS[Math.min(cls, 4)],
-      p = this.aiCur;
+      p = this.aiCur,
+      near = this.buildingsNear(x, y, 3);
     for (let r = 0; r < 7; r++)
       for (let c = 0; c < 7; c++) {
         const v = mask[r * 7 + c],
@@ -1465,9 +1466,9 @@ export const ai = {
         if (!v) continue;
         const inside = cx >= 1 && cy >= 1 && cx <= this.map.width - 2 && cy <= this.map.height - 2;
         if (v === 1) {
-          if (!inside || this.rough(cx, cy) || this.obstacles[cy * this.map.width + cx] && !this.softObstacle(cx, cy)) return false;
+          if (!inside || this.rough(cx, cy) || this.obstacles[cy * this.map.width + cx] && !this.softObstacle(cx, cy, near)) return false;
         } else if (!inside) continue;
-        const o = this.buildingAt(cx, cy) ?? this.unitAt(cx, cy);
+        const o = this.buildingAt(cx, cy, near) ?? this.unitAt(cx, cy);
         if (o && o.type !== SCRAPS && !(o.type >= 224 && o.type <= 254)) {
           if (this.type(o).kind === 1) return false;
           if (o.owner !== p) return false;
@@ -1475,13 +1476,23 @@ export const ai = {
       }
     return true;
   },
-  softObstacle(x, y) {
-    const o = this.buildingAt(x, y);
+  softObstacle(x, y, near) {
+    const o = this.buildingAt(x, y, near);
     return o && (o.type === SCRAPS || (o.type >= 224 && o.type <= 254));
   },
-  buildingAt(x, y) {
-    for (const e of this.entities) {
-      if (e.hp <= 0 || !(BUILDINGS.has(e.type) || e.owner === 8 || e.type === MINE)) continue;
+  // Buildings, neutral objects and mines centred within 4 + r cells of (x, y), in entity order,
+  // so repeated buildingAt calls around one spot skip the full entity scan.
+  buildingsNear(x, y, r = 0) {
+    return this.entities.filter(
+      e =>
+        e.hp > 0 &&
+        (BUILDINGS.has(e.type) || e.owner === 8 || e.type === MINE) &&
+        Math.abs(Math.round(e.x) - x) <= 4 + r &&
+        Math.abs(Math.round(e.y) - y) <= 4 + r,
+    );
+  },
+  buildingAt(x, y, near = this.buildingsNear(x, y)) {
+    for (const e of near) {
       if (Math.abs(Math.round(e.x) - x) > 4 || Math.abs(Math.round(e.y) - y) > 4) continue;
       if (this.cells(e.type, e.x, e.y, true).some(c => c.x === x && c.y === y)) return e;
     }

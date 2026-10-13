@@ -50,9 +50,10 @@ export const aiModules = {
   aiAutoResearch(p) {
     let best = 0,
       score = 0;
+    const counts = new Map();
     for (const r of [...(this.researchInfo?.values() ?? [])].sort((a, b) => a.id - b.id)) {
       if (r.faction !== this.race(p) || !r.available || this.researched(p, r.id)) continue;
-      const v = researchScore(this, p, r);
+      const v = researchScore(this, p, r, counts);
       if (v > score) {
         best = r.id;
         score = v;

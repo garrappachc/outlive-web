@@ -166,9 +166,10 @@ export const research = {
   suggestResearch(e) {
     this.rememberMines(e.owner);
     let best = null, score = 0;
+    const counts = new Map();
     for (const r of this.researchOptions(e).sort((a, b) => a.id - b.id)) {
       if (!r.available || this.researched(e.owner, r.id)) continue;
-      const value = researchScore(this, e.owner, r);
+      const value = researchScore(this, e.owner, r, counts);
       if (value > score || (value === score && (r.priority ?? r.icon) > (best?.priority ?? best?.icon ?? 0))) {
         best = r;
         score = value;
