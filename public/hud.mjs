@@ -1079,7 +1079,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     const { sim } = state,
       lines = [];
     if (state.mode === 'messages') {
-      lines.push('Messages', ...sim.events.slice(-5).map(m => m.text.slice(0, 48)));
+      lines.push('Messages', ...sim.events.filter(m => m.text).slice(-5).map(m => m.text.slice(0, 48)));
     } else if (state.mode === 'diplomacy') {
       lines.push('Diplomacy');
       for (const o of sim.players)

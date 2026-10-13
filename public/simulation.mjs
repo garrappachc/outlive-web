@@ -218,8 +218,10 @@ export class Simulation {
     e.hp = Math.floor(total / 65536);
     e.hpFrac = total % 65536;
   }
-  notify(text) {
-    this.events.push({ text, time: this.time });
+  // A message line (none when null); `sound` is a CONST offset the client plays with it
+  // (queueMessage 0x429760, playVoice 0x502200).
+  notify(text, sound) {
+    this.events.push({ text, time: this.time, sound });
     if (this.events.length > 30) this.events.shift();
   }
   // Minimap ping (0x4288b0) for the player: red marks an attacked unit, green good news at a

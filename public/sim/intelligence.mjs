@@ -16,6 +16,27 @@ const COUNTER = [
 ];
 // 0x484320 / 0x483ef0 roll capture for these; Open Sight and Steal Research spies never are.
 const CAPTURABLE = new Set([0, 3, 4, 5]);
+// STRING 255–272 (spied-on notices, 0x488510) and their CONST sounds by mission, identified spy.
+const STRINGS = {
+  255: 'Someone has entered our systems to spy on us',
+  256: 'Someone has tried to enter our systems to spy on us',
+  257: 'stole some information',
+  259: 'stole one of our researches',
+  260: 'is monitoring our troops',
+  261: 'locked our buildings',
+  262: 'disarmed our ICBM',
+  263: 'redirected our ICBM',
+  264: 'tried to steal some information',
+  266: 'tried to steal one of our researches',
+  267: 'tried to monitor our troops',
+  268: 'tried to lock our buildings',
+  269: 'tried to disarm our ICBM',
+  270: 'tried to redirect our ICBM',
+  271: 'accessed one of our researches',
+  272: 'accessed some information',
+};
+const SPIED_SOUND = [0x410, 0x3ac, 0x414, 0x418, 0x41c],
+  TRIED_SOUND = [0x428, 0x3ac, 0x42c, 0x430, 0x434];
 const MAX_VIRUSES = 6; // Information Center payload 0x36d, HUD 0x426–0x431 six virus slots
 
 export const intelligence = {
@@ -197,6 +218,7 @@ export const intelligence = {
       target = c.stolenFrom;
     p.research.push(id);
     (p.researchPaid ??= {})[id] = this.researchInfo.get(id).cost;
+    if (target === this.player) this.spiedOn(owner, 2, p.faction === 1, true, true, true);
     if (this.relation(owner, target) !== 2) {
       (p.intelStats ??= [0, 0, 0, 0])[0]++;
       (this.players[target].intelStats ??= [0, 0, 0, 0])[2]++;
@@ -205,9 +227,33 @@ export const intelligence = {
     if (owner === this.player) this.notify(`Stolen research: ${this.researchInfo.get(id).name}.`);
     return true;
   },
+  // Native 0x488510: what the spied-on player is told, with its CONST sound. An unidentified
+  // spy (+0x28 clear) leaves STRING 255 / 256; otherwise "<spy's player> <STRING 257+k / 264+k>"
+  // (k from 0x55dd88: the mission, 6 for Redirect ICBM). Allies who spied for information get
+  // STRING 272, for a research STRING 271 once it is taken (`taken`, from 0x486010).
+  spiedOn(spy, mission, robot, success, identified, taken = false) {
+    const k = robot && mission === 5 ? 6 : mission,
+      who = `Player ${spy + 1} `,
+      ally = this.relation(spy, this.player) === 2;
+    let text, sound;
+    if (ally && mission === 0) [text, sound] = [who + STRINGS[272], 0x444];
+    else if (ally && mission === 2) {
+      if (!taken) return;
+      [text, sound] = [who + STRINGS[271], 0x440];
+    } else if (!identified && mission !== 2 && mission !== 5 && !(mission === 4 && success))
+      [text, sound] = success ? [STRINGS[255], 0x408] : [STRINGS[256], 0x40c];
+    else
+      [text, sound] = [
+        who + STRINGS[(success ? 257 : 264) + k],
+        mission === 5
+          ? (success ? 0x420 : 0x438) + (robot ? 4 : 0)
+          : (success ? SPIED_SOUND : TRIED_SOUND)[mission],
+      ];
+    this.notify(text, sound);
+  },
   // Native 0x484800.
   resolveMission(c) {
-    const { mission, target, success } = c.spy,
+    const { mission, target, success, captured: identified } = c.spy,
       // ICBM spies are rolled for capture but always come back (case 5 resets the state).
       captured = c.spy.captured && mission !== 5,
       at = { x: c.spy.x, y: c.spy.y },
@@ -232,10 +278,12 @@ export const intelligence = {
       }
     }
     if (captured && this.players[c.owner].faction === 0) c.training = 0;
-    if (target === this.player && mission !== 1)
-      this.notify(
-        success ? 'Someone has entered our systems to spy on us' : 'Someone has tried to enter our systems to spy on us',
-      );
+    // A human spy's player hears CONST 0x3c0 whatever the outcome (0x484800 cases 0–5).
+    if (mine && !robot) this.notify(null, 0x3c0);
+    const icbmOwner = mission === 5 ? this.enemyIcbm(c.owner)?.owner : undefined,
+      spied = mission === 4 ? opponents : mission === 5 ? [icbmOwner] : mission === 1 ? [] : [target];
+    if (spied.includes(this.player) && !(mission === 2 && success && this.stealableResearch(c.owner, target, this.type(c).faction).length))
+      this.spiedOn(c.owner, mission, robot, success, identified);
     if (!success) {
       if (mine) {
         this.notify(captured ? 'Our spy has been discovered and FAILED his mission. He has been CAPTURED.' : 'Our spy has been discovered and FAILED his mission.');

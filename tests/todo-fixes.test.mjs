@@ -830,3 +830,23 @@ test('the computer takes the stolen research with the most cost left (0x4666a0)'
   assert.ok(s.researched(0, best));
   assert.equal(center.stolen, null);
 });
+
+test('the spied-on player hears native 0x488510 notices and their CONST sounds', () => {
+  const s = game();
+  s.player = 1;
+  s.players[0].faction = 0;
+  const center = s.add(21, 0, 10, 10);
+  s.add(12, 1, 30, 30);
+  const spy = (mission, success, captured) => {
+    s.events.length = 0;
+    center.spy = { mission, target: 1, success, captured, progress: 0 };
+    s.resolveMission(center);
+    return s.events.find(e => e.sound !== undefined);
+  };
+  assert.deepEqual([spy(0, true, false).text, spy(0, true, false).sound], ['Someone has entered our systems to spy on us', 0x408]);
+  assert.equal(spy(3, false, false).sound, 0x40c);
+  assert.deepEqual([spy(3, true, true).text, spy(3, true, true).sound], ['Player 1 is monitoring our troops', 0x418]);
+  assert.deepEqual([spy(0, false, true).text, spy(0, false, true).sound], ['Player 1 tried to steal some information', 0x428]);
+  assert.deepEqual([spy(2, false, false).text, spy(2, false, false).sound], ['Player 1 tried to steal one of our researches', 0x42c]);
+  assert.equal(spy(1, true, false), undefined, 'Open Sight has no victim');
+});
