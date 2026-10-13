@@ -743,16 +743,25 @@ test('spy missions cost credits, take their time and apply native effects', () =
   assert.equal(p.credits, credits - steal.cost);
   center.spy.success = true;
   center.spy.captured = false;
-  s.players[1].research.push(19);
-  for (let i = 0; i < steal.time - 1; i++) s.advanceIntelligence(center);
+  // 0x508140 lists only what the spy's player could research now (status bit 4).
+  s.players[1].research.push(18, 19);
+  p.research.push(18);
+  // 0x4efed0: whole steps of ⌊efficiency·100/time⌋ toward 25600.
+  const ticks = Math.ceil(25600 / Math.floor((s.efficiency(center) * 100) / steal.time));
+  for (let i = 0; i < ticks - 1; i++) s.advanceIntelligence(center);
   assert.ok(center.spy, 'still under way');
+  assert.equal(center.secondsLeft, 0, 'under one second left');
   s.advanceIntelligence(center);
   assert.equal(center.spy, null);
+  assert.deepEqual(center.stolen, [19], 'state 3: the player chooses what to steal (0x488c00)');
+  assert.ok(!s.researched(0, 19));
+  assert.equal(s.chooseStolen(center.id, 19), true);
   assert.ok(s.researched(0, 19), 'stole the Flamethrower research');
+  assert.equal(center.stolen, null);
 
   assert.equal(s.startMission(center.id, 4, null, { x: 22, y: 22 }), true);
   Object.assign(center.spy, { success: true, captured: false });
-  for (let i = 0; i < intelData.missions[4].time; i++) s.advanceIntelligence(center);
+  while (center.spy) s.advanceIntelligence(center);
   assert.ok(s.locked(lab), 'Lock Buildings paralyses buildings in the region');
 });
 test('Monitor Player reveals the target units for the native monitor duration', () => {

@@ -55,5 +55,13 @@ export const HP_EFFICIENCY = [64, 192, 192, 256, 256];
 export const ORE_DIVISOR = [60, 90, 40],
   REFINE_DIVISOR = 40; // tables 0x55f79c / 0x55f7a0
 
-// Native construction allows one strategic headquarters or laboratory per owner.
-export const UNIQUE_BUILDINGS = new Set([12, 19, 44]);
+// One per owner (player +0xdd22–0xdd2c, kept from creation to death by 0x4d2d60 / 0x403c50):
+// checked when the Builder (0x4e3060) or Morpher (0x4e2730) arrives, STRING 388–393.
+export const UNIQUE_BUILDINGS = new Map([
+  [12, "Can't build more than one Headquarters"],
+  [19, "Can't build more than one Research Lab"],
+  [21, "Can't build more than one Intelligence Center"],
+  [36, "Can't build more than one Control Center"],
+  [44, "Can't build more than one Tech Center"],
+  [46, "Can't build more than one Information Center"],
+]);

@@ -28,7 +28,6 @@ export const economy = {
   // passable terrain.
   canPlace(type, x, y, owner = this.player, ignore = []) {
     if (!BUILDINGS.has(type) || !this.players[owner]) return false;
-    if (UNIQUE_BUILDINGS.has(type) && this.owned(owner).some(e => e.type === type)) return false;
     const mining = EXTRACTORS.has(type) || PROCESSORS.has(type),
       mine = mining ? this.mineAt({ x, y }) : null;
     if (mining && !mine) return false;
@@ -76,8 +75,6 @@ export const economy = {
         .filter(b => b?.owner === owner && BUILD_LIST[b.type]?.includes(type)),
       p = this.players[owner];
     if (!builders.length) return 'Select a Builder or Morpher.';
-    if (UNIQUE_BUILDINGS.has(type) && this.owned(owner).some(e => e.type === type))
-      return 'Only one of this building is allowed.';
     if (!this.unlocked(owner, type)) return 'Research required.';
     if (p.credits < this.types.get(type).cost) return 'Not enough credits.';
     if (!this.canPlace(type, x, y, owner, ids))
@@ -138,6 +135,12 @@ export const economy = {
     }
     // 0x4e3060 / 0x4e2730 turn to the site (0x55eab4) before anything is paid.
     if (!this.dock(builder, BUILD_FACING[(x >= builder.x) * 2 + (y >= builder.y)])) return;
+    // Facing the site, a second unique building is refused and the order dropped.
+    if (UNIQUE_BUILDINGS.has(type) && this.owned(builder.owner).some(e => e.type === type)) {
+      builder.order = null;
+      if (builder.owner === this.player) this.notify(UNIQUE_BUILDINGS.get(type));
+      return;
+    }
     const mine = EXTRACTORS.has(type) || PROCESSORS.has(type) ? this.mineAt({ x, y }) : null;
     p.credits -= t.cost;
     const building = this.add(type, builder.owner, mine?.x ?? x, mine?.y ?? y, {

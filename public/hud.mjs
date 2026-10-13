@@ -27,6 +27,9 @@ export function researchNoticeText(strings, research, notice) {
 // anything useful was found instead of capture. `detail` (Steal Information's credits/units/
 // buildings line) is appended after the colon the native text already ends success lines with.
 export function espionageNoticeText(strings, n) {
+  // 0x4efed0 → 0x431d00 kind 4: the target was eliminated, the mission called off.
+  // ponytail: shown under the espionage title; kind 4's own title isn't mapped.
+  if (n.aborted) return strings[342];
   const { mission, success, captured, robot, found, detail } = n,
     id =
       mission === 1
@@ -226,8 +229,10 @@ const RESEARCH_HOT_TYPES = [
 const hotTypes = i => RESEARCH_HOT_TYPES[i - 432] ?? [];
 const typeResearch = t => (t === 50 ? 25 : TYPE_RESEARCH[t]);
 const LIST_ROWS = 5;
-const LIST_HOT = 319,
-  SCROLL_HOT = 326;
+// A list's rows are HOT base…base+4, its arrows base+5 / base+6 and its thumb track base+7:
+// laboratory pages 13 / 14 from 319, the Steal Research choice (page 0x16) from 367.
+const LAB_LIST = 319,
+  STOLEN_LIST = 367;
 // Research list of page 13 (one type: every available record listing it, researched ones too)
 // or page 14 (type null: everything available and not yet researched), by id (0x5070b0).
 export function researchList(sim, faction, type) {
@@ -297,6 +302,20 @@ export function thumbAt(first, count, track, thumb) {
   return Math.floor(((track - thumb) * Math.floor((first * 100) / (count - LIST_ROWS))) / 100);
 }
 export const MODES = ['info', 'paths', 'messages', 'diplomacy'];
+// What an intelligence building is doing (0x4b64b0): its label and percent. A queued virus
+// comes first (STRING 250, work +0x25 ≫ 8); a mission (STRINGs 241–248 by mission, the ally
+// variants 242 / 245) or spy training (249) shows work +0x23 ≫ 8, at least 1%.
+const MISSION_LABEL = [241, 243, 244, 246, 247, 248];
+export function intelProgress(sim, e, strings) {
+  if (e.virusQueue > 0) return [strings[250], Math.floor((e.virusProgress ?? 0) / 256)];
+  if (e.spy) {
+    const { mission, target } = e.spy,
+      ally = (mission === 0 || mission === 2) && sim.relation(e.owner, target) === 2;
+    return [strings[MISSION_LABEL[mission] + (ally ? 1 : 0)], Math.max(1, e.spy.progress >> 8)];
+  }
+  if (e.training !== undefined) return [strings[249], Math.max(1, e.training >> 8)];
+  return null;
+}
 
 // Selection-panel stat slots (0x4bc730 → 0x4b4370): HOT 312–317 in order, each a SIMBOLO stat
 // icon, a tooltip and a value; a null value draws the slot disabled (research not done yet).
@@ -431,12 +450,23 @@ export function statSlots(sim, e, isBuilding) {
         slot(24, 'Cost Remaining', String(Math.ceil(r.cost - sim.researchPaid(e.owner, r.id))));
       }
     }
-    if ([21, 46].includes(e.type)) {
-      slot(29, 'Intelligence Level', String(e.intelLevel ?? 0));
-      slot(30, 'Counter-Intelligence Level', String(e.counterLevel ?? 0));
+    // 0x4bc730: the researched levels of the building's race, energy, then for an ally the
+    // mission / spy training time left (Intelligence Center, 0x4bbc40, work +0x29 seconds) or
+    // the viruses over payload 0x36d (Information Center, 0x4bbde0). An own building choosing a
+    // stolen research shows none (its list fills the panel).
+    if ([21, 46].includes(e.type) && !(own && e.stolen)) {
+      const allied = sim.relation(e.owner, sim.player) === 2;
+      slot(29, 'Intelligence Level', String(sim.intelLevel(e.owner, t.faction)));
+      slot(30, 'Counter-Intelligence Level', String(sim.counterLevel(e.owner, t.faction)));
       slot(26, 'Energy Received/Necessary', `${received()}/${demand}`);
-      if (e.spy) slot(25, 'Espionage Time Remaining', `${100 - Math.floor(e.spy.progress / 256)}%`);
-      if (e.type === 46) slot(34, 'Viruses Available', String(e.viruses ?? 0));
+      if (e.type === 21 && allied && (e.spy || e.training !== undefined) && !e.stolen)
+        slot(
+          25,
+          e.spy ? 'Espionage Time Remaining' : 'Time Remaining for Spy Training',
+          clock(e.secondsLeft ?? 0),
+        );
+      if (e.type === 46 && allied && !e.stolen)
+        slot(34, 'Viruses Available', `${e.viruses ?? 0}/${t.fire?.burnAt ?? 6}`);
     }
     // Native 0x4bbe70: STRING 112 "Time for Stock Updating", stat slot 0x19 (shared with other
     // buildings' own countdowns); sim.market.timer already counts down in 5 Hz ticks.
@@ -706,7 +736,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     menu = { page: 0, next: 0, top: null, at: 0, row: 0 },
     comm = { sim: null, queue: [], state: 0, y: 0, at: 0, shownAt: 0 },
     // The open research list (0x5070b0): ids, first row, thumb offset, held arrow / thumb.
-    listing = { menu: null, done: -1, ids: [], first: 0, thumb: 0, held: null },
+    listing = { base: LAB_LIST, menu: null, done: -1, ids: [], first: 0, thumb: 0, held: null },
     minimized = false,
     buffer = null;
   const groupsOf = (s, w = FRAME_W) =>
@@ -857,6 +887,24 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     return on ? s.replace('Deactivated', strings[277]) : s;
   }
 
+  // The open list's visible rows (tooltip: the research description, 0x4893c0), then the arrows
+  // and the thumb track when it is longer than five rows.
+  function listRows(add, run) {
+    const { ids, first, base } = listing;
+    ids.slice(first, first + LIST_ROWS).forEach((id, k) => {
+      const r = listing.sim.researchInfo.get(id);
+      add(hot(base + k), run(id), null, {
+        drawn: true,
+        // ponytail: the help line is one row wide, so long descriptions are cut.
+        tip: r.description.length > 72 ? `${r.description.slice(0, 69)}...` : r.description,
+      });
+    });
+    if (ids.length > LIST_ROWS) {
+      add(hot(base + 5), { listScroll: -1 }, null, { drawn: true });
+      add(hot(base + 6), { listScroll: 1 }, null, { drawn: true });
+      add(hot(base + 7), { listThumb: true }, null, { drawn: true });
+    }
+  }
   // Buttons for the current selection: [{hot, run, icon}] in original positions.
   function layout(state) {
     const { sim, selected, menu } = state,
@@ -931,8 +979,17 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       return list;
     }
     if ([21, 46].includes(e.type) && sim.intelInfo && e.progress >= 1) {
-      if (e.spy) {
-        add(hot(154), { cancelSpy: true });
+      // Page 0x15 (0x481360): Cancel Espionage for a human mission, nothing while a spy trains.
+      if (e.spy || e.training !== undefined) {
+        if (e.spy && t.faction !== 1) add(hot(154), { cancelSpy: true });
+        return list;
+      }
+      // Page 0x16 (0x4813c0): the stolen researches, five rows, then arrows and thumb track.
+      if (e.stolen) {
+        const key = e.stolen.join();
+        if (listing.base !== STOLEN_LIST || listing.done !== key || listing.sim !== sim)
+          listing = { base: STOLEN_LIST, done: key, sim, ids: e.stolen, first: 0, thumb: 0, held: null };
+        listRows(add, id => ({ steal: id }));
         return list;
       }
     }
@@ -977,22 +1034,9 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
         const key = sim.players[sim.player].research?.length;
         if (listing.menu !== menu || listing.done !== key || listing.sim !== sim) {
           const ids = researchList(sim, t.faction, at === 13 ? type : null);
-          listing = { menu, done: key, sim, ids, first: 0, thumb: 0, held: null };
+          listing = { base: LAB_LIST, menu, done: key, sim, ids, first: 0, thumb: 0, held: null };
         }
-        const { ids, first } = listing;
-        ids.slice(first, first + LIST_ROWS).forEach((id, k) => {
-          const r = sim.researchInfo.get(id);
-          add(hot(LIST_HOT + k), sim.researched(sim.player, id) ? {} : { research: id }, null, {
-            drawn: true,
-            // ponytail: the help line is one row wide, so long descriptions are cut.
-            tip: r.description.length > 72 ? `${r.description.slice(0, 69)}...` : r.description,
-          });
-        });
-        if (ids.length > LIST_ROWS) {
-          add(hot(324), { listScroll: -1 }, null, { drawn: true });
-          add(hot(325), { listScroll: 1 }, null, { drawn: true });
-          add(hot(SCROLL_HOT), { listThumb: true }, null, { drawn: true });
-        }
+        listRows(add, id => (sim.researched(sim.player, id) ? {} : { research: id }));
         return list;
       }
       if (at >= 9 && at <= 12) {
@@ -1097,13 +1141,13 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     text(ctx, strings[215], L(0x248), L(0x24a));
     text(ctx, strings[216], L(0x24c), L(0x24e), 0, 'center');
     text(ctx, strings[217], L(0x250), L(0x252), 0, 'center');
-    const { ids, first } = listing,
+    const { ids, first, base } = listing,
       step = L(0x26c),
       done = TINTS[side][side === 'hum' ? 2 : 1];
     ids.slice(first, first + LIST_ROWS).forEach((id, k) => {
       const row = researchRow(sim, e, id),
         dy = k * step;
-      if (!row.researched && hover?.h.i === LIST_HOT + k) {
+      if (!row.researched && hover?.h.i === base + k) {
         drawTile(ctx, L(0x278), L(0x27c), L(0x27e) + dy);
         drawTile(ctx, L(0x278) + 1, L(0x280), L(0x282) + dy);
       }
@@ -1116,14 +1160,34 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       text(ctx, row.cost, L(0x264), L(0x266) + dy, 0, 'right');
       text(ctx, row.time ?? strings[218], L(0x268), L(0x26a) + dy, 0, 'right');
     });
-    if (ids.length > LIST_ROWS) {
-      for (const i of [324, 325, SCROLL_HOT]) {
-        const h = hot(i);
-        drawTile(ctx, h.tiles[listing.held?.i === i ? 2 : hover?.h.i === i ? 1 : 0], h.x, h.y);
+    drawListScroll(ctx);
+  }
+  // Steal Research choice (0x488c00): "Choose a research to be stolen:" (STRING 254 from an
+  // ally), then per row the bullet and name, the hovered row highlighted.
+  function drawStolenList(ctx, sim, e) {
+    text(ctx, strings[sim.relation(e.owner, e.stolenFrom) === 2 ? 254 : 253], L(0x248), L(0x24a));
+    const { ids, first, base } = listing,
+      step = L(0x26c);
+    ids.slice(first, first + LIST_ROWS).forEach((id, k) => {
+      const dy = k * step;
+      if (hover?.h.i === base + k) {
+        drawTile(ctx, L(0x278), L(0x27c), L(0x27e) + dy);
+        drawTile(ctx, L(0x278) + 1, L(0x280), L(0x282) + dy);
       }
-      const h = hot(SCROLL_HOT);
-      drawTile(ctx, L(0x270), h.x, h.y + listing.thumb);
+      drawTile(ctx, L(0x254), L(0x258), L(0x25a) + dy);
+      text(ctx, sim.researchInfo.get(id).name, L(0x260), L(0x262) + dy);
+    });
+    drawListScroll(ctx);
+  }
+  function drawListScroll(ctx) {
+    const { ids, base } = listing;
+    if (ids.length <= LIST_ROWS) return;
+    for (const i of [base + 5, base + 6, base + 7]) {
+      const h = hot(i);
+      drawTile(ctx, h.tiles[listing.held?.i === i ? 2 : hover?.h.i === i ? 1 : 0], h.x, h.y);
     }
+    const h = hot(base + 7);
+    drawTile(ctx, L(0x270), h.x, h.y + listing.thumb);
   }
   // Arrows (0x5077c0 / 0x507690) move one row; HOT 324/325 repeat every 16 ticks of the
   // 120 Hz timer while held, firing at once on the press (0x537030 kind 2).
@@ -1132,13 +1196,13 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       next = first + dir;
     if (ids.length <= LIST_ROWS || next < 0 || next + LIST_ROWS > ids.length) return false;
     listing.first = next;
-    listing.thumb = thumbAt(next, ids.length, hot(SCROLL_HOT).h, L(0x276));
+    listing.thumb = thumbAt(next, ids.length, hot(listing.base + 7).h, L(0x276));
     return true;
   }
   // Thumb track (0x5078e0, kind 4): while held, the row under the pointer's share of the track
   // is scrolled to and the thumb centres on the pointer, kept inside the track.
   function dragThumb(y) {
-    const h = hot(SCROLL_HOT),
+    const h = hot(listing.base + 7),
       rel = Math.max(0, Math.min(h.h - 1, Math.floor(y - h.y))),
       thumb = L(0x276),
       pct = Math.floor((rel * 100) / (h.h - 1)),
@@ -1148,13 +1212,13 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
   }
   function holdList(now) {
     const held = listing.held;
-    if (!held || held.i === SCROLL_HOT) return;
+    if (!held || held.i === listing.base + 7) return;
     if (!pointer || !within(pointer, hot(held.i))) {
       listing.held = null;
       return;
     }
     while (now >= held.at) {
-      scrollList(held.i === 324 ? -1 : 1);
+      scrollList(held.i === listing.base + 5 ? -1 : 1);
       held.at += 16 / 120;
     }
   }
@@ -1210,8 +1274,11 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
         e.progress >= 1 &&
         !e.researching &&
         !!sim.researchInfo,
-      // The lists take the wide frame (0x4b3210) unless the lab is paralysed.
-      wide = lab && /^research:1[34]/.test(state.menu ?? '') && !sim.locked(e);
+      // The lists take the wide frame (0x4b3210) unless the building is paralysed; an own
+      // intelligence building choosing a stolen research too.
+      stealing = [21, 46].includes(e.type) && e.owner === sim.player && !!e.stolen,
+      wide =
+        ((lab && /^research:1[34]/.test(state.menu ?? '')) || stealing) && !sim.locked(e);
     drawFrame(ctx, wide);
     text(
       ctx,
@@ -1221,7 +1288,8 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       'center',
     );
     if (wide) {
-      drawResearchList(ctx, sim, e);
+      if (stealing) drawStolenList(ctx, sim, e);
+      else drawResearchList(ctx, sim, e);
       return;
     }
     miniature(ctx, e, state);
@@ -1250,20 +1318,35 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     // What is being made or researched (0x4b5aa0 / 0x4b6070 → 0x4bf820): its name at CONST
     // 0x114, the bar in HOT 318 and "N% done" right-aligned at CONST 0x10c, never below 1%.
     const making = queue
-      ? [sim.types.get(queue[0].type).name, queue[0].progress]
+      ? [sim.types.get(queue[0].type).name, Math.max(1, Math.floor(queue[0].progress * 100))]
       : own && e.researching && sim.researchInfo
         ? [
             sim.researchInfo.get(e.researching.id).name,
-            Math.floor(sim.researchPaid(e.owner, e.researching.id)) /
-              sim.researchInfo.get(e.researching.id).cost,
+            Math.max(
+              1,
+              Math.floor(
+                (Math.floor(sim.researchPaid(e.owner, e.researching.id)) * 100) /
+                  sim.researchInfo.get(e.researching.id).cost,
+              ),
+            ),
           ]
-        : null;
+        : [21, 46].includes(e.type) && sim.relation(e.owner, sim.player) === 2
+          ? intelProgress(sim, e, strings)
+          : null;
     if (making) {
-      const pct = Math.max(1, Math.floor(making[1] * 100));
+      const pct = making[1];
       text(ctx, making[0], L(0x114), L(0x116));
       drawBar(ctx, hot(318), pct, 101, { capped: true, first: true });
       text(ctx, `${pct}% ${strings[105]}`, L(0x10c), L(0x10e), 0, 'right');
     }
+    // Queued viruses (0x4b58e0 / 0x4bfe40): HOT 426–431 with stat icon 0x22; a click cancels one.
+    if (own && e.type === 46)
+      for (let k = 0; k < (e.virusQueue ?? 0); k++) {
+        const h = hot(426 + k);
+        drawTile(ctx, h.tiles[0], h.x, h.y);
+        drawSprite(ctx, sides[side].symbols.stats[34], h.x, h.y);
+        buttons.push({ h, run: { cancelVirus: k }, tip: tipOf(h), drawn: true });
+      }
     // Production queue (HOT 159–164, a click cancels that slot, 0x4bfa90) or cargo (HOT 165–170).
     const items = queue
       ? queue.map(q => q.type)
@@ -1895,7 +1978,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
   function move(x, y) {
     pointer = toFrame(x, y);
     hover = at(x, y);
-    if (listing.held?.i === SCROLL_HOT) dragThumb(pointer.y);
+    if (listing.held && listing.held.i === listing.base + 7) dragThumb(pointer.y);
     hoverHot =
       (minimized ? [174] : [13, 14, 15, 16, 171, 172, 173, 175]).find(i =>
         within(pointer, hot(i)),
@@ -1935,7 +2018,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       return { menuSound: true };
     }
     if (b?.run.listThumb) {
-      listing.held = { i: SCROLL_HOT };
+      listing.held = { i: listing.base + 7 };
       dragThumb(p.y);
       return { menuSound: true };
     }

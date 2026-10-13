@@ -14,6 +14,7 @@ import {
   minimapCell,
   fitMinimap,
   markOrderTarget,
+  remembered,
 } from './view.mjs';
 import { setSetting } from './settings.mjs';
 import { notify } from './feedback.mjs';
@@ -24,7 +25,7 @@ const MINE_BUILDINGS = [16, 17, 40, 41]; // must be placed on an ore mine
 
 function hitTest(x, y) {
   const world = toWorld(x, y);
-  return hitTestWorld(game.sim, world.x, world.y);
+  return hitTestWorld(game.sim, world.x, world.y, remembered());
 }
 function command(x, y, explicit = null) {
   if (game.exploring) return;
@@ -181,22 +182,51 @@ function sellTo(target) {
 }
 
 // Native 0x482730: Open Sight / Lock Buildings target the clicked region; the other missions
-// target the owner of the clicked unit or building, native STRING 230 without one.
+// target the owner of the clicked unit or building (a building remembered under fog counts,
+// hit-test.mjs). Its checks, in order: nothing or a neutral object, your own, an enemy
+// Abominable / Camouflaged Raider (types 50/51, 0x4d9880), an eliminated player; Steal Research
+// compares the race of the clicked entity's type with the spying building's.
 function spyAt(mission, x, y) {
-  const regional = mission === 1 || mission === 4,
+  const sim = game.sim,
+    center = sim.entity(game.selected[0]),
+    regional = mission === 1 || mission === 4,
     cell = cellAt(x, y),
-    target = regional ? null : hitTest(x, y),
-    result = regional
-      ? game.sim.startMission(game.selected[0], mission, null, {
-          x: Math.round(cell.x),
-          y: Math.round(cell.y),
-        })
-      : target
-        ? game.sim.startMission(game.selected[0], mission, target.owner)
-        : 'Invalid target for spying';
+    at = { x: Math.round(cell.x), y: Math.round(cell.y) },
+    target = regional ? null : hitTest(x, y);
+  let result;
+  if (regional)
+    result =
+      mission === 4 && !lockable(at)
+        ? 'There is no building that may be locked'
+        : sim.startMission(game.selected[0], mission, null, at);
+  else if (!target || target.owner === 8) result = 'Invalid target for spying';
+  else if (target.owner === sim.player) result = "Can't spy yourself";
+  else if ([50, 51].includes(target.type) && sim.relation(center?.owner, target.owner) !== 2)
+    result = 'Invalid target for spying';
+  else if (sim.players[target.owner]?.defeated) result = "Can't spy eliminated players";
+  else if (mission === 2 && sim.type(target).faction !== sim.type(center).faction)
+    result = "Can't steal research from another race";
+  else result = sim.startMission(game.selected[0], mission, target.owner);
   if (result !== true) notify(result);
   game.action = null;
   updateUI();
+}
+// Native 0x486350: a non-allied, non-neutral building other than an intelligence building, on
+// explored ground within the lock radius.
+// ponytail: live buildings stand in for the remembered-object records under fog.
+function lockable(at) {
+  const sim = game.sim,
+    W = game.map.width;
+  return sim.entities.some(
+    e =>
+      e.hp > 0 &&
+      BUILDINGS.has(e.type) &&
+      e.owner < 8 &&
+      ![21, 46].includes(e.type) &&
+      sim.relation(e.owner, sim.player) !== 2 &&
+      (!sim.fog || sim.explored[Math.round(e.y) * W + Math.round(e.x)]) &&
+      Math.hypot(e.x - at.x, e.y - at.y) <= sim.intelInfo.lockRadius,
+  );
 }
 
 function setOrder(kind) {
@@ -332,6 +362,11 @@ function runHud(r) {
     game.hudMenu = null;
   }
   if (r.cancelSpy && e) game.sim.cancelMission(e);
+  if ('steal' in r && e) {
+    const result = game.sim.chooseStolen(e.id, r.steal);
+    if (result !== true) notify(result);
+  }
+  if ('cancelVirus' in r && e) game.sim.cancelVirus(e.id, r.cancelVirus);
   if (r.demolish && e) game.sim.demolish(e.id);
   if (r.corrosiveGas)
     for (const id of game.selected) if (game.sim.entity(id)?.type === 11) game.sim.corrosiveGas(id);

@@ -12,6 +12,7 @@ import {
   researchRow,
   researchDone,
   thumbAt,
+  intelProgress,
 } from '../public/hud.mjs';
 import { researchScore } from '../public/sim/research-choice.mjs';
 
@@ -27,7 +28,10 @@ const raw = name => fs.readFileSync(new URL(`../public/assets/raw/${name}.bin`, 
   ),
   rangeMask = new Uint8Array(raw('GUARD_MSK')).subarray(0, 16384),
   move = new Uint8Array(raw('MOVE'));
-function game(objects = []) {
+const intelligence = JSON.parse(
+  fs.readFileSync(new URL('../public/assets/intelligence.json', import.meta.url)),
+);
+function game(objects = [], options = {}) {
   return new Simulation(
     {
       width: 40,
@@ -41,7 +45,7 @@ function game(objects = []) {
       ],
     },
     types,
-    { ai: false, fog: false, research, rangeMask, move },
+    { ai: false, fog: false, research, rangeMask, move, intelligence, ...options },
   );
 }
 const ticksUntil = (s, done, limit = 1500) => {
@@ -67,12 +71,20 @@ test('Tempest production matches native order 8, INFOTIPO HOT 117 and research g
   assert.ok(s.owned().some(e => e.type === 28));
 });
 
-test('native strategic-building rule permits only one HQ, Research Lab, or Tech Center', () => {
-  for (const type of [12, 19, 44]) {
+test('one HQ, Research Lab, Intelligence/Control/Tech/Information Center per owner, refused on arrival', () => {
+  for (const type of [12, 19, 21, 36, 44, 46]) {
     const s = game(),
-      first = s.add(type, 0, 10, 10);
-    assert.ok(first);
-    assert.equal(s.canPlace(type, 25, 25), false);
+      robot = s.types.get(type).faction === 1;
+    s.add(type, 0, 10, 10);
+    for (const r of research) if (r.available) s.players[0].research.push(r.id);
+    assert.equal(s.canPlace(type, 25, 25), true, 'placement does not check the slot (0x436740)');
+    const builder = s.add(robot ? 25 : 0, 0, 22, 25);
+    assert.equal(s.build(builder.id, type, 25, 25), true, 'nor does the order');
+    const credits = s.players[0].credits;
+    ticksUntil(s, () => !builder.order);
+    assert.equal(s.players[0].credits, credits, 'nothing paid');
+    assert.equal(s.owned(0).filter(e => e.type === type).length, 1);
+    assert.ok(builder.hp > 0, 'a Morpher is not consumed');
   }
 });
 
@@ -729,4 +741,90 @@ test('laboratory research lists follow the native pages, rows and scroll thumb',
   assert.equal(thumbAt(0, 10, 38, 12), 0);
   assert.equal(thumbAt(5, 10, 38, 12), 26);
   assert.equal(thumbAt(2, 10, 38, 12), 10);
+});
+
+test('a building remembered under fog is hit at its remembered place, yielding the live entity', () => {
+  const s = game([], { fog: true }),
+    b = s.add(12, 1, 15, 15),
+    ghost = { ...b };
+  s.updateFog?.();
+  assert.ok(!s.seen(b), 'out of sight');
+  const at = { x: 15 * 48 + 10, y: 15 * 24 };
+  let p;
+  for (let y = at.y - 60; y < at.y + 30 && !p; y++)
+    for (let x = at.x - 60; x < at.x + 60; x++) if (hitsEntity(s, b, x, y)) { p = { x, y }; break; }
+  assert.equal(hitTestWorld(s, p.x, p.y), null, 'not visible');
+  assert.equal(hitTestWorld(s, p.x, p.y, [ghost]), b, '0x42b6e0: the record yields the entity');
+  b.hp = 0;
+  assert.equal(hitTestWorld(s, p.x, p.y, [ghost]), null, 'a destroyed one yields nothing');
+});
+
+test('intelligence buildings show native levels, time left and progress (0x4bc730, 0x4b64b0)', () => {
+  const s = game(),
+    center = s.add(21, 0, 10, 10),
+    enemy = s.add(12, 1, 30, 30);
+  s.players[0].faction = 0;
+  s.players[0].research.push(65, 66, 70);
+  s.players[0].credits = 10000;
+  const slots = () => statSlots(s, center, true).map(x => [x.icon, x.value]);
+  assert.deepEqual(slots().slice(0, 2), [[29, '2'], [30, '1']], 'counts of researched levels');
+  assert.equal(s.startMission(center.id, 0, 1), true);
+  center.spy.success = false;
+  s.advanceIntelligence(center);
+  const step = Math.floor((s.efficiency(center) * 100) / intelligence.missions[0].time);
+  assert.equal(center.secondsLeft, Math.trunc((25600 - step) / (step * 5)));
+  assert.deepEqual(slots().at(-1), [25, `00:${String(center.secondsLeft).padStart(2, '0')}`]);
+  assert.deepEqual(intelProgress(s, center, strings), [strings[241], Math.max(1, step >> 8)]);
+  const credits = s.players[0].credits;
+  s.cancelMission(center);
+  assert.equal(s.players[0].credits, credits + intelligence.missions[0].cost, '0x484790 refunds');
+  center.training = 2560;
+  assert.deepEqual(intelProgress(s, center, strings), [strings[249], 10]);
+  assert.equal(statSlots(s, center, true).at(-1).tip, 'Time Remaining for Spy Training');
+  delete center.training;
+  // 0x4efed0: a mission against an eliminated player is refunded and called off.
+  assert.equal(s.startMission(center.id, 3, 1), true);
+  s.players[1].defeated = true;
+  s.advanceIntelligence(center);
+  assert.equal(center.spy, null);
+  assert.equal(s.players[0].credits, credits + intelligence.missions[0].cost);
+  assert.ok(enemy);
+});
+
+test('spies on Open Sight and Steal Research are never captured; ICBM spies always return', () => {
+  const s = game();
+  s.players[0].faction = 0;
+  const center = s.add(21, 0, 10, 10);
+  s.add(12, 1, 30, 30);
+  for (let i = 0; i < 40; i++) {
+    assert.equal(s.startMission(center.id, 2, 1), true);
+    assert.equal(center.spy.captured, false);
+    center.spy = null;
+  }
+  assert.equal(s.startMission(center.id, 0, 1), true);
+  Object.assign(center.spy, { mission: 5, success: false, captured: true });
+  s.resolveMission(center);
+  assert.equal(center.training, undefined, 'case 5 resets the state');
+});
+
+test('the computer takes the stolen research with the most cost left (0x4666a0)', () => {
+  const s = game();
+  s.players[0].faction = 0;
+  const center = s.add(21, 0, 10, 10);
+  s.add(12, 1, 30, 30);
+  const ids = research.filter(r => r.faction === 0 && r.available && !r.researched && !r.prerequisites.length)
+    .slice(0, 3).map(r => r.id);
+  s.players[1].research.push(...ids);
+  s.players[0].credits = 10000;
+  assert.equal(s.startMission(center.id, 2, 1), true);
+  Object.assign(center.spy, { success: true, captured: false });
+  s.resolveMission(center);
+  assert.deepEqual(center.stolen, [...ids].sort((a, b) => a - b));
+  const best = [...ids].sort((a, b) => s.researchInfo.get(b).cost - s.researchInfo.get(a).cost)[0];
+  s.aiCur = 0;
+  s.aiState = { pl: [{ agLev: 1, d: {}, mods: [{}, {}, {}] }] };
+  s.P = () => s.aiState.pl[0];
+  s.evMission(1, center.stolen.length, center.id);
+  assert.ok(s.researched(0, best));
+  assert.equal(center.stolen, null);
 });

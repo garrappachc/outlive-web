@@ -158,7 +158,7 @@ function remember() {
       memory.set(e.id, { ...e, anim: structuredClone(anims.get(e.id) ?? { parts: {} }) });
   for (const [id, r] of memory) if (!sim.entity(id) && inSight(r)) memory.delete(id);
 }
-const remembered = () => [...memory.values()].filter(r => !inSight(r));
+export const remembered = () => [...memory.values()].filter(r => !inSight(r));
 // Saved with the game (the browser save keeps the client's copies next to the simulation).
 export const savedMemory = () => [...memory.values()];
 export function restoreMemory(list) {

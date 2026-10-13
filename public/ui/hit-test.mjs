@@ -2,7 +2,10 @@ import { BUILDINGS } from '../sim/rules.mjs';
 
 // Native 0x444090, tables 0x55c958 / 0x55c97c: mobile occupancy near the
 // pointer is tested first, air before ground in each cell. Only then are the
-// building/scenery rows searched (0x42b6e0, table 0x55bdf8).
+// building/scenery rows searched (0x42b6e0, table 0x55bdf8). That search walks the
+// remembered-object records, so a building remembered under fog (`ghosts`, view.mjs)
+// is hit at its remembered place and yields the live entity; a destroyed one yields
+// nothing (record flag +0x93).
 const NEIGHBORS = [[0, 0], [0, 1], [1, 0], [-1, 0], [1, 1], [-1, 1], [1, -1], [0, -1], [-1, -1]];
 const ROWS = [0, 1, -1, 2, -2, 3, -3];
 
@@ -14,7 +17,7 @@ export function hitsEntity(sim, e, x, y) {
     t.hitMask[row * 2] <= px && px <= t.hitMask[row * 2 + 1];
 }
 
-export function hitTestWorld(sim, x, y) {
+export function hitTestWorld(sim, x, y, ghosts = []) {
   const cx = Math.floor(x / 48), cy = Math.floor(y / 24),
     visible = sim.entities.filter(e => e.hp > 0 && !e.carriedBy && sim.seen(e)),
     mobile = visible.filter(e => !BUILDINGS.has(e.type) && sim.type(e).kind === 0);
@@ -29,8 +32,11 @@ export function hitTestWorld(sim, x, y) {
   }
   for (const dy of ROWS) {
     // 0x42a060 inserts by ascending cell X, before existing equal-X records.
-    for (const e of [...visible].sort((a, b) => Math.round(a.x) - Math.round(b.x) || b.id - a.id)) {
-      if (Math.round(e.y) === cy + dy && hitsEntity(sim, e, x, y)) return e;
+    for (const e of [...visible, ...ghosts].sort((a, b) => Math.round(a.x) - Math.round(b.x) || b.id - a.id)) {
+      if (Math.round(e.y) !== cy + dy || !hitsEntity(sim, e, x, y)) continue;
+      if (!ghosts.includes(e)) return e;
+      const live = sim.entity(e.id);
+      return live?.hp > 0 ? live : null;
     }
   }
   return null;

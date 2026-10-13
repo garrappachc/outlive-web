@@ -224,13 +224,30 @@ viruses 1/1/3/3/4/4) and base success (75/100/40/40/40/25; robots 100/100/40/40/
   value (88–40) while its intelligence building runs, else 100. Open Sight and ICBM use
   `base · intel / 100`; Lock Buildings takes the lowest chance among the region's owners; stealing
   from an ally always succeeds. The roll (0x47fa40) draws from a shuffled per-player deck with a
-  streak breaker; capture is `random(101) < 50` for the four spy missions that can be caught.
+  streak breaker; capture is `random(101) < 50` for Steal Information, Monitor Player, Lock
+  Buildings and ICBM (0x484320 / 0x483ef0); a caught ICBM spy still returns (case 5 resets the
+  state), the others' human spies must be retrained.
 - Building tick 0x4efed0 (5 Hz): missions, virus creation and retraining progress by
-  `efficiency · 100 / time` up to 25600. Robot virus missions resolve at once.
+  `⌊efficiency · 100 / time⌋` up to 25600, keeping `⌊(25600 − progress) / (step · 5)⌋` seconds
+  left (work +0x29). Robot virus missions resolve at once. Steal Information, Steal Research and
+  Monitor Player against a player who is eliminated meanwhile are refunded and called off
+  (STRING 342). Cancelling a mission (0x484790) refunds its cost; a queued virus can be cancelled
+  and refunded from HOT 426–431 (0x488410).
+- Selection panel (0x4bc730, 0x4b64b0 → 0x4bf820): Intelligence / Counter-Intelligence Level are
+  the counts of researched levels of the building's race, then energy; an ally sees the mission
+  or spy-training time left as mm:ss (Intelligence Center, STRING 251/252) or viruses n/6
+  (Information Center, payload 0x36d), and the progress line: "Creating Virus" (work +0x25 ≫ 8)
+  before the mission label (STRINGs 241–248) or "Training Spy" (249, work +0x23 ≫ 8, at least
+  1%). Page 0x15 offers Cancel Espionage for human missions only, nothing while a spy trains.
 - The Information Center queues viruses at 250 credits, permits six stored or queued viruses
   (the six HUD virus slots), and completes each queue entry at the same 25600 progress threshold.
 - Effects 0x484800: Steal Information reports the target; Open Sight reveals a radius-7 disc
-  (radar effect 0x54); Steal Research copies one research of the same race the spy lacks (0x508140);
+  (radar effect 0x54); Steal Research lists the target's researches of the spying building's race
+  that its player could research now (0x508140) and enters state 3: the owner chooses one in a
+  five-row list (page 0x16, HOT 367–374, 0x488c00, wide frame) that drops what the player has
+  meanwhile researched (0x486160, STRING 237 once empty); the choice completes and pays it
+  (0x486010). The computer picks at once the one with the most cost left, ties to the higher
+  0x5087d0 priority (0x4666a0);
   Monitor Player shows all the target's units for 300 ticks, each revealing its own sight range
   (no separate monitor radius exists in INTELLIGENCE); Lock Buildings paralyses non-allied
   buildings except intelligence centres within radius 3 for 300 ticks (+0x85, 0x486ab0). A
@@ -239,9 +256,16 @@ viruses 1/1/3/3/4/4) and base success (75/100/40/40/40/25; robots 100/100/40/40/
   research-priority offense/defense terms (0x5087d0); cancelling a mission early tallies nothing.
 - Targeting (0x44db60 case 0x8c–0x97, resolved by 0x482730): Steal Information, Steal Research and
   Monitor Player have no region, so they target the owner of whatever unit or building is clicked
-  on the map (any player's, not a player-list button); clicking empty ground or your own entity
-  refuses with STRING 230 "Invalid target for spying" (229/236 cover self/defeated targets). Open
-  Sight and Lock Buildings instead target the clicked cell, ignoring any entity there.
+  on the map (any player's, not a player-list button). The map pick (0x444090 → 0x42b6e0) also
+  hits remembered buildings under fog, yielding the live entity. Refusals in order: nothing or a
+  neutral object (230), your own (229), an enemy Abominable / Camouflaged Raider (230), an
+  eliminated player (235); Steal Research from another race (233, by the clicked type), Monitor
+  Player on an ally (231), credits (361) or viruses (239). Open Sight and Lock Buildings target the
+  clicked cell; Lock needs a lockable building there (232).
+- One Headquarters, Research Lab, Intelligence Center, Control Center, Tech Center and
+  Information Center per player (player +0xdd22–0xdd2c, set at creation, cleared at death):
+  neither placement nor the order checks it; the arriving Builder / Morpher is refused with
+  STRING 388–393 (0x4e3060 / 0x4e2730) and nothing is paid.
 
 Not modelled: the shuffled success deck (a plain roll is used).
 

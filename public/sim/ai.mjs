@@ -1921,7 +1921,7 @@ export const ai = {
         break;
       }
       case 0xe:
-        this.evMission(a, b);
+        this.evMission(a, b, c);
         break;
       case 0xf:
         if (this.P().mods[3].state === 9) {
@@ -2063,18 +2063,31 @@ export const ai = {
     }
     this.list(25).unshift(id);
   },
-  // 0x4666a0: a spy mission ended; the module that asked for it learns the result and a
-  // research theft freezes that player for 3000 ticks.
-  evMission(success, found) {
+  // 0x4666a0: a spy mission ended; the module that asked for it learns the result, a research
+  // theft leaving fewer than two choices freezes that player for 3000 ticks, and of the stolen
+  // list the research with the most cost still to pay is taken (ties: higher 0x5087d0 priority).
+  evMission(success, found, centerId) {
     const P = this.P(),
       d = P.d.intel,
       m = d?.mission;
     if (m) {
       const mod = P.mods[d.reg];
       if (mod.intelTipo === m.tipo && mod.intelPl === m.pl && mod.intelX === m.x && mod.intelY === m.y) mod.intelSt = success ? 1 : 2;
-      if (found !== -1 && success && found < 2 && P.d.steal) P.d.steal.freeze[m.pl] = this.now() + 3000;
     }
     P.mods[2].state = 5;
+    if (found === -1 || !success) return;
+    if (found < 2 && m && P.d.steal) P.d.steal.freeze[m.pl] = this.now() + 3000;
+    const center = this.ent(centerId);
+    if (!found || !center?.stolen) return;
+    const left = id => this.researchInfo.get(id).cost - Math.floor(this.researchPaid(this.aiCur, id));
+    let best = 0,
+      pick = 0;
+    for (const id of center.stolen) {
+      const v = left(id);
+      if (v > best || (v === best && this.researchPriority(pick) < this.researchPriority(id))) pick = id;
+      if (v > best) best = v;
+    }
+    this.chooseStolen(center.id, pick, this.aiCur);
   },
   // 0x4668c0: an enemy ICBM is flying at us; the intelligence centre tries to redirect it.
   evIcbm(icbm) {
