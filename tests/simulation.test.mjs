@@ -1609,7 +1609,7 @@ test('a unit keeps moving while it fires on a target in range, instead of haltin
     { type: 6, owner: 0, x: 10, y: 10 },
     { type: 6, owner: 1, x: 12, y: 10 },
   ];
-  const s = new Simulation(map, types, { ai: false, move, fog: false, rangeMask }),
+  const s = new Simulation(map, types, { ai: false, fog: false, rangeMask }),
     [tank, enemy] = s.entities;
   s.issue([tank.id], 'attackMove', { x: 10, y: 14 });
   let hits = 0,
@@ -1623,14 +1623,40 @@ test('a unit keeps moving while it fires on a target in range, instead of haltin
     }
   }
   // The old behaviour cleared the path on the very first shot, so by the second it was long gone.
-  assert.ok(
-    pathAfterSecondHit > 0,
-    'the attack-move path survives repeated firing, instead of being cleared on first contact',
+  assert.ok(pathAfterSecondHit > 0, 'the attack-move path survives repeated firing, instead of being cleared on first contact');
+  assert.ok(tank.y > 10.5, 'and the tank keeps advancing toward its goal cell by cell while it fires');
+});
+test('on the move only turret weapons turn to fire; hull weapons and robots hold fire (0x4da2a0/0x4d9d00)', () => {
+  assert.deepEqual(
+    types.filter(t => t.weapons.some(w => w.aimPart === 1)).map(t => t.id),
+    [6, 28, 30],
+    'Tank, Tempest and Incinerator aim with a turret',
   );
-  assert.ok(
-    tank.y > 10.5,
-    'and the tank keeps advancing toward its goal cell by cell while it fires',
-  );
+  for (const [id, fires] of [
+    [6, true],
+    [30, true],
+    [7, false],
+    [5, false],
+    [26, false],
+  ]) {
+    const map = fixture();
+    map.objects = [
+      { type: id, owner: 0, x: 10, y: 8 },
+      { type: 13, owner: 1, x: 13, y: 12 },
+    ];
+    const s = new Simulation(map, types, { ai: false, fog: false, rangeMask }),
+      [unit] = s.entities;
+    unit.dir = unit.wantDir = 8; // already facing south, along the route
+    if (unit.dir1 !== undefined) unit.dir1 = unit.wantDir1 = 8;
+    s.issue([unit.id], 'attackMove', { x: 10, y: 16 });
+    let fired = false;
+    for (let i = 0; i < 120 && (unit.path.length || s.stepping(unit)); i++) {
+      s.tick();
+      fired ||= !!unit.fired;
+      assert.equal(unit.x, 10, `${type(id).name} keeps to its route`);
+    }
+    assert.equal(fired, fires, `${type(id).name} ${fires ? 'fires' : 'holds fire'} on the move`);
+  }
 });
 test('an idle unit hit from beyond its reach flees and then walks back (0x415270 → 0x54)', () => {
   const map = fixture(),

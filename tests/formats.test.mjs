@@ -67,6 +67,7 @@ test(
       projectile: 66,
       targetMask: 5,
       damage: 50,
+      aimPart: 1,
     });
     assert.equal(units.get(6).attackRange, 5);
     assert.equal(units.get(6).sightRange, 6);
@@ -79,6 +80,7 @@ test(
       projectile: 74,
       targetMask: 2,
       damage: 40,
+      aimPart: 0,
     });
     assert.equal(units.get(10).ground, false);
     assert.equal(units.get(12).weapons[0].targetMask, 0);

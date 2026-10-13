@@ -64,6 +64,8 @@ export function parseUnitMetadata(buffer) {
         projectile: buffer.readUInt16LE(p + 493 + slot * 2),
         targetMask: buffer[p + 497 + slot],
         damage: buffer.readUInt16LE(p + 499 + slot * 2),
+        // 0x4d9d00: graphics part the weapon aims with (payload 0x1e7 + slot; 0xff none).
+        aimPart: buffer[p + 4 + 0x1e7 + slot],
       })),
       attackRange: buffer[p + 551],
       sightRange: buffer[p + 553],

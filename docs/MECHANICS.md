@@ -74,11 +74,14 @@ Firing, 0x4da650 (15 Hz path):
 6. Before spawning the shot, 0x4da650 sets each directional weapon part's facing to the target
    angle and marks it for the normal turn step; defensive buildings therefore rotate their cannon
    or tower weapon while their base remains fixed.
-7. Target tracking/firing (0x405700 → 0x4da2a0 → fireWeapons) and movement (0x4c7930) are
-   independent systems: neither stops the other for any unit type. A unit under attack-move
-   (or otherwise auto-targeting, +0x4000) keeps walking its path while a target stays in range,
-   firing on the move instead of halting; an explicit attack order's path naturally runs out once
-   the unit is close enough to its target to begin with.
+7. Firing does not stop a travelling unit: while its order moves it (0x40b1a0 returns 2, +0x59 = 3),
+   0x4060a0 steps it (0x4c7930) and fires through 0x4da2a0/0x4d9d00 with the "moving" flag. A
+   weapon then fires only if the part it aims with (type +0x1e7 + slot; 0xff none) already faces
+   the target; a turret part (1: Tank, Tempest, Incinerator) is turned toward it meanwhile, while
+   a hull part (0: every other unit) is left to the route, so hull-aimed units fire on the move
+   only when their path happens to point them at the target. Morpher, Raider, Electro, Chaos and
+   Soldier never fire on the move. An attack order whose target is already in range does not
+   start moving (0x40b1a0 returns 0); the unit fires in place.
 
 Impact, 0x415270:
 
