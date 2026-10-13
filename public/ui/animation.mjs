@@ -8,6 +8,13 @@ export const NONE = 15,
   anims = new Map(),
   PART1_SHOWN = new Set([4, 5, 6, 9, 11, 28, 30]);
 const recent = tick => tick !== undefined && game.sim.tickCount - tick < 6;
+const recycling = f =>
+  game.sim.entities.some(
+    u =>
+      u.hp > 0 &&
+      (u.repairFacility === f.id ||
+        (u.order?.kind === 'recycle' && u.order.targetId === f.id && Math.hypot(u.x - f.x, u.y - f.y) <= 3)),
+  );
 function wanted(e, t, slot) {
   const group = k => {
     const v = t.animGroups?.[k * 6 + slot];
@@ -51,6 +58,9 @@ function wanted(e, t, slot) {
       37: [making ? 0 : NONE, making ? 1 : NONE], // Basic Factory
       40: [at(4, rich), at(1, rich), at(8, rich), at(2, rich)], // Mining Facility, a pad per dock
       41: [rich, rich === 0 ? 0 : rich], // Ore Assimilator
+      // Recycle Facility: both parts work while a unit is inside being repaired or recycled
+      // (+0x9f slots, +0xbd stock), stopped when idle or paralysed.
+      45: recycling(e) && !locked ? [0, 1] : [],
     }[e.type];
     return rules ? (rules[slot] ?? NONE) : NONE;
   }
