@@ -15,6 +15,7 @@ import {
   fitMinimap,
   markOrderTarget,
   remembered,
+  visibleNow,
 } from './view.mjs';
 import { setSetting } from './settings.mjs';
 import { notify } from './feedback.mjs';
@@ -514,6 +515,12 @@ export function initInput() {
       game.selected = [...new Set([...(game.drag.shift ? game.selected : []), ...ids])];
     } else {
       const hit = hitTest(game.pointer.x, game.pointer.y);
+      // 0x44d530 drops what the player can't see now (a building remembered under fog);
+      // an emptied click keeps the current selection.
+      if (hit && !visibleNow(hit)) {
+        game.drag = null;
+        return;
+      }
       if (game.drag.shift && hit)
         game.selected = game.selected.includes(hit.id)
           ? game.selected.filter(id => id !== hit.id)

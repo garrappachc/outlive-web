@@ -177,7 +177,7 @@ export function restoreMemory(list) {
 }
 // Other players' buildings and neutral scenery (mines, scraps, trees) draw live only while any
 // of their cells is in sight; the player's own are drawn whenever merely explored.
-const visibleNow = e =>
+export const visibleNow = e =>
   game.sim.type(e).kind === 1 && e.owner !== game.sim.player ? inSight(e) : game.sim.seen(e);
 function rebuildDots() {
   const { sim } = game,
