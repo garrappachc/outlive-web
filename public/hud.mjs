@@ -1152,6 +1152,30 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     const im = load(`/assets/interface/small-${side}-${FRAME_W}-${unit.type}-${color}.png`);
     if (im.complete && im.naturalWidth) ctx.drawImage(im, x, y);
   }
+  // A building's line (0x4b4df0 / 0x4b4f10 / 0x4b5190, drawn by 0x4be6e0): "Built" while under
+  // construction, "Blocked" while paralysed, else "Capacity" — the grid share of its demand (25
+  // without any, 100 unpowered with none needed), at least 25 and at most the HP quarter's
+  // 25/75/75/100/100; the Market 100 when powered, else 0. Power buildings show no capacity.
+  // The label starts and the "%d%%" value ends half the width of "<label> 100%" off CONST 0xd0.
+  function buildingLine(ctx, sim, e) {
+    const at = label => L(0xd0) - (textWidth(`${label} 100%`) >> 1);
+    let label, value;
+    if (e.progress < 1) [label, value] = [strings[95], Math.floor(e.progress * 100)];
+    else if (sim.locked(e)) return text(ctx, strings[204], L(0xd0) - (textWidth(strings[204]) >> 1), L(0xd2));
+    else if ([22, 23, 24, 47, 48].includes(e.type)) return;
+    else {
+      const dem = e.grid === undefined ? 0 : sim.demandOf(e),
+        share = dem && e.gridDemand > 0 ? Math.trunc((dem * e.gridSupply) / e.gridDemand) : 0;
+      label = strings[93];
+      if (e.type === 20) value = share >= 1 ? 100 : 0;
+      else {
+        value = dem ? Math.trunc((share * 100) / dem) : share < 1 ? 25 : 100;
+        value = Math.min(Math.max(value, 25), [25, 75, 75, 100, 100][Math.floor((e.hp * 4) / e.maxHp)]);
+      }
+    }
+    text(ctx, label, at(label), L(0xd2));
+    text(ctx, `${value}%`, L(0xd0) + (L(0xd0) - at(label)), L(0xd2), 0, 'right');
+  }
   function drawSlot(ctx, k, icon, value, tipText, unit = null, color = 0) {
     const h = hot(312 + k);
     drawTile(ctx, h.tiles[value === null ? 3 : 0], h.x, h.y);
@@ -1322,13 +1346,8 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     }
     miniature(ctx, e, state);
     text(ctx, `${Math.ceil(e.hp)}/${e.maxHp}`, L(0xd4), L(0xd6), 0, 'center');
-    const status =
-      e.progress < 1
-        ? `${strings[95]} ${Math.floor(e.progress * 100)}%`
-        : building
-          ? ''
-          : `${strings[92]} ${e.maint ?? 100}%`;
-    if (status) text(ctx, status, L(0xd0), L(0xca), 0, 'center');
+    if (building) buildingLine(ctx, sim, e);
+    else text(ctx, `${strings[92]} ${e.maint ?? 100}%`, L(0xd0), L(0xca), 0, 'center');
     if (e.progress < 1) return;
     statSlots(sim, e, building).forEach((s, k) =>
       drawSlot(ctx, k, sides[side].symbols.stats[s.icon], s.value, s.tip),
