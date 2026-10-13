@@ -265,6 +265,7 @@ export const movement = {
   // A new goal takes effect at the next cell: a resting unit plans on its next movement tick
   // (0x4c7930 state 0), a moving one when it crosses into its next cell (state 4).
   route(e) {
+    e.stuck = 0;
     e.waypoints = [];
     e.lineFresh = true;
     e.path = [e.next ? { ...e.next } : { ...e.goal }];
@@ -292,8 +293,7 @@ export const movement = {
         if (!e.goal || !e.path.length) return;
         e.lineFresh = true;
         const d = this.followWaypoints(e, true);
-        if (d === -2) return;
-        if (d < 0) return this.restMove(e, true);
+        if (d < 0) return this.stuck(e, d);
         this.preview(e, d);
         e.wantDir = d * 2;
         e.mv = 1;
@@ -304,7 +304,10 @@ export const movement = {
         if (!e.goal || !e.path.length) return this.restMove(e, true);
         e.lineFresh = true;
         const d = this.followWaypoints(e, false);
-        if (d < 0) return this.restMove(e, d === -1);
+        if (d < 0) {
+          e.mv = 0;
+          return this.stuck(e, d);
+        }
         this.preview(e, d);
         if (d * 2 !== e.dir) {
           e.wantDir = d * 2;
@@ -344,7 +347,8 @@ export const movement = {
         const cur = (e.dir >> 1) & 7,
           d = e.goal && e.path.length ? this.followWaypoints(e, false) : -1;
         e.at = { ...e.next };
-        if (d >= 0 && M.paths[cur * 8 + d]) {
+        // A land mine on the cell entered (flag 0x20000000) stops the unit at its centre.
+        if (d >= 0 && M.paths[cur * 8 + d] && !this.mineOn(e.at)) {
           this.reserve(e, d);
           this.setCurve(e, cur, d);
           this.preview(e, d);
@@ -369,6 +373,25 @@ export const movement = {
         this.advanceCurve(e, true);
         if (e.prog >= M.speed[e.row][1] >> 1) e.mv = e.mv === 5 ? 2 : 0;
     }
+  },
+  // 0x4060a0 on no step (−1) or a budget wait (−2): at the goal the move is over; otherwise the
+  // unit tries again next tick, and after 7 failures (+0x6f, not counted for gathering, boarding,
+  // exploring, harassing or answering a call for help) it is given Stop. Neutral Abominables
+  // give up at once.
+  stuck(e, d) {
+    const c = this.cellOf(e);
+    if (d === -1 && c.x === e.goal.x && c.y === e.goal.y) return this.restMove(e, true);
+    const kind = e.order?.kind,
+      exempt = ['gather', 'board', 'explore', 'harass'].includes(kind) || (kind === 'attack' && e.order.resume);
+    if (d === -1 && !exempt) e.stuck = (e.stuck ?? 0) + 1;
+    if ((e.stuck ?? 0) < 7 && !(e.type === 50 && e.owner === 8)) return;
+    e.stuck = 0;
+    e.order = null;
+    e.goal = null;
+    this.restMove(e, true);
+  },
+  mineOn(c) {
+    return !!this.mines?.some(m => !m.freeze && m.x === c.x && m.y === c.y);
   },
   // 0x4cbe70: hold the next cell (occupancy bit 0x4000000 / 0x8000000) from now on.
   reserve(e, d) {

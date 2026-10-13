@@ -163,6 +163,38 @@ test('gatherers pick the depot by stock and distance (0x4ca1a0 mode 0)', () => {
   near.stock = 400000;
   assert.equal(s.pathSearch(g, 0), far.id, 'a full one loses to an empty one a few cells further');
 });
+test('a unit that cannot reach its goal retries, then stops after 7 tries (+0x6f)', () => {
+  const s = game(),
+    tank = s.add(6, 0, 10, 12),
+    idle = s.add(6, 0, 14, 12);
+  s.issue([tank.id], 'move', { x: 14, y: 12 });
+  let i = 0;
+  while ((tank.mv || i < 3) && i < 500) {
+    s.tick();
+    i++;
+  }
+  assert.deepEqual([tank.x, tank.y], [13, 12], 'next to the unit on its goal');
+  assert.equal(tank.order?.kind, 'move', 'still trying');
+  ticks(s, 6);
+  assert.equal(tank.order?.kind, 'move');
+  ticks(s, 1);
+  assert.equal(tank.order, null, 'given Stop on the seventh failure');
+  assert.equal(idle.order, null);
+});
+test('a moving unit stops on the centre of a mined cell, then carries on (flag 0x20000000)', () => {
+  const s = game(),
+    tank = s.add(6, 0, 10, 12);
+  tank.dir = tank.wantDir = 4;
+  s.mines = [{ owner: 0, x: 12, y: 12, damage: 0 }];
+  s.issue([tank.id], 'move', { x: 15, y: 12 });
+  let rested = false;
+  for (let i = 0; i < 400 && (tank.mv || tank.path.length || i < 3); i++) {
+    s.tick();
+    if (i > 3 && tank.mv < 2 && tank.x === 12) rested = true;
+  }
+  assert.ok(rested, 'came to rest on the mine cell');
+  assert.deepEqual([tank.x, tank.y], [15, 12]);
+});
 test('movement takes MOVE_TICKS[speed] ticks per cell in any direction', () => {
   // MOVE rows differ in length (24 px north/south, 48 px otherwise) but not in time; a move
   // from rest adds a planning tick, a reserving tick and the tick it stops on (0x4c7930).

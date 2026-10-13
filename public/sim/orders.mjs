@@ -2,7 +2,7 @@
 // (Scatter, Retreat, Escort, Harass, Explore). Rates follow repair 0x4e20d0: maxHP / build ticks
 // per 5 Hz tick, credits in proportion to the HP.
 // Methods of Simulation (mixed into its prototype in simulation.mjs).
-import { BUILDINGS, BUILD_LIST, distance } from './rules.mjs';
+import { BUILDINGS, BUILD_LIST, GATHERERS, distance } from './rules.mjs';
 
 export const RECYCLE_FACILITY = 45;
 // createEntity 0x4d1870 turns the automatic special ability on (flag 0x100000) for every
@@ -210,14 +210,22 @@ export const orders = {
     e.retreating = below;
   },
   // Return Ore (HOT 48 / 102): gatherers carrying ore head for a depot now.
-  returnOre(ids, owner = this.player) {
-    for (const id of ids) {
-      const u = this.entity(id);
-      if (u?.owner !== owner || !(u.cargo > 0)) continue;
-      u.order = { kind: 'gather', sourceId: u.order?.sourceId ?? null, unloading: true };
+  returnOre(ids, owner = this.player, depotId = 0) {
+    const units = ids.map(id => this.entity(id)).filter(u => u?.owner === owner && GATHERERS.has(u.type));
+    // A depot clicked (0x456a10): order 0x0f with it as target; with nothing loaded, STRING 408
+    // and sound CONST 0x3a0.
+    if (depotId && !units.some(u => u.cargo > 0)) {
+      if (owner === this.player) this.sound(1);
+      return "Can't return without load";
+    }
+    for (const u of units) {
+      if (!(u.cargo > 0)) continue;
+      u.order = { kind: 'gather', sourceId: u.order?.sourceId ?? null, unloading: true, depotId };
       u.path = [];
     }
+    return true;
   },
+
   // Demolish Buildings (Builder, HOT 30; native Builder state 0x10, 0x4e5810): the Builder docks
   // at the building like a repair and stays, taking it down at the same rate as construction,
   // in reverse (demolishTick, economy.mjs) — leaving stalls it, exactly like repair/construction.

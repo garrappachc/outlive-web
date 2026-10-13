@@ -644,3 +644,14 @@ test('Builders demolishing a building step it back down through the construction
   assert.ok(s.players[1].credits > before, 'HP lost is refunded as it falls');
   assert.equal(builder.order, null, 'both Builders are released once the HQ is gone');
 });
+
+test('loaded Marauders right-clicked on a Control Center take their ore there (order 0x0f)', () => {
+  const s = game(),
+    cc = s.add(36, 0, 20, 20),
+    m = s.add(31, 0, 10, 10);
+  assert.equal(contextCommand(s, [m.id], cc), "Can't return without load");
+  m.cargo = 500;
+  assert.equal(contextCommand(s, [m.id], cc), true);
+  assert.equal(m.order.kind, 'gather');
+  assert.equal(m.order.depotId, cc.id);
+});
