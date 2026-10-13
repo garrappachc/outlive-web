@@ -140,10 +140,12 @@ export function drawObject(
       st = stage ?? stageOf(e, info);
     ctx.drawImage(im, 0, st * info.ch, info.cw, info.ch, x, y, info.cw, info.ch);
     rect = { x, y, w: info.cw, h: info.ch };
-    // The HQ radar (part 0) points into the wind (0x4fd570 case 0xc).
+    // The HQ radar (part 0) points into the wind (0x4fd570 case 0xc); the Defense Tower,
+    // Defense Cannon and Anti-Aircraft Cannon turn part 0 to aim, same as a unit's hull.
     const partDir = e.type === 12 ? { 0: game.sim.wind?.dir ?? 0 } : {};
     // Parts stay on the damaged grids (8–9) too; DAMAGED_HIDE drops the broken ones.
-    if (e.progress >= 1 && st >= info.intact) drawParts(e, t, info, color, { partDir, state, fog });
+    if (e.progress >= 1 && st >= info.intact)
+      drawParts(e, t, info, color, { partDir, dir: e.dir || 0, state, fog });
   } else {
     const p = info.parts[0];
     if (!p) {
