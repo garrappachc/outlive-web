@@ -186,12 +186,13 @@ export const orders = {
   // attack-move (flag 0x4000), not already fighting, able to hit the attacker and in reach of it
   // — attack range (+ range research) + help radius — attack it (order 6), keeping their order
   // to return to; an idle unit walks back to where it stood.
-  // 0x415270, after the call for help: an idle ground unit standing still that could hit its
-  // attacker but has no target in reach flees (order 0x54 → Scatter, 0x40d140), then walks back.
+  // 0x415270, after the call for help: an idle ground unit standing still with nothing acquired
+  // (+0x66200) flees (order 0x54 → Scatter, 0x40d140), then walks back — whether it cannot hit
+  // its attacker or has it out of reach.
   fleeAttack(victim, attacker) {
     if (BUILDINGS.has(victim.type) || this.airborne(victim) || victim.order || victim.path?.length)
       return;
-    if (victim.autoTarget?.hp > 0 || !this.canAttack(victim, attacker)) return;
+    if (victim.autoTarget?.hp > 0) return;
     this.flee(victim);
   },
   callForHelp(victim, attacker) {

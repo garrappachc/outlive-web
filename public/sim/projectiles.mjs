@@ -144,11 +144,12 @@ export const projectiles = {
     // 0x415270: damaging scraps destroys the corresponding ore, too.
     if (target.type === 256)
       target.resource = Math.max(0, target.resource - damage * this.type(target).scrapPerHp);
-    // 0x415270: a victim able to hit back and not walking calls for help.
+    // 0x415270: a victim hostile to its attacker calls for help unless walking (0x406aa0), then
+    // may flee.
     const source = sourceId !== null && this.entity(sourceId);
     if (target.hp > 0 && target.type === 50 && !target.hatch) this.abominableHit(target, source);
-    if (target.hp > 0 && source && !target.path?.length && this.canAttack(target, source)) {
-      this.callForHelp(target, source);
+    if (target.hp > 0 && source && this.hostile(target, source)) {
+      if (!target.path?.length) this.callForHelp(target, source);
       this.fleeAttack(target, source);
     }
     if (target.hp > 0) return this.checkRetreat(target);

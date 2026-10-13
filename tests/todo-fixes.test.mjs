@@ -917,3 +917,12 @@ test('a Thunder sonic wave rolls out its range, then hits the cone in front of t
   assert.equal(hp - near.hp, 80 - s.armorOf(near), 'multiplier 8/8 two rows north');
   assert.equal(behind.hp, hp2, 'nothing behind');
 });
+
+test('an idle unit that cannot hit its attacker flees (0x415270 order 0x54)', () => {
+  const s = game(),
+    tank = s.add(7, 0, 20, 20),
+    chopper = s.add(9, 1, 22, 20);
+  assert.equal(s.canAttack(tank, chopper), false);
+  s.applyDamage(tank, 30, 1, chopper.id);
+  assert.ok(tank.order || tank.path?.length, 'runs to a flee cell');
+});
