@@ -141,6 +141,8 @@ $('pause').onclick = () => {
   if (!game.sim || game.exploring) return;
   game.sim.paused = !game.sim.paused;
   $('pause').textContent = game.sim.paused ? 'Resume' : 'Pause';
+  // The pause command (0x4cd560 case 'h') answers with CONST 0x3f8 / 0x3fc.
+  uiSound(game.hud.constant(game.sim.paused ? 0x3f8 : 0x3fc));
   notify(game.sim.paused ? 'Simulation paused.' : 'Simulation resumed.');
 };
 $('save').onclick = () => {

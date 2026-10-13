@@ -2052,5 +2052,6 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     minimapAt,
     minimapSize,
     setResolution,
+    constant: L,
   };
 }
