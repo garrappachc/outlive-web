@@ -1202,6 +1202,22 @@ test('selection stat slots follow 0x4bc730: weapon, armor, then the type extras'
     'only weapon and armor for others',
   );
 });
+test('the Market shows time until its next stock update (STRING 112, stat slot 0x19)', async () => {
+  const { statSlots } = await import('../public/hud.mjs'),
+    map = fixture();
+  map.objects = [{ type: 20, owner: 0, x: 10, y: 10 }, { type: 20, owner: 1, x: 20, y: 20 }];
+  const s = new Simulation(map, types, { ai: false, rangeMask, market: marketData, seed: 7 }),
+    [mine, theirs] = s.entities,
+    slot = e => statSlots(s, e, true).find(x => x.tip === 'Time for Stock Updating');
+  s.slowTick();
+  assert.ok(s.market.timer > 0);
+  assert.equal(slot(mine).value, `${String(Math.floor(s.market.timer / 5 / 60)).padStart(2, '0')}:${String(Math.floor((s.market.timer / 5) % 60)).padStart(2, '0')}`);
+  assert.equal(slot(theirs), undefined, "not shown for another player's Market");
+  const before = s.market.timer;
+  s.slowTick();
+  assert.equal(s.market.timer, before - 1);
+  assert.equal(slot(mine).value, `${String(Math.floor(s.market.timer / 5 / 60)).padStart(2, '0')}:${String(Math.floor((s.market.timer / 5) % 60)).padStart(2, '0')}`);
+});
 test('gatherers back onto depots and extractors, face scraps, and take the scrap rate', () => {
   const s = game(),
     g = s.add(1, 0, 9, 4),

@@ -348,6 +348,10 @@ export function statSlots(sim, e, isBuilding) {
       if (e.spy) slot(25, 'Espionage Time Remaining', `${100 - Math.floor(e.spy.progress / 256)}%`);
       if (e.type === 46) slot(34, 'Viruses Available', String(e.viruses ?? 0));
     }
+    // Native 0x4bbe70: STRING 112 "Time for Stock Updating", stat slot 0x19 (shared with other
+    // buildings' own countdowns); sim.market.timer already counts down in 5 Hz ticks.
+    if (e.type === 20 && own && sim.market)
+      slot(25, 'Time for Stock Updating', clock(sim.market.timer / 5));
     if ([22, 23, 47, 48].includes(e.type)) slot(26, 'Energy Produced', String(supply));
     if ([22, 23, 24, 47, 48].includes(e.type)) network();
     // Wind Power Plant: wind speed and one of 16 directions, STRING 116–131 (0x4bbb10).

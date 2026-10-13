@@ -178,6 +178,9 @@ interval (4/6/8 refreshes). One market is shared by all players.
   Market's exit. Sell 0x48ad20/0x48ad40: the price is quoted when the vehicle is sent
   (`(curve[step] − 20) · max(10, HP%) · cost / 10000 + noise`, with pending sales counted in the
   step), paid when it reaches the Market; demand +1 (cheaper).
+- Selection panel (0x4bbe70): the owner's own Market shows STRING 112 "Time for Stock Updating"
+  as a stat slot (0x19, the same generic countdown slot the Intelligence Center's Espionage Time
+  Remaining uses), its own refresh timer in seconds.
 
 ## Intelligence
 
