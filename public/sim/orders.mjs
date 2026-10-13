@@ -218,7 +218,9 @@ export const orders = {
       u.path = [];
     }
   },
-  // Demolish Buildings (Builder, HOT 30): the Builder goes to one of its buildings and takes it down.
+  // Demolish Buildings (Builder, HOT 30; native Builder state 0x10, 0x4e5810): the Builder docks
+  // at the building like a repair and stays, taking it down at the same rate as construction,
+  // in reverse (demolishTick, economy.mjs) — leaving stalls it, exactly like repair/construction.
   demolishWith(ids, targetId, owner = this.player) {
     const b = this.entity(targetId);
     if (!b || b.owner !== owner || !BUILDINGS.has(b.type)) return 'Choose a building.';
@@ -231,14 +233,6 @@ export const orders = {
       n++;
     }
     return n ? true : 'Select a Builder.';
-  },
-  demolishTick(u) {
-    const b = this.entity(u.order.targetId);
-    if (!b || b.hp <= 0) return (u.order = null);
-    if (distance(u, b) < (this.type(b).footprint || 1) / 2 + 2) {
-      b.demolishing = true;
-      u.order = null;
-    } else if (!u.path.length) this.pathTo(u, b);
   },
   // Called from the 5 Hz update for units with an ongoing escort, harass or explore order.
   followOrder(e) {

@@ -462,7 +462,7 @@ export class Simulation {
       if (e.order?.kind === 'construct') this.startConstruction(e, p);
       if (e.order?.kind === 'repair') this.repair(e, p);
       if (e.order?.kind === 'gather' && GATHERERS.has(e.type)) this.gather(e, t, p);
-      if (e.order?.kind === 'demolish') this.demolishTick(e);
+      if (e.order?.kind === 'demolish') this.demolishTick(e, p);
       if ((e.options?.auto ?? true) && e.autoTarget && !e.hologram) this.autoAbility(e);
       if (!BUILDINGS.has(e.type)) {
         this.regenerate(e, t);

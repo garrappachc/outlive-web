@@ -235,9 +235,15 @@ moves one MOVE step slower. Cargo is lost with its carrier.
   all at once) isn't confirmed; this unloads everyone onto free ground once the Transporter
   reaches drop altitude, notifying if some don't fit.
 
-Building actions: Demolish returns the cost in proportion as HP falls at the repair rate; robot
-buildings' Self-Repair runs the repair routine on themselves (0x4db5e0 → 0x4e20d0, flag
-0x2000000); the Recycle Facility repairs units or recycles them for credits at the same rate.
+Building actions: robot buildings' own Demolish button (HOT 111) and Self-Repair both run
+unattended at the repair rate (0x4db5e0 → 0x4e20d0, flag 0x2000000; Demolish needs no Builder).
+Demolish Buildings (Builder, HOT 30) is a separate mechanism: the Builder docks at the site like a
+repair and stays — leaving stalls it — taking HP down at the construction rate in reverse (Builder
+state 0x10, 0x4e5810: the same maxHP/buildTicks-per-tick formula as 0x4e38c0, several Builders
+each subtracting their own share) and refunding the cost in proportion. `work.build.percent` is
+recomputed from the falling HP every tick, so the building steps back down through its
+construction-stage grids (animateBuilding, 0x4fd570) rather than the combat-damage ones. The
+Recycle Facility repairs units or recycles them for credits at the repair rate.
 Repair order 0x47 admits a damaged, non-hologram robot to the facility (maximum six visitors);
 the unit enters state 0x41 on arrival and is removed from the visible map, selection and targeting
 lists until repair completes (0x407860, 0x41190f, draw-list filtering).

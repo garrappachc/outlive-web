@@ -464,3 +464,26 @@ test('spawned units avoid stacking on an existing unit of the same layer only', 
     'a produced Chopper does not land on an existing aircraft at the exit cell',
   );
 });
+
+test('Builders demolishing a building step it back down through the construction grids', () => {
+  const s = game(),
+    hq = s.add(12, 1, 10, 10, { progress: 1 }),
+    builder = s.add(0, 1, 10, 10),
+    before = s.players[1].credits,
+    maxHp = hq.maxHp;
+  assert.equal(s.demolishWith([builder.id], hq.id, 1), true);
+  ticksUntil(s, () => hq.hp < maxHp, 400);
+  assert.notEqual(builder.craneAnim, undefined, 'the Builder docks and works, like a repair');
+  assert.ok(hq.progress < 1 && hq.progress > 0, 'reversed construction progress, not HP-quarter damage');
+  const stalled = hq.hp;
+  builder.order = null; // leaving stalls it, same as construction/repair
+  for (let i = 0; i < 50; i++) s.tick();
+  assert.equal(hq.hp, stalled);
+  // A second Builder adds its own step, same as construction; both take it to completion.
+  builder.order = { kind: 'demolish', targetId: hq.id, x: hq.x, y: hq.y };
+  s.demolishWith([s.add(0, 1, 11, 10).id], hq.id, 1);
+  ticksUntil(s, () => hq.sold, 2000);
+  assert.equal(hq.hp, 0);
+  assert.ok(s.players[1].credits > before, 'HP lost is refunded as it falls');
+  assert.equal(builder.order, null, 'both Builders are released once the HQ is gone');
+});

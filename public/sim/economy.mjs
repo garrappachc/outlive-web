@@ -351,6 +351,37 @@ export const economy = {
     p.credits -= cost;
     target.hp += gain;
   },
+  // Native Builder state 0x10 (0x4e5810): the same per-tick rate as construction/repair, in
+  // reverse. HP (and the refund) fall by hpStep per Builder on site; progress is recomputed from
+  // the new HP each tick, so the building steps back down through its construction grids
+  // (stageOf, progress < 1) instead of the combat-damage ones. Several Builders each subtract
+  // their own share, same as several Builders add their own step to construction.
+  demolishTick(e, p) {
+    const target = this.entity(e.order.targetId);
+    if (!target || target.hp <= 0) {
+      e.order = null;
+      return;
+    }
+    const at = this.serve(e, target.type, target.x, target.y, [2, 3, 4]);
+    if (at === false) return;
+    if (at === null && distance(e, target) >= (this.type(target).footprint || 1) / 2 + 2) {
+      if (!e.path.length) this.pathTo(e, target);
+      return;
+    }
+    const q = (target.x >= e.x ? 2 : 0) + (target.y >= e.y ? 1 : 0);
+    if (!this.dock(e, BUILD_FACING[q])) return;
+    e.craneAnim = [3, 2, 3, 2][q];
+    e.workTick = this.tickCount;
+    const loss = Math.min(target.hp, this.hpStep(target));
+    target.hp -= loss;
+    this.refund(target, p, loss);
+    target.progress = target.hp / target.maxHp;
+    if (target.hp <= 0) {
+      target.sold = true;
+      this.refreshObstacles();
+      e.order = null;
+    }
+  },
   // A docking unit finishes its path, then turns to the native facing; true once it faces it.
   dock(e, facing) {
     if (e.path.length) return false;

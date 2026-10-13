@@ -1251,10 +1251,17 @@ test('Advanced Options: retreat below the level once, factories pass them on; bu
   slowTicks(s, 5);
   const made = s.entities.find(e => e.type === 1 && e.owner === 0);
   assert.equal(made?.options.retreat, 30);
-  const builder = s.entities.find(e => e.type === 0 && e.owner === 0);
+  const builder = s.entities.find(e => e.type === 0 && e.owner === 0),
+    before = hq.hp;
   assert.equal(s.demolishWith([builder.id], hq.id), true);
   slowTicks(s, 200);
-  assert.ok(hq.demolishing);
+  assert.ok(hq.hp < before, 'the Builder on site takes the HQ down');
+  assert.ok(hq.progress < 1, 'steps back down through the construction grids (stageOf)');
+  assert.notEqual(builder.craneAnim, undefined, 'the Builder stays and works like a repair');
+  builder.order = null;
+  const stalled = hq.hp;
+  slowTicks(s, 50);
+  assert.equal(hq.hp, stalled, 'leaving stalls it, same as construction/repair');
 });
 test('extractor corners (footprint 3) are walkable outputs; helping builders add their own step', () => {
   const s = game(),
