@@ -20,7 +20,7 @@ const raw = name => fs.readFileSync(new URL(`../public/assets/raw/${name}.bin`, 
   research = parseResearch(raw('RESEARCH')),
   strings = JSON.parse(fs.readFileSync(new URL('../public/assets/string.json', import.meta.url))),
   hud = JSON.parse(
-    fs.readFileSync(new URL('../public/assets/interface/hud-rob.json', import.meta.url)),
+    fs.readFileSync(new URL('../public/assets/interface/hud-rob-640.json', import.meta.url)),
   ),
   gates = JSON.parse(
     fs.readFileSync(new URL('../public/assets/research_button.json', import.meta.url)),

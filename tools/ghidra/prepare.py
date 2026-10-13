@@ -22,7 +22,7 @@ def prepare(binary, assets):
     for file, key, enum, prefix, id_key in [
         ('units.json', None, 'TypeId', 'TYPE', 'id'),
         ('research.json', None, 'ResearchId', 'RESEARCH', 'id'),
-        ('interface/hud-hum.json', 'hotspots', 'HotId', 'HOT', 'i'),
+        ('interface/hud-hum-640.json', 'hotspots', 'HotId', 'HOT', 'i'),
     ]:
         path = assets / file
         if not path.exists():

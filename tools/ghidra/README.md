@@ -49,7 +49,7 @@ root. These are backups, not prerequisites for rebuilding.
   rows are intentionally excluded from this executable.
 - `prepare.py`: verifies the binary hash and layout bounds/overlaps, then adds
   type, HOT, and research enums from **local** `units.json`,
-  `interface/hud-hum.json`, and `research.json`. Sparse IDs are retained; duplicate
+  `interface/hud-hum-640.json`, and `research.json`. Sparse IDs are retained; duplicate
   display names get stable ID prefixes. Generated names stay in the run directory.
 - `AnnotateOutlive.java`: applies real Ghidra data types and symbols. The entity
   global is an `Entity *` stored at `0x597a24`, not an inline array in the executable.

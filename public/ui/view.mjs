@@ -17,10 +17,8 @@ function savedGame() {
   }
 }
 
-// The minimap is drawn offscreen and copied into the HUD's minimap window.
+// The minimap is drawn offscreen and copied into the HUD's minimap window (sized by fitMinimap).
 const minimap = document.createElement('canvas');
-minimap.width = 128;
-minimap.height = 96;
 const mini = minimap.getContext('2d');
 
 export function toWorld(x, y) {
@@ -65,29 +63,68 @@ export function zoom(factor) {
 }
 
 // Native minimap (0x426cc0 layout, 0x427530 terrain, 0x427880 dots, 0x427e50 view frame): the
-// map fitted into 128×96 keeping its aspect, each cell one colour (the terrain tile's RGB565 at
+// map fitted into the HUD's window (128×96 at 640×480) keeping its aspect, each cell one colour (the terrain tile's RGB565 at
 // record +8), unexplored cells black, then dots in layers — buildings, aircraft, ground units —
-// sized by the type's class (payload 0x23a) from the map-size tables at 0x55bd44….
+// sized by the type's class (payload 0x23a) from the map-size tables at 0x55bd44…, which hold
+// [width, height] by map size for each resolution (byte [resolution + 3 · size]).
 const rgb565 = c =>
   `rgb(${((c >> 11) * 8.23) | 0},${(((c >> 5) & 63) * 4.05) | 0},${((c & 31) * 8.23) | 0})`;
-const DOTS = {
-  small: [
-    [2, 2, 1, 1, 1, 1, 1],
-    [2, 2, 1, 1, 1, 1, 1],
-  ],
-  medium: [
-    [6, 4, 3, 3, 2, 2, 2],
-    [5, 3, 2, 2, 2, 2, 2],
-  ],
-  large: [
-    [10, 7, 5, 4, 4, 3, 3],
-    [7, 5, 4, 3, 3, 2, 2],
-  ],
-  frame: [
-    [27, 20, 15, 13, 11, 10, 9],
-    [22, 15, 12, 9, 8, 7, 7],
-  ],
-};
+const DOTS = [
+  {
+    small: [
+      [2, 2, 1, 1, 1, 1, 1],
+      [2, 2, 1, 1, 1, 1, 1],
+    ],
+    medium: [
+      [6, 4, 3, 3, 2, 2, 2],
+      [5, 3, 2, 2, 2, 2, 2],
+    ],
+    large: [
+      [10, 7, 5, 4, 4, 3, 3],
+      [7, 5, 4, 3, 3, 2, 2],
+    ],
+    frame: [
+      [27, 20, 15, 13, 11, 10, 9],
+      [22, 15, 12, 9, 8, 7, 7],
+    ],
+  },
+  {
+    small: [
+      [3, 2, 2, 1, 1, 1, 1],
+      [3, 2, 2, 1, 1, 1, 1],
+    ],
+    medium: [
+      [7, 5, 4, 3, 2, 2, 2],
+      [6, 4, 3, 2, 2, 2, 2],
+    ],
+    large: [
+      [13, 9, 6, 5, 4, 3, 3],
+      [9, 7, 5, 4, 3, 2, 2],
+    ],
+    frame: [
+      [40, 28, 23, 20, 16, 14, 13],
+      [33, 24, 18, 15, 13, 11, 11],
+    ],
+  },
+  {
+    small: [
+      [4, 3, 2, 2, 1, 1, 1],
+      [4, 3, 2, 2, 1, 1, 1],
+    ],
+    medium: [
+      [10, 6, 5, 4, 3, 3, 2],
+      [10, 5, 4, 3, 2, 2, 2],
+    ],
+    large: [
+      [16, 13, 9, 6, 5, 5, 4],
+      [14, 7, 6, 5, 4, 3, 3],
+    ],
+    frame: [
+      [66, 48, 36, 29, 25, 22, 19],
+      [54, 37, 28, 24, 20, 17, 15],
+    ],
+  },
+];
 // The dots are rebuilt once per 15 simulation ticks (scheduler 0x55e958, task 0x65). A hit on one
 // of the player's units (0x4281d0) blinks its dot red on the 1st and 3rd rebuild after it, normal
 // on the 2nd; an order aimed at a unit (any owner) blinks it the same way in its own colour at ¾
@@ -166,7 +203,8 @@ function rebuildDots() {
     .sort((a, b) => layer(a) - layer(b))
     .map(e => {
       const cls = sim.type(e).minimap,
-        [size, back] = cls >= 5 ? [DOTS.large, 2] : cls >= 3 ? [DOTS.medium, 1] : [DOTS.small, 0];
+        dots = DOTS[f.res],
+        [size, back] = cls >= 5 ? [dots.large, 2] : cls >= 3 ? [dots.medium, 1] : [dots.small, 0];
       return {
         x: cx(Math.round(e.x) - back),
         y: cy(Math.round(e.y) - back),
@@ -185,21 +223,29 @@ function rebuildDots() {
       };
     });
 }
-export async function makeMinimap() {
+// A wider map spans the window's width, a taller one its height; a square one fills it.
+export function fitMinimap() {
   const { width: W, height: H } = game.map,
+    { w: mw, h: mh } = game.hud.minimapSize(),
     big = Math.max(W, H),
-    // A wider map spans 128 px, a taller one 96 px; a square one fills the whole 128×96 window.
     fit =
       W > H
-        ? { w: 128, h: Math.floor((128 * H) / W) }
+        ? { w: mw, h: Math.floor((mw * H) / W) }
         : W < H
-          ? { w: Math.floor((96 * W) / H), h: 96 }
-          : { w: 128, h: 96 };
-  fit.x = (128 - fit.w) >> 1;
-  fit.y = (96 - fit.h) >> 1;
+          ? { w: Math.floor((mh * W) / H), h: mh }
+          : { w: mw, h: mh };
+  minimap.width = mw;
+  minimap.height = mh;
+  fit.x = (mw - fit.w) >> 1;
+  fit.y = (mh - fit.h) >> 1;
   fit.k = Math.max(0, Math.min(6, Math.floor(big / 32) - 2));
+  fit.res = settings.resolution;
   game.minimapFit = fit;
   dotRound = -1;
+}
+export async function makeMinimap() {
+  const { width: W, height: H } = game.map;
+  fitMinimap();
   blinks.clear();
   memory.clear();
   pings = [];
@@ -217,7 +263,7 @@ export async function makeMinimap() {
       c.fillRect(x, y, 1, 1);
     }
 }
-// Minimap pixel (0–128, 0–96) → map cell, or null outside the fitted map.
+// Minimap pixel → map cell, or null outside the fitted map.
 export function minimapCell(px, py) {
   const f = game.minimapFit;
   if (!f || px < f.x || py < f.y || px >= f.x + f.w || py >= f.y + f.h) return null;
@@ -272,7 +318,7 @@ export function drawMinimap() {
     cx = x => f.x + Math.floor((x * f.w) / W),
     cy = y => f.y + Math.floor((y * f.h) / H);
   mini.fillStyle = '#000';
-  mini.fillRect(0, 0, 128, 96);
+  mini.fillRect(0, 0, minimap.width, minimap.height);
   mini.imageSmoothingEnabled = false;
   mini.drawImage(game.minimapImage, f.x, f.y, f.w, f.h);
   mini.fillStyle = '#000';
@@ -296,11 +342,11 @@ export function drawMinimap() {
   }
   drawPings(f, cx, cy);
   // View frame (0x427e50): a fixed box per map size (0x55bd14 / 0x55bd2c) one pixel left of the
-  // view's cell, in the side's highlight colour (0x3a00: 0xfd60 humans, 0x279f robots). The native
-  // view is 640 px wide, so the box is centred on ours.
+  // view's cell, in the side's highlight colour (0x3a00: 0xfd60 humans, 0x279f robots). The box
+  // fits the native view at the chosen resolution, so it is centred on ours.
   const human = sim.players[sim.player].faction !== 1,
-    fw = DOTS.frame[0][f.k],
-    fh = DOTS.frame[1][f.k],
+    fw = DOTS[f.res].frame[0][f.k],
+    fh = DOTS[f.res].frame[1][f.k],
     x0 = cx(game.camera.x / 48) - (fw >> 1),
     y0 = cy(game.camera.y / 24) - (fh >> 1);
   mini.strokeStyle = human ? 'rgb(255,174,0)' : 'rgb(33,243,255)';

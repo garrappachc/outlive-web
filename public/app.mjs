@@ -7,7 +7,7 @@ import { canvas } from './ui/canvas.mjs';
 import { loadImage, readyImage, getJSON, atlas } from './ui/assets.mjs';
 import { notify, updateNotice, clearNotice, toggleMusic } from './ui/feedback.mjs';
 import { playQueued, uiSound } from './ui/audio.mjs';
-import { initSettings, speedFactor, scrollFactor } from './ui/settings.mjs';
+import { initSettings, settings, speedFactor, scrollFactor } from './ui/settings.mjs';
 import {
   resize,
   watchViewportSize,
@@ -249,6 +249,7 @@ try {
     sound: uiSound,
   });
   await game.hud.init();
+  game.hud.setResolution(settings.resolution);
   $('map-select').replaceChildren(
     ...game.manifest.maps.map(m => new Option(`${m.name} · ${m.players} armies`, m.id)),
   );

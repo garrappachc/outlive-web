@@ -4,8 +4,12 @@ import { maintained, ORE_DIVISOR } from './sim/rules.mjs';
 import { NO_HELP } from './sim/orders.mjs';
 import { TYPE_RESEARCH } from './sim/research.mjs';
 
-const FRAME_W = 640,
-  FRAME_H = 480;
+// In-game resolutions (0x441010): each loads its own CONST/GRAPH_INT/FONT/MAPA_CEL/HOT/SIMBOLO set.
+export const RESOLUTIONS = [
+  [640, 480],
+  [800, 600],
+  [1024, 768],
+];
 
 // Native 0x431280 kinds 1/2: construction has no completed-research prefix.
 export function researchNoticeText(strings, research, notice) {
@@ -680,8 +684,12 @@ const fromStep = (name, k, steps) =>
       : k;
 
 export function createHud({ manifest, load, researchButtons = {}, sound = () => {} }) {
-  const sides = {};
-  let side = 'hum',
+  const all = [];
+  let sides = {},
+    res = 0,
+    FRAME_W = 640,
+    FRAME_H = 480,
+    side = 'hum',
     strings = [],
     scale = 1,
     left = 0,
@@ -701,16 +709,49 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     listing = { menu: null, done: -1, ids: [], first: 0, thumb: 0, held: null },
     minimized = false,
     buffer = null;
-  const groupsOf = s => manifest.interfaces[`GRAPH_INT_${s.toUpperCase()}_640`].groups;
+  const groupsOf = (s, w = FRAME_W) =>
+    manifest.interfaces[`GRAPH_INT_${s.toUpperCase()}_${w}`].groups;
   async function init() {
-    for (const s of ['hum', 'rob'])
-      sides[s] = await (await fetch(`/assets/interface/hud-${s}.json`)).json();
+    for (const [k, [w]] of RESOLUTIONS.entries()) {
+      all[k] = {};
+      for (const s of ['hum', 'rob'])
+        all[k][s] = await (await fetch(`/assets/interface/hud-${s}-${w}.json`)).json();
+    }
+    sides = all[res];
     strings = await (await fetch('/assets/string.json')).json();
   }
-  // CONST_<side>_640 values by the byte offset the native code reads them at.
+  // Switches the interface set; positions that slide (menu, credits box, notices) start over.
+  function setResolution(k) {
+    if (!all[k] || k === res) return;
+    res = k;
+    [FRAME_W, FRAME_H] = RESOLUTIONS[k];
+    sides = all[k];
+    menu = { page: 0, next: 0, top: null, at: 0, row: 0 };
+    budget.y = null;
+    comm.state = 0;
+    for (const n of comm.queue) delete n.lines;
+    listing.menu = null;
+    resize(width, height);
+  }
+  // CONST_<side>_<width> values by the byte offset the native code reads them at.
   const L = o => sides[side].layout[o / 2];
   const sprite = o => L(o) - sides[side].spriteBase;
-  const img = (s, kind, id) => load(`/assets/interface/graph_int_${s}_640-${kind}${id}.png`);
+  const img = (s, kind, id) => load(`/assets/interface/graph_int_${s}_${FRAME_W}-${kind}${id}.png`);
+  // The console (bitmap group 1) sits on the screen's bottom edge, centred: x 8 / 16 / 8.
+  const consoleBox = () => {
+    const g = groupsOf(side)[1];
+    return { x: (FRAME_W - g.width) >> 1, y: FRAME_H - g.height, w: g.width, h: g.height };
+  };
+  // A 640×480 tile id in the current set: the same bitmap group and index (HOT tiles map so).
+  function remap(id) {
+    const from = groupsOf(side, 640),
+      to = groupsOf(side);
+    let n = id,
+      k = 0;
+    while (k < from.length && n >= from[k].columns * from[k].rows)
+      n -= from[k].columns * from[k++].rows;
+    return to.slice(0, k).reduce((sum, g) => sum + g.columns * g.rows, n);
+  }
   // Tiles are numbered across the bitmap groups in order, row-major inside each group.
   function tile(id) {
     let n = id;
@@ -755,7 +796,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       ctx.drawImage(im, x, y);
       return im;
     }
-    const key = `${side}${id}:${rgb}`;
+    const key = `${side}${FRAME_W}:${id}:${rgb}`;
     let c = tinted.get(key);
     if (!c) {
       c = document.createElement('canvas');
@@ -805,7 +846,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
   // Several HOT records share a name (one per factory layout); take the first whose slot is free.
   const byName = (name, taken = new Set()) =>
     sides[side].hotspots.find(
-      h => h.text === name && h.tiles[0] === 258 && !taken.has(h.x + ',' + h.y),
+      h => h.text === name && h.tiles[0] === remap(258) && !taken.has(h.x + ',' + h.y),
     );
   // Tooltip text of a HOT: the record's own, or the STRING it is filled from at runtime.
   // A production or build button's second line is its price ("%s\x02$%d", 0x5061f0).
@@ -1003,7 +1044,14 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
         );
     }
     lines.forEach((line, k) =>
-      text(ctx, line, k ? 190 : L(0x100), L(0x102) + k * 16, 0, k ? 'left' : 'center'),
+      text(
+        ctx,
+        line,
+        k ? (190 * FRAME_W) / 640 : L(0x100),
+        L(0x102) + k * 16,
+        0,
+        k ? 'left' : 'center',
+      ),
     );
   }
   // The selection frame (0x4c00d0): a 48×24 nine-slice at CONST 0x11c; wide (0x124…0x144) with
@@ -1114,7 +1162,9 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     listing.held = null;
   }
   function miniature(ctx, e, state) {
-    const mini = load(`/assets/interface/mini-${side}-${e.type}-${state.colorOf(e)}.png`);
+    const mini = load(
+      `/assets/interface/mini-${side}-${FRAME_W}-${e.type}-${state.colorOf(e)}.png`,
+    );
     if (mini.complete && mini.naturalWidth)
       ctx.drawImage(
         mini,
@@ -1256,7 +1306,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     top = Math.round(h / scale - FRAME_H);
   }
   const toFrame = (x, y) => ({ x: x / scale - left, y: y / scale - top });
-  // Draws at a whole multiple of the 640×480 frame with nearest-neighbour pixels, then scales
+  // Draws at a whole multiple of the frame with nearest-neighbour pixels, then scales
   // that down smoothly, so icons and glyphs stay even at any window size.
   function draw(ctx, state) {
     side = state.faction === 1 ? 'rob' : 'hum';
@@ -1307,18 +1357,20 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       ctx.fillRect(h.x + (seg >> 1) + i * pitch, h.y + 2, seg, h.h - 4);
     }
   }
-  // Credits display (0x42f800 / 0x42fe60): HOT 285 slides the box down 4 px per 1/120 s to
+  // Credits display (0x42f800 / 0x42fe60): HOT 285 slides the box down CONST 0xb4 px per 1/120 s to
   // reveal the Maintenance and Research budgets (±10 arrows, bar clicks round to tens).
   const BUDGET = [
     ['maintenanceSetting', 296, 0x1e0, 0x1e8, 279, 280, 281],
     ['researchPercent', 297, 0x1e4, 0x1ec, 282, 283, 284],
   ];
   const budgetOffset = () => budget.y - L(0x1d6);
-  // 640-frame coordinates of a point in the screen's top-right corner. The box art is flush with
-  // the screen edge, its HOT records and text 9 px left of it (measured on the original screen).
-  const CORNER_SHIFT = 9;
+  // Frame coordinates of a point in the screen's top-right corner. The box art is flush with
+  // the screen edge, its HOT records and text one pixel further than the console's margin
+  // (9 px at 640×480, measured on the original screen).
+  const cornerShift = () => consoleBox().x + 1;
+  const boxWidth = () => groupsOf(side)[3].width;
   const corner = (x, y) => ({
-    x: x / scale - (width / scale - FRAME_W) - CORNER_SHIFT,
+    x: x / scale - (width / scale - FRAME_W) - cornerShift(),
     y: y / scale,
   });
   const shifted = i => ({ ...hot(i), y: hot(i).y + budgetOffset() });
@@ -1328,7 +1380,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       open = L(0x1da),
       target = budget.open ? open : closed;
     budget.y ??= closed;
-    const step = Math.round((now - budget.at) * 480);
+    const step = Math.round((now - budget.at) * 120 * L(0xb4));
     if (budget.y !== target && step > 0) {
       budget.y += Math.sign(target - budget.y) * Math.min(step, Math.abs(target - budget.y));
       budget.at = now;
@@ -1338,9 +1390,9 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       p = pointer && corner((pointer.x + left) * scale, (pointer.y + top) * scale);
     ctx.save();
     ctx.translate(dx, 0);
-    if (budget.y === closed) drawGroup(ctx, 4, FRAME_W - 192, 0);
-    else drawGroup(ctx, 3, FRAME_W - 192, budget.y - open);
-    ctx.translate(CORNER_SHIFT, 0);
+    if (budget.y === closed) drawGroup(ctx, 4, FRAME_W - boxWidth(), 0);
+    else drawGroup(ctx, 3, FRAME_W - boxWidth(), budget.y - open);
+    ctx.translate(cornerShift(), 0);
     if (budget.y !== closed) {
       for (const [key, label, at, valueAt, plus, minus, bar] of BUDGET) {
         const value = state.player[key] ?? 100;
@@ -1394,7 +1446,8 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     }
     return null;
   }
-  // Menu panel: tile 0x64 then 0x64 + 1 every CONST 0x62 px down to 0x5e, at screen x 0.
+  // Menu panel (0x5263b0): tile 0x64 then 0x64 + 1 every CONST 0x62 px down to 0x5e, at the
+  // viewport's x (the console's margin).
   const menuShift = () => menu.top - L(0x2a);
   const menuHot = i => ({ ...hot(i), y: hot(i).y + menuShift() });
   const menuReady = () =>
@@ -1404,7 +1457,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       rest = L(0x2a);
     menu.top ??= rest;
     const target = menu.page && menu.page === menu.next ? L(MENU_PAGES[menu.page].top) : rest,
-      step = Math.round((now - menu.at) * 480);
+      step = Math.round((now - menu.at) * 120 * L(0xb4));
     if (menu.top !== target && step > 0) {
       menu.top += Math.sign(target - menu.top) * Math.min(step, Math.abs(target - menu.top));
       menu.at = now;
@@ -1422,7 +1475,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
   function drawMenu(ctx, state) {
     stepMenu();
     if (menu.top >= L(0x2a)) return;
-    const x0 = 0;
+    const x0 = consoleBox().x;
     drawTile(ctx, L(0x64), x0, menu.top);
     for (let y = menu.top + L(0x62); y < L(0x5e); y += L(0x62)) drawTile(ctx, L(0x64) + 1, x0, y);
     const page = MENU_PAGES[menu.page],
@@ -1431,7 +1484,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       for (let k = 0; k < 3; k++) drawTile(ctx, L(0x6c) + k, L(0x68), L(0x6a) + off + k * L(0x62));
       state.saves.forEach((name, k) => {
         const h = menuHot(page.list + k);
-        if (k === menu.row) drawTile(ctx, 430, h.x, h.y);
+        if (k === menu.row) drawTile(ctx, remap(430), h.x, h.y);
         text(ctx, name, h.x + 2, h.y + 3, 0, 'left', k === menu.row ? TINTS[side][2] : WHITE);
       });
     }
@@ -1441,9 +1494,9 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     for (const i of page.hots) {
       const h = menuHot(i),
         over = pointer && within(pointer, h),
-        res = [227, 228].includes(i);
+        // Resolutions page (0x458620 cases 0x31–0x33): the applied one draws pressed.
+        st = i === 226 + res ? 2 : over ? 1 : 0;
       if (page.list && i >= page.list && i < page.list + 5) continue;
-      const st = res ? 3 : i === 226 ? 2 : over ? 1 : 0;
       drawTile(ctx, h.tiles[st] ?? h.tiles[0], h.x, h.y);
       if (MENU_LABELS[i] !== undefined)
         text(
@@ -1494,12 +1547,21 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
             ],
           };
       }
+      // 0x459530 cases 0xe2–0xe5: a resolution button picks, Apply switches to the pick.
+      if (i >= 226 && i <= 228) {
+        menu.pick = i - 226;
+        return { menuSound: true };
+      }
+      if (i === 229) {
+        openPage(0);
+        return { resolution: menu.pick ?? res };
+      }
       const run = MENU_RUN[i];
       if (!run) return { menuSound: true };
       if ('page' in run) openPage(run.page);
       return run.game ? { menuGame: run.game } : { menuSound: true };
     }
-    return within(p, { x: 0, y: menu.top, w: L(0x60), h: 480 }) ? {} : null;
+    return within(p, { x: consoleBox().x, y: menu.top, w: L(0x60), h: FRAME_H }) ? {} : null;
   }
   // Message lines (0x429910 / 0x429ae0): up to four, the newest at CONST 0x180, older ones
   // CONST 0x18a higher; each fades in over 7 steps of 4 ticks, stays 480 ticks (1/120 s) and fades
@@ -1686,7 +1748,8 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       if (shown) drawTip(ctx, shown.h, shown.text);
       return;
     }
-    drawGroup(ctx, 1, 8, 312);
+    const box = consoleBox();
+    drawGroup(ctx, 1, box.x, box.y);
     drawMenu(ctx, state);
     // Minimize Interface (HOT 173, hidden while the menu is up) and the Menu / Close tab (HOT 175 /
     // 259, label at CONST 0x35c), which rides on the menu panel.
@@ -1727,8 +1790,8 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       );
       hotspots.push({ h, text: tipOf(h) });
     }
-    // Minimap window: console-local (12,60), 128×96.
-    if (state.minimap) ctx.drawImage(state.minimap, 20, 372, 128, 96);
+    // Minimap window (0x426cc0): CONST +0 x, y, +4 width, +8 height (128×96 at 640×480).
+    if (state.minimap) ctx.drawImage(state.minimap, L(0), L(2), L(4), L(8));
     // Mode buttons (HOT 13–16, F9–F12): tiles [none, hover, pressed, disabled]; F9 by default.
     const mode = state.mode ?? 'info';
     MODES.forEach((m, k) => {
@@ -1812,18 +1875,19 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
   }
   // Returns true when the point belongs to the HUD (so the map ignores it).
   function inside(x, y) {
-    const p = toFrame(x, y);
+    const p = toFrame(x, y),
+      box = consoleBox(),
+      k = FRAME_W / 640,
+      inCredits = x / scale >= width / scale - boxWidth() && y / scale < (budget.y ?? L(0x1d6)) + 2;
     if (inComm(p)) return true;
-    if (minimized)
-      return (
-        within(p, hot(174)) ||
-        (x / scale >= width / scale - 192 && y / scale < (budget.y ?? 22) + 2)
-      );
-    if (p.y >= 312 && p.x >= 8 && p.x < 632) return true;
-    if (p.y >= 296 && p.y < 312 && p.x >= 8 && p.x < 80) return true;
-    if (menu.top !== null && p.y >= menu.top - 16 && p.x >= 0 && p.x < L(0x60)) return true;
-    return x / scale >= width / scale - 192 && y / scale < (budget.y ?? 22) + 2;
+    if (minimized) return within(p, hot(174)) || inCredits;
+    if (within(p, box)) return true;
+    if (p.y >= box.y - 16 * k && p.y < box.y && p.x >= box.x && p.x < box.x + 72 * k) return true;
+    if (menu.top !== null && p.y >= menu.top - 16 * k && p.x >= box.x && p.x < box.x + L(0x60))
+      return true;
+    return inCredits;
   }
+  const inMinimap = p => within(p, { x: L(0), y: L(2), w: L(4), h: L(8) });
   function at(x, y) {
     const p = toFrame(x, y);
     return buttons.find(b => within(p, b.h)) || null;
@@ -1848,8 +1912,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     const mode = MODES.findIndex((_, k) => within(p, hot(13 + k)));
     if (mode !== -1) return { mode: MODES[mode] };
     if (within(p, hot(171))) return { pause: true };
-    if (p.x >= 20 && p.x < 148 && p.y >= 372 && p.y < 468)
-      return { minimap: { x: p.x - 20, y: p.y - 372 } };
+    if (inMinimap(p)) return { minimap: { x: p.x - L(0), y: p.y - L(2) } };
     const b = at(x, y);
     if (b?.bar && !b.disabled) {
       // 0x4c07e0 cases 0x158 / 0x15b: the click position sets the value in steps of 5 / 25.
@@ -1889,9 +1952,22 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
   // The minimap pixel under a screen point, for right-click orders.
   const minimapAt = (x, y) => {
     const p = toFrame(x, y);
-    return !minimized && p.x >= 20 && p.x < 148 && p.y >= 372 && p.y < 468
-      ? { x: p.x - 20, y: p.y - 372 }
-      : null;
+    return !minimized && inMinimap(p) ? { x: p.x - L(0), y: p.y - L(2) } : null;
   };
-  return { init, draw, resize, inside, move, click, release, key, toggleMenu, minimize, minimapAt };
+  const minimapSize = () => ({ w: L(4), h: L(8) });
+  return {
+    init,
+    draw,
+    resize,
+    inside,
+    move,
+    click,
+    release,
+    key,
+    toggleMenu,
+    minimize,
+    minimapAt,
+    minimapSize,
+    setResolution,
+  };
 }

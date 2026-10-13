@@ -9,7 +9,17 @@ const PERIODS = [16, 12, 8, 6, 4],
   SPEED_NAMES = ['Slowest', 'Slow', 'Normal', 'Fast', 'Fastest'],
   KEY = 'outlive-options';
 // gamma / mouse: the in-game Options pages' Gamma Correction (0–8) and Mouse Speed (0–4).
-export const settings = { speed: 2, scroll: 5, music: 25, effects: 60, voices: 80, gamma: 4, mouse: 2 };
+// resolution: the applied in-game resolution, 0–2 (profile +0x25a0, default 640×480).
+export const settings = {
+  speed: 2,
+  scroll: 5,
+  music: 25,
+  effects: 60,
+  voices: 80,
+  gamma: 4,
+  mouse: 2,
+  resolution: 0,
+};
 
 export const speedFactor = () => 8 / PERIODS[settings.speed];
 export const scrollFactor = () => settings.scroll / 5;

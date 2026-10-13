@@ -69,7 +69,8 @@ export function parseInterface(buffer) {
 export async function extractInterfaces(byName, write) {
   const result = {};
   const screens = Array.from({ length: 19 }, (_, i) => `GRAPH_MENU_TELA_${i + 1}`);
-  for (const key of ['GRAPH_INT_HUM_640', 'GRAPH_INT_ROB_640', 'GRAPH_MENU', ...screens]) {
+  const graphInt = ['HUM', 'ROB'].flatMap(s => [640, 800, 1024].map(r => `GRAPH_INT_${s}_${r}`));
+  for (const key of [...graphInt, 'GRAPH_MENU', ...screens]) {
     const bytes = byName.get(`[${key}]`);
     if (!bytes) continue;
     let parsed;

@@ -58,17 +58,19 @@ const manifest = {
 for (const e of entries) await write(`raw/${e.name.slice(1, -1)}.bin`, e.bytes);
 console.log(`Archived ${entries.length} sections`);
 manifest.interfaces = await extractInterfaces(byName, write);
-for (const side of ['HUM', 'ROB'])
-  await json(
-    `interface/hud-${side.toLowerCase()}.json`,
-    parseHud(
-      byName.get(`[HOT_${side}_640]`),
-      byName.get(`[SIMBOLO_${side}_640]`),
-      byName.get(`[FONT_${side}_640]`),
-      byName.get(`[CONST_${side}_640]`),
-      byName.get(`[MAPA_CEL_${side}_640]`),
-    ),
+// One interface set per resolution, as the native 0x441010 loads them.
+const RESOLUTIONS = [640, 800, 1024];
+const hudOf = (side, res) =>
+  parseHud(
+    byName.get(`[HOT_${side}_${res}]`),
+    byName.get(`[SIMBOLO_${side}_${res}]`),
+    byName.get(`[FONT_${side}_${res}]`),
+    byName.get(`[CONST_${side}_${res}]`),
+    byName.get(`[MAPA_CEL_${side}_${res}]`),
   );
+for (const side of ['HUM', 'ROB'])
+  for (const res of RESOLUTIONS)
+    await json(`interface/hud-${side.toLowerCase()}-${res}.json`, hudOf(side, res));
 
 const units = parseUnitMetadata(byName.get('[INFOTIPO]'));
 await json('units.json', units);
@@ -85,33 +87,28 @@ manifest.unitImages = {};
 manifest.teamColors = teamColors(palettes);
 const span = spriteSpans(units, sprites.length);
 // Selection-panel miniatures: SIMBOLO type icons drawn with the unit's team palette.
-for (const side of ['HUM', 'ROB']) {
-  const hud = parseHud(
-      byName.get(`[HOT_${side}_640]`),
-      byName.get(`[SIMBOLO_${side}_640]`),
-      byName.get(`[FONT_${side}_640]`),
-      byName.get(`[CONST_${side}_640]`),
-      byName.get(`[MAPA_CEL_${side}_640]`),
-    ),
-    gi = parseInterface(byName.get(`[GRAPH_INT_${side}_640]`));
-  for (const [type, icon] of Object.entries(hud.symbols.types)) {
-    const s = gi.sprites[icon],
-      pal = palettes.find(p => p.id === Number(type));
-    if (!s) continue;
-    for (let color = 0; color < (pal ? 8 : 1); color++) {
-      const bank = pal
-        ? pal.bytes.subarray(
-            (color % pal.colors) * pal.variants * 512,
-            (color % pal.colors) * pal.variants * 512 + 512,
-          )
-        : null;
-      await write(
-        `interface/mini-${side.toLowerCase()}-${type}-${color}.png`,
-        encodePNG(s.width, s.height, decodeSprite(gi.data, s, 0, bank)),
-      );
+for (const side of ['HUM', 'ROB'])
+  for (const res of RESOLUTIONS) {
+    const hud = hudOf(side, res),
+      gi = parseInterface(byName.get(`[GRAPH_INT_${side}_${res}]`));
+    for (const [type, icon] of Object.entries(hud.symbols.types)) {
+      const s = gi.sprites[icon],
+        pal = palettes.find(p => p.id === Number(type));
+      if (!s) continue;
+      for (let color = 0; color < (pal ? 8 : 1); color++) {
+        const bank = pal
+          ? pal.bytes.subarray(
+              (color % pal.colors) * pal.variants * 512,
+              (color % pal.colors) * pal.variants * 512 + 512,
+            )
+          : null;
+        await write(
+          `interface/mini-${side.toLowerCase()}-${res}-${type}-${color}.png`,
+          encodePNG(s.width, s.height, decodeSprite(gi.data, s, 0, bank)),
+        );
+      }
     }
   }
-}
 for (const u of units) {
   const colors = palettes.some(p => p.id === u.id) ? 8 : 1;
   for (let color = 0; color < colors; color++) {

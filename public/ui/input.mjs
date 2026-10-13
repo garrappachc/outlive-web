@@ -12,6 +12,7 @@ import {
   zoom,
   hudState,
   minimapCell,
+  fitMinimap,
   markOrderTarget,
 } from './view.mjs';
 import { setSetting } from './settings.mjs';
@@ -232,6 +233,13 @@ function runHud(r) {
   }
   if (r.setting) {
     setSetting(...r.setting);
+    click();
+    return;
+  }
+  if ('resolution' in r) {
+    setSetting('resolution', r.resolution);
+    game.hud.setResolution(r.resolution);
+    fitMinimap();
     click();
     return;
   }
