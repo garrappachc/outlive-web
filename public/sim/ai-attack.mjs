@@ -270,8 +270,9 @@ export const aiAttack = {
   // to the base by the safest quad path (0x468c40).
   entries(pos, out) {
     const k = this.know(this.aiCur),
-      region = this.groundRegion(pos.x, pos.y),
       list = [];
+    // Ground entries need a quad reached in full within 32 steps of the target (0x4ca1a0 mode 5).
+    this.pathSearch(null, 5, 0, 0, -0x20, pos.x, pos.y);
     for (let r = 0; r <= 3; r++)
       for (const [dx, dy] of this.ringOrder(r)) {
         const qx = (pos.x >> 3) + dx,
@@ -292,7 +293,7 @@ export const aiAttack = {
         const c = k.quads[qi(qx, qy)],
           a = air ? 2 : !c.eDpsA && c.tick ? 1 : 0;
         if (!a) continue;
-        const g = !region[qi(qx, qy)] ? 0 : ground ? 2 : !c.eDpsG && c.tick ? 1 : 0;
+        const g = !this.quadReached(qx, qy) ? 0 : ground ? 2 : !c.eDpsG && c.tick ? 1 : 0;
         if (list.length < 0x30) list.push({ qx, qy, air: a, ground: g });
       }
     const cost = this.safeRoute(this.P().mainX, this.P().mainY, 100);
@@ -303,28 +304,6 @@ export const aiAttack = {
     pos.entryA = kept.filter(e => e.air).length;
     if (out) out.push(...kept);
     return kept.length;
-  },
-  // Quads holding cells of the ground region of (x, y) (stands in for the search map of 0x4ca1a0).
-  groundRegion(x, y) {
-    const w = this.map.width,
-      h = this.map.height,
-      seen = new Uint8Array(w * h),
-      quads = new Uint8Array(1024),
-      queue = [[x, y]];
-    if (!this.inMap(x, y)) return quads;
-    seen[y * w + x] = 1;
-    for (let i = 0; i < queue.length; i++) {
-      const [cx, cy] = queue[i];
-      quads[qi(cx >> 3, cy >> 3)] = 1;
-      for (let d = 0; d < 8; d++) {
-        const nx = cx + STEP_X[d],
-          ny = cy + STEP_Y[d];
-        if (!this.inMap(nx, ny) || seen[ny * w + nx] || this.rough(nx, ny)) continue;
-        seen[ny * w + nx] = 1;
-        queue.push([nx, ny]);
-      }
-    }
-    return quads;
   },
   // 0x468c40: quad costs from the base, each step costing the kernel-weighted enemy fire.
   safeRoute(x, y, limit) {
@@ -858,11 +837,15 @@ export const aiAttack = {
   },
   // 0x46b4c0: the gathering quad, near the target and the army, entered by both layers.
   chooseEntry(plan) {
-    const list = [];
-    this.entries(plan.pos, list);
+    const ok = [];
+    this.entries(plan.pos, ok);
+    // The quads the entry search reached (movement object +0x700) bound the advance.
+    plan.mask = [...this.pf().quads];
     const ground = [plan.typeA, plan.typeB].some(t => this.types.get(t).ground !== false),
       air = [plan.typeA, plan.typeB].some(t => this.types.get(t).ground === false);
-    const ok = list.filter(e => !((ground && !e.ground) || (air && !e.air)));
+    // Unusable entries are replaced by the last one, which is checked next.
+    for (let i = 0; i < ok.length; i++)
+      if ((ground && !ok[i].ground) || (air && !ok[i].air)) ok[i--] = ok.at(-1), ok.pop();
     if (!ok.length) return false;
     let n = 0,
       sx = 0,
@@ -887,7 +870,6 @@ export const aiAttack = {
         plan.entry = e;
       }
     }
-    plan.mask = [...this.groundRegion(plan.pos.x, plan.pos.y)];
     return true;
   },
   // 0x46b7a0: ground units in carrier loads, aircraft in sixes, each group sent to the entry.

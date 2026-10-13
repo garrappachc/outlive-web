@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { Simulation, findPath, maintained, MOVE_TICKS, SLOW_EVERY } from '../public/simulation.mjs';
+import { Simulation, maintained, MOVE_TICKS, SLOW_EVERY } from '../public/simulation.mjs';
 import { weaponEnabled } from '../public/sim/weapons.mjs';
 import { espionageNoticeText } from '../public/hud.mjs';
 const types = JSON.parse(fs.readFileSync(new URL('../public/assets/units.json', import.meta.url))),
@@ -108,12 +108,24 @@ test('units turn to face the next cell before moving, and wait behind a unit in 
     'no two units share a cell',
   );
 });
-test('pathfinding routes around an obstacle without diagonal corner cutting', () => {
-  const block = (x, y) => x === 3 && y < 6,
-    path = findPath(10, 10, { x: 1, y: 2 }, { x: 7, y: 2 }, block);
-  assert.deepEqual(path.at(-1), { x: 7, y: 2 });
-  assert.ok(path.some(p => p.y >= 6));
-  for (const p of path) assert.equal(block(p.x, p.y), false);
+test('native search routes a unit around water and past units standing still', () => {
+  const map = fixture(),
+    wall = (x, y) => x === 15 && y > 2 && y < 24;
+  map.objects = [];
+  map.tiles = map.tiles.map((t, i) => (wall(i % 32, Math.floor(i / 32)) ? 0x1000 : t));
+  const s = new Simulation(map, types, { ai: false, fog: false, rangeMask }),
+    tank = s.add(6, 0, 10, 12),
+    idle = s.add(6, 0, 12, 12);
+  s.issue([tank.id], 'move', { x: 20, y: 12 });
+  const seen = [];
+  for (let i = 0; i < 3000 && (tank.path.length || tank.next || i < 2); i++) {
+    s.tick();
+    if (tank.next) seen.push(`${tank.next.x},${tank.next.y}`);
+  }
+  assert.deepEqual([tank.x, tank.y], [20, 12]);
+  assert.ok(!seen.some(c => wall(...c.split(',').map(Number))), 'never on water');
+  assert.ok(!seen.includes('12,12'), 'never through the idle tank');
+  assert.ok(seen.includes('15,2'), 'around the nearer end of the wall');
 });
 test('movement takes MOVE_TICKS[speed] ticks per cell in any direction', () => {
   for (const [dx, dy] of [
@@ -239,6 +251,32 @@ test('human power plants inside sight range share a grid', () => {
   assert.equal(far.power, 64, 'isolated factory is unpowered');
   assert.equal(s.players[0].energy, 300);
   assert.equal(s.players[0].demand, type(12).powerDemand + type(13).powerDemand);
+});
+test('native grids: ids, splitting, locks and HP-scaled supply', () => {
+  const s = game(),
+    hq = s.entities[1],
+    a = s.add(24, 0, 9, 3),
+    b = s.add(24, 0, 15, 3),
+    plant = s.add(22, 0, 21, 3);
+  s.updatePower();
+  assert.ok(hq.grid && hq.grid === plant.grid, 'a substation chain joins HQ and plant');
+  assert.equal(hq.grid, 1, 'grid ids are allocated from 1 in object order');
+  assert.equal(s.grids().count, 3, "the enemy HQ's grid is 2");
+  // Destroying the middle link splits the grid: the first part keeps its id, the next gets a new one.
+  a.hp = 0;
+  s.updatePower();
+  assert.notEqual(hq.grid, plant.grid);
+  assert.ok(hq.grid && plant.grid);
+  // A locked building leaves its grid and works at full ratio (0x42e690 on no grid).
+  plant.lockedUntil = s.tickCount + 100;
+  s.updatePower();
+  assert.equal(plant.grid, undefined);
+  plant.lockedUntil = 0;
+  // Below 3/4 HP a plant loses a quarter of its supply, below 1/4 three quarters (0x5001d0).
+  plant.hp = Math.floor(plant.maxHp / 2);
+  s.updatePower();
+  const full = type(22).powerSupply + s.windSupply(plant);
+  assert.equal(s.grids().supply[plant.grid], full - (full >> 2));
 });
 test('gatherer fills from scraps and the HQ refines 40 ore per credit', () => {
   const s = game(),
@@ -685,7 +723,11 @@ test('resolving a mission tallies outgoing/incoming success and failure for 0x50
   Object.assign(center.spy, { success: true, captured: false });
   s.resolveMission(center);
   assert.deepEqual(s.players[0].intelStats, [1, 0, 0, 0], 'outgoing success tallied for the spy');
-  assert.deepEqual(s.players[1].intelStats, [0, 0, 1, 0], 'incoming success tallied for the target');
+  assert.deepEqual(
+    s.players[1].intelStats,
+    [0, 0, 1, 0],
+    'incoming success tallied for the target',
+  );
 
   assert.equal(s.startMission(center.id, 0, 1), true);
   Object.assign(center.spy, { success: false, captured: false });
@@ -712,11 +754,18 @@ test('espionage notice text matches native STRING 310-333 for every mission/outc
   assert.equal(espionageNoticeText(strings, n({ captured: true })), strings[313]);
   assert.equal(espionageNoticeText(strings, n({ robot: true, success: false })), strings[324]);
   assert.equal(espionageNoticeText(strings, n({ robot: true })), strings[325]);
-  assert.equal(espionageNoticeText(strings, n({ mission: 1 })), strings[314], 'Open Sight always succeeds');
+  assert.equal(
+    espionageNoticeText(strings, n({ mission: 1 })),
+    strings[314],
+    'Open Sight always succeeds',
+  );
   assert.equal(espionageNoticeText(strings, n({ mission: 1, robot: true })), strings[326]);
   assert.equal(espionageNoticeText(strings, n({ mission: 2, found: true })), strings[319]);
   assert.equal(espionageNoticeText(strings, n({ mission: 2, found: false })), strings[320]);
-  assert.equal(espionageNoticeText(strings, n({ mission: 2, robot: true, found: true })), strings[329]);
+  assert.equal(
+    espionageNoticeText(strings, n({ mission: 2, robot: true, found: true })),
+    strings[329],
+  );
   assert.equal(espionageNoticeText(strings, n({ mission: 3 })), strings[315]);
   assert.equal(espionageNoticeText(strings, n({ mission: 3, captured: true })), strings[316]);
   assert.equal(espionageNoticeText(strings, n({ mission: 3, robot: true })), strings[327]);
@@ -756,7 +805,11 @@ test('resolving a mission queues the Espionage Completed drop-down (0x431d00/0x4
   s.notices = [];
   s.resolveMission(center);
   const [notice] = s.notices;
-  assert.equal(notice.lab, center.id, 'Zoom selects the Intelligence Center, matching a lab notice');
+  assert.equal(
+    notice.lab,
+    center.id,
+    'Zoom selects the Intelligence Center, matching a lab notice',
+  );
   assert.ok(notice.detail.startsWith('Enemy:'), 'carries the credits/units/buildings report');
   assert.equal(espionageNoticeText(strings, notice), `${strings[312]} ${notice.detail}`);
 });
@@ -1205,18 +1258,27 @@ test('selection stat slots follow 0x4bc730: weapon, armor, then the type extras'
 test('the Market shows time until its next stock update (STRING 112, stat slot 0x19)', async () => {
   const { statSlots } = await import('../public/hud.mjs'),
     map = fixture();
-  map.objects = [{ type: 20, owner: 0, x: 10, y: 10 }, { type: 20, owner: 1, x: 20, y: 20 }];
+  map.objects = [
+    { type: 20, owner: 0, x: 10, y: 10 },
+    { type: 20, owner: 1, x: 20, y: 20 },
+  ];
   const s = new Simulation(map, types, { ai: false, rangeMask, market: marketData, seed: 7 }),
     [mine, theirs] = s.entities,
     slot = e => statSlots(s, e, true).find(x => x.tip === 'Time for Stock Updating');
   s.slowTick();
   assert.ok(s.market.timer > 0);
-  assert.equal(slot(mine).value, `${String(Math.floor(s.market.timer / 5 / 60)).padStart(2, '0')}:${String(Math.floor((s.market.timer / 5) % 60)).padStart(2, '0')}`);
+  assert.equal(
+    slot(mine).value,
+    `${String(Math.floor(s.market.timer / 5 / 60)).padStart(2, '0')}:${String(Math.floor((s.market.timer / 5) % 60)).padStart(2, '0')}`,
+  );
   assert.equal(slot(theirs), undefined, "not shown for another player's Market");
   const before = s.market.timer;
   s.slowTick();
   assert.equal(s.market.timer, before - 1);
-  assert.equal(slot(mine).value, `${String(Math.floor(s.market.timer / 5 / 60)).padStart(2, '0')}:${String(Math.floor((s.market.timer / 5) % 60)).padStart(2, '0')}`);
+  assert.equal(
+    slot(mine).value,
+    `${String(Math.floor(s.market.timer / 5 / 60)).padStart(2, '0')}:${String(Math.floor((s.market.timer / 5) % 60)).padStart(2, '0')}`,
+  );
 });
 test('gatherers back onto depots and extractors, face scraps, and take the scrap rate', () => {
   const s = game(),
@@ -1482,8 +1544,14 @@ test('a unit keeps moving while it fires on a target in range, instead of haltin
     }
   }
   // The old behaviour cleared the path on the very first shot, so by the second it was long gone.
-  assert.ok(pathAfterSecondHit > 0, 'the attack-move path survives repeated firing, instead of being cleared on first contact');
-  assert.ok(tank.y > 10.5, 'and the tank keeps advancing toward its goal cell by cell while it fires');
+  assert.ok(
+    pathAfterSecondHit > 0,
+    'the attack-move path survives repeated firing, instead of being cleared on first contact',
+  );
+  assert.ok(
+    tank.y > 10.5,
+    'and the tank keeps advancing toward its goal cell by cell while it fires',
+  );
 });
 test('an idle unit hit from beyond its reach flees and then walks back (0x415270 → 0x54)', () => {
   const map = fixture(),

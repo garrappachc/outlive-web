@@ -1100,11 +1100,12 @@ export const aiModules = {
     if (net < 1) return 0x7fffffff;
     return Math.trunc(((cost - avail) * 60) / net);
   },
+  // 0x42e690: a building's stored supply and demand, 0 outside a grid.
   plantSupply(e) {
-    return (this.type(e).powerSupply || 0) + this.researchBonus(e, 'power') + this.windSupply(e);
+    return this.grids().of[e.id] ? this.grids().sup[e.id] : 0;
   },
   plantDemand(e) {
-    return (this.type(e).powerDemand || 0) + (e.leeches ?? 0) * this.leechDemand();
+    return this.grids().of[e.id] ? this.grids().dem[e.id] : 0;
   },
   gridRatio(supply, demand) {
     return demand ? Math.trunc((supply * 256) / demand) : 0xffff;

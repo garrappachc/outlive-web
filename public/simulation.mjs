@@ -17,6 +17,7 @@ import {
   distance,
 } from './sim/rules.mjs';
 import { movement } from './sim/movement.mjs';
+import { pathfinding } from './sim/pathfinding.mjs';
 import { combat } from './sim/combat.mjs';
 import { power } from './sim/power.mjs';
 import { economy } from './sim/economy.mjs';
@@ -36,7 +37,6 @@ import { orders } from './sim/orders.mjs';
 import { intelligence, INTEL_CENTERS } from './sim/intelligence.mjs';
 
 export * from './sim/rules.mjs';
-export { findPath } from './sim/pathfinding.mjs';
 
 export class Simulation {
   // rangeMask: GUARD_MSK's first 16 KiB (mask[r][dx+16][dy+16]); circles if absent.
@@ -335,6 +335,7 @@ export class Simulation {
     this.moveProjectiles();
     this.driftSmoke();
     this.novaTick();
+    this.pathTick();
     this.refreshUnitCells();
     if (this.tickCount % SLOW_EVERY === 0) this.slowTick();
     for (const e of this.entities) {
@@ -500,6 +501,7 @@ export class Simulation {
 Object.assign(
   Simulation.prototype,
   movement,
+  pathfinding,
   combat,
   projectiles,
   research,

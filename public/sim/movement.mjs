@@ -1,7 +1,7 @@
 // Map occupancy, terrain, paths, movement along MOVE timings and facing/turning.
 // Methods of Simulation (mixed into its prototype in simulation.mjs).
 import { BUILDINGS, clamp, MOVE_TICKS } from './rules.mjs';
-import { findPath } from './pathfinding.mjs';
+import { ring } from './pathfinding.mjs';
 
 // Map tile word flags (native terrain layer of the cell grid, tested at 0x4c99d0 etc.).
 export const TILE_WATER = 0x1000,
@@ -12,13 +12,6 @@ const GROUND_BLOCKED = 1,
 // Native cell directions 0–7 (tables 0x55be50 / 0x55be30): north, then clockwise.
 export const DIR_DX = [0, 1, 1, 1, 0, -1, -1, -1],
   DIR_DY = [-1, -1, 0, 1, 1, 1, 0, -1];
-// Ring r around a cell in native walk order (0x4c9380 / 0x4cb630): clockwise from (−r, −r).
-function* ring(r) {
-  for (let d = -r; d < r; d++) yield [d, -r];
-  for (let d = -r; d < r; d++) yield [r, d];
-  for (let d = r; d > -r; d--) yield [d, r];
-  for (let d = r; d > -r; d--) yield [-r, d];
-}
 
 export const movement = {
   // Terrain flags per cell: water and cliffs (0x3000) block ground units; 0x8000 is high ground.
@@ -90,10 +83,16 @@ export const movement = {
     const n = this.map.width * this.map.height;
     this.unitCells = new Map();
     this.leaving = new Map();
+    // Units standing still block their cell in the path mask (0x4cbba0 when a move ends,
+    // 0x4cbc60 when one starts).
+    this.stillCells = new Int32Array(2 * n);
     for (const e of this.entities) {
-      if (e.hp <= 0 || BUILDINGS.has(e.type) || e.owner === 8 || e.carriedBy) continue;
-      const layer = this.airborne(e) ? n : 0,
-        c = this.cellOf(e);
+      if (e.hp <= 0 || BUILDINGS.has(e.type) || e.carriedBy) continue;
+      const c = this.cellOf(e);
+      if (!e.path.length && !e.next && this.inMap(c.x, c.y))
+        this.stillCells[(this.airborne(e) ? 0 : n) + c.y * this.map.width + c.x] = e.id;
+      if (e.owner === 8) continue;
+      const layer = this.airborne(e) ? n : 0;
       this.unitCells.set(layer + c.y * this.map.width + c.x, e.id);
       if (e.from)
         this.leaving.set(
@@ -115,10 +114,14 @@ export const movement = {
   },
   // Native 0x4c9380: an occupied goal moves to the nearest free cell of the smallest ring
   // around it with the least |dx|+|dy|, ties going to the cell nearest the unit (Manhattan);
-  // the unit's own cell counts as free. Rings are walked clockwise from the top-left corner.
-  approach(e, goal) {
+  // the unit's own cell counts as free, and for `gather` scraps and trees too. Rings are walked
+  // clockwise from the top-left corner.
+  approach(e, goal, gather = false) {
     const own = this.cellOf(e),
-      free = (x, y) => (x === own.x && y === own.y) || !this.taken(e, x, y);
+      free = (x, y) =>
+        (x === own.x && y === own.y) ||
+        !this.taken(e, x, y) ||
+        (gather && !this.airborne(e) && this.clearable(x, y));
     if (free(goal.x, goal.y)) return goal;
     for (let r = 1; r < Math.max(this.map.width, this.map.height); r++) {
       let best = null;
@@ -208,7 +211,7 @@ export const movement = {
     this.pathTo(e, cell);
     return true;
   },
-  // Orders set the goal (native +0x4e/+0x4f); the route is re-planned from it as cells fill up.
+  // Orders set the goal (native +0x4e/+0x4f) and drop the waypoints (0x4c78e0).
   pathTo(e, target) {
     e.goal = {
       x: clamp(Math.round(target.x), 0, this.map.width - 1),
@@ -216,47 +219,33 @@ export const movement = {
     };
     this.route(e);
   },
-  // Native 0x4c8fa0: walk the straight (Bresenham, 0x4c99d0) line to the adjusted goal when it is
-  // clear, otherwise search (0x4c9c70). Other units only count on the first step; a unit in the
-  // middle of a step finishes it first.
   route(e) {
-    const start = this.cellOf(e),
-      goal = this.approach(e, e.goal),
-      blocked = (x, y) =>
-        this.impassable(e, x, y) ||
-        (Math.max(Math.abs(x - start.x), Math.abs(y - start.y)) <= 1 &&
-          this.occupiedByOther(e, x, y));
-    const path =
-      start.x === goal.x && start.y === goal.y
-        ? []
-        : (this.straightLine(start, goal, blocked) ??
-          findPath(this.map.width, this.map.height, start, goal, blocked));
-    e.path = e.next ? [{ ...e.next }, ...path] : path;
-    if (!e.next) e.seg = 0;
-  },
-  straightLine(from, goal, blocked) {
-    let x = Math.round(from.x),
-      y = Math.round(from.y);
-    const dx = Math.abs(goal.x - x),
-      dy = Math.abs(goal.y - y),
-      sx = Math.sign(goal.x - x),
-      sy = Math.sign(goal.y - y),
-      path = [];
-    let err = dx - dy;
-    while (x !== goal.x || y !== goal.y) {
-      const e2 = 2 * err;
-      if (e2 > -dy) {
-        err -= dy;
-        x += sx;
-      }
-      if (e2 < dx) {
-        err += dx;
-        y += sy;
-      }
-      if (blocked(x, y)) return null;
-      path.push({ x, y });
+    e.waypoints = [];
+    e.lineFresh = true;
+    // A step under way is finished first; the next one is chosen on arrival.
+    if (e.next) {
+      e.path = [{ ...e.next }];
+      return;
     }
-    return path;
+    this.plan(e, true, 1);
+  },
+  // Native 0x4c7930 asks 0x4c8fa0 for a direction at every cell: `first` plans (state 0) may
+  // have to wait for the node budget. `stage` 1 re-plans once the unit faces the step, 4 is a
+  // plan made on arrival that the unit just follows.
+  plan(e, first, stage) {
+    const d = this.followWaypoints(e, first),
+      c = this.cellOf(e);
+    e.pathWait = d === -2;
+    if (d === -2) {
+      e.path = [{ x: c.x, y: c.y }];
+      return;
+    }
+    if (d < 0) {
+      e.path = [];
+      return;
+    }
+    e.stage = stage;
+    e.path = [{ x: c.x + DIR_DX[d], y: c.y + DIR_DY[d] }, ...e.waypoints, this.approach(e, e.goal)];
   },
   // Native 0x4c7930: a unit first turns to face the next cell (facing = 2 × direction),
   // reserves it, then crosses it in MOVE_TICKS[speed] ticks regardless of direction.
@@ -264,7 +253,8 @@ export const movement = {
     // A step once started is always finished, even when the order or path changed meanwhile.
     if (e.next && (e.path[0]?.x !== e.next.x || e.path[0]?.y !== e.next.y))
       e.path.unshift({ ...e.next });
-    if (!e.path[0] || (!e.next && !this.startStep(e, e.path[0]))) return;
+    if (!e.next && e.pathWait && e.goal) this.plan(e, true, 1);
+    if (!e.path[0] || (!e.next && !this.startStep(e))) return;
     const target = e.path[0],
       cells = Math.max(Math.abs(target.x - e.from.x), Math.abs(target.y - e.from.y), 1);
     const speed =
@@ -280,26 +270,34 @@ export const movement = {
       e.seg = 0;
       e.from = null;
       e.next = null;
+      // 0x4c7930 state 4: the next direction is asked for as the step ends.
+      if (e.goal) this.plan(e, false, 4);
     } else {
       e.x = e.from.x + (target.x - e.from.x) * e.seg;
       e.y = e.from.y + (target.y - e.from.y) * e.seg;
     }
   },
-  // Returns true once the unit faces the next cell and may enter it. Native 0x4c8fa0 re-plans
-  // at every cell: the goal is adjusted again and a cell another unit holds forces a detour;
-  // 0x4c7930 then waits while the cell's last occupant is still leaving it.
-  startStep(e, target) {
-    if (e.goal) {
-      const goal = this.approach(e, e.goal),
-        end = e.path.at(-1);
-      if (this.occupiedByOther(e, target.x, target.y) || goal.x !== end.x || goal.y !== end.y) {
-        this.route(e);
+  // Returns true once the unit faces the next cell and may enter it. Once facing the planned
+  // step (state 1) the unit plans again from a fresh line (0x4c7930 case 1); a step planned on
+  // arrival is just followed unless another unit took the cell. 0x4c7930 then waits while the
+  // cell's last occupant is still leaving it.
+  startStep(e) {
+    let target = e.path[0];
+    if (e.goal && !e.pathWait) {
+      const taken = this.occupiedByOther(e, target.x, target.y);
+      if (taken || ((e.stage ?? 1) === 1 && e.dir === e.wantDir)) {
+        e.lineFresh = true;
+        this.plan(e, false, 1);
         target = e.path[0];
-        if (!target) return false;
+        if (!target || e.pathWait) return false;
+        e.stage = 2;
       }
     }
     this.face(e, target.x - e.x, target.y - e.y);
-    if (e.dir !== e.wantDir) return false;
+    if (e.dir !== e.wantDir) {
+      if (e.stage === 2) e.stage = 1;
+      return false;
+    }
     const key = this.cellKey(e, target.x, target.y),
       leaving = this.leaving?.get(key);
     if (leaving !== undefined && leaving !== e.id) return false;

@@ -8,8 +8,8 @@
 // Methods of Simulation (mixed into its prototype in simulation.mjs).
 import { BUILDINGS, BUILD_LIST, MINE, SCRAPS, clamp } from './rules.mjs';
 import { DIR_DX, DIR_DY } from './movement.mjs';
-import { findPath } from './pathfinding.mjs';
 import { TOWERS, qi } from './ai-knowledge.mjs';
+import { ring } from './pathfinding.mjs';
 
 export const MODULES = 16,
   WORKS = 16,
@@ -747,7 +747,7 @@ export const ai = {
         return 1;
       }
       const c = this.cell(e),
-        len = this.pathLength(e, s.x, s.y),
+        len = this.pathSearch(e, 6, s.x, s.y, -this.map.width * 4) & 0xffff,
         dist = Math.max(Math.abs(c.y - s.y), Math.abs(c.x - s.x));
       if (this.walkable(len, dist)) {
         s.state = 3;
@@ -783,21 +783,14 @@ export const ai = {
     if (Math.max(16, dist) <= lim) lim = dist > 15 ? dist : 16;
     return len < dist * (240 - lim) * 0.008928571428571428;
   },
-  // Path length in cells to (x, y), 0 when unreachable (stands in for the native search 0x4ca1a0).
-  pathLength(e, x, y) {
-    const path = findPath(this.map.width, this.map.height, e, { x, y }, (cx, cy) => this.blocked(cx, cy));
-    const end = path.at(-1);
-    if (!end || Math.max(Math.abs(end.x - x), Math.abs(end.y - y)) > 1) return 0;
-    return path.length;
-  },
-  // Native 0x4614a0: within `range` (10 by default) and able to get there.
+  // Native 0x4614a0: within `range` (10 by default) and able to get there within it
+  // (0x4ca1a0 mode 2).
   reach(e, x, y, range = -1) {
     if (!e) return false;
     if (range === -1) range = 10;
     const c = this.cell(e);
     if (!this.inRange(c, { x, y }, range)) return false;
-    if (this.airborne(e) || (c.x === x && c.y === y)) return true;
-    return this.pathLength(e, x, y) > 0 || Math.max(Math.abs(c.x - x), Math.abs(c.y - y)) <= 1;
+    return (this.pathSearch(e, 2, x, y, -range) & 0xffff) !== 0;
   },
   // Native 0x45e650: the dependency an unsatisfied record needs. Returns { code, rec }:
   // 0 wait, 1 push rec, 3 give up.
@@ -1100,8 +1093,9 @@ export const ai = {
         }
         if (!this.reach(carrier, s.x, s.y, -1)) return 2;
         const at = this.unloadSpot(carrier, s.x, s.y);
-        if (at.scraps) this.aiOrder(carrier, 3, at.scraps.x, at.scraps.y, at.scraps.id);
-        this.aiOrder(carrier, robot ? 0x43 : 0x16, at.x, at.y, 0, !!at.scraps);
+        const scrap = this.ent(at.scrap);
+        if (scrap) this.aiOrder(carrier, 3, Math.round(scrap.x), Math.round(scrap.y), scrap.id);
+        this.aiOrder(carrier, robot ? 0x43 : 0x16, at.x, at.y, 0, !!scrap);
         s.state = 10;
         return 2;
       }
@@ -1116,15 +1110,43 @@ export const ai = {
     }
     return 2;
   },
-  // Native 0x4603f0: the nearest free ground (or scraps cell to clear) around a target.
-  unloadSpot(carrier, x, y) {
-    for (let r = 0; r < 12; r++)
-      for (let dy = -r; dy <= r; dy++)
-        for (let dx = -r; dx <= r; dx++) {
-          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-          if (!this.blocked(x + dx, y + dy)) return { x: x + dx, y: y + dy };
-        }
-    return { x, y };
+  // Native 0x4603f0: where a unit can set down near (x, y): the target if free, else the
+  // nearest cell (Chebyshev from the unit) of the nearest ring that has free ground all around
+  // and walks back to the target within 5 steps; failing that for two more rings, the nearest
+  // free cell of the first ring that had one. Scraps or a tree there come back to be cleared.
+  unloadSpot(e, x, y) {
+    const c = this.cell(e),
+      free = (cx, cy) => {
+        if (cx <= 0 || cy <= 0 || cx >= this.map.width - 1 || cy >= this.map.height - 1 || this.rough(cx, cy)) return null;
+        const o = this.entityAt(cx, cy);
+        if (o) return o.type === 0x100 || (o.type >= 0xe0 && o.type <= 0xfe) ? { scrap: o.id } : null;
+        return this.liveBlocked(1, cx, cy) ? null : { scrap: 0 };
+      },
+      own = free(x, y);
+    if (own) return { x, y, scrap: own.scrap };
+    let first = 0,
+      near = null,
+      best = null;
+    for (let r = 1; r < 0xff; r++) {
+      for (const [dx, dy] of ring(r)) {
+        const cx = x + dx,
+          cy = y + dy,
+          f = free(cx, cy);
+        if (!f) continue;
+        const d = Math.max(Math.abs(c.y - cy), Math.abs(c.x - cx));
+        if (!first && (!near || d < near.d)) near = { x: cx, y: cy, d, scrap: f.scrap };
+        if (
+          (!best || d < best.d) &&
+          DIR_DX.every((ox, i) => free(cx + ox, cy + DIR_DY[i])) &&
+          this.pathSearch(null, 4, x, y, -5, cx, cy) & 0xffff
+        )
+          best = { x: cx, y: cy, d, scrap: f.scrap };
+      }
+      if (!first && near) first = r;
+      if (best) return best;
+      if (first && first + 2 <= r) return near;
+    }
+    return { x, y, scrap: 0 };
   },
   // 0x461d30: the active transport record of a carrier.
   carrierRec(id) {

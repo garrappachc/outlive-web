@@ -43,7 +43,9 @@ Entities are 0xd7-byte records in the array at `DAT_00597a24`.
 - For every curve row, `len / inc` gives the same ticks per cell for a given speed index: **`[52,48,44,40,36,32,28,24,20,16,12,8,8,8,4,4]`**. A cell transition takes the same time in any direction.
 - Modifiers (0x4c7930): Gatherer/Marauder −1 while loaded; Explorer nitro + payload 0x265; research bonuses for several types.
 - Terrain (map tile word): 0x1000 water/chasm and 0x2000 cliffs/rocks block ground units (tests `high byte & 0x30` at 0x4c99d0 and in placement 0x436740); 0x8000 is high ground. Ground fire from low ground at a ground target on high ground loses 25% (0x4da650).
-- Pathing (0x4c8fa0): each unit follows a waypoint list (pool at +0x80b00, heads at +0x88b00). `0x4c99d0` walks the straight Bresenham line to the next waypoint when every cell is clear; otherwise `0x4c9c70` searches, limited by a shared per-tick node budget (0x800; units over budget wait). Our search is an 8-neighbour A*; the budget is not modelled.
+- Pathing (0x4c8fa0, `public/sim/pathfinding.mjs`): the unit asks for a direction at every cell. Its target is the head of its waypoint list (pool +0x80b00, heads +0x88b00), else the order cell, moved off a held cell by 0x4c9380. `0x4c99d0` walks a Bresenham line kept on the unit (restarted when an order is given, a search ran or the unit stood facing its step): the first step must be free right now (occupancy bits 0x4000000 ground / 0x8000000 air, terrain 0x3000), later ones only of the static blocking mask (+0xb00: map ring, water/cliffs, footprint cells, units standing still — a unit unblocks its cell when it starts moving, 0x4cbc60, and blocks it again when it stops, 0x4cbba0), and any cell with path cost > 1 breaks the line. Otherwise `0x4c9c70` searches: bucketed Dijkstra (256 buckets on cost & 0xff, 4095 pooled nodes, LIFO per bucket, diagonals first 0x55e71c) where a step costs the cell's path cost plus a bias toward the target (0x55e75c: 0/2/5 by direction, row = (|dy| < |dx|) + quadrant·2). Every cell remembers its first step; `0x4cbd20` walks back from the target and leaves a waypoint every ninth cell. If the target is not reached, the reached cell nearest the order cell (0x4cb630) becomes the only waypoint. Searches share a per-tick budget: each expanded node counts, 0x800 is recovered per tick, and a unit's first plan waits while the count is over 0x800.
+- Path cost (+0x20b00, two layers): 1; +10 (≤ 250) in radius 1 of a burning or smouldering tree (ground) and in a gas, radioactive or leak cloud's radius (both layers) (0x4cba00 / 0x4cbad0). The Transporter's airstrike (order 0x1b sets entity +0x2c bit 8) ignores it.
+- Area searches (0x4ca1a0, used by the AI): the same queue without the bias; mode 2 reaches a target (adjusted like a gatherer's goal), 4 from a cell to a target, 5 marks the 8×8 quads reached from a cell (0x4cb080 accepts a quad when all of its > 47 free ground cells were reached), 6 also rejects routes through quads where the owner knows enemy ground fire. A negative limit makes steps cost 1 and bounds the search.
 - Steering (0x4c7930): the unit turns until its facing equals 2 × the cell direction (direction tables 0x55be50/0x55be30: 0 north, clockwise), reserves the next cell (0x4cbe70) and only then moves.
 - Occupancy (cell word): 0x4000000 ground, 0x8000000 air. A unit holds the cell it is entering from the start of the step (0x4cbe70 clears the old one), while the occupant id moves only when the step ends (0x4cbf60); a unit waits while its next cell's occupant is still leaving it (0x4c7930 state 2). 0x440b60 marks the map's outer ring occupied for both layers.
 - Re-planning: 0x4c8fa0 runs at every cell. The goal (+0x4e/+0x4f) is re-adjusted by 0x4c9380: when it is occupied (unit, building, water/cliff, edge), it becomes the free cell of the smallest ring around it with the least |dx|+|dy|, ties to the cell nearest the unit (Manhattan) and then the first in the clockwise walk from (−r,−r); the unit's own cell counts as free, so a unit next to an occupied goal stops there. Only the first step checks other units (the straight line's first cell, the search's first ring); farther cells use the static map. A goal the search cannot reach is replaced by the reached cell nearest it (0x4cb630).
@@ -398,9 +400,7 @@ code in `public/sim/ai.mjs` (planner), `ai-knowledge.mjs` (engine-side knowledge
   quad (0x46bb30 / 0x46c570). A separate state machine sends a charged Chopper (Incendiary) or
   Chaos (Radioactive Cloud) at the densest enemy minefield.
 
-Approximations: the native path search (0x4ca1a0) is replaced by the JS pathfinder for
-reachability and length; grid identity uses the JS power grids; unit Advanced Options orders
-(0x1a) and alliances are skipped.
+Approximations: unit Advanced Options orders (0x1a) and alliances are skipped.
 
 ## Sounds
 
@@ -451,9 +451,11 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
 
 - Supply payload 0x360 (`powerSupply`), demand payload 0x362 (`powerDemand`). 0x478360: the Wind Power Plant adds wind speed − 50; on high ground (terrain flag 0x8000) it adds research 12's value (50), the Solar Collector research 92's.
 - Wind (0x412650, every 5 Hz tick; starts at a random direction 0–15 and speed 0–99): each steps by one toward a target, the direction the shorter way round. A reached direction picks a new target 20% of the time and waits 10–49 ticks between steps; a reached speed waits 10–49 ticks 80% of the time, else picks a new target; speed steps wait 0–4 ticks.
-- Humans (faction byte payload 0x238 = 0) use wired grids (0x42dd10): a new building joins every grid with a building inside both buildings' sight discs, and grids merge. Transmission Substations extend them.
-- Robots (faction 1) use a single wireless grid per player (0x42dc90, grid id 0xf0 + owner).
-- A building's ratio is grid supply / grid demand (0x42e690).
+- Grids are kept incrementally (store DAT_005959a8): ids 1… allocated in order (count at +0x8e80, at most 0xf0 human grids), robots' wireless grid 0xf0 + owner (0x42dc90), totals per grid and each building's own supply and demand.
+- Humans (faction byte payload 0x238 = 0, 0x42dd10): a finished building walks its sight disc (GUARD_MSK list order) and links to every grid building whose anchor cell is in it and that has it in its own sight disc — any owner's; the grids it touches merge (0x42e090: the second joins the first and the last id moves into the freed slot), else it starts a new grid. Transmission Substations extend them.
+- A building leaves its grid when destroyed, locked (Lock Buildings, 0x486ab0), demolished or taken over (0x42e230); the rest is flooded again over the links, the first part keeping the id and every further part getting a new one.
+- Plant supply follows wind and research every tick and drops a quarter below 3/4 HP, three quarters below 1/4 (0x4e0450 / 0x5001d0).
+- A building's ratio is ⌊⌊demand · grid supply / grid demand⌋ · 256 / demand⌋ (0x42e690), 256 for buildings with no demand or outside any grid; efficiency floors it at 64 (0x500260).
 
 ## Economy
 
