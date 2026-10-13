@@ -609,6 +609,8 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
   (200,140,0) / robots (32,188,200), hover (255,172,0) / (32,240,255), active (255,255,0) /
   (172,255,255), disabled (112,108,88). Buttons tint by HOT state (0x4b1a80, icon at x+1, y+1);
   the "on" toggles 51, 58, 63, 92, 97, 98, 107, 110, 127, 138 always use the active ramp.
+  Small unit icons (queue 0x4bfa90, cargo 0x4bfc10, group slots 0x4b1de0) are not tinted: a
+  SIMBOLO record whose first byte is 0 draws through the type's team palette (0x4b20f0).
 - Stat slots (0x4bc730 → 0x4b4370): HOT 312–317, tile 262, icon = SIMBOLO record field +0xf
   (active ramp, disabled ramp while the research is missing, 0x4b1ce0), value in font 0 at CONST
   0xdc + 4k. Every unit: weapon (0x4b71e0, base damage × research × maintenance), armor

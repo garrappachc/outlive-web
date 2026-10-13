@@ -91,7 +91,12 @@ for (const side of ['HUM', 'ROB'])
   for (const res of RESOLUTIONS) {
     const hud = hudOf(side, res),
       gi = parseInterface(byName.get(`[GRAPH_INT_${side}_${res}]`));
-    for (const [type, icon] of Object.entries(hud.symbols.types)) {
+    // Small icons (queue, cargo, group slots) take the same team palette (0x4b1d60 / 0x4b1de0).
+    const icons = [
+      ...Object.entries(hud.symbols.types).map(([type, icon]) => ['mini', type, icon]),
+      ...hud.symbols.teamSmall.map(type => ['small', type, hud.symbols.small[type]]),
+    ];
+    for (const [kind, type, icon] of icons) {
       const s = gi.sprites[icon],
         pal = palettes.find(p => p.id === Number(type));
       if (!s) continue;
@@ -103,7 +108,7 @@ for (const side of ['HUM', 'ROB'])
             )
           : null;
         await write(
-          `interface/mini-${side.toLowerCase()}-${res}-${type}-${color}.png`,
+          `interface/${kind}-${side.toLowerCase()}-${res}-${type}-${color}.png`,
           encodePNG(s.width, s.height, decodeSprite(gi.data, s, 0, bank)),
         );
       }

@@ -142,8 +142,9 @@ export function parseHud(hot, simbolo, font, layout, mapaCel, spriteBase = 13121
     };
   });
   // stats: the selection panel's stat icons by record index (0x4b1ce0); small: a type's 20×20
-  // icon in the same field of its record (group slots, 0x4b1de0).
-  const symbols = { types: {}, commands: {}, stats: [], small: {} },
+  // icon in the same field of its record (group slots, 0x4b1de0); teamSmall: those drawn with the
+  // type's team palette, the record's first byte being 0 (0x4b1d60 → 0x4b20f0).
+  const symbols = { types: {}, commands: {}, stats: [], small: {}, teamSmall: [] },
     m = simbolo.readUInt32LE(0);
   for (let i = 0; i < m; i++) {
     const p = 4 + i * 19,
@@ -155,7 +156,10 @@ export function parseHud(hot, simbolo, font, layout, mapaCel, spriteBase = 13121
     if (cmdIcon >= 0) symbols.commands[cmd] = cmdIcon - spriteBase;
     const stat = simbolo.readInt32LE(p + 15);
     symbols.stats[i] = stat >= 0 ? stat - spriteBase : null;
-    if (typeIcon >= 0 && stat >= 0) symbols.small[type] = stat - spriteBase;
+    if (typeIcon >= 0 && stat >= 0) {
+      symbols.small[type] = stat - spriteBase;
+      if (!simbolo[p] && !symbols.teamSmall.includes(type)) symbols.teamSmall.push(type);
+    }
   }
   const fonts = Array.from({ length: font.readUInt32LE(0) }, (_, i) => {
     const p = 4 + i * 244;

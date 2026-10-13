@@ -1125,10 +1125,19 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     }
   }
   // Stat slot k: HOT 312 + k with its icon, the value at CONST 0xdc + 4k (0x4be6e0).
-  function drawSlot(ctx, k, icon, value, tipText) {
+  // A type's small icon (queue, cargo, group slot): through the unit's team palette when its
+  // SIMBOLO record asks for it (0x4b1d60 / 0x4b1de0 → 0x4b20f0), else as is; never tinted.
+  function drawSmall(ctx, unit, color, x, y) {
+    if (!sides[side].symbols.teamSmall?.includes(unit.type))
+      return drawSprite(ctx, sides[side].symbols.small[unit.type], x, y);
+    const im = load(`/assets/interface/small-${side}-${FRAME_W}-${unit.type}-${color}.png`);
+    if (im.complete && im.naturalWidth) ctx.drawImage(im, x, y);
+  }
+  function drawSlot(ctx, k, icon, value, tipText, unit = null, color = 0) {
     const h = hot(312 + k);
     drawTile(ctx, h.tiles[value === null ? 3 : 0], h.x, h.y);
-    if (icon !== null && icon !== undefined)
+    if (unit) drawSmall(ctx, unit, color, h.x, h.y);
+    else if (icon !== null && icon !== undefined)
       drawSprite(ctx, icon, h.x, h.y, value === null ? GREY : TINTS[side][2]);
     if (value) text(ctx, value, L(0xdc + 4 * k), L(0xde + 4 * k));
     hotspots.push({ h, text: tipText });
@@ -1256,14 +1265,14 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       else drawSprite(ctx, sprite(0x380), L(0xc0), L(0xc2));
       text(ctx, `${strings[96]} ${ents.length}`, L(0xd4), L(0xd6), 0, 'center');
       // Up to five groups by type, the rest under "Others" (HOT 317).
-      const groups = types.map(t => ({ t, n: ents.filter(u => u.type === t).length }));
+      const groups = types.map(t => ({ t, units: ents.filter(u => u.type === t) }));
       groups
         .slice(0, groups.length > 6 ? 5 : 6)
-        .forEach(({ t, n }, k) =>
-          drawSlot(ctx, k, sides[side].symbols.small[t], String(n), sim.types.get(t).name),
+        .forEach(({ t, units }, k) =>
+          drawSlot(ctx, k, null, String(units.length), sim.types.get(t).name, units[0], state.colorOf(units[0])),
         );
       if (groups.length > 6)
-        drawSlot(ctx, 5, null, String(groups.slice(5).reduce((s, g) => s + g.n, 0)), strings[135]);
+        drawSlot(ctx, 5, null, String(groups.slice(5).reduce((s, g) => s + g.units.length, 0)), strings[135]);
       return;
     }
     const t = sim.type(e),
@@ -1349,13 +1358,13 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       }
     // Production queue (HOT 159–164, a click cancels that slot, 0x4bfa90) or cargo (HOT 165–170).
     const items = queue
-      ? queue.map(q => q.type)
-      : (e.passengers ?? []).map(id => sim.entities.find(c => c.id === id)?.type);
-    items.slice(0, 6).forEach((type, k) => {
+      ? queue.map(q => ({ type: q.type, owner: e.owner }))
+      : (e.passengers ?? []).map(id => sim.entities.find(c => c.id === id)).filter(Boolean);
+    items.slice(0, 6).forEach((unit, k) => {
       const h = hot((queue ? 159 : 165) + k),
-        name = sim.types.get(type)?.name ?? '';
+        name = sim.types.get(unit.type)?.name ?? '';
       drawTile(ctx, h.tiles[0], h.x, h.y);
-      drawSprite(ctx, sides[side].symbols.small[type], h.x, h.y);
+      drawSmall(ctx, unit, state.colorOf(unit), h.x, h.y);
       if (queue) buttons.push({ h, run: { cancelQueue: k }, tip: name, drawn: true });
       else hotspots.push({ h, text: name });
     });
