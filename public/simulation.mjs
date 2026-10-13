@@ -49,6 +49,7 @@ export class Simulation {
       difficulty = 1,
       fog = true,
       rangeMask = null,
+      move = null,
       research = null,
       market = null,
       intelligence = null,
@@ -63,6 +64,8 @@ export class Simulation {
     this.difficulty = difficulty;
     this.fog = fog;
     this.rangeMask = rangeMask;
+    // MOVE section bytes (curves and speed rows, 0x4c7670); straight-only stand-ins without it.
+    this.moveData = move;
     this.seed = seed >>> 0 || 1;
     this.players = map.players.map(p => ({
       ...p,

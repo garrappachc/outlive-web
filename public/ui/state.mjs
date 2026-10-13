@@ -7,6 +7,7 @@ export const game = {
   types: null,
   help: null,
   rangeMask: null,
+  move: null,
   hud: null,
   // Current battle.
   map: null,

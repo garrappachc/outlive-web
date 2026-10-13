@@ -11,6 +11,9 @@ test('native computer players build, produce, fight and survive save/load', () =
   const s = new Simulation(asset('maps/duel-map.json'), asset('units.json'), {
     player: 0,
     ai: true,
+    move: new Uint8Array(
+      fs.readFileSync(new URL('../public/assets/raw/MOVE.bin', import.meta.url)),
+    ),
     fog: false,
     seed: 7,
     research: asset('research.json'),

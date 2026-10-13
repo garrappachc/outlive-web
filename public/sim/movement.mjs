@@ -13,6 +13,41 @@ const GROUND_BLOCKED = 1,
 export const DIR_DX = [0, 1, 1, 1, 0, -1, -1, -1],
   DIR_DY = [-1, -1, 0, 1, 1, 1, 0, -1];
 
+// Without the MOVE section: straight curves only (24 px north/south, 48 px otherwise, rows 1
+// and 5), no turn curves (units stop and turn in place), increments from MOVE_TICKS.
+function synthMove() {
+  const steps = [0],
+    paths = new Int32Array(64),
+    rows = new Uint8Array(256),
+    speed = new Uint16Array(256);
+  for (const [r, n] of [
+    [1, 24],
+    [5, 48],
+  ])
+    for (let sp = 0; sp < 16; sp++) {
+      speed[r * 32 + sp * 2] = Math.floor((n * 256) / MOVE_TICKS[sp]) + 1;
+      speed[r * 32 + sp * 2 + 1] = n * 256;
+    }
+  for (let d = 0; d < 8; d++) {
+    const vertical = d % 4 === 0,
+      n = vertical ? 24 : 48;
+    paths[d * 9] = steps.length * 2;
+    rows[d * 9] = vertical ? 1 : 5;
+    for (let i = 0; i < n; i++) {
+      const dy = vertical || (DIR_DX[d] && i % 2) ? DIR_DY[d] : 0;
+      steps.push((DIR_DX[d] & 0x3f) | ((dy & 0x3f) << 6));
+    }
+  }
+  const bytes = new Uint8Array(4 + 0x700 + steps.length * 2),
+    v = new DataView(bytes.buffer);
+  v.setUint32(0, steps.length * 2, true);
+  paths.forEach((o, i) => v.setInt32(4 + i * 4, o, true));
+  bytes.set(rows, 4 + 0x400);
+  speed.forEach((w, i) => v.setUint16(4 + 0x500 + i * 2, w, true));
+  steps.forEach((w, i) => v.setUint16(4 + 0x700 + i * 2, w, true));
+  return bytes;
+}
+
 export const movement = {
   // Terrain flags per cell: water and cliffs (0x3000) block ground units; 0x8000 is high ground.
   buildTerrain() {
@@ -49,10 +84,15 @@ export const movement = {
   // cell; gatherers load from the four work cells around it, 0x4190c0).
   refreshObstacles() {
     this.obstacles = new Uint8Array(this.map.width * this.map.height);
+    // Object id on its blocking cells (occupancy bits 0xfff, 0x4d3ce0).
+    this.footprintIds = new Int32Array(this.map.width * this.map.height);
     for (const e of this.entities) {
       if (e.hp <= 0 || (!BUILDINGS.has(e.type) && e.owner !== 8)) continue;
       for (const c of this.cells(e.type, e.x, e.y, true))
-        if (this.inMap(c.x, c.y)) this.obstacles[c.y * this.map.width + c.x] = 1;
+        if (this.inMap(c.x, c.y)) {
+          this.obstacles[c.y * this.map.width + c.x] = 1;
+          this.footprintIds[c.y * this.map.width + c.x] = e.id;
+        }
     }
   },
   // Native 0x440b60 marks the map's outer ring occupied for ground and air units alike.
@@ -75,30 +115,33 @@ export const movement = {
   },
   // The cell a unit holds (native +0x62): the one it is entering, else the one it stands on.
   cellOf(e) {
-    return e.next ? { x: e.next.x, y: e.next.y } : { x: Math.round(e.x), y: Math.round(e.y) };
+    if (e.next) return { x: e.next.x, y: e.next.y };
+    return e.mv >= 2 && e.at ? { ...e.at } : { x: Math.round(e.x), y: Math.round(e.y) };
+  },
+  // Between cells (0x4c7930 states 2–6): reserved ahead, or on the way to a cell centre.
+  stepping(e) {
+    return !!e.next || e.mv >= 2;
   },
   // Units hold their cell in the ground (0x4000000) or air (0x8000000) occupancy bit; the
   // occupant id of a cell it is leaving moves on only when the step ends (0x4cbe70 / 0x4cbf60).
   refreshUnitCells() {
     const n = this.map.width * this.map.height;
     this.unitCells = new Map();
-    this.leaving = new Map();
+    // Occupant ids (cell bits 0xfff / 0xfff000) move into a cell only as the unit crosses into it.
+    this.occupants = new Map();
     // Units standing still block their cell in the path mask (0x4cbba0 when a move ends,
     // 0x4cbc60 when one starts).
     this.stillCells = new Int32Array(2 * n);
     for (const e of this.entities) {
       if (e.hp <= 0 || BUILDINGS.has(e.type) || e.carriedBy) continue;
       const c = this.cellOf(e);
-      if (!e.path.length && !e.next && this.inMap(c.x, c.y))
+      if (!e.path.length && !e.mv && this.inMap(c.x, c.y))
         this.stillCells[(this.airborne(e) ? 0 : n) + c.y * this.map.width + c.x] = e.id;
       if (e.owner === 8) continue;
       const layer = this.airborne(e) ? n : 0;
       this.unitCells.set(layer + c.y * this.map.width + c.x, e.id);
-      if (e.from)
-        this.leaving.set(
-          layer + Math.round(e.from.y) * this.map.width + Math.round(e.from.x),
-          e.id,
-        );
+      const o = e.occ ?? { x: Math.round(e.x), y: Math.round(e.y) };
+      this.occupants.set(layer + o.y * this.map.width + o.x, e.id);
     }
   },
   cellKey(e, x, y) {
@@ -168,7 +211,7 @@ export const movement = {
     const w = this.workCell(e, type, x, y, values);
     if (!w) return null;
     if (w.arrived) {
-      if (e.next) return false;
+      if (this.stepping(e)) return false;
       e.path = [];
       return true;
     }
@@ -219,92 +262,173 @@ export const movement = {
     };
     this.route(e);
   },
+  // A new goal takes effect at the next cell: a resting unit plans on its next movement tick
+  // (0x4c7930 state 0), a moving one when it crosses into its next cell (state 4).
   route(e) {
     e.waypoints = [];
     e.lineFresh = true;
-    // A step under way is finished first; the next one is chosen on arrival.
-    if (e.next) {
-      e.path = [{ ...e.next }];
-      return;
-    }
-    this.plan(e, true, 1);
+    e.path = [e.next ? { ...e.next } : { ...e.goal }];
   },
-  // Native 0x4c7930 asks 0x4c8fa0 for a direction at every cell: `first` plans (state 0) may
-  // have to wait for the node budget. `stage` 1 re-plans once the unit faces the step, 4 is a
-  // plan made on arrival that the unit just follows.
-  plan(e, first, stage) {
-    const d = this.followWaypoints(e, first),
-      c = this.cellOf(e);
-    e.pathWait = d === -2;
-    if (d === -2) {
-      e.path = [{ x: c.x, y: c.y }];
-      return;
-    }
-    if (d < 0) {
-      e.path = [];
-      return;
-    }
-    e.stage = stage;
+  // The predicted route (drawn by the client): the step, the waypoints, the goal.
+  preview(e, d) {
+    const c = this.cellOf(e);
     e.path = [{ x: c.x + DIR_DX[d], y: c.y + DIR_DY[d] }, ...e.waypoints, this.approach(e, e.goal)];
   },
-  // Native 0x4c7930: a unit first turns to face the next cell (facing = 2 × direction),
-  // reserves it, then crosses it in MOVE_TICKS[speed] ticks regardless of direction.
+  // Native 0x4c7930, one call per 15 Hz tick. A unit at rest plans (state 0), turns in place
+  // to its step (state 1, the facing turned by 0x4d8290), plans again and reserves the next
+  // cell; MOVE curves then carry it boundary to boundary through cell centres. A curve's pixel
+  // steps (6-bit dx, 6-bit dy, 4-bit facing delta) advance by the speed row's increment per tick,
+  // the row chosen by the curve (rowSel), so every cell takes the same time. A resting unit
+  // starts its straight curve halfway (centre → edge) and waits while the cell's occupant is
+  // still there (state 2). On each boundary (state 4) the occupant id moves on and the unit asks
+  // for its next direction: it turns along the curve for (facing, new direction), or with no
+  // direction goes on to the cell centre and stops.
   travel(e) {
-    // A step once started is always finished, even when the order or path changed meanwhile.
-    if (e.next && (e.path[0]?.x !== e.next.x || e.path[0]?.y !== e.next.y))
-      e.path.unshift({ ...e.next });
-    if (!e.next && e.pathWait && e.goal) this.plan(e, true, 1);
-    if (!e.path[0] || (!e.next && !this.startStep(e))) return;
-    const target = e.path[0],
-      cells = Math.max(Math.abs(target.x - e.from.x), Math.abs(target.y - e.from.y), 1);
-    const speed =
-      this.type(e).speed +
-      this.researchBonus(e, 'speed') +
-      this.abilitySpeed(e) +
-      this.cargoSpeed(e);
-    e.seg += 1 / MOVE_TICKS[Math.min(15, speed)] / cells;
-    if (e.seg >= 1 - 1e-9) {
-      e.x = target.x;
-      e.y = target.y;
-      e.path.shift();
-      e.seg = 0;
-      e.from = null;
-      e.next = null;
-      // 0x4c7930 state 4: the next direction is asked for as the step ends.
-      if (e.goal) this.plan(e, false, 4);
-    } else {
-      e.x = e.from.x + (target.x - e.from.x) * e.seg;
-      e.y = e.from.y + (target.y - e.from.y) * e.seg;
+    const M = this.moveTables();
+    // Moved by something else (unloading, teleport…): the move starts over from the new cell.
+    if (e.mv >= 2 && (e.x * 48 !== e.px || e.y * 24 !== e.py)) this.restMove(e);
+    switch (e.mv ?? 0) {
+      case 0: {
+        if (!e.goal || !e.path.length) return;
+        e.lineFresh = true;
+        const d = this.followWaypoints(e, true);
+        if (d === -2) return;
+        if (d < 0) return this.restMove(e, true);
+        this.preview(e, d);
+        e.wantDir = d * 2;
+        e.mv = 1;
+        return;
+      }
+      case 1: {
+        if (e.dir !== e.wantDir) return;
+        if (!e.goal || !e.path.length) return this.restMove(e, true);
+        e.lineFresh = true;
+        const d = this.followWaypoints(e, false);
+        if (d < 0) return this.restMove(e, d === -1);
+        this.preview(e, d);
+        if (d * 2 !== e.dir) {
+          e.wantDir = d * 2;
+          return;
+        }
+        e.at = this.cellOf(e);
+        e.px = e.at.x * 48;
+        e.py = e.at.y * 24;
+        this.reserve(e, d);
+        this.setCurve(e, d, d);
+        e.prog = M.speed[e.row][1] >> 1;
+        e.mv = 2;
+        return;
+      }
+      case 2:
+        if (!e.stopAt) {
+          const id = this.occupants?.get(this.cellKey(e, e.next.x, e.next.y));
+          if (id !== undefined && id !== e.id) return;
+          e.mv = 3;
+          this.advanceCurve(e, true);
+          return;
+        }
+        e.stopAt = false;
+        if (e.goal && e.path.length) {
+          e.next = null;
+          e.mv = 0;
+          return;
+        }
+        return this.restMove(e, true);
+      case 3:
+        this.advanceCurve(e, true);
+        if (e.prog >= M.speed[e.row][1]) e.mv = 4;
+        return;
+      case 4: {
+        // 0x4cbf60: the occupant id moves into the cell entered.
+        e.occ = { ...e.next };
+        const cur = (e.dir >> 1) & 7,
+          d = e.goal && e.path.length ? this.followWaypoints(e, false) : -1;
+        e.at = { ...e.next };
+        if (d >= 0 && M.paths[cur * 8 + d]) {
+          this.reserve(e, d);
+          this.setCurve(e, cur, d);
+          this.preview(e, d);
+          e.mv = 5;
+        } else {
+          // No step (or no curve for it): on to the centre, then stop (5) or plan from rest (6).
+          e.from = null;
+          this.setCurve(e, cur, cur);
+          if (d >= 0) e.mv = 6;
+          else {
+            e.stopAt = true;
+            e.mv = 5;
+          }
+        }
+        // The first increment moves the unit without turning it.
+        e.prog = M.speed[e.row][0];
+        for (let i = 0; i < e.prog >> 8; i++) this.curveStep(e, i, false);
+        return;
+      }
+      case 5:
+      case 6:
+        this.advanceCurve(e, true);
+        if (e.prog >= M.speed[e.row][1] >> 1) e.mv = e.mv === 5 ? 2 : 0;
     }
   },
-  // Returns true once the unit faces the next cell and may enter it. Once facing the planned
-  // step (state 1) the unit plans again from a fresh line (0x4c7930 case 1); a step planned on
-  // arrival is just followed unless another unit took the cell. 0x4c7930 then waits while the
-  // cell's last occupant is still leaving it.
-  startStep(e) {
-    let target = e.path[0];
-    if (e.goal && !e.pathWait) {
-      const taken = this.occupiedByOther(e, target.x, target.y);
-      if (taken || ((e.stage ?? 1) === 1 && e.dir === e.wantDir)) {
-        e.lineFresh = true;
-        this.plan(e, false, 1);
-        target = e.path[0];
-        if (!target || e.pathWait) return false;
-        e.stage = 2;
-      }
+  // 0x4cbe70: hold the next cell (occupancy bit 0x4000000 / 0x8000000) from now on.
+  reserve(e, d) {
+    e.from = { ...e.at };
+    e.next = { x: e.at.x + DIR_DX[d], y: e.at.y + DIR_DY[d] };
+    this.unitCells?.set(this.cellKey(e, e.next.x, e.next.y), e.id);
+  },
+  // Curve (facing a → direction b) and its speed row at the unit's speed index.
+  setCurve(e, a, b) {
+    const M = this.moveTables(),
+      speed = Math.min(
+        15,
+        this.type(e).speed + this.researchBonus(e, 'speed') + this.abilitySpeed(e) + this.cargoSpeed(e),
+      );
+    e.curve = a * 8 + b;
+    e.row = M.rows[e.curve] * 16 + speed;
+  },
+  advanceCurve(e, turn) {
+    const M = this.moveTables(),
+      from = e.prog >> 8;
+    e.prog = (e.prog + M.speed[e.row][0]) & 0xffff;
+    for (let i = from; i < e.prog >> 8; i++) this.curveStep(e, i, turn);
+  },
+  curveStep(e, i, turn) {
+    const [dx, dy, df] = this.moveTables().step(e.curve, i);
+    e.px += dx;
+    e.py += dy;
+    e.x = e.px / 48;
+    e.y = e.py / 24;
+    if (turn && df) e.dir = e.wantDir = (e.dir + df) & 15;
+  },
+  // Movement over (state 0): `done` drops the route, else (a budget wait) it is kept.
+  restMove(e, done = false) {
+    if (e.at && e.mv >= 2) {
+      e.x = Math.round(e.x);
+      e.y = Math.round(e.y);
     }
-    this.face(e, target.x - e.x, target.y - e.y);
-    if (e.dir !== e.wantDir) {
-      if (e.stage === 2) e.stage = 1;
-      return false;
-    }
-    const key = this.cellKey(e, target.x, target.y),
-      leaving = this.leaving?.get(key);
-    if (leaving !== undefined && leaving !== e.id) return false;
-    e.from = { x: e.x, y: e.y };
-    e.next = { x: target.x, y: target.y };
-    this.unitCells?.set(key, e.id);
-    return true;
+    e.mv = 0;
+    e.next = e.from = null;
+    e.stopAt = false;
+    if (done) e.path = [];
+  },
+  // MOVE section (loader 0x4c7670): `u32 blobSize; i32 path[4][8][8]; u8 rowSel[4][8][8];
+  // {u16 inc, u16 len}[8][16]; blob` — only terrain class 0 has curves.
+  moveTables() {
+    if (this.moveCache) return this.moveCache;
+    const bytes = this.moveData ?? synthMove(),
+      v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+      blob = 4 + 0x700;
+    return (this.moveCache = {
+      paths: Array.from({ length: 64 }, (_, i) => v.getInt32(4 + i * 4, true)),
+      rows: Array.from(bytes.subarray(4 + 0x400, 4 + 0x440)),
+      speed: Array.from({ length: 128 }, (_, i) => [v.getUint16(4 + 0x500 + i * 4, true), v.getUint16(4 + 0x502 + i * 4, true)]),
+      step: (c, i) => {
+        const o = blob + v.getInt32(4 + c * 4, true) + i * 2;
+        if (o + 2 > bytes.byteLength) return [0, 0, 0];
+        const w = v.getUint16(o, true);
+        return [((w & 0x3f) ^ 0x20) - 0x20, (((w >> 6) & 0x3f) ^ 0x20) - 0x20, ((w >> 12) ^ 8) - 8];
+      },
+    });
   },
   // 16 facings, 0 = north, 4 = east, in map-cell space (native facing = 2 × cell direction).
   // Native 0x4d8290/0x4d9830: each graphics part steps its facing one sixteenth

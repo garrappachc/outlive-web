@@ -72,6 +72,7 @@ async function enter(explore = false, saved = null) {
       difficulty: Number($('difficulty-select').value),
       fog: explore ? false : $('fog-option').checked,
       rangeMask: game.rangeMask,
+      move: game.move,
       research: game.research,
       market: game.market,
       intelligence: game.intelligence,
@@ -225,6 +226,7 @@ try {
     game.help,
     game.researchButtons,
     game.rangeMask,
+    game.move,
   ] = await Promise.all([
     getJSON('/assets/manifest.json'),
     getJSON('/assets/units.json'),
@@ -236,6 +238,9 @@ try {
     fetch('/assets/raw/GUARD_MSK.bin')
       .then(r => r.arrayBuffer())
       .then(b => new Uint8Array(b, 0, 16384)),
+    fetch('/assets/raw/MOVE.bin')
+      .then(r => r.arrayBuffer())
+      .then(b => new Uint8Array(b)),
   ]);
   game.hud = createHud({
     manifest: game.manifest,

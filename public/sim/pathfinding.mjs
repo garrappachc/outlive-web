@@ -317,7 +317,10 @@ export const pathfinding = {
   },
 
   // ---- area searches (0x4ca1a0) -------------------------------------------------------------------
-  // Modes: 2 reach (x, y) — the goal adjusted like a gatherer's — returning the cost there;
+  // Modes 0 (humans: Refinery, HQ) and 1 (robots: Purification Plant, Control Center): the
+  // gatherer's depot, found on the cells next to those the search reaches. Score = ore stock
+  // (twice for the HQ / Control Center) + capacity · distance / 32, lowest wins; the search
+  // stops once something is found and it has spread past cost 23. 2 reach (x, y) — the goal adjusted like a gatherer's — returning the cost there;
   // 4 reach (x, y) from a cell (the target adjusted toward it); 5 mark the quads reached from a
   // cell (start moved to free ground); 6 reach (x, y) without crossing a quad of known enemy
   // ground fire. A negative limit makes every step cost 1 and bounds the search by it.
@@ -341,6 +344,18 @@ export const pathfinding = {
       P.quads.fill(0);
       P.quads[(sx >> 3) * 32 + (sy >> 3)] = 1;
     }
+    let best = 0,
+      bestScore = 0x7fffffff;
+    const depot = (x, y, d) => {
+      const o = this.entity(this.footprintIds?.[y * this.map.width + x]),
+        types = mode ? [39, 36] : [15, 12];
+      if (!o || o.hp <= 0 || !types.includes(o.type) || o.owner !== e.owner || o.progress < 1 || this.locked(o)) return;
+      const v = (o.stock ?? 0) * (o.type === types[1] ? 2 : 1) + Math.floor((this.type(o).oreCapacity * d) / 32);
+      if (v < bestScore) {
+        bestScore = v;
+        best = o.id;
+      }
+    };
     const unit = limit < 0,
       bound = Math.abs(limit),
       area = mode === 5,
@@ -351,7 +366,9 @@ export const pathfinding = {
       const x = sx + DIR_DX[d],
         y = sy + DIR_DY[d],
         c = cost(x, y);
-      if (mode !== 5 && x === tx && y === ty) return 1;
+      if (mode <= 1) {
+        if (this.inMap(x, y)) depot(x, y, c);
+      } else if (mode !== 5 && x === tx && y === ty) return 1;
       if (this.liveBlocked(layer, x, y)) continue;
       if (area) mark(x, y);
       P.dist[x * 256 + y] = c;
@@ -369,7 +386,10 @@ export const pathfinding = {
           w = cost(nx, ny) + P.cur;
         if (P.dist[nx * 256 + ny] <= w) continue;
         const open = !this.solid(layer, nx, ny, e);
-        if (area) {
+        if (mode <= 1) {
+          if (this.inMap(nx, ny)) depot(nx, ny, w);
+          if (best && P.cur > 0x17) return best;
+        } else if (area) {
           if (open) mark(nx, ny);
           if (bound && bound <= P.cur) return 1;
         } else if (nx === tx && ny === ty) {
@@ -380,7 +400,7 @@ export const pathfinding = {
       }
       this.pathBudget = (this.pathBudget ?? 0) + 1;
     }
-    return area ? 1 : 0;
+    return mode <= 1 ? best : area ? 1 : 0;
   },
   // Mode 6 (0x4cae0f): walking back from the target, a step into a quad other than the start's
   // and the target's where the owner knows enemy ground fire fails the route.

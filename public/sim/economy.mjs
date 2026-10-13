@@ -4,7 +4,6 @@ import {
   BUILDINGS,
   FACTORIES,
   BUILD_LIST,
-  DEPOTS,
   EXTRACTORS,
   PROCESSORS,
   MINE,
@@ -419,11 +418,20 @@ export const economy = {
       return;
     }
     if (e.cargo >= t.cargo || order.unloading) {
-      const depot = this.nearest(
-        e,
-        n => n.owner === e.owner && n.progress >= 1 && DEPOTS.has(n.type),
-      );
-      if (!depot) return;
+      // State 0x15 (0x401000): the depot search (0x4ca1a0 mode 0/1) runs at once, then every
+      // 16 slow ticks until one is found; the depot is kept for the trip (state 0x16).
+      let depot = this.entity(order.depotId);
+      if (!depot || depot.hp <= 0 || depot.owner !== e.owner || depot.progress < 1 || this.locked(depot)) {
+        order.depotId = 0;
+        if (order.depotWait > 0) {
+          order.depotWait--;
+          return;
+        }
+        order.depotWait = 16;
+        depot = this.entity(this.pathSearch(e, this.type(e).faction === 1 ? 1 : 0));
+        if (!depot) return;
+        order.depotId = depot.id;
+      }
       order.unloading = true;
       // 0x4195f0: unload from the depot's nearest work cell with footprint value 3.
       if (this.serve(e, depot.type, depot.x, depot.y, [3])) {
@@ -434,6 +442,8 @@ export const economy = {
         if (e.cargo <= 0) {
           e.cargo = 0;
           order.unloading = false;
+          order.depotId = 0;
+          order.depotWait = 0;
           if (!source) e.order = null;
         }
       }

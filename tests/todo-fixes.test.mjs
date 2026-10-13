@@ -12,15 +12,30 @@ const raw = name => fs.readFileSync(new URL(`../public/assets/raw/${name}.bin`, 
   types = parseUnitMetadata(raw('INFOTIPO')),
   research = parseResearch(raw('RESEARCH')),
   strings = JSON.parse(fs.readFileSync(new URL('../public/assets/string.json', import.meta.url))),
-  hud = JSON.parse(fs.readFileSync(new URL('../public/assets/interface/hud-rob.json', import.meta.url))),
-  gates = JSON.parse(fs.readFileSync(new URL('../public/assets/research_button.json', import.meta.url))),
-  rangeMask = new Uint8Array(raw('GUARD_MSK')).subarray(0, 16384);
+  hud = JSON.parse(
+    fs.readFileSync(new URL('../public/assets/interface/hud-rob.json', import.meta.url)),
+  ),
+  gates = JSON.parse(
+    fs.readFileSync(new URL('../public/assets/research_button.json', import.meta.url)),
+  ),
+  rangeMask = new Uint8Array(raw('GUARD_MSK')).subarray(0, 16384),
+  move = new Uint8Array(raw('MOVE'));
 function game(objects = []) {
-  return new Simulation({
-    width: 40, height: 40, tiles: Array(1600).fill(0),
-    source: { filename: 'todo-fixture' }, objects,
-    players: [{ id: 0, faction: 1, credits: 100000 }, { id: 1, faction: 0, credits: 100000 }],
-  }, types, { ai: false, fog: false, research, rangeMask });
+  return new Simulation(
+    {
+      width: 40,
+      height: 40,
+      tiles: Array(1600).fill(0),
+      source: { filename: 'todo-fixture' },
+      objects,
+      players: [
+        { id: 0, faction: 1, credits: 100000 },
+        { id: 1, faction: 0, credits: 100000 },
+      ],
+    },
+    types,
+    { ai: false, fog: false, research, rangeMask, move },
+  );
 }
 const ticksUntil = (s, done, limit = 1500) => {
   for (let i = 0; i < limit && !done(); i++) s.tick();
@@ -28,7 +43,9 @@ const ticksUntil = (s, done, limit = 1500) => {
 };
 
 test('Tempest production matches native order 8, INFOTIPO HOT 117 and research gate', () => {
-  const s = game(), basic = s.add(37, 0, 10, 10), advanced = s.add(38, 0, 20, 20);
+  const s = game(),
+    basic = s.add(37, 0, 10, 10),
+    advanced = s.add(38, 0, 20, 20);
   assert.ok(s.type(basic).buttons[0].includes(117));
   assert.equal(hud.hotspots.find(h => h.i === 117).text, 'Tempest');
   assert.ok(gates[117].includes(99));
@@ -45,14 +62,17 @@ test('Tempest production matches native order 8, INFOTIPO HOT 117 and research g
 
 test('native strategic-building rule permits only one HQ, Research Lab, or Tech Center', () => {
   for (const type of [12, 19, 44]) {
-    const s = game(), first = s.add(type, 0, 10, 10);
+    const s = game(),
+      first = s.add(type, 0, 10, 10);
     assert.ok(first);
     assert.equal(s.canPlace(type, 25, 25), false);
   }
 });
 
 test('native research panel lists only technologies supported by each laboratory', () => {
-  const s = game(), lab = s.add(19, 0, 8, 8), tech = s.add(44, 0, 20, 20);
+  const s = game(),
+    lab = s.add(19, 0, 8, 8),
+    tech = s.add(44, 0, 20, 20);
   assert.ok(s.researchOptions(lab).length > 4, 'Research Lab has a browsable list');
   assert.ok(s.researchOptions(tech).length > 4, 'Tech Center has a browsable list');
   assert.ok(s.researchOptions(lab).every(r => r.faction === s.type(lab).faction));
@@ -62,7 +82,9 @@ test('native research panel lists only technologies supported by each laboratory
 });
 
 test('defensive buildings turn toward the target when they fire', () => {
-  const s = game(), tower = s.add(18, 0, 10, 10), target = s.add(6, 1, 14, 10);
+  const s = game(),
+    tower = s.add(18, 0, 10, 10),
+    target = s.add(6, 1, 14, 10);
   const weapon = s.weapons(tower, target)[0];
   assert.ok(weapon);
   assert.equal(tower.wantDir, undefined);
@@ -71,29 +93,35 @@ test('defensive buildings turn toward the target when they fire', () => {
 });
 
 for (const carrierType of [8, 32]) {
-  for (const direction of ['pickup', 'board']) test(`${carrierType}: contextual ${direction} uses the native rendezvous`, () => {
-    const s = game(), c = s.add(carrierType, 0, 8, 8, { alt: 0 }), u = s.add(26, 0, 18, 18);
-    const result = direction === 'pickup' ? contextCommand(s, [c.id], u) : contextCommand(s, [u.id], c);
-    assert.equal(result, true);
-    if (direction === 'pickup') {
-      assert.equal(c.order.kind, 'pickup');
-      assert.deepEqual(c.goal, { x: 18, y: 16 });
-      assert.equal(u.order, null, 'distant passenger keeps its order until carrier approaches');
-    } else {
-      assert.equal(u.order.kind, 'board');
-      assert.deepEqual(u.goal, { x: 8, y: 10 });
-    }
-    ticksUntil(s, () => !!u.carriedBy);
-    assert.equal(u.carriedBy, c.id);
-    assert.deepEqual(c.passengers, [u.id]);
-    assert.equal(s.seen(u), false);
-    ticksUntil(s, () => c.order === null);
-    assert.equal(c.alt, 0);
-  });
+  for (const direction of ['pickup', 'board'])
+    test(`${carrierType}: contextual ${direction} uses the native rendezvous`, () => {
+      const s = game(),
+        c = s.add(carrierType, 0, 8, 8, { alt: 0 }),
+        u = s.add(26, 0, 18, 18);
+      const result =
+        direction === 'pickup' ? contextCommand(s, [c.id], u) : contextCommand(s, [u.id], c);
+      assert.equal(result, true);
+      if (direction === 'pickup') {
+        assert.equal(c.order.kind, 'pickup');
+        assert.deepEqual(c.goal, { x: 18, y: 16 });
+        assert.equal(u.order, null, 'distant passenger keeps its order until carrier approaches');
+      } else {
+        assert.equal(u.order.kind, 'board');
+        assert.deepEqual(u.goal, { x: 8, y: 10 });
+      }
+      ticksUntil(s, () => !!u.carriedBy);
+      assert.equal(u.carriedBy, c.id);
+      assert.deepEqual(c.passengers, [u.id]);
+      assert.equal(s.seen(u), false);
+      ticksUntil(s, () => c.order === null);
+      assert.equal(c.alt, 0);
+    });
 }
 
 test('Twister Improvement allows radius one around the offset docking cell', () => {
-  const s = game(), c = s.add(32, 0, 10, 10, { alt: 0 }), u = s.add(26, 0, 11, 12);
+  const s = game(),
+    c = s.add(32, 0, 10, 10, { alt: 0 }),
+    u = s.add(26, 0, 11, 12);
   s.pickUp(c.id, u.id);
   c.path = [];
   assert.equal(s.transportTick(c), false);
@@ -104,8 +132,11 @@ test('Twister Improvement allows radius one around the offset docking cell', () 
 });
 
 test('loading rejects aircraft, enemies, hologram carriers and exhausted weight/slot capacity', () => {
-  const s = game(), c = s.add(8, 0, 8, 8, { alt: 0 }), u = s.add(26, 0, 10, 10),
-    enemy = s.add(26, 1, 12, 12), air = s.add(33, 0, 14, 14);
+  const s = game(),
+    c = s.add(8, 0, 8, 8, { alt: 0 }),
+    u = s.add(26, 0, 10, 10),
+    enemy = s.add(26, 1, 12, 12),
+    air = s.add(33, 0, 14, 14);
   assert.equal(contextCommand(s, [c.id], enemy), null);
   assert.equal(contextCommand(s, [c.id], air), null);
   c.hologram = true;
@@ -118,9 +149,15 @@ test('loading rejects aircraft, enemies, hologram carriers and exhausted weight/
 });
 
 test('right-click repair accepts damaged robots only, retaining other units orders', () => {
-  const s = game(), f = s.add(45, 0, 20, 20), robot = s.add(26, 0, 15, 20),
-    full = s.add(27, 0, 15, 21), human = s.add(6, 0, 15, 22), hologram = s.add(26, 0, 15, 23, { hologram: true });
-  robot.hp--; human.hp--; hologram.hp--;
+  const s = game(),
+    f = s.add(45, 0, 20, 20),
+    robot = s.add(26, 0, 15, 20),
+    full = s.add(27, 0, 15, 21),
+    human = s.add(6, 0, 15, 22),
+    hologram = s.add(26, 0, 15, 23, { hologram: true });
+  robot.hp--;
+  human.hp--;
+  hologram.hp--;
   assert.equal(contextCommand(s, [robot.id, full.id, human.id, hologram.id], f), true);
   assert.equal(robot.order.kind, 'repairUnit');
   for (const e of [full, human, hologram]) assert.equal(e.order, null);
@@ -137,28 +174,33 @@ test('right-click repair accepts damaged robots only, retaining other units orde
 });
 
 test('extraction counter counts actual ore, uses ore-type divisor, caps and survives saving', () => {
-  for (const buildingType of [16, 17, 40, 41]) for (const [oreType, divisor] of [60, 90, 40].entries()) {
-    const s = game(), b = s.add(buildingType, 0, 10, 10, { richness: 100, oreType });
-    const before = s.players[0].credits;
-    if ([17, 41].includes(buildingType)) {
-      s.process(b, s.type(b), s.players[0]);
-      assert.equal(s.players[0].credits - before, Math.floor(b.oreMined / divisor));
-    } else assert.equal(s.mine(b, s.type(b), 7).ore, 7);
-    const first = b.oreMined;
-    s.mine(b, s.type(b), 3);
-    assert.equal(b.oreMined, first + 3);
-    const slot = () => statSlots(s, s.entity(b.id), true).find(x => x.tip === 'Credits Already Extracted');
-    assert.equal(slot().value, String(Math.floor(b.oreMined / divisor)));
-    const saved = s.save(); s.load(saved);
-    assert.equal(s.entity(b.id).oreMined, first + 3);
-    s.entity(b.id).oreMined = 10000000 * divisor;
-    assert.equal(slot().value, '9999999');
-  }
+  for (const buildingType of [16, 17, 40, 41])
+    for (const [oreType, divisor] of [60, 90, 40].entries()) {
+      const s = game(),
+        b = s.add(buildingType, 0, 10, 10, { richness: 100, oreType });
+      const before = s.players[0].credits;
+      if ([17, 41].includes(buildingType)) {
+        s.process(b, s.type(b), s.players[0]);
+        assert.equal(s.players[0].credits - before, Math.floor(b.oreMined / divisor));
+      } else assert.equal(s.mine(b, s.type(b), 7).ore, 7);
+      const first = b.oreMined;
+      s.mine(b, s.type(b), 3);
+      assert.equal(b.oreMined, first + 3);
+      const slot = () =>
+        statSlots(s, s.entity(b.id), true).find(x => x.tip === 'Credits Already Extracted');
+      assert.equal(slot().value, String(Math.floor(b.oreMined / divisor)));
+      const saved = s.save();
+      s.load(saved);
+      assert.equal(s.entity(b.id).oreMined, first + 3);
+      s.entity(b.id).oreMined = 10000000 * divisor;
+      assert.equal(slot().value, '9999999');
+    }
 });
 
 test('destroyed extractors and processors restore their neutral mine payload', () => {
   for (const type of [16, 17, 40, 41]) {
-    const s = game(), building = s.add(type, 0, 15, 15, { richness: 31, oreType: 2 });
+    const s = game(),
+      building = s.add(type, 0, 15, 15, { richness: 31, oreType: 2 });
     building.hp = 0;
     s.onDeath(building);
     const mine = s.entities.find(e => e.type === 255 && e.x === 15 && e.y === 15 && e.hp > 0);
@@ -170,7 +212,8 @@ test('destroyed extractors and processors restore their neutral mine payload', (
 });
 
 test('idle neutral Abominables receive native short wandering goals', () => {
-  const s = game(), abominable = s.add(50, 8, 20, 20);
+  const s = game(),
+    abominable = s.add(50, 8, 20, 20);
   for (let i = 0; i < 80 && !abominable.goal; i++) s.tick();
   assert.ok(abominable.goal, 'idle neutral Abominable eventually receives a goal');
   assert.ok(Math.abs(abominable.goal.x - 20) <= 2);
@@ -179,7 +222,9 @@ test('idle neutral Abominables receive native short wandering goals', () => {
 });
 
 test('Builder repair work drives the native crane animation state', () => {
-  const s = game(), builder = s.add(0, 0, 12, 12), target = s.add(22, 0, 13, 12, { hp: 50 });
+  const s = game(),
+    builder = s.add(0, 0, 12, 12),
+    target = s.add(22, 0, 13, 12, { hp: 50 });
   target.hp = Math.floor(target.maxHp / 2);
   builder.order = { kind: 'repair', targetId: target.id, x: target.x, y: target.y };
   s.refreshObstacles();
@@ -189,20 +234,24 @@ test('Builder repair work drives the native crane animation state', () => {
 });
 
 test('a gatherer final partial load counts only the ore transferred', () => {
-  const s = game(), b = s.add(16, 0, 15, 15, { richness: 100 });
+  const s = game(),
+    b = s.add(16, 0, 15, 15, { richness: 100 });
   const moved = s.mine(b, s.type(b), 3).ore;
   assert.equal(moved, 3);
   assert.equal(b.oreMined, 3);
 });
 
 test('native masks select an aircraft over a building and preserve transparent misses', () => {
-  const s = game(), b = s.add(12, 0, 15, 15), u = s.add(8, 0, 15, 15, { alt: 0 });
+  const s = game(),
+    b = s.add(12, 0, 15, 15),
+    u = s.add(8, 0, 15, 15, { alt: 0 });
   s.refreshObstacles();
   let overlap;
   for (let y = 15 * 24 - 70; y < 15 * 24 + 30 && !overlap; y++)
     for (let x = 15 * 48 - 50; x < 15 * 48 + 70; x++)
       if (hitsEntity(s, u, x, y) && hitsEntity(s, b, x, y) && hitTestWorld(s, x, y)?.id === u.id) {
-        overlap = { x, y }; break;
+        overlap = { x, y };
+        break;
       }
   assert.ok(overlap, 'real extracted masks overlap');
   assert.equal(hitTestWorld(s, overlap.x, overlap.y).id, u.id);
@@ -214,12 +263,16 @@ test('native masks select an aircraft over a building and preserve transparent m
 
 test('completed labs emit one native Building Completed suggestion, for their owner only', () => {
   for (const type of [19, 44]) {
-    const s = game(), lab = s.add(type, 0, 15, 15, { selfBuild: true, progress: 0.99999 });
+    const s = game(),
+      lab = s.add(type, 0, 15, 15, { selfBuild: true, progress: 0.99999 });
     assert.equal(s.notices, undefined);
     s.construct(lab, s.type(lab), s.players[0]);
     assert.equal(lab.progress, 1);
-    assert.deepEqual(s.notices, [{ lab: lab.id, kind: 'building', suggest: s.suggestResearch(lab) }]);
-    const n = s.notices[0], text = researchNoticeText(strings, s.researchInfo, n);
+    assert.deepEqual(s.notices, [
+      { lab: lab.id, kind: 'building', suggest: s.suggestResearch(lab) },
+    ]);
+    const n = s.notices[0],
+      text = researchNoticeText(strings, s.researchInfo, n);
     assert.match(text, /^I suggest that you research/);
     assert.ok(!text.includes('has been completed'));
     assert.equal(s.startResearchGoal(lab.id, n.suggest), true);
@@ -228,17 +281,29 @@ test('completed labs emit one native Building Completed suggestion, for their ow
     assert.equal(s.notices.length, 1);
     s.players[0].research = research.map(r => r.id);
     assert.equal(s.suggestResearch(lab), 0);
-    assert.equal(researchNoticeText(strings, s.researchInfo, { kind: 'building', suggest: 0 }), strings[305]);
+    assert.equal(
+      researchNoticeText(strings, s.researchInfo, { kind: 'building', suggest: 0 }),
+      strings[305],
+    );
   }
 });
 
 test('native scientist priority and goal prerequisites replace file-order suggestions', () => {
-  const s = game(), lab = s.add(19, 0, 10, 10);
-  assert.equal(s.suggestResearch(lab), 50, 'native priority selects the highest eligible technology');
+  const s = game(),
+    lab = s.add(19, 0, 10, 10);
+  assert.equal(
+    s.suggestResearch(lab),
+    50,
+    'native priority selects the highest eligible technology',
+  );
   const r = id => s.researchInfo.get(id);
   assert.equal(researchScore(s, 0, r(47)), r(47).priority - 100, 'no extractor');
   s.add(16, 0, 25, 25);
-  assert.equal(researchScore(s, 0, r(47)), r(47).priority, 'extractor enables extraction upgrade priority');
+  assert.equal(
+    researchScore(s, 0, r(47)),
+    r(47).priority,
+    'extractor enables extraction upgrade priority',
+  );
   const suggested = s.suggestResearch(lab);
   assert.equal(s.startResearchGoal(lab.id, 22), true);
   assert.deepEqual(lab.researching, { id: 18, goal: 22 });
@@ -256,81 +321,120 @@ test('native scientist priority and goal prerequisites replace file-order sugges
 });
 
 test('maintenance bills fixed-point unit costs and separate quadratic faction surcharges', () => {
-  const s = game(), p = s.players[0];
+  const s = game(),
+    p = s.players[0];
   for (const id of [0, 1, 25, 31, 6, 6, 26]) s.add(id, 0, 5, 5);
   // Native 0x435360, 0x4355e0: two human combat units, one robot combat unit.
-  const base = [0, 1, 25, 31, 6, 6, 26].reduce((sum, id) =>
-    sum + Math.floor(types.find(t => t.id === id).cost * 65536 / 9000), 0);
-  const fixed = base + Math.floor(4 * 10240 * 256 / 9000) + Math.floor(15360 * 256 / 9000);
+  const base = [0, 1, 25, 31, 6, 6, 26].reduce(
+    (sum, id) => sum + Math.floor((types.find(t => t.id === id).cost * 65536) / 9000),
+    0,
+  );
+  const fixed = base + Math.floor((4 * 10240 * 256) / 9000) + Math.floor((15360 * 256) / 9000);
   const before = p.credits;
   for (let i = 0; i < 100; i++) s.upkeep();
-  assert.equal(before - p.credits, Math.floor(fixed * 100 / 65536));
-  assert.equal(p.upkeep, (fixed * 100 % 65536) / 65536);
-  const restored = game(); restored.load(s.save());
-  s.upkeep(); restored.upkeep();
+  assert.equal(before - p.credits, Math.floor((fixed * 100) / 65536));
+  assert.equal(p.upkeep, ((fixed * 100) % 65536) / 65536);
+  const restored = game();
+  restored.load(s.save());
+  s.upkeep();
+  restored.upkeep();
   assert.equal(restored.players[0].credits, p.credits);
   assert.equal(restored.players[0].upkeep, p.upkeep);
 });
 
 test('maintenance exempts buildings, biological units, holograms, dead and neutral units', () => {
-  const s = game(), p = s.players[0];
+  const s = game(),
+    p = s.players[0];
   for (const id of [12, 19, 11, 49, 50]) s.add(id, 0, 5, 5);
   const hologram = s.add(6, 0, 5, 5, { hologram: true });
-  s.add(6, 0, 5, 5, { hp: 0 }); s.add(6, 8, 5, 5);
-  p.maintenanceSetting = 0; p.maintenance = 0;
-  s.slowCount = 5; s.slowTick();
+  s.add(6, 0, 5, 5, { hp: 0 });
+  s.add(6, 8, 5, 5);
+  p.maintenanceSetting = 0;
+  p.maintenance = 0;
+  s.slowCount = 5;
+  s.slowTick();
   assert.equal(hologram.maint, 100);
   for (const id of [11, 49, 50]) assert.equal(s.owned().find(e => e.type === id).maint, 100);
   p.maintenanceSetting = 100;
   const before = p.credits;
   s.upkeep();
-  assert.equal(p.credits, before); assert.equal(p.upkeep, 0);
+  assert.equal(p.credits, before);
+  assert.equal(p.upkeep, 0);
 });
 
 test('transported units still incur upkeep and maintenance drift', () => {
-  const s = game(), p = s.players[0], unit = s.add(26, 0, 5, 5, { carriedBy: 999 });
-  p.maintenance = 0; s.slowCount = 5; s.slowTick();
+  const s = game(),
+    p = s.players[0],
+    unit = s.add(26, 0, 5, 5, { carriedBy: 999 });
+  p.maintenance = 0;
+  s.slowCount = 5;
+  s.slowTick();
   assert.equal(unit.maint, 99);
   assert.ok(p.upkeep > 0);
 });
 
 test('maintenance preserves fractions through poverty, recovery and a zero budget', () => {
-  const s = game(), p = s.players[0];
-  p.credits = 0; p.upkeep = 0.5;
+  const s = game(),
+    p = s.players[0];
+  p.credits = 0;
+  p.upkeep = 0.5;
   s.upkeep();
-  assert.equal(p.maintenance, 0); assert.equal(p.upkeep, 0.5);
-  p.credits = 1; p.upkeep = 2.5;
+  assert.equal(p.maintenance, 0);
+  assert.equal(p.upkeep, 0.5);
+  p.credits = 1;
+  p.upkeep = 2.5;
   s.upkeep();
-  assert.equal(p.maintenance, 50); assert.equal(p.credits, 0); assert.equal(p.upkeep, 0.5);
-  p.credits = 10; p.maintenanceSetting = 0;
-  s.add(6, 0, 5, 5); s.upkeep();
-  assert.equal(p.credits, 10); assert.equal(p.upkeep, 0.5); assert.equal(p.maintenance, 0);
-  p.maintenanceSetting = 70; s.upkeep();
+  assert.equal(p.maintenance, 50);
+  assert.equal(p.credits, 0);
+  assert.equal(p.upkeep, 0.5);
+  p.credits = 10;
+  p.maintenanceSetting = 0;
+  s.add(6, 0, 5, 5);
+  s.upkeep();
+  assert.equal(p.credits, 10);
+  assert.equal(p.upkeep, 0.5);
+  assert.equal(p.maintenance, 0);
+  p.maintenanceSetting = 70;
+  s.upkeep();
   assert.equal(p.maintenance, 70);
 });
 
 test('native eight-level tint blends RGB565 channels with the original integer rounding', async () => {
   const { blend565 } = await import('../public/ui/effect-blend.mjs');
-  for (const background of [0, 0xffff, 0x1234, 0x7bef]) for (const color of [0, 0xffff, 0x7eff]) {
-    const channels = value => [value >> 11, value >> 5 & 63, value & 31];
-    for (let level = 0; level < 8; level++) {
-      const expected = channels(background).map((b, i) => {
-        const c = channels(color)[i];
-        return [b + (c >> 3) - (b >> 3), b + (c >> 2) - (b >> 2),
-          (b >> 1) + (b >> 3) + (c >> 2) + (c >> 3), (b >> 1) + (c >> 1),
-          (b >> 2) + (b >> 3) + (c >> 1) + (c >> 3), (b >> 2) + c - (c >> 2),
-          (b >> 3) + c - (c >> 3), c][level];
-      });
-      assert.deepEqual(channels(blend565(background, color, level)), expected);
+  for (const background of [0, 0xffff, 0x1234, 0x7bef])
+    for (const color of [0, 0xffff, 0x7eff]) {
+      const channels = value => [value >> 11, (value >> 5) & 63, value & 31];
+      for (let level = 0; level < 8; level++) {
+        const expected = channels(background).map((b, i) => {
+          const c = channels(color)[i];
+          return [
+            b + (c >> 3) - (b >> 3),
+            b + (c >> 2) - (b >> 2),
+            (b >> 1) + (b >> 3) + (c >> 2) + (c >> 3),
+            (b >> 1) + (c >> 1),
+            (b >> 2) + (b >> 3) + (c >> 1) + (c >> 3),
+            (b >> 2) + c - (c >> 2),
+            (b >> 3) + c - (c >> 3),
+            c,
+          ][level];
+        });
+        assert.deepEqual(channels(blend565(background, color, level)), expected);
+      }
     }
-  }
 });
 
 test('radioactive clouds fade to half coverage while leak clouds retain only one eighth', async () => {
   const { cloudTransparency, paletteBlend565 } = await import('../public/ui/effect-blend.mjs'),
-    radioactive = types.find(t => t.id === 162), leak = types.find(t => t.id === 171);
-  assert.deepEqual([0, 1, 2, 3, 40].map(age => cloudTransparency(radioactive, age)), [7, 6, 5, 4, 4]);
-  assert.deepEqual([0, 1, 2].map(age => cloudTransparency(radioactive, age, true)), [5, 6, 7]);
+    radioactive = types.find(t => t.id === 162),
+    leak = types.find(t => t.id === 171);
+  assert.deepEqual(
+    [0, 1, 2, 3, 40].map(age => cloudTransparency(radioactive, age)),
+    [7, 6, 5, 4, 4],
+  );
+  assert.deepEqual(
+    [0, 1, 2].map(age => cloudTransparency(radioactive, age, true)),
+    [5, 6, 7],
+  );
   assert.equal(cloudTransparency(leak, 40), 7);
   // At 50% coverage, foreground palette bank 4 + half of the background.
   assert.equal(paletteBlend565(0xffff, 0x6201, 4), 0x6201 + 0x7bef);
@@ -344,75 +448,119 @@ test('radioactive cloud keeps its looping body through damage pulses and fades i
   assert.equal(s.clouds.length, 1);
   assert.equal(s.clouds[0].start, 0);
   assert.equal(s.effects.filter(f => f.type === 162).length, 0, 'no opaque one-shot duplicate');
-  for (let i = 0; i < 4; i++) { s.tickCount += 3; s.cloudTick(); }
+  for (let i = 0; i < 4; i++) {
+    s.tickCount += 3;
+    s.cloudTick();
+  }
   assert.equal(s.clouds.length, 1);
-  const restored = game(); restored.load(s.save());
+  const restored = game();
+  restored.load(s.save());
   assert.deepEqual(restored.clouds, s.clouds);
-  s.tickCount += 3; s.cloudTick();
+  s.tickCount += 3;
+  s.cloudTick();
   assert.equal(s.clouds.length, 0);
   const fade = s.effects.find(f => f.type === 162);
-  assert.ok(fade.fading); assert.ok(fade.loop);
+  assert.ok(fade.fading);
+  assert.ok(fade.loop);
   assert.equal(fade.start, 0, 'body animation keeps its phase');
   assert.equal(fade.opacityStart, 15, 'transparency starts its own fade');
   assert.equal(fade.end, 18);
 });
 
 test('native salvage chances cover light, heavy and gatherer units with exact ore bounds', () => {
-  for (const [id, outcomes, drops] of [[0,3,1],[2,3,1],[3,3,1],[4,3,1],[5,3,1],
-    [25,3,1],[26,3,1],[27,3,1],[28,3,1],[1,4,3],[6,4,3],[7,4,3],[29,4,3],[30,4,3],[31,4,3]]) {
-    for (let roll=0; roll<outcomes; roll++) {
-      const s=game(), unit=s.add(id,0,10,10), calls=[];
-      s.random = n => { calls.push(n); return calls.length === 1 ? roll : n-1; };
-      s.applyDamage(unit,100000,1);
-      const scrap=s.entities.find(e=>e.type===256);
-      assert.equal(!!scrap,roll<drops, `type ${id}, roll ${roll}`);
-      assert.equal(calls[0],outcomes);
+  for (const [id, outcomes, drops] of [
+    [0, 3, 1],
+    [2, 3, 1],
+    [3, 3, 1],
+    [4, 3, 1],
+    [5, 3, 1],
+    [25, 3, 1],
+    [26, 3, 1],
+    [27, 3, 1],
+    [28, 3, 1],
+    [1, 4, 3],
+    [6, 4, 3],
+    [7, 4, 3],
+    [29, 4, 3],
+    [30, 4, 3],
+    [31, 4, 3],
+  ]) {
+    for (let roll = 0; roll < outcomes; roll++) {
+      const s = game(),
+        unit = s.add(id, 0, 10, 10),
+        calls = [];
+      s.random = n => {
+        calls.push(n);
+        return calls.length === 1 ? roll : n - 1;
+      };
+      s.applyDamage(unit, 100000, 1);
+      const scrap = s.entities.find(e => e.type === 256);
+      assert.equal(!!scrap, roll < drops, `type ${id}, roll ${roll}`);
+      assert.equal(calls[0], outcomes);
       if (!scrap) continue;
-      let ore=19999;
-      while(Math.floor(ore/40)>s.type(unit).cost) ore>>=1;
-      assert.equal(scrap.resource,ore);
-      assert.equal(scrap.hp,Math.floor(ore/200));
-      assert.equal(scrap.owner,8);assert.equal(scrap.scrapVariant,3);
-      assert.equal(s.blocked(10,10),true);
+      let ore = 19999;
+      while (Math.floor(ore / 40) > s.type(unit).cost) ore >>= 1;
+      assert.equal(scrap.resource, ore);
+      assert.equal(scrap.hp, Math.floor(ore / 200));
+      assert.equal(scrap.owner, 8);
+      assert.equal(scrap.scrapVariant, 3);
+      assert.equal(s.blocked(10, 10), true);
     }
   }
 });
 
 test('salvage excludes aircraft, buildings, holograms, removed units, mine kills and occupied cells', () => {
   for (const [type, extra, source, blocked, disabled] of [
-    [8,{},null,false,false],[12,{},null,false,false],[50,{},null,false,false],
-    [6,{hologram:true},null,false,false],[6,{sold:true},null,false,false],
-    [6,{carriedBy:99},null,false,false],[6,{},79,false,false],
-    [6,{},null,true,false],[6,{},null,false,true],[1,{infiltratorId:99},null,false,false],
+    [8, {}, null, false, false],
+    [12, {}, null, false, false],
+    [50, {}, null, false, false],
+    [6, { hologram: true }, null, false, false],
+    [6, { sold: true }, null, false, false],
+    [6, { carriedBy: 99 }, null, false, false],
+    [6, {}, 79, false, false],
+    [6, {}, null, true, false],
+    [6, {}, null, false, true],
+    [1, { infiltratorId: 99 }, null, false, false],
   ]) {
-    const s=game(), e=s.add(type,0,10,10); Object.assign(e,extra);
-    s.random=()=>0;s.players[0].noScraps=disabled;
-    if(blocked)s.add(6,0,10,10);
-    s.applyDamage(e,100000,1,null,source);
-    assert.equal(s.entities.some(e=>e.type===256),false);
+    const s = game(),
+      e = s.add(type, 0, 10, 10);
+    Object.assign(e, extra);
+    s.random = () => 0;
+    s.players[0].noScraps = disabled;
+    if (blocked) s.add(6, 0, 10, 10);
+    s.applyDamage(e, 100000, 1, null, source);
+    assert.equal(
+      s.entities.some(e => e.type === 256),
+      false,
+    );
   }
 });
 
 test('salvage ore survives save/load and damage removes ore in proportion to HP', () => {
-  const s=game(), unit=s.add(7,0,10,10);s.random=()=>0;
-  s.applyDamage(unit,100000,1);
-  const scrap=s.entities.find(e=>e.type===256), before=scrap.resource;
-  s.applyDamage(scrap,3);
-  assert.equal(scrap.resource,before-600);
-  const copy=game();copy.load(s.save());
-  assert.equal(copy.entity(scrap.id).resource,scrap.resource);
-  assert.equal(copy.entity(scrap.id).scrapVariant,0);
-  const g=s.add(1,0,11,10,{dir:8});
-  s.issue([g.id],'gather',scrap);
-  ticksUntil(s,()=>g.cargo>0);
-  assert.ok(scrap.resource<before-600);
+  const s = game(),
+    unit = s.add(7, 0, 10, 10);
+  s.random = () => 0;
+  s.applyDamage(unit, 100000, 1);
+  const scrap = s.entities.find(e => e.type === 256),
+    before = scrap.resource;
+  s.applyDamage(scrap, 3);
+  assert.equal(scrap.resource, before - 600);
+  const copy = game();
+  copy.load(s.save());
+  assert.equal(copy.entity(scrap.id).resource, scrap.resource);
+  assert.equal(copy.entity(scrap.id).scrapVariant, 0);
+  const g = s.add(1, 0, 11, 10, { dir: 8 });
+  s.issue([g.id], 'gather', scrap);
+  ticksUntil(s, () => g.cargo > 0);
+  assert.ok(scrap.resource < before - 600);
 });
-
 
 test('map salvage loads exact ore and its appearance independently of stored HP', () => {
   const raw = Array(13).fill(0);
   raw[0] = 40;
-  raw[4] = 19999 & 255; raw[5] = 19999 >> 8; raw[8] = 7;
+  raw[4] = 19999 & 255;
+  raw[5] = 19999 >> 8;
+  raw[8] = 7;
   const s = game([{ type: 256, owner: 8, x: 10, y: 10, raw }]);
   const scrap = s.entities[0];
   assert.equal(scrap.resource, 19999);
@@ -421,10 +569,11 @@ test('map salvage loads exact ore and its appearance independently of stored HP'
   assert.equal(scrap.oreType, 2);
 });
 
-
 test('trees accept direct attack commands, use building weapon masks and never auto-aggro', () => {
   for (let type = 224; type <= 254; type++) {
-    const s = game(), tank = s.add(6, 0, 10, 10), tree = s.add(type, 8, 12, 10);
+    const s = game(),
+      tank = s.add(6, 0, 10, 10),
+      tree = s.add(type, 8, 12, 10);
     assert.equal(attackClickTarget(tree, 0), true);
     assert.equal(s.targetClass(tree), 4);
     assert.equal(s.canAttack(tank, tree), false);
@@ -432,15 +581,20 @@ test('trees accept direct attack commands, use building weapon masks and never a
     assert.equal(s.issue([tank.id], 'attack', tree), 1);
     ticksUntil(s, () => tree.hp <= 0);
     assert.equal(s.blocked(12, 10), false);
-    assert.ok(s.effects.some(e => e.type === 88), 'native tree destruction effect');
+    assert.ok(
+      s.effects.some(e => e.type === 88),
+      'native tree destruction effect',
+    );
   }
-  const s = game(), tank = s.add(6, 0, 10, 10);
+  const s = game(),
+    tank = s.add(6, 0, 10, 10);
   for (const type of [255, 256]) {
     const resource = s.add(type, 8, 12, 10);
     assert.equal(attackClickTarget(resource, 0), false);
     assert.equal(s.issue([tank.id], 'attack', resource), 0);
   }
-  const tree = s.add(224, 8, 14, 10), aa = s.add(43, 0, 10, 12);
+  const tree = s.add(224, 8, 14, 10),
+    aa = s.add(43, 0, 10, 12);
   assert.equal(s.canAttack(aa, tree, true), false, 'air-only weapons cannot hit trees');
   assert.equal(s.add(244, 8, 15, 10).hp, 25, 'dead trees start at their native burnt HP');
 });
@@ -474,7 +628,10 @@ test('Builders demolishing a building step it back down through the construction
   assert.equal(s.demolishWith([builder.id], hq.id, 1), true);
   ticksUntil(s, () => hq.hp < maxHp, 400);
   assert.notEqual(builder.craneAnim, undefined, 'the Builder docks and works, like a repair');
-  assert.ok(hq.progress < 1 && hq.progress > 0, 'reversed construction progress, not HP-quarter damage');
+  assert.ok(
+    hq.progress < 1 && hq.progress > 0,
+    'reversed construction progress, not HP-quarter damage',
+  );
   const stalled = hq.hp;
   builder.order = null; // leaving stalls it, same as construction/repair
   for (let i = 0; i < 50; i++) s.tick();

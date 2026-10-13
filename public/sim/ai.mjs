@@ -1703,7 +1703,7 @@ export const ai = {
   },
   // pathStatus 3: on its way.
   moving(e) {
-    return !!(e.path.length || e.next);
+    return !!(e.path.length || this.stepping(e));
   },
 
   // ---- orders ---------------------------------------------------------------------------------

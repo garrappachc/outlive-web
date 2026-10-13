@@ -6,6 +6,10 @@ import { weaponEnabled } from '../public/sim/weapons.mjs';
 import { espionageNoticeText } from '../public/hud.mjs';
 const types = JSON.parse(fs.readFileSync(new URL('../public/assets/units.json', import.meta.url))),
   strings = JSON.parse(fs.readFileSync(new URL('../public/assets/string.json', import.meta.url)));
+// MOVE section: curves and speed rows (0x4c7670).
+const move = new Uint8Array(
+  fs.readFileSync(new URL('../public/assets/raw/MOVE.bin', import.meta.url)),
+);
 const rangeMask = new Uint8Array(
   fs.readFileSync(new URL('../public/assets/raw/GUARD_MSK.bin', import.meta.url)),
 ).subarray(0, 16384);
@@ -29,7 +33,7 @@ function fixture() {
   };
 }
 function game() {
-  return new Simulation(fixture(), types, { ai: false, fog: true, rangeMask });
+  return new Simulation(fixture(), types, { ai: false, move, fog: true, rangeMask });
 }
 const ticks = (s, n) => {
   for (let i = 0; i < n; i++) s.tick();
@@ -61,7 +65,7 @@ test('water and cliffs (tile flags 0x3000) block ground units; high ground costs
   const map = fixture();
   map.tiles = map.tiles.map((t, i) => (i % 32 === 15 && Math.floor(i / 32) < 30 ? 0x1000 : t));
   map.tiles[20 * 32 + 22] |= 0x8000;
-  const s = new Simulation(map, types, { ai: false, rangeMask });
+  const s = new Simulation(map, types, { ai: false, move, rangeMask });
   assert.equal(s.blocked(15, 5), true);
   const tank = s.add(6, 0, 12, 5);
   s.pathTo(tank, { x: 18, y: 5 });
@@ -113,7 +117,7 @@ test('native search routes a unit around water and past units standing still', (
     wall = (x, y) => x === 15 && y > 2 && y < 24;
   map.objects = [];
   map.tiles = map.tiles.map((t, i) => (wall(i % 32, Math.floor(i / 32)) ? 0x1000 : t));
-  const s = new Simulation(map, types, { ai: false, fog: false, rangeMask }),
+  const s = new Simulation(map, types, { ai: false, move, fog: false, rangeMask }),
     tank = s.add(6, 0, 10, 12),
     idle = s.add(6, 0, 12, 12);
   s.issue([tank.id], 'move', { x: 20, y: 12 });
@@ -127,7 +131,41 @@ test('native search routes a unit around water and past units standing still', (
   assert.ok(!seen.includes('12,12'), 'never through the idle tank');
   assert.ok(seen.includes('15,2'), 'around the nearer end of the wall');
 });
+test('units turn along MOVE curves without stopping, facing changing on the way', () => {
+  const s = game(),
+    tank = s.add(6, 0, 10, 12);
+  tank.dir = tank.wantDir = 4;
+  // East then north-east: the line to (14, 10) mixes directions 2 and 1.
+  s.issue([tank.id], 'move', { x: 14, y: 10 });
+  const facings = new Set();
+  let moving = false,
+    rested = false;
+  for (let i = 0; i < 400 && (tank.mv || i < 3); i++) {
+    s.tick();
+    if (tank.mv >= 2) moving = true;
+    else if (moving && tank.mv) rested = true;
+    facings.add(tank.dir);
+  }
+  assert.deepEqual([tank.x, tank.y], [14, 10]);
+  assert.ok(!rested, 'never back at rest to turn in place');
+  assert.ok(facings.has(3), 'the curve passes through the in-between facing');
+});
+test('gatherers pick the depot by stock and distance (0x4ca1a0 mode 0)', () => {
+  const s = game(),
+    g = s.add(1, 0, 12, 20),
+    near = s.add(15, 0, 12, 15),
+    far = s.add(15, 0, 21, 20);
+  s.entities.find(e => e.type === 12 && e.owner === 0).stock = 400000;
+  s.refreshObstacles();
+  s.refreshUnitCells();
+  near.stock = 0;
+  assert.equal(s.pathSearch(g, 0), near.id, 'the empty nearer refinery');
+  near.stock = 400000;
+  assert.equal(s.pathSearch(g, 0), far.id, 'a full one loses to an empty one a few cells further');
+});
 test('movement takes MOVE_TICKS[speed] ticks per cell in any direction', () => {
+  // MOVE rows differ in length (24 px north/south, 48 px otherwise) but not in time; a move
+  // from rest adds a planning tick, a reserving tick and the tick it stops on (0x4c7930).
   for (const [dx, dy] of [
     [6, 0],
     [0, 6],
@@ -137,11 +175,12 @@ test('movement takes MOVE_TICKS[speed] ticks per cell in any direction', () => {
       tank = s.add(6, 0, 10, 10);
     tank.dir = tank.wantDir = dx && dy ? 6 : dx ? 4 : 8; // already facing the way it goes
     s.issue([tank.id], 'move', { x: 10 + dx, y: 10 + dy });
-    const per = MOVE_TICKS[type(6).speed];
-    ticks(s, 6 * per - 1);
-    assert.notDeepEqual([tank.x, tank.y], [10 + dx, 10 + dy]);
-    ticks(s, 1);
-    assert.deepEqual([tank.x, tank.y], [10 + dx, 10 + dy]);
+    let n = 0;
+    while ((tank.x !== 10 + dx || tank.y !== 10 + dy || tank.mv) && n < 1000) {
+      s.tick();
+      n++;
+    }
+    assert.equal(n, 6 * MOVE_TICKS[type(6).speed] + 3);
   }
 });
 const site = (s, builder) => {
@@ -303,7 +342,7 @@ test('extractor output depends on mine richness and power', () => {
     { type: 22, owner: 0, x: 20, y: 9 },
     { type: 255, owner: 8, x: 10, y: 20, raw: [224, 46, 0, 0, 30, 0, 0, 0, 0, 0, 0, 0, 255] },
   );
-  const s = new Simulation(map, types, { ai: false, rangeMask }),
+  const s = new Simulation(map, types, { ai: false, move, rangeMask }),
     ex = s.entities.find(e => e.type === 16);
   assert.equal(ex.oreType, 1);
   assert.equal(s.mine(ex, type(16)).ore, Math.floor((type(16).oreRate * 40 * 256) / 25600));
@@ -345,7 +384,7 @@ function duel(attacker, target) {
     { type: attacker, owner: 0, x: 10, y: 10 },
     { type: target, owner: 1, x: 12, y: 10 },
   ];
-  const s = new Simulation(map, types, { ai: false, fog: true, rangeMask });
+  const s = new Simulation(map, types, { ai: false, move, fog: true, rangeMask });
   for (const e of s.entities) e.alt = 0; // already airborne
   s.issue([s.entities[1].id], 'move', { x: 12, y: 10 }, 1);
   return s;
@@ -500,7 +539,7 @@ test('stopping a builder suspends construction; repair order resumes it without 
 test('map-specified zero starting credits remain zero', () => {
   const map = fixture();
   map.players[0].credits = 0;
-  const s = new Simulation(map, types, { ai: false });
+  const s = new Simulation(map, types, { ai: false, move });
   assert.equal(s.players[0].credits, 0);
   assert.equal(s.produce(s.entities[1].id, 0), 'Insufficient credits');
 });
@@ -519,7 +558,7 @@ test('travelling shots land after their flight time; heavy tank shells splash a 
   });
   assert.equal(target.hp, target.maxHp);
   assert.equal(s.projectiles.length, 1);
-  const restored = new Simulation(s.map, types, { ai: false, rangeMask });
+  const restored = new Simulation(s.map, types, { ai: false, move, rangeMask });
   restored.load(s.save());
   assert.equal(restored.projectiles.length, 1);
   flush(s);
@@ -547,7 +586,7 @@ test('research gates production and pays its cost over its time at a laboratory'
     { type: 19, owner: 0, x: 20, y: 10 },
     { type: 23, owner: 0, x: 26, y: 10 },
   ];
-  const s = new Simulation(map, types, { ai: false, rangeMask, research: researchRecords }),
+  const s = new Simulation(map, types, { ai: false, move, rangeMask, research: researchRecords }),
     [factory, lab] = s.entities,
     p = s.players[0],
     dominator = researchRecords.find(r => r.id === 18);
@@ -599,6 +638,7 @@ test('the market draws researched vehicles, prices follow demand, sold vehicles 
   map.objects = [{ type: 20, owner: 0, x: 10, y: 10 }];
   const s = new Simulation(map, types, {
       ai: false,
+      move,
       rangeMask,
       research: researchRecords,
       market: marketData,
@@ -649,6 +689,7 @@ test('spy missions cost credits, take their time and apply native effects', () =
   ];
   const s = new Simulation(map, types, {
       ai: false,
+      move,
       rangeMask,
       research: researchRecords,
       intelligence: intelData,
@@ -687,6 +728,7 @@ test('Monitor Player reveals the target units for the native monitor duration', 
   ];
   const s = new Simulation(map, types, {
       ai: false,
+      move,
       rangeMask,
       research: researchRecords,
       intelligence: intelData,
@@ -714,6 +756,7 @@ test('resolving a mission tallies outgoing/incoming success and failure for 0x50
   ];
   const s = new Simulation(map, types, {
       ai: false,
+      move,
       rangeMask,
       research: researchRecords,
       intelligence: intelData,
@@ -788,6 +831,7 @@ test('resolving a mission queues the Espionage Completed drop-down (0x431d00/0x4
   ];
   const s = new Simulation(map, types, {
       ai: false,
+      move,
       rangeMask,
       research: researchRecords,
       intelligence: intelData,
@@ -817,7 +861,7 @@ test('Information Centers produce six queued viruses for 250 credits each', () =
   const map = fixture();
   map.players[0].faction = 1;
   map.objects = [{ type: 46, owner: 0, x: 8, y: 8 }];
-  const s = new Simulation(map, types, { ai: false, rangeMask, intelligence: intelData }),
+  const s = new Simulation(map, types, { ai: false, move, rangeMask, intelligence: intelData }),
     center = s.entities[0],
     credits = s.players[0].credits;
   assert.equal(s.createVirus(center.id), true);
@@ -878,7 +922,7 @@ test('demolishing returns the cost as HP falls; the Recycle Facility recycles un
     { type: 45, owner: 0, x: 20, y: 10 },
     { type: 26, owner: 0, x: 20, y: 13 },
   ];
-  const s = new Simulation(map, types, { ai: false, rangeMask }),
+  const s = new Simulation(map, types, { ai: false, move, rangeMask }),
     [factory, facility, raider] = s.entities,
     p = s.players[0],
     start = p.credits;
@@ -1092,6 +1136,7 @@ test('the Control Center clones real units and projects harmless holograms', () 
   ];
   const s = new Simulation(map, types, {
       ai: false,
+      move,
       rangeMask,
       research: researchRecords,
       fog: false,
@@ -1159,6 +1204,7 @@ test('an ICBM charges, flies its native time and devastates a radius-2 disc; spi
   ];
   const s = new Simulation(map, types, {
       ai: false,
+      move,
       rangeMask,
       research: researchRecords,
       intelligence: intelData,
@@ -1262,7 +1308,7 @@ test('the Market shows time until its next stock update (STRING 112, stat slot 0
     { type: 20, owner: 0, x: 10, y: 10 },
     { type: 20, owner: 1, x: 20, y: 20 },
   ];
-  const s = new Simulation(map, types, { ai: false, rangeMask, market: marketData, seed: 7 }),
+  const s = new Simulation(map, types, { ai: false, move, rangeMask, market: marketData, seed: 7 }),
     [mine, theirs] = s.entities,
     slot = e => statSlots(s, e, true).find(x => x.tip === 'Time for Stock Updating');
   s.slowTick();
@@ -1399,7 +1445,7 @@ test('a damaged tree burns, spreads fire downwind and becomes a dead tree', () =
     { type: 225, owner: 8, x: 16, y: 15 },
     { type: 226, owner: 8, x: 14, y: 15 },
   );
-  const s = new Simulation(map, types, { ai: false, rangeMask }),
+  const s = new Simulation(map, types, { ai: false, move, rangeMask }),
     [a, east, west] = s.entities.filter(e => e.type >= 224 && e.type <= 226);
   s.wind = { dir: 4, speed: 30, dirTarget: 4, speedTarget: 30, dirWait: 1e9, speedWait: 1e9 };
   a.hp = type(224).fire.burnAt - 1;
@@ -1455,7 +1501,7 @@ test('gatherers load beside scraps, builders build from a footprint work cell', 
 test('units flee a burning tree and walk back; aircraft rise 2 px per tick after creation', () => {
   const map = fixture();
   map.objects.push({ type: 224, owner: 8, x: 15, y: 15 });
-  const s = new Simulation(map, types, { ai: false, rangeMask }),
+  const s = new Simulation(map, types, { ai: false, move, rangeMask }),
     tree = s.entities.find(e => e.type === 224),
     tank = s.add(6, 0, 15, 16);
   s.wind = { dir: 0, speed: 0, dirTarget: 0, speedTarget: 0, dirWait: 1e9, speedWait: 1e9 };
@@ -1513,7 +1559,7 @@ test('units acquire within attack range; allies in reach answer the call for hel
     { type: 6, owner: 0, x: 10, y: 13 },
     { type: 6, owner: 1, x: 10 + r + 2, y: 10 },
   ];
-  const s = new Simulation(map, types, { ai: false, fog: false, rangeMask }),
+  const s = new Simulation(map, types, { ai: false, move, fog: false, rangeMask }),
     [a, b, enemy] = s.entities;
   enemy.options = { help: 0 };
   slowTicks(s, 4);
@@ -1530,7 +1576,7 @@ test('a unit keeps moving while it fires on a target in range, instead of haltin
     { type: 6, owner: 0, x: 10, y: 10 },
     { type: 6, owner: 1, x: 12, y: 10 },
   ];
-  const s = new Simulation(map, types, { ai: false, fog: false, rangeMask }),
+  const s = new Simulation(map, types, { ai: false, move, fog: false, rangeMask }),
     [tank, enemy] = s.entities;
   s.issue([tank.id], 'attackMove', { x: 10, y: 14 });
   let hits = 0,
@@ -1560,7 +1606,7 @@ test('an idle unit hit from beyond its reach flees and then walks back (0x415270
     { type: 6, owner: 0, x: 10, y: 10 },
     { type: 6, owner: 1, x: 10 + r + 7, y: 10 },
   ];
-  const s = new Simulation(map, types, { ai: false, fog: false, rangeMask }),
+  const s = new Simulation(map, types, { ai: false, move, fog: false, rangeMask }),
     [a, enemy] = s.entities;
   s.applyDamage(a, 1, 1, enemy.id);
   assert.equal(a.order?.kind, 'flee');
@@ -1573,7 +1619,7 @@ test('damaged nuclear plants and ore-type-0 mines leak radiation; invulnerable H
     { type: 6, owner: 1, x: 11, y: 12 },
     { type: 7, owner: 1, x: 9, y: 12 },
   ];
-  const s = new Simulation(map, types, { ai: false, fog: false, rangeMask }),
+  const s = new Simulation(map, types, { ai: false, move, fog: false, rangeMask }),
     [plant, tank, heavy] = s.entities,
     leak = type(23).leak;
   slowTicks(s, 1);

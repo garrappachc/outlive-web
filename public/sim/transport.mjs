@@ -65,7 +65,7 @@ export const transport = {
     const dock = this.transportDock(c, 2),
       radius = c.type === 32 && this.researched(c.owner, 110) ? 1 : 0;
     if (this.inRange(this.cellOf(u), dock, radius)) {
-      if (!u.next) u.path = [];
+      if (!this.stepping(u)) u.path = [];
     } else if (!u.path.length || u.goal?.x !== dock.x || u.goal?.y !== dock.y) this.pathTo(u, dock);
   },
   // Native 0x419a60 / 0x41a270 rendezvous, followed by 0x4e6bf0 / 0x4e7460.
@@ -109,7 +109,7 @@ export const transport = {
       this.loadUnits(c.id, [u.id], c.owner);
     const radius = c.type === 32 && this.researched(c.owner, 110) ? 1 : 0;
     if (this.inRange(this.cellOf(c), { x: this.cellOf(u).x, y: this.cellOf(u).y - 2 }, radius) &&
-      !c.next && !u.next && !(c.alt > 0)) {
+      !this.stepping(c) && !this.stepping(u) && !(c.alt > 0)) {
       c.path = [];
       u.path = [];
       if (c.type === 8) order.phase = 'lower';
