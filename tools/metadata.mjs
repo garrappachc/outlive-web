@@ -124,6 +124,12 @@ export function parseUnitMetadata(buffer) {
         x: buffer.readInt16LE(p + 4 + 0x22b),
         y: buffer.readInt16LE(p + 4 + 0x22d),
       },
+      // Chimneys (payload 0x35c/0x35e and 0x35d/0x35f, bytes from the draw origin; 0 none):
+      // smoke while producing or refining (0x401000 states 9 / 0x18).
+      chimneys: [
+        [buffer[p + 4 + 0x35c], buffer[p + 4 + 0x35e]],
+        [buffer[p + 4 + 0x35d], buffer[p + 4 + 0x35f]],
+      ].filter(([x, y]) => x || y),
       // Radiation leak (0x4e07a0): cloud type (payload 0x36b, 0 none), its attack (0x364), pulses
       // (0x366) and radius (0x368), spawned at or below HP 0x369.
       leak: {

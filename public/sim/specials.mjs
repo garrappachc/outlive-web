@@ -82,6 +82,17 @@ export const specials = {
       }
     }
   },
+  // 0x401000 states 9 / 0x18: a working building at three quarters of its HP or more puffs
+  // smoke 0x62–0x64 from each chimney.
+  chimneySmoke(e) {
+    const t = this.type(e);
+    if (Math.floor((e.hp * 4) / e.maxHp) <= 2) return;
+    for (const [x, y] of t.chimneys ?? [])
+      this.spawnEffect(SMOKE[this.random(3)], Math.round(e.x), Math.round(e.y), {
+        px: t.drawX + x - 24,
+        py: t.drawY + y - 12,
+      });
+  },
   // Flames / smoke 0x62–0x64 at the object's payload (0x22b, 0x22d) point.
   flame(o) {
     const t = this.type(o);

@@ -10,6 +10,7 @@ import {
   SCRAPS,
   distance,
   ORE_DIVISOR,
+  DEPOTS,
   UNIQUE_BUILDINGS,
 } from './rules.mjs';
 
@@ -274,6 +275,8 @@ export const economy = {
       1,
       q.progress + this.efficiency(e) / 256 / Math.max(1, qt.productionTicks),
     );
+    // Factories smoke while producing (state 9); depots only while refining (state 0x18).
+    if (!DEPOTS.has(e.type)) this.chimneySmoke(e);
     if (q.progress < 1) return;
     // Units leave at the factory's exit cell (payload 0x358/0x35a, used by 0x4e0900).
     const sx = Math.round(e.x) + (t.spawnX || 0),
@@ -297,6 +300,7 @@ export const economy = {
   refine(e, t, p) {
     const k = ORE_DIVISOR.findIndex((div, i) => e.ores[i] >= div);
     if (k < 0) return;
+    this.chimneySmoke(e);
     const div = ORE_DIVISOR[k],
       total = Math.min(e.ores[k], (e.refineCarry || 0) + ((t.oreRate * this.efficiency(e)) >> 8)),
       credits = Math.floor(total / div);
