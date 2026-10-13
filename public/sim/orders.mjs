@@ -93,6 +93,19 @@ export const orders = {
         if (u.hp >= u.maxHp) {
           u.order = null;
           delete u.repairFacility;
+          // 0x4ee8f0: a repaired unit leaves at the facility's exit cell (payload 0x358/0x35a)
+          // and heads for its rally point (order 0x83).
+          const t = this.type(f),
+            exit = this.freeCellNear(
+              Math.round(f.x) + (t.spawnX || 0),
+              Math.round(f.y) + (t.spawnY || 0),
+              this.type(u).ground === false,
+            );
+          if (exit) {
+            Object.assign(u, { x: exit.x, y: exit.y, path: [], seg: 0, from: null, next: null });
+            this.refreshUnitCells();
+          }
+          if (f.rally) this.issue([u.id], 'move', f.rally, u.owner);
         }
         else {
           if (u.repairFacility !== f.id) {
