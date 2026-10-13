@@ -265,6 +265,8 @@ export const movement = {
   // A new goal takes effect at the next cell: a resting unit plans on its next movement tick
   // (0x4c7930 state 0), a moving one when it crosses into its next cell (state 4).
   route(e) {
+    // Starting from rest (0x4c7770) replaces an Abominable's fire animation with its move one.
+    if (!e.mv) delete e.fireAnimEnd;
     e.stuck = 0;
     e.waypoints = [];
     e.lineFresh = true;
@@ -425,6 +427,8 @@ export const movement = {
   },
   // Movement over (state 0): `done` drops the route, else (a budget wait) it is kept.
   restMove(e, done = false) {
+    // Arriving (0x4060a0) sets the idle animation, ending a fire animation too.
+    if (done) delete e.fireAnimEnd;
     if (e.at && e.mv >= 2) {
       e.x = Math.round(e.x);
       e.y = Math.round(e.y);

@@ -76,7 +76,10 @@ Firing, 0x4da650 (15 Hz path):
    offset). Until then the part's wanted facing is set and it turns at its normal rate (0x4d8290),
    even while the weapon is cooling down, so a standing unit first turns, then fires; defensive
    buildings rotate their cannon or tower this way. The Apocalypse's beam (projectile 0xa8) fires
-   while turning. 0x4da650 itself only switches the parts to their firing animation.
+   while turning. 0x4da650 itself only switches the parts to their firing animation. An
+   Abominable neither fires nor turns while its first part still plays that animation (id at type
+   +0x1d8; 13 entries, so 13 ticks), unless starting to move (0x4c7770) or arriving (0x4060a0)
+   replaced it.
 7. Firing does not stop a travelling unit: while its order moves it (0x40b1a0 returns 2, +0x59 = 3),
    0x4060a0 steps it (0x4c7930) and fires through 0x4da2a0/0x4d9d00 with the "moving" flag. A
    weapon then fires only if the part it aims with (type +0x1e7 + slot; 0xff none) already faces

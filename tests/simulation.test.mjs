@@ -1680,6 +1680,24 @@ test('a standing unit turns its aiming part to the target before the first shot 
   assert.equal(s.aimed(apocalypse, target, beam, false), true, 'the 0xa8 beam fires while turning');
   assert.notEqual(apocalypse.wantDir, 0);
 });
+test('an Abominable neither fires nor turns while its fire animation plays (0x4d9d00)', () => {
+  const s = duel(50, 12),
+    [abom, target] = s.entities,
+    weapon = type(50).weapons[0];
+  assert.equal(s.aimed(abom, target, weapon, false), true);
+  s.shoot(abom, target, weapon);
+  abom.cooldowns[0] = 0;
+  abom.dir = abom.wantDir = 0;
+  ticks(s, 12);
+  assert.equal(abom.fired.tick, s.tickCount - 12, 'no second shot during the 13-entry animation');
+  assert.equal(abom.dir, 0, 'and no turn toward the target');
+  ticks(s, 1);
+  assert.equal(s.aimed(abom, target, weapon, false), false);
+  assert.equal(abom.wantDir, 4, 'once it ends, the Abominable turns to aim again');
+  abom.fireAnimEnd = s.tickCount + 5;
+  s.restMove(abom, true);
+  assert.equal(abom.fireAnimEnd, undefined, 'arriving sets the idle animation');
+});
 test('an idle unit hit from beyond its reach flees and then walks back (0x415270 → 0x54)', () => {
   const map = fixture(),
     r = type(6).attackRange;
