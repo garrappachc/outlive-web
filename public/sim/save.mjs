@@ -131,6 +131,9 @@ export const save = {
       e.autoTarget = this.entities.find(o => o.id === e.autoTargetId) ?? null;
       delete e.autoTargetId;
     }
+    // Occupancy slots and watchers are rebuilt from the entities' own records.
+    this.slotGrid = null;
+    this.idMapSize = -1;
     this.buildTerrain();
     this.refreshObstacles();
     this.refreshFog();

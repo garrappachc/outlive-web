@@ -107,6 +107,7 @@ export const projectiles = {
     // 0x415270: damaging scraps destroys the corresponding ore, too.
     if (target.type === 256)
       target.resource = Math.max(0, target.resource - damage * this.type(target).scrapPerHp);
+    if (target.hp > 0 && target.type === 50) this.provoke(target);
     // 0x415270: a victim able to hit back and not walking calls for help.
     const source = sourceId !== null && this.entity(sourceId);
     if (target.hp > 0 && source && !target.path?.length && this.canAttack(target, source)) {

@@ -193,6 +193,7 @@ export const orders = {
       if ((Math.round(h.x) === ax && Math.round(h.y) === ay) || !this.canAttack(h, attacker))
         continue;
       if (!this.inRange(h, attacker, this.attackRange(h) + this.helpRadius(h))) continue;
+      if (h.type === 50) this.provoke(h);
       h.order = {
         kind: 'attack',
         targetId: attacker.id,

@@ -299,6 +299,8 @@ export const movement = {
         this.preview(e, d);
         e.wantDir = d * 2;
         e.mv = 1;
+        // 0x405700 → 0x4f4910 / 0x4c7770: a move drops the acquisition list and +0x6d.
+        this.syncTargeting(e);
         return;
       }
       case 1: {
@@ -316,6 +318,7 @@ export const movement = {
           return;
         }
         e.at = this.cellOf(e);
+        e.occ = { ...e.at };
         e.px = e.at.x * 48;
         e.py = e.at.y * 24;
         this.reserve(e, d);
@@ -349,6 +352,9 @@ export const movement = {
         const cur = (e.dir >> 1) & 7,
           d = e.goal && e.path.length ? this.followWaypoints(e, false) : -1;
         e.at = { ...e.next };
+        // 0x4cbf60 moves the unit in the acquisition lists, then 0x4fb7b0 picks +0x6d.
+        this.syncTargeting(e);
+        e.autoTarget = this.moveTarget(e);
         // A land mine on the cell entered (flag 0x20000000) stops the unit at its centre.
         if (d >= 0 && M.paths[cur * 8 + d] && !this.mineOn(e.at)) {
           this.reserve(e, d);
@@ -437,6 +443,8 @@ export const movement = {
     e.next = e.from = null;
     e.stopAt = false;
     if (done) e.path = [];
+    // 0x4060a0 registers a unit that comes to rest (0x4f4800).
+    this.syncTargeting(e);
   },
   // MOVE section (loader 0x4c7670): `u32 blobSize; i32 path[4][8][8]; u8 rowSel[4][8][8];
   // {u16 inc, u16 len}[8][16]; blob` — only terrain class 0 has curves.

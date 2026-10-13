@@ -31,8 +31,7 @@ export const combat = {
   // Flamethrower ranks burning targets (+0x37 fire) with the second group. A unit dominated away
   // from the scanner's side (+0x35 link, researchOwner allied) counts the link's strength
   // (effect payload 0x16d, 150 for 0x59/0x5a) instead of HP.
-  // ponytail: ties go to entity order; native lists candidates in the order they came in range
-  // (0x4f5730 → 0x4f2e90). The neutral Abominable's hurt state 0x1c (second group) is not modelled.
+  // `candidates` come in native order (see candidateList / moveTarget).
   acquireTarget(e, candidates) {
     const best = [null, null, null],
       low = [Infinity, Infinity, Infinity];
@@ -49,6 +48,197 @@ export const combat = {
       }
     }
     return best[0] ?? best[1] ?? best[2];
+  },
+  // Acquisition lists (manager 0x4f2d80). An entity with an attack range keeps a candidate list
+  // while it stands still: 0x4f4800 registers it when it is created or a move ends, 0x4f4910 drops
+  // it (and its target) when a move starts. Registering walks the range disc around its cell and
+  // lists each cell's air, then ground occupant (0x4f4a30). Afterwards an entity crossing into a
+  // covered cell is appended if absent (0x4cbf60 → 0x4f5730 → 0x4f2e90) and one leaving a covered
+  // cell is replaced by the list's last (0x4f5f70 → 0x4f30e0); each change re-picks (0x4f8250).
+  // ponytail: events run in this port's entity order (oldest first, then a newest-first sweep for
+  // creation, death and carrying); native processes its entity list newest first throughout.
+  // GUARD_MSK's offset lists (0x4f3400, [r][8]) hold the disc dx-major, then dy: the mask's order.
+  discOffsets(r) {
+    const cache = (this.discCache ??= []);
+    if (!cache[r]) {
+      cache[r] = [];
+      for (let dx = -r; dx <= r; dx++)
+        for (let dy = -r; dy <= r; dy++)
+          if (this.inRange({ x: 0, y: 0 }, { x: dx, y: dy }, r)) cache[r].push([dx, dy]);
+    }
+    return cache[r];
+  },
+  byId(id) {
+    if (this.idMapSize !== this.entities.length) {
+      this.idMap = new Map(this.entities.map(e => [e.id, e]));
+      this.idMapSize = this.entities.length;
+    }
+    return this.idMap.get(id);
+  },
+  // Occupancy slots (cell bits 0xfff ground, 0xfff000 air): ground units and blocking footprint
+  // cells in layer 0, aircraft in layer 1.
+  slotKeys(e) {
+    if (e.hp <= 0 || e.carriedBy) return [];
+    const n = this.map.width * this.map.height;
+    if (this.type(e).kind !== 0) {
+      // Footprints only change with the position.
+      if (e.slotAt === e.x * 4096 + e.y && e.slotKeys?.length) return e.slotKeys;
+      e.slotAt = e.x * 4096 + e.y;
+      return this.cells(e.type, e.x, e.y, true)
+        .filter(c => this.inMap(c.x, c.y))
+        .map(c => c.y * this.map.width + c.x);
+    }
+    const c = e.mv >= 2 && e.occ ? e.occ : { x: Math.round(e.x), y: Math.round(e.y) };
+    return this.inMap(c.x, c.y) ? [(this.airborne(e) ? n : 0) + c.y * this.map.width + c.x] : [];
+  },
+  slots() {
+    if (!this.slotGrid) {
+      this.slotGrid = new Int32Array(2 * this.map.width * this.map.height);
+      this.watchers = new Set();
+      for (const e of this.entities) {
+        for (const k of e.slotKeys ?? []) this.slotGrid[k] = e.id;
+        if (e.watch) this.watchers.add(e);
+      }
+    }
+    return this.slotGrid;
+  },
+  // Native 0x4f8060: the watcher (its cell, or any blocking cell of a building) reaches the cell
+  // within its registered range, off the min-range disc (payload 0x224, 0 for every type).
+  reaches(e, at, x, y, r) {
+    const from = this.type(e).kind === 0 ? [at] : this.cells(e.type, at.x, at.y, true);
+    return from.some(c => (c.x !== x || c.y !== y) && this.inRange(c, { x, y }, r));
+  },
+  covers(w, x, y) {
+    return this.reaches(w, w.watch, x, y, w.watch.r);
+  },
+  // Registered: an entity with an attack range that is not carried, dead or moving (0x4c7930
+  // states 1–6; native pathStatus 3).
+  watching(e) {
+    return e.hp > 0 && !e.carriedBy && this.attackRange(e) > 0 && !(e.mv > 0);
+  },
+  register(e) {
+    const g = this.slots(),
+      w = this.map.width,
+      n = w * this.map.height,
+      x = Math.round(e.x),
+      y = Math.round(e.y);
+    e.watch = { x, y, r: this.attackRange(e) };
+    e.cands = [];
+    this.watchers.add(e);
+    for (const [dx, dy] of this.discOffsets(e.watch.r)) {
+      const cx = x + dx,
+        cy = y + dy;
+      if (cx <= 0 || cy <= 0 || cx >= w - 1 || cy >= this.map.height - 1 || (!dx && !dy)) continue;
+      for (const id of [g[n + cy * w + cx], g[cy * w + cx]])
+        if (id && id !== e.id && !e.cands.includes(id)) e.cands.push(id);
+    }
+    e.autoTarget = this.listTarget(e);
+  },
+  unregister(e) {
+    delete e.watch;
+    e.cands = [];
+    e.autoTarget = null;
+    this.watchers?.delete(e);
+  },
+  // Brings the occupancy slots and the registration of `e` up to date, raising the native events.
+  syncTargeting(e) {
+    const g = this.slots(),
+      n = this.map.width * this.map.height,
+      old = e.slotKeys ?? [],
+      now = this.slotKeys(e),
+      at = k => ({ x: (k % n) % this.map.width, y: Math.floor((k % n) / this.map.width) });
+    if (old.length !== now.length || old.some((k, i) => k !== now[i])) {
+      for (const k of old.filter(k => !now.includes(k))) {
+        if (g[k] === e.id) g[k] = 0;
+        const c = at(k);
+        for (const w of this.watchers)
+          if (w !== e && this.covers(w, c.x, c.y)) {
+            const i = w.cands.indexOf(e.id);
+            if (i >= 0) w.cands[i] = w.cands[w.cands.length - 1], w.cands.pop();
+            if (w.autoTarget === e) w.autoTarget = this.listTarget(w);
+          }
+      }
+      for (const k of now.filter(k => !old.includes(k))) {
+        g[k] = e.id;
+        const c = at(k);
+        for (const w of this.watchers)
+          if (w !== e && this.covers(w, c.x, c.y)) {
+            if (!w.cands.includes(e.id)) w.cands.push(e.id);
+            w.autoTarget = this.listTarget(w);
+          }
+      }
+      e.slotKeys = now;
+    }
+    const want = this.watching(e);
+    if (want && (!e.watch || e.watch.x !== Math.round(e.x) || e.watch.y !== Math.round(e.y)))
+      this.register(e);
+    else if (!want && e.watch) this.unregister(e);
+  },
+  // Newest first, as native walks its entity list.
+  targetingSweep() {
+    for (let i = this.entities.length - 1; i >= 0; i--) this.syncTargeting(this.entities[i]);
+  },
+  // What 0x4f8250 and 0x4fb7b0 refuse to look for at all.
+  scansNothing(e) {
+    return (
+      this.players[e.owner]?.defeated ||
+      e.progress < 1 ||
+      (e.type === 50 && !e.aggro) ||
+      (e.type === 10 && !!e.active) ||
+      this.disguised(e, -1) ||
+      !this.weapons(e).length
+    );
+  },
+  eligible(e, n) {
+    return !!n && this.canAttack(e, n) && !this.hidden(n, e.owner);
+  },
+  // Native 0x4f8250 over the registered list.
+  listTarget(e) {
+    if (!e.watch || this.scansNothing(e)) return null;
+    return this.acquireTarget(e, e.cands.map(id => this.byId(id)).filter(n => this.eligible(e, n)));
+  },
+  // Native 0x4fb7b0: the same choice over the range disc around the cell just entered, each
+  // cell's air then ground occupant, made at every cell boundary of a move (0x4c7930 state 4,
+  // stored at +0x6d). Exploring (state 0x28), an Abominable and a camouflaged Raider pick
+  // nothing; an attack order's own target is kept while in reach of the new cell.
+  moveTarget(e) {
+    const order = e.order,
+      target = order?.kind === 'attack' ? this.byId(order.targetId) : null;
+    if (order?.kind === 'explore' || e.type === 50 || this.scansNothing(e)) return null;
+    const at = { x: Math.round(target?.x), y: Math.round(target?.y) };
+    if (target && this.eligible(e, target) && this.reaches(target, at, e.at.x, e.at.y, this.attackRange(e)))
+      return target;
+    const g = this.slots(),
+      w = this.map.width,
+      n = w * this.map.height,
+      list = [];
+    for (const [dx, dy] of this.discOffsets(this.attackRange(e))) {
+      const cx = e.at.x + dx,
+        cy = e.at.y + dy;
+      if (cx <= 0 || cy <= 0 || cx >= w - 1 || cy >= this.map.height - 1 || (!dx && !dy)) continue;
+      for (const id of [g[n + cy * w + cx], g[cy * w + cx]]) {
+        const c = id && this.byId(id);
+        if (this.eligible(e, c)) list.push(c);
+      }
+    }
+    return this.acquireTarget(e, list);
+  },
+  // Native 0x4ecdf0: an Abominable (any owner) acquires nothing until provoked (+0xa1): hit
+  // (0x415270), firing (0x4da650), a Freeze Device (0x4f2940) or a call for help (0x406aa0).
+  // A change re-picks (0x4f8250).
+  provoke(e, on = 1) {
+    if ((e.aggro ?? 0) === on) return;
+    e.aggro = on;
+    if (e.watch) e.autoTarget = this.listTarget(e);
+  },
+  // Native 0x4ecbc0 (5 Hz): a provoked Abominable standing without a listed target, not
+  // paralysed, calms down unless its attack order's target is in reach.
+  calmAbominable(e) {
+    if (!e.aggro || !e.watch || e.autoTarget || this.locked(e)) return;
+    const t = e.order?.kind === 'attack' && this.byId(e.order.targetId),
+      at = t && { x: Math.round(t.x), y: Math.round(t.y) };
+    if (t && t.hp > 0 && this.reaches(t, at, Math.round(e.x), Math.round(e.y), this.attackRange(e))) return;
+    e.aggro = 0;
   },
   // Native 0x4f81f0: cell offsets tested against the GUARD_MSK disc for r<16.
   inRange(a, b, r) {
@@ -91,6 +281,7 @@ export const combat = {
   shoot(e, target, weapon) {
     if (e.cooldowns[weapon.slot] > 0) return;
     if (e.type === 26 && e.active) this.deactivate(e);
+    if (e.type === 50) this.provoke(e);
     e.cooldowns[weapon.slot] = this.abilityDelay(e, this.fireDelay(e, weapon));
     e.fired = { tick: this.tickCount, slot: weapon.slot };
     if (e.type === 50) this.startFireAnim(e);

@@ -167,6 +167,8 @@ export class Simulation {
       if (g1?.width && g1.flags & 1 && g1.flags & 0x20) e.dir1 = e.dir;
     }
     this.entities.push(e);
+    // createEntity (0x4d1870) registers it and enters it in the lists around it.
+    this.syncTargeting(e);
     if (owner < 8) this.aiEvent(owner, 0x13, e.id);
     return e;
   }
@@ -406,6 +408,13 @@ export class Simulation {
           ['hold', 'patrol', 'attackMove', 'escort', 'harass', 'explore'].includes(order.kind))
       )
         enemy = e.autoTarget;
+      // On the move (0x4060a0 states 3/4) a unit fires at +0x6d, whatever its order, and calls
+      // for help (0x406aa0) every tick it has one.
+      if (!e.watch && e.mv > 0) {
+        if (!this.eligible(e, e.autoTarget)) e.autoTarget = null;
+        enemy = e.autoTarget;
+        if (enemy) this.callForHelp(e, enemy);
+      }
       if (e.dir1 !== undefined && !enemy) e.wantDir1 = e.wantDir ?? e.dir;
       if (enemy) {
         if (this.inRange(e, enemy, this.attackRange(e))) {
@@ -440,6 +449,7 @@ export class Simulation {
         if (e.order) this.pathTo(e, e.order);
       }
     }
+    this.targetingSweep();
   }
   // 5 Hz update (native 0x401000).
   slowTick() {
@@ -461,6 +471,7 @@ export class Simulation {
     for (const e of this.entities) {
       if (e.hp > 0 && e.burn) this.burnTick(e);
       if (e.hp > 0 && e.incubation) this.incubationTick(e);
+      if (e.hp > 0 && e.type === 50) this.calmAbominable(e);
       if (e.hp > 0 && e.owner === 8 && this.type(e).fire && e.type >= 224 && e.type <= 254)
         this.treeTick(e);
     }
@@ -478,20 +489,10 @@ export class Simulation {
         this.construct(e, t, p);
         continue;
       }
-      // Native auto-targeting (0x4f8250) runs for one quarter of the units per slow tick over the
-      // enemies within attack range (+ range research) but off the unit's own cell (payload 0x224,
-      // 0 for every type, 0x4f8060); a find calls the unit's allies for help (0x406aa0).
-      if ((e.id & 3) === scan && this.weapons(e).length) {
-        e.autoTarget = this.acquireTarget(
-          e,
-          this.entities.filter(
-            n =>
-              this.canAttack(e, n) &&
-              (Math.round(n.x) !== Math.round(e.x) || Math.round(n.y) !== Math.round(e.y)) &&
-              this.inRange(e, n, this.attackRange(e)) &&
-              this.canSee(e.owner, n),
-          ),
-        );
+      // A quarter of the units re-pick from their acquisition list per slow tick (0x4f8250); a
+      // find calls the unit's allies for help (0x406aa0). Moving units keep +0x6d.
+      if ((e.id & 3) === scan && this.weapons(e).length && e.watch) {
+        e.autoTarget = this.listTarget(e);
         if (e.autoTarget) this.callForHelp(e, e.autoTarget);
       }
       if (BUILDINGS.has(e.type) && this.locked(e)) continue;

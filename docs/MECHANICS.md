@@ -60,7 +60,7 @@ Entities are 0xd7-byte records in the array at `DAT_00597a24`.
 
 - `0x4f81f0(x1,y1,x2,y2,r)`: square bound then `mask[r][dx+16][dy+16]` from GUARD_MSK's first 16 KiB, for r < 16; r ≥ 16 is the square. Discs are in cell space (so 2:1 ellipses on screen).
 - Attack range payload 0x223 (`attackRange`), sight payload 0x225 (`sightRange`).
-- Target scans run for each unit on every 4th slow tick (`(id & 3) == counter`, 0x401000).
+- Target scans re-pick from each unit's list on every 4th slow tick (`(id & 3) == counter`, 0x401000).
 
 ## Combat
 
@@ -730,15 +730,31 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
   stage, part frames) is copied; out of sight the map draws that frozen copy and the minimap its
   dot, and a destroyed one is dropped only once its area is seen again. The browser save keeps
   these copies next to the simulation state.
-- Target acquisition (0x4f8250 over the 0x4f5730 lists, range test 0x4f8060): enemies within
-  attack range (+ range research) and outside payload 0x224's mask (0 for all types, so not on
-  the unit's own cell). Of these it takes one with an enabled weapon (0x40d000) whose mask covers
-  the scanner's layer, else any other (buildings without weapons, units that cannot hit that
-  layer), else an invulnerable Heavy Tank; within each group the lowest HP, the first listed on a
-  tie (candidates are listed as they come in range, 0x4f5730 → 0x4f2e90). A Flamethrower puts
-  burning targets (+0x37) and every scanner puts a hurt neutral Abominable (state 0x1c) in the
-  second group; a unit dominated away from the scanner's side (+0x35 link) counts the link's
-  strength (150) instead of HP. Call for help (0x406aa0), after an acquisition and on damage when the
+- Acquisition lists (manager 0x4f2d80): an entity with an attack range keeps a candidate list
+  while it stands still. 0x4f4800 registers it when it is created (0x4d1870) or a move ends
+  (0x4060a0), walking the range disc around its cell — GUARD_MSK's offset lists (0x4f3400:
+  `u16 count[16][9]`, `u32 offset[16][9]`, then (dx, dy) byte pairs; entry 8 is the full disc,
+  dx-major then dy, the same cells as the mask) — and listing each cell's air, then ground
+  occupant (0x4f4a30), off its own cell (payload 0x224 = 0). 0x4f4910 drops the list and target
+  when a move starts. When an entity's occupant id crosses into a cell (0x4cbf60), each
+  registered watcher whose range covers the cell left (0x4f8060: from its cell, a building from
+  any blocking footprint cell) removes it, the list's last entry filling the hole (0x4f5f70 →
+  0x4f30e0), and each watcher covering the cell entered appends it if absent (0x4f5730 →
+  0x4f2e90); both re-pick. Native walks its entity list newest first (0x4d1650 pushes at the head).
+- Target acquisition (0x4f8250, over that list): it takes one with an enabled weapon (0x40d000)
+  whose mask covers the scanner's layer, else any other (buildings without weapons, units that
+  cannot hit that layer), else an invulnerable Heavy Tank; within each group the lowest HP, the
+  first listed on a tie. A Flamethrower puts burning targets (+0x37) and every scanner puts a hurt
+  neutral Abominable (state 0x1c) in the second group; a unit dominated away from the scanner's
+  side (+0x35 link) counts the link's strength (150) instead of HP. A defeated owner, a tower
+  under construction, a stealthed Fighter, a camouflaged Raider and an Abominable that is not
+  provoked (+0xa1, set by 0x4ecdf0 when hit, firing, frozen or called for help, cleared at 5 Hz by
+  0x4ecbc0 when it stands with nothing listed and no attack target in reach) acquire nothing.
+- On the move a unit instead re-picks at every cell boundary (0x4c7930 state 4 → 0x4fb7b0, entity
+  +0x6d) with the same rule over the range disc around the cell entered, air then ground occupant
+  per cell; an attack order keeps its own target while it is in reach of that cell; exploring
+  units, Abominables and camouflaged Raiders pick nothing. It fires at +0x6d whatever its order
+  and calls for help every tick it has one (0x4060a0). Call for help (0x406aa0), after an acquisition and on damage when the
   victim can hit back and is not walking (0x415270): the victim's units within its sight square
   that are idle or on attack-move (flag 0x4000) and not already attacking take order 6 against
   the attacker when it is within their attack range (+ research) + help radius; they keep their

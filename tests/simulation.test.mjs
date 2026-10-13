@@ -1661,6 +1661,48 @@ test('acquisition prefers what can hit back, then the rest, lowest HP first (0x4
   assert.equal(s.acquireTarget(tank, [weak, hq]), hq, 'an invulnerable Heavy Tank last');
   assert.equal(s.acquireTarget(tank, [weak]), weak);
 });
+test('acquisition lists: disc order on registering, then arrival order with swap removal', () => {
+  const s = game(),
+    east = s.add(6, 1, 12, 10),
+    west = s.add(6, 1, 8, 10),
+    tank = s.add(6, 0, 10, 10);
+  assert.deepEqual(tank.cands, [west.id, east.id], 'the disc is walked dx-major (0x4f4a30)');
+  assert.equal(tank.autoTarget, west, 'equal HP: the first listed');
+  const s2 = game(),
+    t2 = s2.add(6, 0, 10, 10),
+    [a, b, c] = [[12, 10], [8, 10], [10, 12]].map(([x, y]) => s2.add(6, 1, x, y));
+  assert.deepEqual(t2.cands, [a.id, b.id, c.id], 'arrivals are appended (0x4f2e90)');
+  assert.equal(t2.autoTarget, a);
+  a.hp = 0;
+  s2.targetingSweep();
+  assert.deepEqual(t2.cands, [c.id, b.id], 'the last fills the hole (0x4f30e0)');
+  assert.equal(t2.autoTarget, c);
+});
+test('a moving unit picks at each cell boundary from the disc around the cell entered (0x4fb7b0)', () => {
+  const s = game(),
+    tank = s.add(6, 0, 5, 20),
+    south = s.add(6, 1, 8, 22),
+    north = s.add(6, 1, 8, 18);
+  s.issue([tank.id], 'move', { x: 15, y: 20 });
+  for (let i = 0; i < 200 && !(tank.mv > 0 && tank.at?.x === 6); i++) s.tick();
+  assert.equal(tank.watch, undefined, 'unregistered while moving (0x4f4910)');
+  assert.equal(tank.autoTarget, north, 'same column: lower dy first');
+  assert.ok(south);
+});
+test('Abominables acquire only once provoked, and calm down with nothing listed (0x4ecdf0, 0x4ecbc0)', () => {
+  const s = game(),
+    enemy = s.add(6, 1, 12, 10),
+    abom = s.add(50, 0, 10, 10);
+  assert.ok(abom.cands.includes(enemy.id));
+  assert.equal(abom.autoTarget, null, 'not provoked: no target');
+  s.applyDamage(abom, 30, 1, enemy.id);
+  assert.equal(abom.aggro, 1);
+  assert.equal(abom.autoTarget, enemy);
+  enemy.hp = 0;
+  s.targetingSweep();
+  slowTicks(s, 1);
+  assert.equal(abom.aggro, 0, 'nothing left in its list');
+});
 test('a unit keeps moving while it fires on a target in range, instead of halting (0x405700/0x4c7930)', () => {
   const map = fixture();
   map.objects = [

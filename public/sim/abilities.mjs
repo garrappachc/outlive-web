@@ -291,6 +291,7 @@ export const abilities = {
         // Freeze Device (0x4f2940): paralyses the unit for research 107's value, no damage.
         enemy.lockedUntil = this.tickCount + this.researchInfo.get(107).value * 3;
         if (enemy.type === 26 && enemy.active) this.deactivate(enemy);
+        if (enemy.type === 50) this.provoke(enemy);
         this.spawnEffect(0xce, m.x, m.y);
         this.sound(70, m);
         return false;
