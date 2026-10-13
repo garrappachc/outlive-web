@@ -14,6 +14,7 @@ export const save = {
         autoTargetId: autoTarget?.id,
       })),
       projectiles: this.projectiles,
+      beams: this.beams,
       mines: this.mines ?? [],
       icbms: this.icbms ?? [],
       clouds: this.clouds ?? [],
@@ -95,6 +96,9 @@ export const save = {
     this.players = s.players;
     this.entities = s.entities;
     this.projectiles = shots;
+    this.beams = Array.isArray(s.beams)
+      ? s.beams.filter(b => ['tx', 'ty', 'attack', 'left'].every(k => Number.isFinite(b?.[k])))
+      : [];
     if (s.wind && Number.isFinite(s.wind.dir) && Number.isFinite(s.wind.speed)) this.wind = s.wind;
     this.icbms = Array.isArray(s.icbms) ? s.icbms.filter(m => Number.isFinite(m.ticks)) : [];
     this.clouds = Array.isArray(s.clouds)

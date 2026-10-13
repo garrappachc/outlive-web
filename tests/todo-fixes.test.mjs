@@ -871,3 +871,16 @@ test('idle towers and units look around every 512 ticks in their slot (0x405700)
   assert.ok(seen.builder.size > 2, 'Builder body turns');
   assert.equal(types.find(t => t.id === 6).idlePart, 1);
 });
+
+test('the Incinerator beam lasts payload 0x265 slow ticks, hitting for a share each (0x4d53d0, 0x4da650)', () => {
+  const s = game(),
+    inc = s.add(30, 0, 10, 10),
+    tank = s.add(6, 1, 12, 10),
+    n = s.type(inc).ability.data[0];
+  s.launch(inc, tank, { projectile: 165 }, 90);
+  const [beam] = s.beams;
+  assert.equal(beam.attack, Math.floor(90 / n));
+  for (let i = 0; i < 3 * n + 3; i++) s.tick();
+  assert.equal(beam.left, 0, 'one hit per slow tick');
+  assert.ok(!s.beams.includes(beam), 'gone once its hits are spent');
+});

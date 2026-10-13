@@ -180,6 +180,39 @@ export function drawEffect(fx) {
   const age = game.sim.tickCount - fx.start;
   drawFlying(fx, fx.loop ? age % Math.max(1, length) : age, anim);
 }
+// RGB565 as a CSS colour, low bits replicated.
+const css565 = c => {
+  const r = (c >> 11) & 31,
+    g = (c >> 5) & 63,
+    b = c & 31;
+  return `rgb(${(r << 3) | (r >> 2)},${(g << 2) | (g >> 4)},${(b << 3) | (b >> 2)})`;
+};
+// Beam 0xa5 (0x5241d0 item kind 3 → 0x531d00, top list): a line from the target's extent point
+// (payload 0x227/0x229) to the shooter's fire point (0x22b/0x22d) in the beam colour over a dark
+// 0x4208 one a pixel lower, and the beam's own sprite animating at the fire point.
+export function drawBeam(b) {
+  const sh = game.sim.entity(b.sourceId),
+    tg = game.sim.entity(b.targetId);
+  if (!sh) return;
+  const st = game.sim.type(sh),
+    sx = sh.x * 48 + st.drawX + st.fireX,
+    sy = sh.y * 24 + st.drawY + st.fireY,
+    tt = tg && game.sim.type(tg),
+    ex = tg ? tg.x * 48 + tt.drawX + tt.extentX : (b.tx + 0.5) * 48,
+    ey = tg ? tg.y * 24 + tt.drawY + tt.extentY : (b.ty + 0.5) * 24;
+  ctx.lineWidth = 1;
+  for (const [color, dy] of [
+    [css565(0x4208), 1],
+    [css565(b.color), 0],
+  ]) {
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(ex + 0.5, ey + 0.5 + dy);
+    ctx.lineTo(sx + 0.5, sy + 0.5 + dy);
+    ctx.stroke();
+  }
+  drawEffect({ type: b.type, x: sx / 48 - 0.5, y: sy / 24 - 0.5, start: b.start, loop: true });
+}
 export function drawProjectile(p) {
   const t = game.sim.types.get(p.type),
     frames = t?.animFrames ?? [],

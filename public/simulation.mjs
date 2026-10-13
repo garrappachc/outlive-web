@@ -86,6 +86,7 @@ export class Simulation {
     this.events = [];
     this.effects = [];
     this.projectiles = [];
+    this.beams = [];
     this.sounds = [];
     this.result = null;
     this.paused = false;
@@ -361,6 +362,7 @@ export class Simulation {
     this.tickCount++;
     this.effects = this.effects.filter(f => f.end > this.tickCount);
     this.moveProjectiles();
+    this.beamTick();
     this.driftSmoke();
     this.novaTick();
     this.pathTick();
@@ -466,6 +468,7 @@ export class Simulation {
     if (this.slowCount % 2 === 0) this.refreshFog();
     if (this.researchInfo) for (const p of this.players) this.rememberMines(p.id);
     this.cloudTick();
+    this.beamHits();
     for (const e of this.entities)
       if (e.hp > 0 && (BUILDINGS.has(e.type) || e.type === 255)) this.leakTick(e);
     this.icbmTick();

@@ -3,7 +3,7 @@ import { BUILDINGS, BUILD_LIST, FACTORIES, GATHERERS, MINE, clamp } from '../sim
 import { $, game } from './state.mjs';
 import { canvas, ctx } from './canvas.mjs';
 import { teamColor, loadImage } from './assets.mjs';
-import { drawEffect, drawObject, drawProjectile } from './sprites.mjs';
+import { drawBeam, drawEffect, drawObject, drawProjectile } from './sprites.mjs';
 import { anims } from './animation.mjs';
 import { settings } from './settings.mjs';
 
@@ -598,6 +598,10 @@ export function render() {
     if (seen(fx)) lists[Math.min(9, layer(fx.type))].push(() => drawEffect(fx));
   for (const p of game.sim.projectiles)
     if (seen(p)) lists[Math.min(9, layer(p.type))].push(() => drawProjectile(p));
+  for (const b of game.sim.beams ?? []) {
+    const sh = game.sim.entity(b.sourceId);
+    if (sh && seen(sh)) lists[9].push(() => drawBeam(b));
+  }
   // Cloud bodies loop animation 0; their separate transparency sequence fades in (state 0x89).
   for (const c of game.sim.clouds ?? []) {
     const type = c.leak ? 0xab : c.gas ? 0x5d : 0xa2;

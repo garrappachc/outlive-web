@@ -73,6 +73,9 @@ export function parseUnitMetadata(buffer) {
       // Unit size fields inferred from multiple records; retained unmodified.
       extentX: buffer.readUInt16LE(p + 555),
       extentY: buffer.readUInt16LE(p + 557),
+      // Fire point from the draw origin (payload 0x22b / 0x22d; beam 0xa5, 0x4d53d0).
+      fireX: buffer.readInt16LE(p + 559),
+      fireY: buffer.readInt16LE(p + 561),
       footprint: buffer[p + 574],
       // Gameplay fields located in Outlive.exe; see docs/MECHANICS.md for the code sites.
       footprintMask: [...buffer.subarray(p + 704, p + 752)],

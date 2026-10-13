@@ -3,7 +3,8 @@
 import { BUILDINGS, maintained } from './rules.mjs';
 import { GAS, LEAK, NO_ARMOR } from './specials.mjs';
 
-const HEAVY_TANK_SHELL = 81,
+const BEAM = 165,
+  HEAVY_TANK_SHELL = 81,
   AIRSTRIKE_BOMB = 0x48,
   INCENDIARY = 0x6c,
   FLAMES = 112;
@@ -141,7 +142,7 @@ export const projectiles = {
     return [0x57 + robot, 0x86];
   },
   // Spawns the weapon's projectile; instant weapons (speed 0, e.g. machine guns) hit now.
-  // Instant ones without an impact effect (flames 112, 83, beam 165) are their own animation.
+  // Instant ones without an impact effect (flames 112, 83) are their own animation.
   launch(e, target, weapon, attack) {
     const kind = (weapon.projectile && this.types.get(weapon.projectile)?.projectile) || {
         speed: 0,
@@ -166,11 +167,38 @@ export const projectiles = {
     // Native 0x4d53d0 plays the spawned type's sound (+ random variant) at its position.
     if (weapon.projectile) this.sound(kind.sound, e, kind.soundVariants);
     if (kind.speed) return void this.projectiles.push(shot);
+    // Beam 0xa5 (0x4d53d0, states 0x92): it lasts the shooter's payload 0x265 slow ticks, each
+    // hitting for attack / that (0x4da650), drawn in the colour at payload 0x267.
+    if (weapon.projectile === BEAM) {
+      const d = this.type(e).ability?.data ?? [],
+        n = d[0] | (d[1] << 8) || 1;
+      this.beams.push({ ...shot, attack: Math.floor(attack / n), left: n, color: d[2] | (d[3] << 8) });
+      return;
+    }
     if (weapon.projectile && !kind.impact) {
       const at = weapon.projectile === 165 ? target : e;
       this.spawnEffect(weapon.projectile, at.x, at.y, { dir: shot.dir });
     }
     this.impact(shot);
+  },
+  // 15 Hz (state 0x92): a beam ends once its hits are spent or its shooter is gone; meanwhile
+  // both ends follow the shooter and the target.
+  beamTick() {
+    this.beams = this.beams.filter(b => {
+      const shooter = this.entity(b.sourceId),
+        target = this.entity(b.targetId);
+      if (!b.left || !(shooter?.hp > 0) || shooter.carriedBy) return false;
+      if (target) [b.tx, b.ty] = [Math.round(target.x), Math.round(target.y)];
+      return true;
+    });
+  },
+  // 5 Hz (state 0x92): each slow tick of its life a beam hits once.
+  beamHits() {
+    for (const b of this.beams)
+      if (b.left > 0) {
+        this.impact(b);
+        b.left--;
+      }
   },
   // Native 0x4f1c30: speed is spent in half pixels per tick along the pixel line.
   moveProjectiles() {
