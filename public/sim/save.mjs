@@ -126,6 +126,8 @@ export const save = {
     this.explored.set(s.explored);
     this.result = null;
     for (const e of this.entities) {
+      // ponytail: saves without per-type ore keep it as ore type 0.
+      e.ores ??= [(e.cargo || 0) + (e.stock || 0), 0, 0];
       e.autoTarget = this.entities.find(o => o.id === e.autoTargetId) ?? null;
       delete e.autoTargetId;
     }

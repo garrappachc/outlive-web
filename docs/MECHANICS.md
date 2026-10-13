@@ -467,7 +467,8 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
   recreates a neutral mine at its cell (type 0xff, owner 8), retaining the building's current
   richness and ore type (`0x403c50` → `getPowerSupply`).
 - Gatherer capacity payload 0x269 (`cargo`, 20 000 ore); unloads payload 0x265 (`unloadRate`, 900) per slow tick into a depot (0x4e6a90), up to depot capacity payload 0x371 (500 000).
-- Refining (0x4ee180): oreRate · efficiency / 256 ore per slow tick (HQ 250, Refinery 750); **40 ore = 1 credit** (0x55f7a0). Processors convert directly with divisor `[60, 90, 40][oreType]` (0x55f79c).
+- Gatherers and depots keep ore per ore type (gatherer +0xa0…, depot +0xbd…; mines are type 0 or 1, scraps type 2). Loading (0x4e6670) adds to the source's type; unloading (0x4e6a90) moves the first type carried.
+- Refining (depot state 0x18, 0x4eeb40): the first ore type with at least one credit's worth is refined at **`[60, 90, 40][oreType]` ore per credit** (0x55f79c). A shared counter (+0xc9) grows by oreRate · efficiency / 256 per slow tick (HQ 250, Refinery 750), capped at that type's stock; whole credits leave the stock. The depot shows Σ ⌊stock[type] / divisor⌋ (0x4bb620). Processors use the same divisors. 0x4ee180 is the Recycle Facility (state 0x3f), which converts its stock at 40 (0x55f7a0).
 - Scraps: HP × payload 0x375 (200) ore; a gatherer takes the scraps' payload 0x36d (600) per slow
   tick (0x4ed6f0 with richness 100), HP = max(1, floor(remaining / 0x375)), removed at zero ore.
   Damage also removes damage × 200 ore (0x415270). Ore remainders persist through save/load.

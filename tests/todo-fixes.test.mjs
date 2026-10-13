@@ -655,3 +655,39 @@ test('loaded Marauders right-clicked on a Control Center take their ore there (o
   assert.equal(m.order.kind, 'gather');
   assert.equal(m.order.depotId, cc.id);
 });
+
+test('depots refine each ore type at its own rate, first type first (0x4eeb40)', () => {
+  const s = game(),
+    p = s.players[0],
+    hq = s.add(12, 0, 20, 20),
+    rate = types.find(t => t.id === 12).oreRate;
+  hq.ores = [59, 900, 400];
+  hq.stock = 1359;
+  const before = p.credits;
+  s.refine(hq, s.type(hq), p);
+  // Type 0 holds less than one credit (60 ore), so type 1 refines at 90 ore per credit.
+  assert.equal(p.credits - before, Math.floor(rate / 90));
+  assert.equal(hq.refineCarry, rate % 90);
+  assert.deepEqual(hq.ores, [59, 900 - Math.floor(rate / 90) * 90, 400]);
+  assert.equal(hq.stock, hq.ores.reduce((a, b) => a + b));
+  hq.ores = [0, 0, 400];
+  hq.refineCarry = 0;
+  s.refine(hq, s.type(hq), p);
+  assert.equal(hq.ores[2], 400 - Math.floor(rate / 40) * 40, 'scraps refine at 40 ore per credit');
+});
+
+test('gatherers keep ore types apart from extractor to depot', () => {
+  const s = game(),
+    g = s.add(1, 0, 5, 5),
+    hq = s.add(12, 0, 20, 20);
+  g.ores = [100, 50, 0];
+  g.cargo = 150;
+  g.order = { kind: 'gather', unloading: true, depotId: hq.id };
+  s.serve = () => true;
+  s.dockAt = () => true;
+  s.gather(g, s.type(g), s.players[0]);
+  assert.deepEqual(hq.ores, [100, 0, 0], 'one ore type per slow tick, the first carried');
+  s.gather(g, s.type(g), s.players[0]);
+  assert.deepEqual(hq.ores, [100, 50, 0]);
+  assert.equal(g.cargo, 0);
+});

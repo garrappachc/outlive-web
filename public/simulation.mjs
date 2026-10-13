@@ -151,6 +151,8 @@ export class Simulation {
       progress: 1,
       cargo: 0,
       stock: 0,
+      // Gatherer cargo / depot stock per ore type (+0xa0… / +0xbd…); cargo and stock are the totals.
+      ores: [0, 0, 0],
       maint: 100,
       autoTarget: null,
       ...extra,

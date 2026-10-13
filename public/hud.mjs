@@ -317,7 +317,8 @@ export function statSlots(sim, e, isBuilding) {
     if (CONSUMERS.has(e.type) && ![21, 46].includes(e.type))
       slot(26, 'Energy Received/Necessary', `${received()}/${demand}`);
     if ([12, 15, 36, 39].includes(e.type) && own)
-      slot(24, 'Credits Not Refined', String(Math.floor((e.stock ?? 0) / 40)));
+      // 0x4bb620: Σ ⌊stock[type] / ORE_DIVISOR[type]⌋.
+      slot(24, 'Credits Not Refined', String(ORE_DIVISOR.reduce((sum, div, k) => sum + Math.floor((e.ores?.[k] ?? 0) / div), 0)));
     if (e.type === 45 && own)
       slot(24, 'Credits Not Recycled', String(Math.floor((e.stock ?? 0) / 40)));
     if ([16, 17, 40, 41].includes(e.type)) {

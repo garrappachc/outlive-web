@@ -1370,6 +1370,7 @@ test('gatherers back onto depots and extractors, face scraps, and take the scrap
   assert.ok(g.scrapTick, 'lights on while picking up scraps');
   g.order = null;
   g.cargo = 900;
+  g.ores = [0, 0, 900];
   s.returnOre([g.id]);
   slowTicks(s, 200);
   assert.equal(g.cargo, 0);

@@ -10,7 +10,6 @@ import {
   SCRAPS,
   distance,
   ORE_DIVISOR,
-  REFINE_DIVISOR,
   UNIQUE_BUILDINGS,
 } from './rules.mjs';
 
@@ -288,17 +287,21 @@ export const economy = {
       this.sound(qt.voice?.ready);
     }
   },
-  // Native 0x4ee180: oreRate·efficiency/256 ore per slow tick; 40 ore = 1 credit.
+  // Native 0x4eeb40 (depot state 0x18): the first ore type holding at least one credit's worth
+  // is refined at ORE_DIVISOR[type] ore per credit. A shared counter (+0xc9) grows by
+  // oreRate·efficiency/256 per slow tick, capped at that type's stock; whole credits leave the
+  // stock, the remainder stays in both. (0x4ee180 is the Recycle Facility, not the depots.)
   refine(e, t, p) {
-    const ore = Math.min(
-        e.stock,
-        Math.floor((t.oreRate * this.oreFactor(e) * this.efficiency(e)) / 256),
-      ),
-      total = (e.refineCarry || 0) + ore;
-    e.stock -= ore;
-    p.credits += Math.floor(total / REFINE_DIVISOR);
-    this.creditIn(e.owner, Math.floor(total / REFINE_DIVISOR));
-    e.refineCarry = total % REFINE_DIVISOR;
+    const k = ORE_DIVISOR.findIndex((div, i) => e.ores[i] >= div);
+    if (k < 0) return;
+    const div = ORE_DIVISOR[k],
+      total = Math.min(e.ores[k], (e.refineCarry || 0) + ((t.oreRate * this.efficiency(e)) >> 8)),
+      credits = Math.floor(total / div);
+    e.ores[k] -= credits * div;
+    e.stock -= credits * div;
+    e.refineCarry = total % div;
+    p.credits += credits;
+    this.creditIn(e.owner, credits);
   },
   // Native 0x4edbb0/0x4ed6f0: oreRate·richness·efficiency/25600 ore per slow
   // tick; richness falls by 1 per `depletion` ore, never below 25.
@@ -436,9 +439,15 @@ export const economy = {
       // 0x4195f0: unload from the depot's nearest work cell with footprint value 3.
       if (this.serve(e, depot.type, depot.x, depot.y, [3])) {
         if (!this.dockAt(e, depot)) return;
-        const moved = Math.min(e.cargo, t.unloadRate, this.type(depot).oreCapacity - depot.stock);
+        // 0x4e6a90: the first ore type carried goes into the depot's slot of that type.
+        const k = e.ores.findIndex(n => n > 0),
+          moved = k < 0 ? 0 : Math.min(e.ores[k], t.unloadRate, this.type(depot).oreCapacity - depot.stock);
         e.cargo -= moved;
         depot.stock += moved;
+        if (moved) {
+          e.ores[k] -= moved;
+          depot.ores[k] += moved;
+        }
         if (e.cargo <= 0) {
           e.cargo = 0;
           order.unloading = false;
@@ -461,6 +470,7 @@ export const economy = {
       e.scrapTick = this.tickCount;
       const amount = Math.min(source.resource, t.cargo - e.cargo, this.type(source).oreRate);
       e.cargo += amount;
+      e.ores[source.oreType ?? 2] += amount;
       source.resource -= amount;
       if (source.resource <= 0) {
         source.hp = 0;
@@ -470,7 +480,10 @@ export const economy = {
         source.hp = Math.max(1, Math.floor(source.resource / (this.type(source).scrapPerHp || 200)));
     } else if (source.owner === e.owner && source.progress >= 1 && EXTRACTORS.has(source.type)) {
       if (!this.dockAt(e, source)) return;
-      e.cargo += this.mine(source, this.type(source), t.cargo - e.cargo).ore;
+      // 0x4e6670: ore is loaded into the slot of the extractor's ore type.
+      const { ore, oreType } = this.mine(source, this.type(source), t.cargo - e.cargo);
+      e.cargo += ore;
+      e.ores[oreType] += ore;
     }
     if (e.cargo >= t.cargo) order.unloading = false;
   },
