@@ -164,6 +164,10 @@ export function parseUnitMetadata(buffer) {
       // 1 with ground ellipses, 4 between air shadows and aircraft, 9 on top. (On units and
       // buildings the same bytes hold the command buttons.)
       drawLayer: buffer[p + 4 + 0x168],
+      // Ticks a homing missile waits between steering steps (payload 0x169, 0x4f2090).
+      turnDelay: buffer[p + 4 + 0x169],
+      // How far a shooter's homing missiles move out on launch (payload 0x22f, 0x4d53d0).
+      launchStep: buffer[p + 4 + 0x22f],
       animStart: [...buffer.subarray(p + 88, p + 96)],
       animFrames: [...buffer.subarray(p + 96, p + 356)],
       animGroups: [...buffer.subarray(p + 464, p + 500)],

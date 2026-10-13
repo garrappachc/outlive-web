@@ -884,3 +884,19 @@ test('the Incinerator beam lasts payload 0x265 slow ticks, hitting for a share e
   assert.equal(beam.left, 0, 'one hit per slow tick');
   assert.ok(!s.beams.includes(beam), 'gone once its hits are spent');
 });
+
+test('the Apocalypse fires four homing missiles that steer onto the target (0x4da650 0xa8, 0x4f2090)', () => {
+  const s = game(),
+    a = s.add(35, 0, 10, 10),
+    tank = s.add(6, 1, 16, 13);
+  a.dir = 4;
+  s.launch(a, tank, { projectile: 0xa8 }, 7);
+  const missiles = s.projectiles.filter(p => p.homing);
+  // Launched at 2f − 12, −7, 0, +7, each has already steered one heading on its way out.
+  [28, 1, 8, 15].forEach((h, i) => assert.ok(Math.abs(((missiles[i].heading - h + 48) % 32) - 16) <= 1));
+  const hp = tank.hp;
+  for (let i = 0; i < 60 && s.projectiles.some(p => p.homing); i++) s.moveProjectiles();
+  assert.equal(s.projectiles.filter(p => p.homing).length, 0, 'all arrive');
+  assert.ok(tank.hp < hp, 'and hit');
+  assert.ok(s.effects.some(f => f.type === 102), 'leaving a trail (payload 0x170)');
+});

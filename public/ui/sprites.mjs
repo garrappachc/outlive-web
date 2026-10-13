@@ -44,7 +44,7 @@ function singlePart(e) {
 // Native draw origin (0x4d3ce0): cell·(48,24) + INFOTIPO offset; parts add their record (x,y)
 // and the takeoff height +0x3f (0x4d8810), shadows do not (0x4d8cb0). `only` picks the shadow
 // or the body, which aircraft draw in separate lists.
-export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir = {}, only, transparency = 0, fog = false } = {}) {
+export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir = {}, only, transparency = 0, fog = false, column } = {}) {
   if (!info.parts?.length) return;
   const im = atlas(e.type, color, fog && t.paletteVariants ? '-p-fog' : transparency ? `-p${transparency}` : '-p');
   if (!im?.complete || !im.naturalWidth) return;
@@ -87,7 +87,7 @@ export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir 
       if (!shown(part.slot)) continue;
       off = offsetOf(t, st.parts[part.slot]);
       d = facing(part.slot);
-      col = part.directional ? (d > 8 ? 16 - d : d) : 0;
+      col = column ?? (part.directional ? (d > 8 ? 16 - d : d) : 0);
     }
     if (e.type === 256) off = (e.scrapVariant ?? 0) * 4;
     if (off === 0xfc) continue;
@@ -160,7 +160,7 @@ export function drawObject(
   return rect;
 }
 // Effects and projectiles are centred on their cell and play animation 0 (projectiles loop it).
-function drawFlying(o, idx, anim = 0) {
+function drawFlying(o, idx, anim = 0, column) {
   const info = game.manifest.unitImages[o.type],
     t = game.sim.types.get(o.type);
   if (!info?.parts?.length || !t?.animFrames) return;
@@ -169,7 +169,7 @@ function drawFlying(o, idx, anim = 0) {
     y = o.y + 0.5 + (o.py ?? 0) / 24;
   const transparency = [93, 162, 171].includes(o.type)
     ? cloudTransparency(t, game.sim.tickCount - (o.opacityStart ?? o.start), !!o.fading) : 0;
-  drawParts({ type: o.type, x, y }, t, info, 0, { dir: o.dir ?? 0, state, transparency });
+  drawParts({ type: o.type, x, y }, t, info, 0, { dir: o.dir ?? 0, state, transparency, column });
 }
 export function drawEffect(fx) {
   const t = game.sim.types.get(fx.type),
@@ -219,9 +219,14 @@ export function drawProjectile(p) {
     start = t?.animStart?.[0] ?? 0;
   let length = 0;
   while (frames[start + length] !== undefined && frames[start + length] < 0xfd) length++;
+  const idx = (game.sim.tickCount - p.start) % Math.max(1, length);
+  // A homing missile has 17 sprites per frame for its 32 headings, north through south; past
+  // south it is mirrored (0x4f2090 sets part facing 4 or 12).
+  if (p.homing)
+    return drawFlying({ ...p, dir: p.heading > 16 ? 12 : 4 }, idx, 0, p.heading > 16 ? 32 - p.heading : p.heading);
   // 0x4d53d0 leaves both Electro effect parts at facing zero.
   const dir = p.type === 138 ? 0 : (Math.round(Math.atan2(p.ty - p.y, p.tx - p.x) / (Math.PI / 8)) + 20) % 16;
-  drawFlying({ ...p, dir }, (game.sim.tickCount - p.start) % Math.max(1, length));
+  drawFlying({ ...p, dir }, idx);
 }
 // Selection centre and radii: unit cell centre, or the building's footprint (payload 700 mask).
 export function outline(e) {

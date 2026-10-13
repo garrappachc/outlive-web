@@ -4,10 +4,24 @@ import { BUILDINGS, maintained } from './rules.mjs';
 import { GAS, LEAK, NO_ARMOR } from './specials.mjs';
 
 const BEAM = 165,
+  MISSILE = 0xa8,
   HEAVY_TANK_SHELL = 81,
   AIRSTRIKE_BOMB = 0x48,
   INCENDIARY = 0x6c,
   FLAMES = 112;
+// Homing missile 0xa8 (0x4f2090): 32 headings, north first, as 8.8 steps (0x55ee30 / 0x55eeb0);
+// the heading wanted for an offset, by octant and slope bucket (0x55ee08); line steps
+// (0x4f1b30: axis 0x55eca0, diagonal 0x55eca8 by octant) over unit vectors 0x55edb0 / 0x55edd0.
+const HEAD_DX = [0, 50, 98, 142, 181, 213, 237, 251, 256, 251, 237, 213, 181, 142, 98, 50,
+    0, -50, -98, -142, -181, -213, -237, -251, -256, -251, -237, -213, -181, -142, -98, -50],
+  HEAD_DY = [-128, -126, -118, -106, -91, -71, -49, -25, 0, 25, 49, 71, 91, 106, 118, 126,
+    128, 126, 118, 106, 91, 71, 49, 25, 0, -25, -49, -71, -91, -106, -118, -126],
+  HEADING = [0, 31, 30, 29, 28, 24, 25, 26, 27, 28, 16, 17, 18, 19, 20, 24, 23, 22, 21, 20,
+    0, 1, 2, 3, 4, 8, 7, 6, 5, 4, 16, 15, 14, 13, 12, 8, 9, 10, 11, 12],
+  AXIS_STEP = [0, 6, 4, 6, 0, 2, 4, 2],
+  DIAGONAL_STEP = [7, 7, 5, 5, 1, 1, 3, 3],
+  STEP_DX = [0, 1, 1, 1, 0, -1, -1, -1],
+  STEP_DY = [-1, -1, 0, 1, 1, 1, 0, -1];
 // Splash cells around an impact: centre first (tables 0x55b040 / 0x55b064).
 const AROUND_DX = [0, 0, 1, 1, 1, 0, -1, -1, -1],
   AROUND_DY = [0, -1, -1, 0, 1, 1, 1, 0, -1];
@@ -166,6 +180,7 @@ export const projectiles = {
       };
     // Native 0x4d53d0 plays the spawned type's sound (+ random variant) at its position.
     if (weapon.projectile) this.sound(kind.sound, e, kind.soundVariants);
+    if (weapon.projectile === MISSILE) return this.launchMissiles(e, target, shot);
     if (kind.speed) return void this.projectiles.push(shot);
     // Beam 0xa5 (0x4d53d0, states 0x92): it lasts the shooter's payload 0x265 slow ticks, each
     // hitting for attack / that (0x4da650), drawn in the colour at payload 0x267.
@@ -180,6 +195,101 @@ export const projectiles = {
       this.spawnEffect(weapon.projectile, at.x, at.y, { dir: shot.dir });
     }
     this.impact(shot);
+  },
+  // 0x4da650 case 0xa8: four missiles leave the shooter's extent point at headings 2f − 12,
+  // −7, 0 and +7 (f its aiming part's facing), each moving out by its payload 0x22f (0x4d53d0).
+  launchMissiles(e, target, shot) {
+    const t = this.type(e),
+      tt = this.type(target),
+      f = 2 * (e.dir ?? 0);
+    for (const turn of [-12, -7, 0, 7]) {
+      const m = {
+        ...shot,
+        homing: true,
+        heading: (f + turn) & 31,
+        wait: this.types.get(MISSILE).turnDelay ?? 0,
+        trailIn: this.types.get(MISSILE).projectile.trailEvery,
+        mx: e.x * 48 + t.drawX + t.extentX,
+        my: e.y * 24 + t.drawY + t.extentY,
+        gx: target.x * 48 + tt.drawX + tt.fireX,
+        gy: target.y * 24 + tt.drawY + tt.fireY,
+      };
+      this.steer(m, t.launchStep ?? 0);
+      this.projectiles.push(m);
+    }
+  },
+  // Native 0x4f2090: a lost target is replaced by the shooter's pick within its sight (0x4fb7b0);
+  // the missile then turns one heading toward its target's fire point per payload 0x169 ticks,
+  // flying `speed` along its heading meanwhile, or — facing it — down the line (0x4f1c30).
+  // True once the target point is inside its hit box.
+  steer(m, speed) {
+    let target = this.entity(m.targetId);
+    if (!(target?.hp > 0) || target.carriedBy || this.hidden(target, m.owner)) {
+      const shooter = this.entity(m.sourceId);
+      target = shooter?.hp > 0 ? this.discPick(shooter, this.cellOf(shooter), this.type(shooter).sightRange) : null;
+      m.targetId = target?.id ?? null;
+    }
+    if (target) {
+      const tt = this.type(target);
+      [m.tx, m.ty] = [Math.round(target.x), Math.round(target.y)];
+      [m.gx, m.gy] = [target.x * 48 + tt.drawX + tt.fireX, target.y * 24 + tt.drawY + tt.fireY];
+    }
+    const k = this.types.get(m.type),
+      inside = () =>
+        m.mx + k.drawX < m.gx && m.gx < m.mx + k.drawX + k.projectile.hitW &&
+        m.my + k.drawY < m.gy && m.gy < m.my + k.drawY + k.projectile.hitH;
+    if (inside()) return true;
+    const dx = m.gx - m.mx,
+      dy = (m.gy - m.my) * 2,
+      a = Math.abs(dx),
+      b = Math.abs(dy),
+      slope = b < a ? Math.trunc((b * 256) / a) : Math.trunc((a * 256) / b),
+      row = (b < a ? 1 : 0) + ((dy > 0 ? 1 : 0) + (dx > 0 ? 2 : 0)) * 2,
+      want = HEADING[row * 5 + (slope < 0x1a ? 0 : slope < 0x4f ? 1 : slope < 0x8a ? 2 : slope < 0xd3 ? 3 : 4)];
+    if (m.wait > 0) m.wait--;
+    else if (m.heading !== want) {
+      m.wait = k.turnDelay ?? 0;
+      const up = want > m.heading ? want - m.heading < 16 : m.heading - want >= 16;
+      m.heading = (m.heading + (up ? 1 : 31)) & 31;
+    }
+    if (m.heading === want) return this.flyLine(m, speed, inside);
+    m.mx += Math.floor((HEAD_DX[m.heading] * speed) / 256);
+    m.my += Math.floor((HEAD_DY[m.heading] * speed) / 256);
+    return inside();
+  },
+  // Native 0x4f1b30 / 0x4f1c30: pixel steps along the line to the target point, an E/W step
+  // costing 1 of the speed budget, any other 2.
+  flyLine(m, speed, inside) {
+    let dx = m.gx - m.mx,
+      dy = m.gy - m.my,
+      oct = 0;
+    if (dx < 1) dx = -dx;
+    else oct = 4;
+    if (dy < 1) dy = -dy;
+    else oct += 2;
+    let minor = dx,
+      major = dy;
+    if (dy < dx) {
+      oct++;
+      [minor, major] = [dy, dx];
+    }
+    let err = 2 * minor - major;
+    while (speed >= 1) {
+      let d;
+      if (err < 0) {
+        err += 2 * minor;
+        d = AXIS_STEP[oct];
+        speed -= STEP_DY[d] ? 2 : 1;
+      } else {
+        err += 2 * (minor - major);
+        d = DIAGONAL_STEP[oct];
+        speed -= 2;
+      }
+      m.mx += STEP_DX[d];
+      m.my += STEP_DY[d];
+      if (inside()) return true;
+    }
+    return false;
   },
   // 15 Hz (state 0x92): a beam ends once its hits are spent or its shooter is gone; meanwhile
   // both ends follow the shooter and the target.
@@ -203,6 +313,22 @@ export const projectiles = {
   // Native 0x4f1c30: speed is spent in half pixels per tick along the pixel line.
   moveProjectiles() {
     this.projectiles = this.projectiles.filter(p => {
+      // State 0x93: steer; a hit spawns the impact at the target point, otherwise a trail
+      // (payload 0x170) is left every payload 0x16f ticks.
+      if (p.homing) {
+        const k = this.types.get(p.type).projectile;
+        if (this.steer(p, k.speed)) {
+          if (k.impact) this.spawnEffect(k.impact, p.gx / 48 - 0.5, p.gy / 24 - 0.5);
+          this.impact(p);
+          return false;
+        }
+        if (k.trail && --p.trailIn <= 0) {
+          p.trailIn = k.trailEvery;
+          this.spawnEffect(k.trail, p.mx / 48 - 0.5, p.my / 24 - 0.5);
+        }
+        [p.x, p.y] = [p.mx / 48 - 0.5, p.my / 24 - 0.5];
+        return true;
+      }
       const dx = (p.tx - p.x) * 48,
         dy = (p.ty - p.y) * 24,
         dist = Math.hypot(dx, dy),
@@ -280,7 +406,7 @@ export const projectiles = {
     // Fire on a mined cell reveals the mine (0x4151b0 sets 0x40000000).
     for (const m of this.mines ?? []) if (m.x === p.tx && m.y === p.ty) m.revealed = true;
     const effect = this.types.get(p.type)?.projectile?.impact;
-    if (effect && !p.cloud) this.spawnEffect(effect, p.tx, p.ty);
+    if (effect && !p.cloud && !p.homing) this.spawnEffect(effect, p.tx, p.ty);
   },
   // Entities in a cell that a shot can hurt: the intended target, enemies and neutrals.
   victimsAt(x, y, p, target) {
