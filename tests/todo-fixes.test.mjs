@@ -665,6 +665,31 @@ test('spawned units avoid a cell another unit has reserved to step into', () => 
   assert.deepEqual(s.freeCellNear(20, 20), { x: 21, y: 20 });
 });
 
+test('a U-turn at a cell edge ends facing the way the unit now goes (0x4c7930 state 4)', () => {
+  const s = game(),
+    u = s.add(1, 0, 20, 20);
+  s.issue([u.id], 'move', { x: 24, y: 20 }, 0);
+  ticksUntil(s, () => u.mv === 4);
+  // Sent back from the edge of the next cell: curve east → west, whose first step already turns.
+  s.issue([u.id], 'move', { x: 20, y: 20 }, 0);
+  s.tick();
+  ticksUntil(s, () => u.mv === 4);
+  assert.equal(u.dir, 12, 'facing west, so the stop curve runs west to the cell centre');
+});
+
+test('a unit moved while at rest holds its occupant id on the cell it now stands on', () => {
+  const s = game(),
+    u = s.add(26, 0, 10, 10);
+  s.issue([u.id], 'move', { x: 12, y: 10 }, 0);
+  ticksUntil(s, () => !u.path.length && !u.mv);
+  // Moved by something else (teleport, unloading…) without stepping.
+  u.x = 14;
+  u.y = 12;
+  s.refreshUnitCells();
+  assert.equal(s.occupants.get(12 * 40 + 14), u.id);
+  assert.equal(s.occupants.get(10 * 40 + 12), undefined);
+});
+
 test('aircraft spawn over free landing ground; the Vampire and a full map follow createEntity', () => {
   const s = game();
   s.refreshUnitCells();

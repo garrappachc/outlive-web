@@ -140,7 +140,9 @@ export const movement = {
       if (e.owner === 8) continue;
       const layer = this.airborne(e) ? n : 0;
       this.unitCells.set(layer + c.y * this.map.width + c.x, e.id);
-      const o = e.occ ?? { x: Math.round(e.x), y: Math.round(e.y) };
+      // A unit not stepping holds its occupant id on the cell it holds (0x4d1870 / 0x4cbba0 keep
+      // both on the same cell), whatever moved it there; only a step splits them.
+      const o = this.stepping(e) ? (e.occ ?? c) : c;
       this.occupants.set(layer + o.y * this.map.width + o.x, e.id);
     }
   },
@@ -371,9 +373,11 @@ export const movement = {
             e.mv = 5;
           }
         }
-        // The first increment moves the unit without turning it.
+        // The first increment turns the unit along the curve too (0x4c7930 state 4); skipping
+        // its facing deltas left the facing behind, so later curves started from the wrong edge
+        // and units came to rest off their cell centres.
         e.prog = M.speed[e.row][0];
-        for (let i = 0; i < e.prog >> 8; i++) this.curveStep(e, i, false);
+        for (let i = 0; i < e.prog >> 8; i++) this.curveStep(e, i, true);
         return;
       }
       case 5:

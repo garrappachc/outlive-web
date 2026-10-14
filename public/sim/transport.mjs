@@ -108,10 +108,12 @@ export const transport = {
     if (this.inRange(this.cellOf(c), dock, this.type(c).sightRange) && u.order?.kind !== 'board')
       this.loadUnits(c.id, [u.id], c.owner);
     const radius = c.type === 32 && this.researched(c.owner, 110) ? 1 : 0;
-    if (this.inRange(this.cellOf(c), { x: this.cellOf(u).x, y: this.cellOf(u).y - 2 }, radius) &&
-      !this.stepping(c) && !this.stepping(u) && !(c.alt > 0)) {
+    // 0x419a60 / 0x419e10 report arrival once the cells both hold line up, even mid-step: each
+    // stops at the centre of its held cell, and loading starts once both are at rest.
+    if (this.inRange(this.cellOf(c), { x: this.cellOf(u).x, y: this.cellOf(u).y - 2 }, radius) && !(c.alt > 0)) {
       c.path = [];
       u.path = [];
+      if (this.stepping(c) || this.stepping(u)) return false;
       if (c.type === 8) order.phase = 'lower';
       else {
         this.storePassenger(c, u);
