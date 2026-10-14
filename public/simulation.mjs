@@ -360,11 +360,13 @@ export class Simulation {
     }
   }
   tick() {
-    // The AI task runs before the simulation step (scheduler 0x55e958).
+    // The AI task runs before the simulation step (scheduler 0x55e958). Deaths from the last step
+    // reach it first: natively 0x4664d0 runs as the object is destroyed, before the planner can
+    // pick it again.
+    if (this.ai) this.aiRemovals();
     if (this.ai) this.aiTick();
     // Every player's quad picture is engine bookkeeping, AI or not (0x41ded0, 0x4cc1xx).
     this.knowledgeTick();
-    if (this.ai) this.aiRemovals();
     this.time += STEP_SECONDS;
     this.tickCount++;
     this.effects = this.effects.filter(f => f.end > this.tickCount);

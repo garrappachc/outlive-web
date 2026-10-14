@@ -43,3 +43,35 @@ test('native computer players build, produce, fight and survive save/load', () =
     'attack module started',
   );
 });
+
+// A factory the planner holds dies in the step; its next pass must not pick the corpse.
+test('computer players forget a held factory that died before their next pass', () => {
+  const s = new Simulation(asset('maps/duel-map.json'), asset('units.json'), {
+    player: 0,
+    ai: true,
+    move: new Uint8Array(
+      fs.readFileSync(new URL('../public/assets/raw/MOVE.bin', import.meta.url)),
+    ),
+    fog: false,
+    seed: 7,
+    research: asset('research.json'),
+    market: asset('market.json'),
+    intelligence: asset('intelligence.json'),
+  });
+  s.player = -1;
+  s.players[-1] = { defeated: false };
+  for (let i = 0; i < 15 * 60 * 8; i++) {
+    s.tick();
+    for (const [p, P] of s.aiState.pl.entries())
+      for (const w of P?.work ?? [])
+        for (const r of w ?? [])
+          if (r.kind === 3 && r.status <= 1 && r.obj && s.mark(r.obj).alloc === r.id && s.ent(r.obj)) {
+            s.ent(r.obj).hp = 0;
+            while ((s.tickCount % 15) % 2) s.tickCount++;
+            s.aiState.cur = (p + 7) % 8;
+            assert.doesNotThrow(() => s.tick());
+            return;
+          }
+  }
+  assert.fail('no held factory found');
+});
