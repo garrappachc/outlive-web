@@ -230,6 +230,55 @@ export const specials = {
     this.sound(kind.sound, e, kind.soundVariants);
     return true;
   },
+  // Automatic Incendiary Missile (0x4e86b0): only with a hostile ground entity listed
+  // (0x4fb450), at the cell 0x4e8900 picks. Every cell in attack range but the Chopper's own is
+  // scored by the ground occupants of its 3×3 cells, so aircraft never count: 10 for one that
+  // can shoot the Chopper, else 5 a unit / 1 a building (or a defeated owner's), not burning
+  // (+0x37) units first and burning ones breaking ties. A cell holding anything not hostile
+  // scores 0; neutral objects other than an Abominable are ignored. Nothing scored: no shot.
+  incendiaryCell(e) {
+    const visible = v => v?.hp > 0 && !v.carriedBy && !this.hidden(v, e.owner);
+    if (!e.cands?.some(id => {
+      const v = this.byId(id);
+      return visible(v) && !this.airborne(v) && this.hostile(e, v);
+    }))
+      return null;
+    const g = this.slots(),
+      w = this.map.width,
+      h = this.map.height,
+      inner = (x, y) => x > 0 && y > 0 && x < w - 1 && y < h - 1,
+      at = this.cellOf(e);
+    let best = 0,
+      bestBurning = 0,
+      cell = null;
+    for (const [dx, dy] of this.disc(this.attackRange(e))) {
+      const x = at.x + dx,
+        y = at.y + dy;
+      if (!inner(x, y) || (!dx && !dy)) continue;
+      let score = 0,
+        burning = 0;
+      scan: for (let ox = -1; ox <= 1; ox++)
+        for (let oy = -1; oy <= 1; oy++) {
+          const v = inner(x + ox, y + oy) && this.byId(g[(y + oy) * w + x + ox]);
+          if (!v || (v.owner === 8 && v.type !== 50)) continue;
+          if (!this.hostile(e, v)) {
+            score = 0;
+            break scan;
+          }
+          if (!visible(v)) continue;
+          const value =
+            !this.players[v.owner]?.defeated && this.weapons(v, e).length ? 10 : this.type(v).kind === 0 ? 5 : 1;
+          if (v.burn) burning += value;
+          else score += value;
+        }
+      if (score > best || (score === best && burning > bestBurning)) {
+        best = score;
+        bestBurning = burning;
+        cell = { x, y };
+      }
+    }
+    return best > 0 ? cell : null;
+  },
   // Impact of 0x6c and of Napalm flames: ignite enemies (and neutrals) in the cells.
   igniteCells(cells, attackOf, p) {
     for (const v of this.entities) {

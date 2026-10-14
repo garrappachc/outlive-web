@@ -1152,6 +1152,25 @@ test('Incendiary Missile sets the 3×3 cells on fire: attack · weight / 3000 pe
   assert.equal(before - tank.hp, perTick * (ticks - 1));
   assert.equal(tank.burn, undefined);
 });
+test('automatic Incendiary Missile ignores aircraft and aims at the best ground cell (0x4fb450 / 0x4e8900)', () => {
+  const s = game(),
+    chopper = s.add(9, 0, 10, 10),
+    fighter = s.add(10, 1, 12, 10);
+  s.initResearch(researchRecords);
+  s.players[0].research.push(40);
+  chopper.energy = type(9).ability.max * 65536;
+  s.targetingSweep();
+  assert.ok(chopper.cands.includes(fighter.id));
+  s.autoAbility(chopper);
+  assert.equal(s.projectiles.length, 0, 'only aircraft listed: no shot');
+  const tank = s.add(6, 1, 10, 12);
+  s.add(1, 1, 8, 12);
+  s.targetingSweep();
+  s.autoAbility(chopper);
+  assert.equal(s.projectiles.length, 1);
+  assert.deepEqual([s.projectiles[0].tx, s.projectiles[0].ty], [9, 11], 'first cell covering both, in disc order');
+  assert.ok(tank);
+});
 test('Airstrike drops three half-splash bombs; Incubation hatches a Vampire from an Abominable', () => {
   const s = duel(8, 6),
     [transporter, tank] = s.entities;

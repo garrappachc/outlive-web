@@ -61,7 +61,10 @@ export const abilities = {
     const owner = u.owner;
     if (u.type === 3) this.dominate(u.id, u.autoTarget.id, owner);
     else if (u.type === 27) this.nova(u.id, owner);
-    else if (u.type === 9) this.incendiary(u.id, u.autoTarget, owner);
+    else if (u.type === 9) {
+      const at = this.incendiaryCell(u);
+      if (at) this.incendiary(u.id, at, owner);
+    }
     else if (u.type === 29) this.radioactiveCloud(u.id, u.autoTarget, owner);
     if ([33, 34, 35].includes(u.type) && !u.shield) this.toggleForceField(u.id, owner);
     else if (u.type === 30) this.incineratorBeam(u.id, u.autoTarget.id, owner);

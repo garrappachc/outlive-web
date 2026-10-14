@@ -356,6 +356,9 @@ or 0x60/0x61, smoke 0x62–0x64 on buildings.
   hit also ignites the target (lifetime payload 0x267 = 5).
 - Incendiary Missile (Chopper, research 40; 0x4e86b0, 0x4e8f20): a full meter fires 0x6c with
   payload 0x265 attack (5); everything in the 3×3 impact cells catches fire for 40 ticks.
+  In auto mode it fires only with a hostile ground entity listed (0x4fb450), at the cell in range
+  whose 3×3 ground occupants score most (0x4e8900: 10 armed against the Chopper, 5 unit, 1
+  building; burning ones break ties; anything not hostile voids the cell) — never at aircraft.
 - Airstrike (Transporter, research 34; order 0x1b, 0x4e7c40): over the target it drops three 0x48
   bombs of payload 0x268 attack (400): centre full, the other eight cells half.
 - Incubation (Dominator, research 35; 0x4ea220): payload 0x267 (200) energy plants 0x5b in an
