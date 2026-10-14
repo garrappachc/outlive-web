@@ -665,8 +665,9 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
   dark 0x4208 one between the two cell centres.
 - Minimap (0x426cc0 layout, 0x427530 / 0x4276b0 terrain, 0x427880 / 0x427bc0 dots, 0x427e50
   frame): a wider map spans 128 px, a taller one 96, a square one the whole 128×96 window,
-  centred. Each cell takes its terrain tile's RGB565 colour (TERRAIN record +8); unexplored cells
-  are black, explored ones keep their colour. Dots are drawn buildings, then aircraft, then ground
+  centred. Each cell takes its terrain tile's RGB565 colour (TERRAIN record +8). Over terrain and
+  dots alike, a fog pass (0x4276b0, unless fog is off) blacks out unexplored cells and halves
+  explored ones out of sight (c >> 1 & 0x7bef, fog of war flag 0x3f65, on by default). Dots are drawn buildings, then aircraft, then ground
   units, in the owner's colour (neutral objects: payload 0x23b), sized by payload 0x23a (1–2
   small, 3–4 medium from one cell up-left, 5 large from two; 0 / −1 none) using tables 0x55bd44…
   indexed by (larger map side / 32 − 2)·3 + resolution. The view frame is 0x3a00 (0xfd60 humans,

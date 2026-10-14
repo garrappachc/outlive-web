@@ -64,7 +64,7 @@ export function zoom(factor) {
 
 // Native minimap (0x426cc0 layout, 0x427530 terrain, 0x427880 dots, 0x427e50 view frame): the
 // map fitted into the HUD's window (128×96 at 640×480) keeping its aspect, each cell one colour (the terrain tile's RGB565 at
-// record +8), unexplored cells black, then dots in layers — buildings, aircraft, ground units —
+// record +8), then dots in layers — buildings, aircraft, ground units —
 // sized by the type's class (payload 0x23a) from the map-size tables at 0x55bd44…, which hold
 // [width, height] by map size for each resolution (byte [resolution + 3 · size]).
 const rgb565 = c =>
@@ -323,12 +323,6 @@ export function drawMinimap() {
   mini.fillRect(0, 0, minimap.width, minimap.height);
   mini.imageSmoothingEnabled = false;
   mini.drawImage(game.minimapImage, f.x, f.y, f.w, f.h);
-  mini.fillStyle = '#000';
-  if (sim.fog)
-    for (let y = 0; y < H; y++)
-      for (let x = 0; x < W; x++)
-        if (!sim.explored[y * W + x])
-          mini.fillRect(cx(x), cy(y), cx(x + 1) - cx(x) || 1, cy(y + 1) - cy(y) || 1);
   const round = Math.floor(sim.tickCount / 15);
   if (round !== dotRound) {
     dotRound = round;
@@ -341,6 +335,25 @@ export function drawMinimap() {
       mini.fillStyle = 'rgba(0,0,0,0.25)';
       mini.fillRect(d.x, d.y, d.w, d.h);
     }
+  }
+  // Fog pass (0x4276b0, unless fog is off, 0x3f61): over terrain and dots alike, each pixel's
+  // cell blacks it out when unexplored and halves it (RGB565 c >> 1 & 0x7bef) when explored but
+  // out of sight (fog of war, 0x3f65, on by default).
+  if (sim.fog) {
+    const img = mini.getImageData(f.x, f.y, f.w, f.h),
+      p = img.data,
+      half = (v, k) => (((Math.round(v / k) >> 1) * k) | 0);
+    for (let py = 0; py < f.h; py++)
+      for (let px = 0; px < f.w; px++) {
+        const cell = Math.floor((py * H) / f.h) * W + Math.floor((px * W) / f.w),
+          i = (py * f.w + px) * 4;
+        if (sim.visible[cell]) continue;
+        const seen = sim.explored[cell];
+        p[i] = seen ? half(p[i], 8.23) : 0;
+        p[i + 1] = seen ? half(p[i + 1], 4.05) : 0;
+        p[i + 2] = seen ? half(p[i + 2], 8.23) : 0;
+      }
+    mini.putImageData(img, f.x, f.y);
   }
   drawPings(f, cx, cy);
   // View frame (0x427e50): a fixed box per map size (0x55bd14 / 0x55bd2c) one pixel left of the
