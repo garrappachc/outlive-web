@@ -1767,12 +1767,7 @@ export const ai = {
         return target && this.pickUp(e.id, target.id, p);
       case 0x16:
       case 0x43:
-        e.order = { kind: 'move', x, y, origin: { x: e.x, y: e.y } };
-        this.pathTo(e, e.order);
-        (e.aiQueue ??= []).push({ code: 0x99 });
-        return;
-      case 0x99:
-        return this.unloadAll(e.id, p);
+        return this.unload(e.id, at, p);
       case 0x18:
         return this.scatter([e.id], p);
       case 0x1e:
@@ -1820,8 +1815,7 @@ export const ai = {
     const { code, x, y, arg } = e.aiQueue.shift(),
       rest = e.aiQueue;
     this.aiOrder(e, code, x, y, arg);
-    if (code !== 0x16 && code !== 0x43) e.aiQueue = rest;
-    else e.aiQueue.push(...rest);
+    e.aiQueue = rest;
   },
   // Native 0x463db0: ground units move (or attack-move); aircraft follow the quad route that
   // avoids enemy anti-air (0x4645b0), and a charged Twister with Teleport jumps instead.

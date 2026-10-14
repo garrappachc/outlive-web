@@ -936,27 +936,63 @@ test('abilities charge to full, then drain while active; invulnerability blocks 
   assert.ok(tank.hp < tank.maxHp);
   assert.ok(enemy);
 });
-test('transporters carry up to their weight capacity and unload on free ground', () => {
+test('transporters carry up to their weight capacity and unload one at a time', () => {
   const s = duel(8, 6),
-    [carrier] = s.entities,
+    [carrier, enemy] = s.entities,
     tanks = [s.add(6, 0, 12, 14), s.add(6, 0, 13, 14)],
     heavy = s.add(7, 0, 14, 14);
+  enemy.hp = 0;
   assert.equal(s.capacity(carrier), 6000);
   assert.equal(s.loadUnits(carrier.id, [tanks[0].id]), true);
+  for (let i = 0; i < 400 && carrier.order?.phase !== 'lower'; i++) s.tick();
+  assert.ok(s.sounds.some(x => x.id === 54), 'load sound (CONST 0x4a0) as it starts lowering');
   for (let i = 0; i < 400 && !tanks[0].carriedBy; i++) s.tick();
   assert.equal(tanks[0].carriedBy, carrier.id);
+  assert.equal(carrier.alt, 24);
   assert.equal(s.seen(tanks[0]), false);
   assert.equal(s.canCarry(carrier, tanks[1]), false, '4000 + 4000 exceeds 6000');
   assert.equal(s.canCarry(carrier, heavy), false);
-  assert.equal(s.unloadAll(carrier.id), true);
-  assert.notEqual(tanks[0].carriedBy, undefined, 'still aboard while the Transporter lowers');
-  for (let i = 0; i < 400 && tanks[0].carriedBy; i++) s.tick();
-  assert.equal(tanks[0].carriedBy, undefined);
-  assert.equal(carrier.passengers.length, 0);
-  assert.equal(carrier.order.phase, 'rise', 'rises back up after dropping its cargo');
   for (let i = 0; i < 400 && carrier.order; i++) s.tick();
-  assert.equal(carrier.order, null);
   assert.equal(carrier.alt, 0, 'back at cruising altitude');
+  const builder = s.add(0, 0, 12, 14); // where the first passenger boarded
+  assert.equal(s.loadUnits(carrier.id, [builder.id]), true);
+  for (let i = 0; i < 600 && (!builder.carriedBy || carrier.order); i++) s.tick();
+  assert.deepEqual(carrier.passengers, [tanks[0].id, builder.id]);
+  // Unload is aimed at a cell: the Transporter hovers two rows north of it and drops there.
+  assert.equal(s.unload(carrier.id, { x: 20, y: 20 }), true);
+  for (let i = 0; i < 400 && carrier.order?.phase !== 'lower'; i++) s.tick();
+  assert.deepEqual(s.cellOf(carrier), { x: 20, y: 18 });
+  assert.ok(s.sounds.some(x => x.id === 56), 'unload sound (CONST 0x4a4)');
+  assert.notEqual(tanks[0].carriedBy, undefined, 'still aboard while the Transporter lowers');
+  for (let i = 0; i < 400 && carrier.passengers.length === 2; i++) s.tick();
+  assert.equal(tanks[0].carriedBy, undefined);
+  assert.deepEqual({ x: tanks[0].x, y: tanks[0].y }, { x: 20, y: 20 });
+  assert.equal(carrier.order.phase, 'rise', 'rises before the next passenger');
+  assert.equal(builder.carriedBy, carrier.id);
+  for (let i = 0; i < 400 && carrier.passengers.length; i++) s.tick();
+  assert.equal(builder.carriedBy, undefined);
+  assert.notDeepEqual({ x: builder.x, y: builder.y }, { x: 20, y: 20 }, 'moved on to a free cell');
+  for (let i = 0; i < 400 && carrier.order; i++) s.tick();
+  assert.equal(carrier.alt, 0);
+  assert.equal(s.unload(carrier.id, { x: 20, y: 20 }), 'There are no vehicles to unload');
+});
+test('a Twister loads with effect 0x77 and unloads a passenger a tick with effect 0x78', () => {
+  const s = duel(32, 6),
+    [carrier] = s.entities,
+    u = s.add(26, 0, 10, 14),
+    v = s.add(0, 0, 11, 14);
+  assert.equal(s.loadUnits(carrier.id, [u.id, v.id]), true);
+  for (let i = 0; i < 600 && carrier.passengers?.length !== 2; i++) s.tick();
+  assert.equal(carrier.passengers.length, 2);
+  assert.ok(s.effects.some(f => f.type === 119));
+  assert.equal(s.unload(carrier.id, { x: 20, y: 20 }), true);
+  for (let i = 0; i < 400 && carrier.passengers.length === 2; i++) s.tick();
+  assert.deepEqual({ x: u.x, y: u.y }, { x: 20, y: 20 });
+  assert.equal(carrier.passengers.length, 1);
+  s.tick();
+  assert.equal(carrier.passengers.length, 0, 'the next one on the following tick');
+  assert.deepEqual({ x: v.x, y: v.y }, { x: 20, y: 19 });
+  assert.ok(s.effects.some(f => f.type === 120));
 });
 test('demolishing returns the cost as HP falls; the Recycle Facility recycles units for credits', () => {
   const map = fixture();

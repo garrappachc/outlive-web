@@ -90,6 +90,11 @@ function command(x, y, explicit = null, mods = {}) {
     game.action = null;
     return updateUI();
   }
+  if (explicit === 'unload') {
+    answer(game.sim.unload(game.selected[0], cellAt(x, y)));
+    game.action = null;
+    return updateUI();
+  }
   if (explicit === 'timeBomb') {
     const result = game.sim.plantBomb(game.selected[0], cellAt(x, y));
     answer(result);
@@ -400,7 +405,6 @@ function runHud(r) {
     }
     voice('order');
   }
-  if (r.unload && e) answer(game.sim.unloadAll(e.id));
   if (r.ability)
     for (const u of game.selected.map(id => game.sim.entity(id)).filter(u => u?.type === e?.type))
       if (u.active && [2, 5, 10, 26].includes(u.type)) game.sim.deactivate(u);

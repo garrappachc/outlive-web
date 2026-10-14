@@ -140,6 +140,9 @@ export const movement = {
       if (e.owner === 8) continue;
       const layer = this.airborne(e) ? n : 0;
       this.unitCells.set(layer + c.y * this.map.width + c.x, e.id);
+      // A Transporter lowering to unload reserves the ground cell its passenger lands on (0x4e6f10).
+      const drop = e.order?.drop;
+      if (drop) this.unitCells.set(drop.y * this.map.width + drop.x, e.id);
       // A unit not stepping holds its occupant id on the cell it holds (0x4d1870 / 0x4cbba0 keep
       // both on the same cell), whatever moved it there; only a step splits them.
       const o = this.stepping(e) ? (e.occ ?? c) : c;

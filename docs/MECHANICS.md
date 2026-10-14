@@ -289,12 +289,23 @@ Transport (0x40c550, 0x4cc650): Transporter and Twister carry at most payload by
 units whose weights (payload 0x25f: Builder 1000, Tank 4000, Heavy Tank 6000, …) fit payload
 0x265 (6000, +3000 with Extra Load / Twister Load Increase); above half capacity the carrier
 moves one MOVE step slower. Cargo is lost with its carrier.
-- Unload (order 0x16, HOT 60/104 "Unload All Units"; validity check 0x407860 case '\x16', refused
-  with STRING 423 "There are no vehicles to unload" when empty): the Transporter lowers and rises
-  by the same alt phases as a pickup (0x4e7460's effect 0x77 on the dropped cell); a grounded
-  Twister drops its cargo at once. The exact native egress per passenger (staggered walk-off vs.
-  all at once) isn't confirmed; this unloads everyone onto free ground once the Transporter
-  reaches drop altitude, notifying if some don't fit.
+- Load: the carrier stops on the cell two rows north of the passenger (0x419a60 / 0x41a270; the
+  passenger, ordered 0x15 / 0x42 once in the carrier's sight, stops two rows south, 0x419e10).
+  A Transporter (0x4e6bf0) plays CONST 0x4a0 (sound 54), lowers +0x3f 4 px a tick to 24, takes
+  the passenger the tick after and rises 4 px a tick; a passenger stepping while it lowers sends
+  it back up to try again. A Twister (0x4e7460) takes a passenger at rest at once, effect 0x77
+  where it stood.
+- Unload (order 0x16 / 0x43, HOT 60 / 104 aimed at a cell; validity check 0x407860 case '\x16',
+  refused with STRING 423 "There are no vehicles to unload" when empty): the carrier heads two
+  rows north of the cell (0x40d158), to the first spot on rings around it (0x4fcd60 / 0x4fce80)
+  with no other aircraft, above the map's last three rows, and free ground two rows below,
+  searched again each tick (0x41a140 / 0x41ab40). There a Transporter (0x4e6f10) reserves that
+  ground cell (0x4000000), plays CONST 0x4a4 (sound 56), lowers as for a load, sets one passenger
+  down idle (0x4dfc40), rises and moves on to the next spot until empty. A Twister (0x4e7660)
+  sets one passenger a tick on the first free of (0,0), (0,−1), (−1,0), (1,0), (0,1), (−1,−1),
+  (1,−1), (−1,1), (1,1) around the cell two rows below (0x55eb0c / 0x55eb30), effect 0x78 there;
+  with Twister Improvement its spot only needs free ground in the three rows below, a column
+  either side (0x4fcf00 / 0x4fd060).
 
 Building actions: robot buildings' own Demolish button (HOT 111) and Self-Repair both run
 unattended at the repair rate (0x4db5e0 → 0x4e20d0, flag 0x2000000; Demolish needs no Builder).
@@ -476,7 +487,8 @@ Approximations: unit Advanced Options orders (0x1a) and alliances are skipped.
   `*(DAT_00596ed0) + offset`; 0x390–0x3c4 and 0x448–0x4ac hold UI and event sound ids
   (0x3a4 = HUD click, sound 0); 0x3c8–0x444 are interface graphics.
 
-Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at 0x4e6bf0–0x4f2940).
+Not mapped yet: the event sounds at CONST 0x44c–0x49c (used by ability code at 0x4e6bf0–0x4f2940);
+CONST 0x4a0 / 0x4a4 are the Transporter's load / unload sounds (54 / 56).
 
 ## Construction, production, repair
 
