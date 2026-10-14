@@ -976,6 +976,22 @@ test('transporters carry up to their weight capacity and unload one at a time', 
   assert.equal(carrier.alt, 0);
   assert.equal(s.unload(carrier.id, { x: 20, y: 20 }), 'There are no vehicles to unload');
 });
+test('a carrier and a boarding unit moving towards each other meet instead of swapping cells', () => {
+  for (const [x, y] of [[9, 14], [12, 17], [11, 16], [10, 17], [15, 16]]) {
+    const s = duel(8, 6),
+      [carrier, enemy] = s.entities,
+      tank = s.add(6, 0, 12, 14);
+    enemy.hp = 0;
+    s.add(6, 0, 13, 14);
+    s.add(7, 0, 14, 14);
+    s.loadUnits(carrier.id, [tank.id]);
+    for (let i = 0; i < 600 && (!tank.carriedBy || carrier.order); i++) s.tick();
+    const u = s.add(0, 0, x, y);
+    assert.equal(s.loadUnits(carrier.id, [u.id]), true);
+    for (let i = 0; i < 400 && !u.carriedBy; i++) s.tick();
+    assert.equal(u.carriedBy, carrier.id, `boarded from ${x},${y}`);
+  }
+});
 test('a Twister loads with effect 0x77 and unloads a passenger a tick with effect 0x78', () => {
   const s = duel(32, 6),
     [carrier] = s.entities,

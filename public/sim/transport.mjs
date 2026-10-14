@@ -71,9 +71,10 @@ export const transport = {
     if (c.order?.kind !== 'pickup' && !c.order?.phase) this.pickUp(c.id, u.id, u.owner);
     const dock = this.transportDock(c, 2),
       radius = c.type === 32 && this.researched(c.owner, 110) ? 1 : 0;
-    if (this.inRange(this.cellOf(u), dock, radius)) {
-      if (!this.stepping(u)) u.path = [];
-    } else if (!u.path.length || u.goal?.x !== dock.x || u.goal?.y !== dock.y) this.pathTo(u, dock);
+    // 0x419e10 / 0x41a6e0 also run at each cell edge (0x4c7930 state 4): once the cell the
+    // passenger holds is its dock it stops at that cell's centre, even mid-step.
+    if (this.inRange(this.cellOf(u), dock, radius)) u.path = [];
+    else if (!u.path.length || u.goal?.x !== dock.x || u.goal?.y !== dock.y) this.pathTo(u, dock);
   },
   // Native 0x419a60 / 0x41a270 rendezvous, followed by 0x4e6bf0 / 0x4e7460.
   // Called at 15 Hz; returns true while the carrier's loading transition owns the tick.
