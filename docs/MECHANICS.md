@@ -320,7 +320,11 @@ Repair order 0x47 admits a damaged, non-hologram robot to the facility (maximum 
 the unit enters state 0x41 on arrival and is removed from the visible map, selection and targeting
 lists until repair completes (0x407860, 0x41190f, draw-list filtering).
 
-The computer uses abilities in combat once full (auto mode 0x4dc1d0).
+The computer uses abilities in combat once full (auto mode 0x4dc1d0). Domination, Incubation, Incendiary Missile,
+Radioactive Cloud and Incinerator Beam cast only in state +0x45 1 (idle, Stop, Hold, Move,
+attack-move), 0x1f (Patrol) or 0x49 / 0x4a (the 10 / 50-tick pauses between Harass legs,
+0x4de950), and not in transit (+0x59 ≠ 3): never on an attack order against a target (state 2),
+Escort, Explore, Retreat or work orders.
 
 Domination (0x4e9920/0x4e9d80): with a full meter (payload 0x265 = 300) the Dominator attaches
 effect 0x5a (aircraft 0x59) to an enemy unit in range; the unit changes controller (+0x44,

@@ -59,6 +59,7 @@ export const abilities = {
   autoAbility(u) {
     if (!this.ability(u)) return;
     const owner = u.owner;
+    if ([3, 9, 29, 30].includes(u.type) && !this.castingState(u)) return;
     if (u.type === 3) this.dominate(u.id, u.autoTarget.id, owner);
     else if (u.type === 27) this.nova(u.id, owner);
     else if (u.type === 9) {
@@ -75,6 +76,19 @@ export const abilities = {
       if (t) this.incineratorBeam(u.id, t.id, owner);
     }
     else this.activate(u);
+  },
+  // The targeted auto abilities (0x4e9920, 0x4e86b0, 0x4eb120, 0x4ec700) need state +0x45 1 (idle,
+  // Stop, Hold, Move, attack-move), 0x1f (Patrol) or 0x49 / 0x4a (between Harass legs), and
+  // pathStatus +0x59 ≠ 3 (not in transit). An attack order on a target (state 2), Escort,
+  // Explore, Retreat and the work orders never cast; a helper (order 6) keeps the state of the
+  // order it interrupted.
+  castingState(e) {
+    if (e.mv > 0) return false;
+    const o = this.helping(e) ? e.order.resume : e.order;
+    // ponytail: Harass turns straight round here, without the 10 / 50-tick pauses 0x4de950 adds;
+    // standing between legs stands in for them.
+    if (o?.kind === 'harass') return !e.path.length;
+    return !o || ['move', 'attackMove', 'hold', 'patrol'].includes(o.kind);
   },
   energyMax(e) {
     return ABILITIES[e.type]?.meter ? 100 : (this.type(e).ability?.max ?? 0);

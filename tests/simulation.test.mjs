@@ -1171,6 +1171,28 @@ test('automatic Incendiary Missile ignores aircraft and aims at the best ground 
   assert.deepEqual([s.projectiles[0].tx, s.projectiles[0].ty], [9, 11], 'first cell covering both, in disc order');
   assert.ok(tank);
 });
+test('targeted auto abilities cast only idle, holding, moving, patrolling or between harass legs (+0x45 / +0x59)', () => {
+  const s = game(),
+    chopper = s.add(9, 0, 10, 10),
+    tank = s.add(6, 1, 10, 12);
+  s.initResearch(researchRecords);
+  s.players[0].research.push(40);
+  s.targetingSweep();
+  const casts = (order, mv = 0) => {
+    chopper.order = order;
+    chopper.mv = mv;
+    chopper.energy = type(9).ability.max * 65536;
+    s.projectiles = [];
+    s.autoAbility(chopper);
+    return s.projectiles.length === 1;
+  };
+  assert.ok(casts(null), 'idle');
+  assert.ok(casts({ kind: 'patrol', x: 20, y: 10 }));
+  assert.ok(!casts({ kind: 'attack', targetId: tank.id }), 'attack order on a target: state 2');
+  assert.ok(!casts({ kind: 'escort', targetId: tank.id }));
+  assert.ok(casts({ kind: 'attack', targetId: tank.id, resume: { kind: 'move', x: 10, y: 10 } }), 'helping');
+  assert.ok(!casts(null, 2), 'in transit');
+});
 test('automatic Radioactive Cloud ignores aircraft and aims at the fullest ground disc (0x4eb370)', () => {
   const s = game(),
     chaos = s.add(29, 0, 10, 10);
