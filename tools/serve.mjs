@@ -14,6 +14,7 @@ const mime = {
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json',
   '.png': 'image/png',
+  '.ttf': 'font/ttf',
   '.wav': 'audio/wav',
   '.bin': 'application/octet-stream',
   '.paf': 'application/octet-stream',

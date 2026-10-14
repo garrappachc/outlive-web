@@ -1,3 +1,13 @@
+/* Wine's LGPL-2.1 Tahoma clone (public/fonts/README) where the system lacks Tahoma, the face the FONT glyphs were drawn from. */
+@font-face {
+  font-family: Tahoma;
+  src: local('Tahoma'), url('fonts/tahoma.ttf') format('truetype');
+}
+@font-face {
+  font-family: Tahoma;
+  font-weight: bold;
+  src: local('Tahoma Bold'), local('Tahoma-Bold'), url('fonts/tahomabd.ttf') format('truetype');
+}
 :root {
   color-scheme: dark;
   font:
