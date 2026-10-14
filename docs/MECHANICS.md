@@ -66,7 +66,7 @@ Entities are 0xd7-byte records in the array at `DAT_00597a24`.
 
 Firing, 0x4da650 (15 Hz path):
 
-1. Cooldown = payload 0x1e5 + slot (`delayTicks`), decremented once per tick (0x402730).
+1. Cooldown = payload 0x1e5 + slot (`delayTicks`), decremented once per tick (0x402730). The Defense Tower and both cannons (18, 42, 43) store `⌊delay · 256 / efficiency⌋` as a byte (efficiency of 0x500260 from the grid ratio 0x42e690), so damage or a power shortage cuts their rate of fire down to a quarter.
 2. Damage = payload 0x1ef + slot·2, times research multipliers `(x · factor) >> 8`.
 3. Units (not buildings): `maintained(damage, +0x9c)`, where **`maintained(v, m) = ⌊v·25/100⌋ + ⌊(v − ⌊v·25/100⌋)·m/100⌋`** (0x435880).
 4. Ground attacker on low ground vs. ground target on high ground (tile flag 0x8000): damage −25%.

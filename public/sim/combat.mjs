@@ -317,12 +317,17 @@ export const combat = {
     while (![0xff, 0xfd, 0xfe, undefined].includes(t.animFrames[at + n])) n++;
     e.fireAnimEnd = this.tickCount + n;
   },
-  // Native 0x4da650: fires a weapon (cooldown in 15 Hz ticks) by launching its projectile.
+  // Native 0x4da650: fires a weapon (cooldown in 15 Hz ticks) by launching its projectile. The
+  // Defense Tower and both cannons wait delay · 256 / efficiency, so damage or a power shortage
+  // slows them down to a quarter of their rate (stored as a byte).
   shoot(e, target, weapon) {
     if (e.cooldowns[weapon.slot] > 0) return;
     if (e.type === 26 && e.active) this.deactivate(e);
     if (e.type === 50) this.provoke(e);
-    e.cooldowns[weapon.slot] = this.abilityDelay(e, this.fireDelay(e, weapon));
+    const delay = this.abilityDelay(e, this.fireDelay(e, weapon));
+    e.cooldowns[weapon.slot] = [18, 42, 43].includes(e.type)
+      ? Math.floor((delay * 256) / this.efficiency(e)) & 0xff
+      : delay;
     e.fired = { tick: this.tickCount, slot: weapon.slot };
     if (e.type === 50) this.startFireAnim(e);
     const shot = this.firedWeapon(e, weapon);

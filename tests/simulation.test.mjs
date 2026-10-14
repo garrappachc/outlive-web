@@ -1893,3 +1893,20 @@ test('damaged nuclear plants and ore-type-0 mines leak radiation; invulnerable H
   slowTicks(s, leak.pulses + 1);
   assert.equal(s.clouds.filter(c => c.leak).length, 0, 'runs out once repaired');
 });
+test('towers and cannons fire slower when damaged or short of power (0x4da650)', () => {
+  const s = game(),
+    tower = s.add(18, 0, 10, 10),
+    tank = s.add(6, 1, 12, 10),
+    fire = () => {
+      tower.cooldowns[0] = 0;
+      s.shoot(tower, tank, type(18).weapons[0]);
+      return tower.cooldowns[0];
+    };
+  tower.power = 256;
+  assert.equal(fire(), 9);
+  tower.hp = Math.floor(tower.maxHp / 2);
+  assert.equal(fire(), 12, 'HP quarter 2 → 192/256');
+  tower.hp = tower.maxHp;
+  tower.power = 64;
+  assert.equal(fire(), 36, 'a quarter of the power, a quarter of the rate');
+});
