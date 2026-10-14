@@ -926,3 +926,18 @@ test('an idle unit that cannot hit its attacker flees (0x415270 order 0x54)', ()
   s.applyDamage(tank, 30, 1, chopper.id);
   assert.ok(tank.order || tank.path?.length, 'runs to a flee cell');
 });
+
+test('Explore heads for reached, unexplored quads and keeps going (0x41aec0, 0x420580)', () => {
+  const s = game(),
+    ex = s.add(2, 0, 4, 4);
+  s.issue([ex.id], 'explore', { x: 4, y: 4 }, 0);
+  const goals = new Set();
+  for (let i = 0; i < 1500; i++) {
+    s.tick();
+    if (ex.order?.kind === 'explore') goals.add(`${ex.order.x},${ex.order.y}`);
+  }
+  assert.equal(ex.order?.kind, 'explore', 'never ends by itself');
+  assert.ok(goals.size > 2, 'picks new goals as it arrives');
+  const k = s.know(0);
+  assert.ok(k.quads.filter(q => q.flags & 1).length > 4, 'quads it passed count as explored');
+});

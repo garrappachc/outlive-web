@@ -3,6 +3,7 @@
 // per 5 Hz tick, credits in proportion to the HP.
 // Methods of Simulation (mixed into its prototype in simulation.mjs).
 import { BUILDINGS, BUILD_LIST, GATHERERS, distance } from './rules.mjs';
+import { qi } from './ai-knowledge.mjs';
 
 export const RECYCLE_FACILITY = 45;
 // createEntity 0x4d1870 turns the automatic special ability on (flag 0x100000) for every
@@ -263,7 +264,7 @@ export const orders = {
     }
     return n ? true : 'Select a Builder.';
   },
-  // Called from the 5 Hz update for units with an ongoing escort, harass or explore order.
+  // Called from the 5 Hz update for units with an ongoing escort or harass order.
   followOrder(e) {
     const o = e.order;
     if (o.kind === 'escort') {
@@ -275,16 +276,61 @@ export const orders = {
       const back = o.returning;
       o.returning = !back;
       this.pathTo(e, back ? { x: o.x, y: o.y } : o.origin);
-    } else if (o.kind === 'explore') {
-      if (e.path.length) return;
-      const w = this.map.width,
-        h = this.map.height;
-      for (let k = 0; k < 20; k++) {
-        const x = this.random(w),
-          y = this.random(h);
-        if (!this.explored[y * w + x] && !this.blocked(x, y)) return this.pathTo(e, { x, y });
-      }
-      e.order = null;
     }
+  },
+  // Explore (order 0x17, 0x41aec0, every tick): standing at its order cell or stopped short, the
+  // unit floods 24 steps (0x4ca1a0 mode 3) and heads for the best-scoring quad it reached, a
+  // random one if none scores; aircraft reach every quad. It never ends by itself.
+  exploreTick(e) {
+    const o = e.order;
+    if (e.path.length || this.stepping(e)) return;
+    if (!this.pathSearch(e, 3, 0, 0, -24)) return;
+    const P = this.pf(),
+      W = this.map.width >> 3,
+      H = this.map.height >> 3;
+    let qx = this.random(W),
+      qy = this.random(H),
+      best = 0;
+    for (let x = 0; x < W; x++)
+      for (let y = 0; y < H; y++) {
+        if (!P.quads[x * 32 + y]) continue;
+        const v = this.exploreScore(e, x, y);
+        if (best < v) [best, qx, qy] = [v, x, y];
+      }
+    let cell;
+    if (this.type(e).ground === false) cell = { x: this.random(8) + qx * 8, y: this.random(8) + qy * 8 };
+    else cell = this.reachedCellIn(qx, qy);
+    [o.x, o.y] = [cell.x, cell.y];
+    this.pathTo(e, cell);
+  },
+  // Native 0x420580: 0 for a quad the owner has explored; otherwise random(300), plus, for each
+  // in-bounds neighbour of the 3×3 around it (the native compares both coordinates with the
+  // width), 100 − 100 · the quad's known enemy fire at the unit's layer; plus 300 per quad
+  // closer to the owner's base and 10 per cell closer to the unit.
+  exploreScore(e, qx, qy) {
+    const q = this.know(e.owner).quads[qi(qx, qy)];
+    if (q.flags & 1) return 0;
+    const W = this.map.width >> 3,
+      ground = this.type(e).ground !== false;
+    let v = this.random(300);
+    for (let dx = -1; dx < 2; dx++)
+      for (let dy = -1; dy < 2; dy++) {
+        const x = qx + dx;
+        if (x < 0 || qy + dy < 0 || x >= W || x >= this.map.height >> 3) continue;
+        v += 100 - 100 * (ground ? q.eDpsG : q.eDpsA);
+      }
+    const base = this.players[e.owner],
+      c = this.cellOf(e),
+      dBase = Math.max(Math.abs((base.x >> 3) - qx), Math.abs((base.y >> 3) - qy)),
+      dUnit = Math.max(Math.abs(c.x - qx * 8 - 4), Math.abs(c.y - qy * 8 - 4));
+    return v + (W - dBase) * 300 + (this.map.width - dUnit) * 10;
+  },
+  // Native 0x4caf80: a random cell of the quad the last flood reached, else its centre.
+  reachedCellIn(qx, qy) {
+    const P = this.pf(),
+      cells = [];
+    for (let x = qx * 8; x < qx * 8 + 8; x++)
+      for (let y = qy * 8; y < qy * 8 + 8; y++) if (P.dist[x * 256 + y] !== 0xffff) cells.push({ x, y });
+    return cells[this.random(cells.length)] ?? { x: qx * 8 + 4, y: qy * 8 + 4 };
   },
 };

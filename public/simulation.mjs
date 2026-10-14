@@ -353,11 +353,10 @@ export class Simulation {
   }
   tick() {
     // The AI task runs before the simulation step (scheduler 0x55e958).
-    if (this.ai) {
-      this.aiTick();
-      this.knowledgeTick();
-      this.aiRemovals();
-    }
+    if (this.ai) this.aiTick();
+    // Every player's quad picture is engine bookkeeping, AI or not (0x41ded0, 0x4cc1xx).
+    this.knowledgeTick();
+    if (this.ai) this.aiRemovals();
     this.time += STEP_SECONDS;
     this.tickCount++;
     this.effects = this.effects.filter(f => f.end > this.tickCount);
@@ -383,6 +382,7 @@ export class Simulation {
       if ((e.type === 50 || (e.type === 26 && e.active)) && e.watch && (!e.order || e.roamFight))
         this.idleWander(e);
       else if (e.type !== 50 && !(e.type === 26 && e.active)) this.idleLook(e);
+      if (e.order?.kind === 'explore' && !this.locked(e)) this.exploreTick(e);
       if (!e.order && e.pending?.length) {
         const [p, ...rest] = e.pending;
         this.issue([e.id], p.kind, p.id ? this.entity(p.id) : { x: p.x, y: p.y }, e.owner);
@@ -472,10 +472,8 @@ export class Simulation {
     for (const e of this.entities)
       if (e.hp > 0 && (BUILDINGS.has(e.type) || e.type === 255)) this.leakTick(e);
     this.icbmTick();
-    if (this.ai) {
-      for (const p of this.players) this.reconTick(p.id);
-      this.statsTick();
-    }
+    for (const p of this.players) this.reconTick(p.id);
+    if (this.ai) this.statsTick();
     // Fires and incubations run on every entity, neutral creatures included.
     for (const e of this.entities) {
       if (e.hp > 0 && e.burn) this.burnTick(e);
@@ -506,7 +504,7 @@ export class Simulation {
       }
       if (BUILDINGS.has(e.type) && this.locked(e)) continue;
       if (BUILDINGS.has(e.type)) this.serviceBuilding(e, p);
-      if (['escort', 'harass', 'explore'].includes(e.order?.kind)) this.followOrder(e);
+      if (['escort', 'harass'].includes(e.order?.kind)) this.followOrder(e);
       if (e.queue.length) this.manufacture(e, t, p);
       if (e.researching && this.researchInfo) this.advanceResearch(e, p);
       if (e.order?.kind === 'sell') this.deliver(e);

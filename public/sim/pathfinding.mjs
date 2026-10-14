@@ -339,6 +339,16 @@ export const pathfinding = {
       if (sx === tx && sy === ty) return 1;
       ({ x: tx, y: ty } = this.gatherSpot(tx, ty, sx, sy));
       if (sx === tx && sy === ty) return 1;
+    } else if (mode === 3) {
+      // Explore (0x4ca1a0 case 3): waits while the node budget is spent; aircraft reach every
+      // quad; ground units flood from their cell.
+      if ((this.pathBudget ?? 0) > BUDGET) return 0;
+      if (this.type(e).ground === false) {
+        P.quads.fill(1);
+        return 1;
+      }
+      P.quads.fill(0);
+      P.quads[(sx >> 3) * 32 + (sy >> 3)] = 1;
     } else if (mode === 5) {
       ({ x: sx, y: sy } = this.freeGround(sx, sy));
       P.quads.fill(0);
@@ -358,7 +368,7 @@ export const pathfinding = {
     };
     const unit = limit < 0,
       bound = Math.abs(limit),
-      area = mode === 5,
+      area = mode === 5 || mode === 3,
       cost = (x, y) => (unit ? 1 : this.pathCost(layer, x, y)),
       mark = (x, y) => (P.quads[(x >> 3) * 32 + (y >> 3)] = 1);
     this.pfReset(sx, sy);
