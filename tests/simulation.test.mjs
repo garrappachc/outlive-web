@@ -1942,3 +1942,19 @@ test('a tower demolishing itself (state 0x11) holds fire (0x4da2a0)', () => {
   assert.equal(cannon.fired.tick, last);
   assert.equal(s.weapons(cannon).length, 0);
 });
+test('a tower a Builder is demolishing (state 0x11 from 0x4e53a0) holds fire', () => {
+  const s = game(),
+    tower = s.add(18, 0, 10, 10),
+    builder = s.add(0, 0, 10, 12),
+    tank = s.add(6, 1, 13, 10);
+  tower.power = 256;
+  tower.autoTarget = tank;
+  ticks(s, 15);
+  assert.ok(tower.fired, 'fires while standing');
+  assert.equal(s.demolishWith([builder.id], tower.id), true);
+  while (tower.progress >= 1 && s.tickCount < 600) s.tick();
+  assert.ok(tower.progress < 1, 'the Builder started');
+  const last = tower.fired.tick;
+  ticks(s, 30);
+  assert.equal(tower.fired.tick, last);
+});

@@ -17,8 +17,9 @@ export const combat = {
   targetClass(e) {
     return this.type(e).kind === 1 ? TARGET.building : this.airborne(e) ? TARGET.air : TARGET.ground;
   },
-  // A tower or cannon still a building site (state 0xc) or demolishing itself (0x11) has no
-  // weapon: it neither scans, fires (0x4da2a0) nor counts as shooting back (0x405700).
+  // A tower or cannon still a building site (state 0xc) or being demolished (0x11, by itself or
+  // a Builder, whose demolition leaves progress < 1) has no weapon: it neither scans, fires
+  // (0x4da2a0) nor counts as shooting back (0x405700).
   weapons(e, target = null) {
     if ([18, 42, 43].includes(e.type) && (e.progress < 1 || e.demolishing)) return [];
     return (this.type(e).weapons || []).filter(
