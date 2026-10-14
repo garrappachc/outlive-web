@@ -137,6 +137,20 @@ for (const u of units) {
       await write(`units/${u.id}-0-mask.png`, encodePNG(masks.width, masks.height, masks.rgba));
     if (parts)
       await write(`units/${u.id}-${color}-p.png`, encodePNG(parts.width, parts.height, parts.rgba));
+    // Holograms seen by their side draw each part at level ((flags >> 2) & 7) + 4 (0x4d8810):
+    // two-bank palettes use bank 1 from level 4, eight-bank palettes the level's own bank.
+    if (u.kind === 0 && u.paletteVariants >= 2) {
+      const banks = new Set(
+        u.graphics.slice(0, 5).filter(g => g.width).map(g => {
+          const level = (((g.flags & 0xff) >> 2) & 7) + 4;
+          return u.paletteVariants === 2 ? (level > 3 ? 1 : 0) : level;
+        }),
+      );
+      for (const bank of banks) {
+        const { parts: holo } = composeAtlas(u, { data, sprites }, palettes, color, span, bank);
+        if (holo) await write(`units/${u.id}-${color}-p-b${bank}.png`, encodePNG(holo.width, holo.height, holo.rgba));
+      }
+    }
     // 0x525460: fog shifts two-bank palettes by one bank, eight-bank palettes by four.
     if (u.kind === 1 && u.paletteVariants) {
       const fog = composeAtlas(u, { data, sprites }, palettes, color, span, u.paletteVariants === 2 ? 1 : 4);

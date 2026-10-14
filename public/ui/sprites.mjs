@@ -44,7 +44,7 @@ function singlePart(e) {
 // Native draw origin (0x4d3ce0): cell·(48,24) + INFOTIPO offset; parts add their record (x,y)
 // and the takeoff height +0x3f (0x4d8810), shadows do not (0x4d8cb0). `only` picks the shadow
 // or the body, which aircraft draw in separate lists.
-export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir = {}, only, transparency = 0, fog = false, column } = {}) {
+export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir = {}, only, transparency = 0, fog = false, column, hologram = false } = {}) {
   if (!info.parts?.length) return;
   const im = atlas(e.type, color, fog && t.paletteVariants ? '-p-fog' : transparency ? `-p${transparency}` : '-p');
   if (!im?.complete || !im.naturalWidth) return;
@@ -108,6 +108,15 @@ export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir 
     if (mask?.complete && mask.naturalWidth) {
       (refract ? drawDisplacedSprite : drawTintedSprite)(ctx, mask, (k % part.cols) * part.cw,
         part.top + Math.floor(k / part.cols) * part.ch, part.cw, part.ch, t.renderColor);
+    } else if (hologram && !part.shadow) {
+      // 0x4d8810: a hologram its side sees takes level ((part flags >> 2) & 7) + 4 and that
+      // level's palette bank (bank 1 for two-bank palettes), blended like clouds (0x5344d0).
+      const level = (((t.graphics[part.slot].flags & 0xff) >> 2) & 7) + 4,
+        bank = t.paletteVariants === 2 ? 1 : level,
+        holo = atlas(e.type, color, `-p-b${bank}`);
+      if (level < 8 && holo?.complete && holo.naturalWidth)
+        drawTranslucentSprite(ctx, holo, (k % part.cols) * part.cw,
+          part.top + Math.floor(k / part.cols) * part.ch, part.cw, part.ch, level);
     } else if (transparency) {
       drawTranslucentSprite(ctx, im, (k % part.cols) * part.cw,
         part.top + Math.floor(k / part.cols) * part.ch, part.cw, part.ch, transparency);
@@ -158,7 +167,9 @@ export function drawObject(
       return null;
     }
     const alt = e.alt ?? 0;
-    drawParts(e, t, info, color, { alt, dir: e.dir || 0, only, state, fog });
+    // Only its own side sees a hologram as one (0x4d8810: relation to the viewer 2).
+    const hologram = !!e.hologram && game.sim.relation(e.owner, game.sim.player) === 2;
+    drawParts(e, t, info, color, { alt, dir: e.dir || 0, only, state, fog, hologram });
     rect = { x: e.x * 48 + t.drawX + p.x, y: e.y * 24 + t.drawY + p.y + alt, w: p.cw, h: p.ch };
   }
   ctx.globalAlpha = 1;
