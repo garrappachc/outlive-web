@@ -690,6 +690,22 @@ test('a unit moved while at rest holds its occupant id on the cell it now stands
   assert.equal(s.occupants.get(10 * 40 + 12), undefined);
 });
 
+test('helpers shooting a building turn on units that shoot back (0x406aa0, 0x40b1a0)', () => {
+  const s = game(),
+    plant = s.add(22, 0, 14, 10, { progress: 1 }),
+    raider = s.add(2, 1, 10, 10),
+    mine = s.add(2, 0, 10, 13);
+  // Called for help against the plant (order 6) while attack-moving.
+  raider.order = { kind: 'attack', targetId: plant.id, x: 14, y: 10, resume: { kind: 'attackMove', x: 20, y: 10 } };
+  const before = plant.hp;
+  for (let i = 0; i < 150 && mine.hp === mine.maxHp; i++) s.tick();
+  assert.ok(mine.hp < mine.maxHp, 'the Explorer that can shoot back is fought');
+  const plantHp = plant.hp;
+  for (let i = 0; i < 60 && mine.hp > 0; i++) s.tick();
+  assert.equal(plant.hp, plantHp, 'the plant is left alone meanwhile');
+  assert.ok(plantHp >= before - 30);
+});
+
 test('aircraft spawn over free landing ground; the Vampire and a full map follow createEntity', () => {
   const s = game();
   s.refreshUnitCells();

@@ -410,7 +410,17 @@ export class Simulation {
         order = e.order,
         target = order?.targetId ? this.entity(order.targetId) : null;
       let enemy = null;
-      if (order?.kind === 'attack' && this.canAttack(e, target, true) && this.canSee(e.owner, target)) {
+      // Order 6 (0x40b1a0) only steers the helper: it fights what it has acquired (+0x6d) unless
+      // the unit it was called against can shoot back and that acquisition cannot.
+      const own = e.autoTarget;
+      if (
+        this.helping(e) &&
+        this.eligible(e, own) &&
+        this.inRange(e, own, this.attackRange(e)) &&
+        (!target || !this.weapons(target, e).length || this.weapons(own, e).length)
+      )
+        enemy = own;
+      else if (order?.kind === 'attack' && this.canAttack(e, target, true) && this.canSee(e.owner, target)) {
         enemy = target;
         order.x = target.x;
         order.y = target.y;

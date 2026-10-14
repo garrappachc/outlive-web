@@ -759,10 +759,16 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
   per cell; an attack order keeps its own target while it is in reach of that cell; exploring
   units, Abominables and camouflaged Raiders pick nothing. It fires at +0x6d whatever its order
   and calls for help every tick it has one (0x4060a0). Call for help (0x406aa0), after an acquisition and on damage when the
-  victim can hit back and is not walking (0x415270): the victim's units within its sight square
-  that are idle or on attack-move (flag 0x4000) and not already attacking take order 6 against
-  the attacker when it is within their attack range (+ research) + help radius; they keep their
-  previous order (an idle unit its cell) and return to it afterwards. Then an idle ground unit
+  victim can hit back and is not standing in a fight with something that can shoot back
+  (pathStatus 1, 0x415270): the victim's units within its sight square (the victim included)
+  take order 6 against the attacker when it is within their attack range (+ research) + help
+  radius. Eligible are units idle or on attack-move (flag 0x4000) neither fighting from a
+  standstill nor already helping (pathStatus 0/2/3, order not 6) — and, whatever their order,
+  units standing and shooting an acquired target that cannot shoot back (pathStatus 4, set by
+  0x405700) when the attacker can hit them. They keep their first saved order (an idle unit its
+  cell) and return to it afterwards. Order 6 only steers the helper (0x40b1a0): it fires at what
+  it has acquired (+0x6d) and closes in on the unit it was called against only when that one can
+  shoot back and its acquisition cannot. Then an idle ground unit
   (flag 8) standing still that could hit the attacker but has no acquired target flees: order
   0x54 queues its order (0x4df110) and becomes Scatter (0x18), a run to a cell from the 0x4cb170
   flood fill, after which it walks back. The Scatter button uses the same flood fill.

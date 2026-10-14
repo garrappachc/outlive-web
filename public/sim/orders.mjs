@@ -183,10 +183,11 @@ export const orders = {
       ? 0
       : Math.floor(((e.options?.help ?? helpDefault(e.type)) * 5) / 100);
   },
-  // Call for help (0x406aa0): the victim's units within its sight square that are idle or on
-  // attack-move (flag 0x4000), not already fighting, able to hit the attacker and in reach of it
-  // — attack range (+ range research) + help radius — attack it (order 6), keeping their order
-  // to return to; an idle unit walks back to where it stood.
+  // Call for help (0x406aa0): the victim's units within its sight square (the victim included)
+  // that are idle or on attack-move (flag 0x4000) and not already fighting or helping — or that
+  // stand shooting something unable to shoot back while the attacker can hit them — able to hit
+  // the attacker and in reach of it — attack range (+ range research) + help radius — attack it
+  // (order 6), keeping their order to return to; an idle unit walks back to where it stood.
   // 0x415270, after the call for help: an idle ground unit standing still with nothing acquired
   // (+0x66200) flees (order 0x54 → Scatter, 0x40d140), then walks back — whether it cannot hit
   // its attacker or has it out of reach.
@@ -196,6 +197,18 @@ export const orders = {
     if (victim.autoTarget?.hp > 0) return;
     this.flee(victim);
   },
+  // Order 6: answering a call for help, with the interrupted order to return to.
+  helping(h) {
+    return h.order?.kind === 'attack' && !!h.order.resume;
+  },
+  // 0x405700 pathStatus of a unit standing with a target acquired (+0x66200): 1 when that target
+  // can shoot back, 4 when not; 0 otherwise (idle, on the move, or busy with another order).
+  fightStatus(h) {
+    if (h.path?.length || this.stepping(h) || !this.eligible(h, h.autoTarget)) return 0;
+    if (h.order && !this.helping(h) && !['attackMove', 'roam', 'stand', 'hold'].includes(h.order.kind))
+      return 0;
+    return this.weapons(h.autoTarget, h).length ? 1 : 4;
+  },
   callForHelp(victim, attacker) {
     const r = this.type(victim).sightRange,
       ax = Math.round(attacker.x),
@@ -204,7 +217,13 @@ export const orders = {
       if (h.hp <= 0 || h.carriedBy || h.owner !== victim.owner || BUILDINGS.has(h.type)) continue;
       // Roaming and standing neutral Abominables answer too (flag 0x4000), unless fleeing
       // (state 0x1c); no Abominable answers against another (0x406aa0).
-      if (h.order && !['attackMove', 'roam', 'stand'].includes(h.order.kind)) continue;
+      // Status 4 answers whenever the attacker can hit it, even while already helping; otherwise
+      // only idle or attack-moving units not fighting or helping answer (flag 0x4000, pathStatus
+      // 0/2/3, order not 6).
+      const status = this.fightStatus(h);
+      if (!(status === 4 && this.weapons(attacker, h).length) &&
+        (status || this.helping(h) || (h.order && !['attackMove', 'roam', 'stand'].includes(h.order.kind))))
+        continue;
       if (h.abState === 0x1c || (h.type === 50 && attacker.type === 50) || h.hatch) continue;
       if (Math.abs(Math.round(h.x) - Math.round(victim.x)) > r) continue;
       if (Math.abs(Math.round(h.y) - Math.round(victim.y)) > r) continue;
@@ -220,7 +239,10 @@ export const orders = {
         targetId: attacker.id,
         x: attacker.x,
         y: attacker.y,
-        resume: h.order ?? { kind: 'move', x: Math.round(h.x), y: Math.round(h.y) },
+        // A unit already helping keeps the order it saved the first time.
+        resume: this.helping(h)
+          ? h.order.resume
+          : (h.order ?? { kind: 'move', x: Math.round(h.x), y: Math.round(h.y) }),
       };
     }
   },
