@@ -665,6 +665,21 @@ test('spawned units avoid a cell another unit has reserved to step into', () => 
   assert.deepEqual(s.freeCellNear(20, 20), { x: 21, y: 20 });
 });
 
+test('aircraft spawn over free landing ground; the Vampire and a full map follow createEntity', () => {
+  const s = game();
+  s.refreshUnitCells();
+  // 0x4fce80: a Chopper wants the ground cell two rows down free (here a ground unit stands on
+  // it); 0x4fc660 lets the Vampire spawn there anyway.
+  s.add(0, 0, 20, 22);
+  assert.deepEqual(s.spawnCell(20, 20, 9), { x: 19, y: 19 });
+  assert.deepEqual(s.spawnCell(20, 20, 11), { x: 20, y: 20 });
+  // Nor may it come within three rows of the bottom edge.
+  assert.notEqual(s.spawnCell(20, 37, 9).y, 37);
+  // With no cell free anywhere the unit keeps the cell it was given.
+  s.unitCells = { has: () => true };
+  assert.deepEqual(s.spawnCell(5, 5, 0), { x: 5, y: 5 });
+});
+
 test('Builders demolishing a building step it back down through the construction grids', () => {
   const s = game(),
     hq = s.add(12, 1, 10, 10, { progress: 1 }),

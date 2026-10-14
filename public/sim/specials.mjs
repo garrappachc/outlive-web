@@ -654,12 +654,11 @@ export const specials = {
     const t = this.type(c),
       // A camouflaged Raider is copied as the Abominable it appears to be (0x4ef400).
       copyType = u.type === 51 ? 50 : u.type,
-      spot = this.freeCellNear(
+      spot = this.spawnCell(
         Math.round(c.x) + (t.spawnX || 0),
         Math.round(c.y) + (t.spawnY || 0),
-        this.types.get(copyType).ground === false,
+        copyType,
       );
-    if (!spot) return 'The exit is blocked.';
     c[key] -= 100 * FIXED;
     const copy = this.add(copyType, owner, spot.x, spot.y, { maint: u.maint });
     if (kind === 'hologram') copy.hologram = true;

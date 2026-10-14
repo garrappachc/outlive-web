@@ -102,12 +102,11 @@ export const market = {
     if (this.owned(owner).filter(e => !BUILDINGS.has(e.type)).length >= UNIT_CAP)
       return 'Unit limit reached.';
     const t = this.type(b),
-      spawn = this.freeCellNear(
+      spawn = this.spawnCell(
         Math.round(b.x) + (t.spawnX || 0),
         Math.round(b.y) + (t.spawnY || 0),
-        this.types.get(type).ground === false,
+        type,
       );
-    if (!spawn) return 'The Market exit is blocked.';
     p.credits -= price;
     m.demand[type] = Math.max(-(this.marketInfo.prices.length >> 1), m.demand[type] - 1);
     m.offers.splice(slot, 1);

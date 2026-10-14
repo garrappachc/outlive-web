@@ -182,26 +182,43 @@ export const economy = {
       e => e.hp > 0 && !e.carriedBy && this.airborne(e) && Math.round(e.x) === x && Math.round(e.y) === y,
     );
   },
-  // Native createEntity (0x4d1870) moves a ground unit off a taken cell with 0x4fc800: the cell
-  // must have no occupant id (unit or footprint, bits 0xfff), no water or cliff (0x3000) and no
-  // reservation by a unit stepping into it (0x4000000, set by 0x4cbe70) — otherwise a unit
-  // spawned there and the one about to enter wait on each other's cell for good. It walks rings
-  // clockwise from the top-left corner inside the map border (0x4fcd60 for aircraft likewise).
-  // ponytail: the aircraft test is occupancy on the air layer only; 0x4fce80 also wants the
-  // ground cell two rows down clear (the landing spot). Native falls back to the cell itself
-  // when nothing is free; this returns null and callers wait.
+  // A ground cell with no occupant id (units or footprints, bits 0xfff), no water or cliff
+  // (0x3000) and no reservation by a unit stepping into it (0x4000000, set by 0x4cbe70).
+  groundFree(x, y) {
+    return !this.blocked(x, y) && !this.groundUnitAt(x, y) && !this.unitCells?.has(y * this.map.width + x);
+  },
+  // The same for the air layer (bits 0xfff000 / 0x8000000), inside the map border.
+  airFree(x, y) {
+    const n = this.map.width * this.map.height;
+    return this.inMap(x, y) && !this.edge(x, y) && !this.airUnitAt(x, y) && !this.unitCells?.has(n + y * this.map.width + x);
+  },
+  // The cell itself, else rings walked clockwise from the top-left corner (0x4fc800 and kin).
+  ringSearch(x, y, free) {
+    if (free(x, y)) return { x, y };
+    for (let r = 1; r < 255; r++)
+      for (const [dx, dy] of ring(r)) if (free(x + dx, y + dy)) return { x: x + dx, y: y + dy };
+    return null;
+  },
   freeCellNear(x, y, air = false) {
+    return this.ringSearch(Math.round(x), Math.round(y), air ? (x, y) => this.airFree(x, y) : (x, y) => this.groundFree(x, y));
+  },
+  // Native createEntity (0x4d1870) moves a new unit off a taken cell: ground units with 0x4fc800
+  // (skipping a reserved cell keeps the new unit and one about to step in from waiting on each
+  // other's cell for good), the Vampire with 0x4fc660 (air layer; only a cell both water and
+  // cliff is refused), other aircraft with 0x4fcd60 / 0x4fce80, which also want their landing
+  // cell two rows down free ground and stay above the map's last three rows. With nothing free
+  // the unit keeps the cell it was given.
+  spawnCell(x, y, type) {
     const cx = Math.round(x),
       cy = Math.round(y),
-      held = (x, y) => this.unitCells?.has((air ? this.map.width * this.map.height : 0) + y * this.map.width + x),
-      free = (x, y) =>
-        (air
-          ? this.inMap(x, y) && !this.edge(x, y) && !this.airUnitAt(x, y)
-          : !this.blocked(x, y) && !this.groundUnitAt(x, y)) && !held(x, y);
-    if (free(cx, cy)) return { x: cx, y: cy };
-    for (let r = 1; r < 255; r++)
-      for (const [dx, dy] of ring(r)) if (free(cx + dx, cy + dy)) return { x: cx + dx, y: cy + dy };
-    return null;
+      { width: W, height: H, tiles } = this.map,
+      free =
+        type === 11
+          ? (x, y) => this.airFree(x, y) && ((tiles[y * W + x] ?? 0) & 0x3000) !== 0x3000
+          : this.types.get(type)?.ground === false
+            ? (x, y) => y < H - 3 && this.airFree(x, y) && this.groundFree(x, y + 2)
+            : (x, y) => this.groundFree(x, y);
+    return this.ringSearch(cx, cy, free) ?? { x: cx, y: cy };
   },
   // Native 0x4e38c0 / 0x4e1210: HP rises by maxHP/buildTicks per slow tick, while the
   // Builder stays on site (human) or unattended (robot; selfBuild). Already paid upfront.
@@ -284,8 +301,7 @@ export const economy = {
     // Units leave at the factory's exit cell (payload 0x358/0x35a, used by 0x4e0900).
     const sx = Math.round(e.x) + (t.spawnX || 0),
       sy = Math.round(e.y) + (t.spawnY || 0);
-    const spawn = this.freeCellNear(sx, sy, qt.ground === false);
-    if (!spawn) return;
+    const spawn = this.spawnCell(sx, sy, q.type);
     const unit = this.add(q.type, e.owner, spawn.x, spawn.y, { maint: p.maintenance });
     if (e.options) this.setAdvancedOptions([unit.id], e.options, e.owner);
     e.queue.shift();
