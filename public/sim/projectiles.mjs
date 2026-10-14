@@ -139,6 +139,7 @@ export const projectiles = {
     if (target.hologram) {
       target.hp = 0;
       target.sold = true;
+      this.aiRemoved(target);
       return;
     }
     if (target.type === 26 && target.active && by !== target.owner) this.deactivate(target);

@@ -39,6 +39,7 @@ export const orders = {
       this.refund(b, p, loss);
       if (b.hp <= 0) {
         b.sold = true;
+        this.aiRemoved(b);
         this.refreshObstacles();
       }
       return;
@@ -87,7 +88,10 @@ export const orders = {
         const loss = Math.min(u.hp, this.hpStep(u));
         u.hp -= loss;
         this.refund(u, p, loss);
-        if (u.hp <= 0) u.sold = true;
+        if (u.hp <= 0) {
+          u.sold = true;
+          this.aiRemoved(u);
+        }
       } else if (u.order.kind === 'repairUnit') {
         // Faster Repair (122) shortens the time by value / 16, Cheaper Repair (121) costs value
         // 8 instead of the Recycle Facility's 12 (0x4ee180).

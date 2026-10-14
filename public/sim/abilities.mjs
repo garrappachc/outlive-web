@@ -165,7 +165,7 @@ export const abilities = {
     d.energy = 0;
     u.dominatedBy = owner;
     u.originalOwner = u.owner;
-    u.owner = owner;
+    this.aiTransfer(u, owner);
     u.order = null;
     u.path = [];
     u.autoTarget = null;
@@ -175,7 +175,7 @@ export const abilities = {
   releaseDomination(u) {
     if (u.dominatedBy === undefined) return;
     if (!this.players[u.dominatedBy]?.defeated && !this.players[u.originalOwner]?.defeated) return;
-    u.owner = u.originalOwner;
+    this.aiTransfer(u, u.originalOwner);
     delete u.dominatedBy;
     delete u.originalOwner;
     u.order = null;
@@ -233,6 +233,7 @@ export const abilities = {
       this.spawnEffect(118, e.x, e.y);
       e.hp = 0;
       e.sold = true;
+      this.aiRemoved(e);
     }
   },
   // Land Mines (Builder, research 28; 0x4e5bf0 lay, 0x4f24e0 trigger): the Builder pays payload
@@ -300,6 +301,7 @@ export const abilities = {
     }
     e.hp = 0;
     e.sold = true;
+    this.aiRemoved(e);
     this.refreshUnitCells();
   },
   checkMines() {

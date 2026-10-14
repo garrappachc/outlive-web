@@ -514,6 +514,7 @@ export const specials = {
   // down (0x4e7860); a Vampire with Corrosive Gas (36) leaves gas 0x5d of payload 0x265 attack
   // for payload 0x267 pulses.
   onDeath(e, sourceType = null) {
+    this.aiRemoved(e);
     this.leaveScraps(e, sourceType);
     // Native 0x403c50 restores the neutral mine represented by a destroyed extractor or processor
     // through getPowerSupply(type 0xff, owner 8), preserving ore type and remaining richness.
@@ -532,7 +533,10 @@ export const specials = {
         if (spot) {
           delete u.carriedBy;
           Object.assign(u, { x: spot.x, y: spot.y, path: [], order: null });
-        } else u.hp = 0;
+        } else {
+          u.hp = 0;
+          this.aiRemoved(u);
+        }
       }
       e.passengers = [];
       this.refreshUnitCells();
@@ -910,6 +914,7 @@ export const specials = {
       spot = { x: Math.round(t.x), y: Math.round(t.y) };
     delete t.incubation;
     t.hp = 0;
+    this.aiRemoved(t);
     for (const fx of this.deathEffects(t)) this.spawnEffect(fx, t.x, t.y);
     this.refreshUnitCells();
     this.add(VAMPIRE, owner, spot.x, spot.y);

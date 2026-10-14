@@ -155,6 +155,7 @@ export const market = {
     this.players[e.owner].credits += e.order.price;
     e.hp = 0;
     e.sold = true;
+    this.aiRemoved(e);
     e.order = null;
     this.refreshUnitCells();
   },

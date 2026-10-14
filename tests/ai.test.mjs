@@ -44,8 +44,7 @@ test('native computer players build, produce, fight and survive save/load', () =
   );
 });
 
-// A factory the planner holds dies in the step; its next pass must not pick the corpse.
-test('computer players forget a held factory that died before their next pass', () => {
+const aiDuel = () => {
   const s = new Simulation(asset('maps/duel-map.json'), asset('units.json'), {
     player: 0,
     ai: true,
@@ -60,6 +59,12 @@ test('computer players forget a held factory that died before their next pass', 
   });
   s.player = -1;
   s.players[-1] = { defeated: false };
+  return s;
+};
+
+// A factory the planner holds dies in the step; its next pass must not pick the corpse.
+test('computer players forget a held factory that died before their next pass', () => {
+  const s = aiDuel();
   for (let i = 0; i < 15 * 60 * 8; i++) {
     s.tick();
     for (const [p, P] of s.aiState.pl.entries())
@@ -74,4 +79,20 @@ test('computer players forget a held factory that died before their next pass', 
           }
   }
   assert.fail('no held factory found');
+});
+
+// 0x4dcd70: Domination moves the unit from the old owner's object list to the new owner's.
+test('computer players hand a dominated unit over to its new owner', () => {
+  const s = aiDuel();
+  for (let i = 0; i < 15 * 60 * 2; i++) s.tick();
+  const tank = s.entities.find(e => e.hp > 0 && e.owner === 1 && s.list(e.type, 1).includes(e.id) && s.type(e).kind === 0 && e.type !== 3),
+    dominator = s.add(3, 0, Math.round(tank.x), Math.round(tank.y) + 1);
+  s.players[0].research.push(37);
+  dominator.energy = s.energyMax(dominator) * 65536;
+  assert.equal(s.dominate(dominator.id, tank.id, 0), true);
+  assert.ok(!s.list(tank.type, 1).includes(tank.id), 'gone from the old owner');
+  assert.ok(s.list(tank.type, 0).includes(tank.id), 'listed for the new owner');
+  s.players[1].defeated = true;
+  s.releaseDomination(tank);
+  assert.ok(!s.list(tank.type, 0).includes(tank.id));
 });

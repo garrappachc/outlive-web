@@ -1958,13 +1958,21 @@ export const ai = {
     }
     this.aiCur = prev;
   },
-  // Event 0xb for each object that died since the last tick.
+  // Event 0xb as the object dies: 0x403c50 sends it first, before the rest of the death.
+  aiRemoved(e) {
+    if (e.aiGone || e.owner >= 8) return;
+    e.aiGone = true;
+    this.aiEvent(e.owner, 0xb, e.id);
+  },
+  // Any death the paths above missed (and saves from before aiRemoved).
   aiRemovals() {
-    for (const e of this.entities)
-      if (e.hp <= 0 && e.owner < 8 && !e.aiGone) {
-        e.aiGone = true;
-        this.aiEvent(e.owner, 0xb, e.id);
-      }
+    for (const e of this.entities) if (e.hp <= 0) this.aiRemoved(e);
+  },
+  // 0x4dcd70: a change of control is a removal for the old owner and an addition for the new.
+  aiTransfer(e, owner) {
+    this.aiEvent(e.owner, 0xb, e.id);
+    e.owner = owner;
+    this.aiEvent(owner, 0x13, e.id);
   },
   // 0x4664d0.
   evRemoved(id) {

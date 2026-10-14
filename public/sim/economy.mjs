@@ -158,6 +158,7 @@ export const economy = {
     if (robot) {
       builder.hp = 0;
       builder.order = null;
+      this.aiRemoved(builder);
     } else {
       builder.order = { kind: 'build', targetId: building.id };
       builder.path = [];
@@ -411,6 +412,7 @@ export const economy = {
     target.progress = target.hp / target.maxHp;
     if (target.hp <= 0) {
       target.sold = true;
+      this.aiRemoved(target);
       this.refreshObstacles();
       e.order = null;
     }
