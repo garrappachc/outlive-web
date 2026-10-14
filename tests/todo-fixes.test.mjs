@@ -658,6 +658,11 @@ test('spawned units avoid a cell another unit has reserved to step into', () => 
   // A unit just created holds its cell before the next occupancy refresh.
   const fresh = s.add(0, 0, spot.x, spot.y);
   assert.equal(s.unitCells.get(s.cellKey(fresh, spot.x, spot.y)), fresh.id);
+  // 0x4fc800 walks the ring clockwise from the top-left: with the cell and the top row taken,
+  // the right column comes before the left one.
+  for (const dx of [-1, 0, 1]) s.add(0, 0, 20 + dx, 19);
+  s.add(0, 0, 20, 20);
+  assert.deepEqual(s.freeCellNear(20, 20), { x: 21, y: 20 });
 });
 
 test('Builders demolishing a building step it back down through the construction grids', () => {

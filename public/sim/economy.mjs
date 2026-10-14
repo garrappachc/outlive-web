@@ -13,6 +13,7 @@ import {
   DEPOTS,
   UNIQUE_BUILDINGS,
 } from './rules.mjs';
+import { ring } from './pathfinding.mjs';
 
 // Docking facings: backwards onto extractors (0x55eaf4) and depots (0x55eb08) by
 // (x < target)·2 + (y < target); front towards scraps by column·4 + row (0x55eaf8).
@@ -176,32 +177,30 @@ export const economy = {
         Math.round(e.y) === y,
     );
   },
-  // ponytail: native createEntity (0x4d1870) places a spawned unit at the exact exit cell with
-  // no search, so two units can land stacked; this deliberate departure (already in place for
-  // ground units) spirals out to the nearest open cell instead. `air` checks airborne occupancy
-  // (ground units aren't blocked by aircraft and vice versa) instead of terrain/ground occupancy.
   airUnitAt(x, y) {
     return this.entities.some(
       e => e.hp > 0 && !e.carriedBy && this.airborne(e) && Math.round(e.x) === x && Math.round(e.y) === y,
     );
   },
-  // A cell another unit has reserved to step into (occupancy bit, 0x4cbe70) is not free either:
-  // spawning there leaves the two waiting on each other's cell for good.
-  freeCellNear(x, y, air = false, maxRadius = 8) {
+  // Native createEntity (0x4d1870) moves a ground unit off a taken cell with 0x4fc800: the cell
+  // must have no occupant id (unit or footprint, bits 0xfff), no water or cliff (0x3000) and no
+  // reservation by a unit stepping into it (0x4000000, set by 0x4cbe70) — otherwise a unit
+  // spawned there and the one about to enter wait on each other's cell for good. It walks rings
+  // clockwise from the top-left corner inside the map border (0x4fcd60 for aircraft likewise).
+  // ponytail: the aircraft test is occupancy on the air layer only; 0x4fce80 also wants the
+  // ground cell two rows down clear (the landing spot). Native falls back to the cell itself
+  // when nothing is free; this returns null and callers wait.
+  freeCellNear(x, y, air = false) {
     const cx = Math.round(x),
       cy = Math.round(y),
-      held = (x, y) => this.unitCells?.has((air ? this.map.width * this.map.height : 0) + y * this.map.width + x);
-    for (let r = 0; r <= maxRadius; r++)
-      for (let dy = -r; dy <= r; dy++)
-        for (let dx = -r; dx <= r; dx++)
-          if (
-            (Math.abs(dx) === r || Math.abs(dy) === r) &&
-            (air
-              ? this.inMap(cx + dx, cy + dy) && !this.edge(cx + dx, cy + dy) && !this.airUnitAt(cx + dx, cy + dy)
-              : !this.blocked(cx + dx, cy + dy) && !this.groundUnitAt(cx + dx, cy + dy)) &&
-            !held(cx + dx, cy + dy)
-          )
-            return { x: cx + dx, y: cy + dy };
+      held = (x, y) => this.unitCells?.has((air ? this.map.width * this.map.height : 0) + y * this.map.width + x),
+      free = (x, y) =>
+        (air
+          ? this.inMap(x, y) && !this.edge(x, y) && !this.airUnitAt(x, y)
+          : !this.blocked(x, y) && !this.groundUnitAt(x, y)) && !held(x, y);
+    if (free(cx, cy)) return { x: cx, y: cy };
+    for (let r = 1; r < 255; r++)
+      for (const [dx, dy] of ring(r)) if (free(cx + dx, cy + dy)) return { x: cx + dx, y: cy + dy };
     return null;
   },
   // Native 0x4e38c0 / 0x4e1210: HP rises by maxHP/buildTicks per slow tick, while the
