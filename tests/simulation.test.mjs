@@ -1928,3 +1928,17 @@ test('AI weapon DPS (0x41e760) uses fired damage, maintenance and tower efficien
   tower.demolishing = true;
   assert.equal(s.weaponMask(tower, 0), 0, 'a demolishing tower counts no weapon');
 });
+test('a tower demolishing itself (state 0x11) holds fire (0x4da2a0)', () => {
+  const s = game(),
+    cannon = s.add(42, 0, 10, 10),
+    tank = s.add(6, 1, 12, 10);
+  cannon.power = 256;
+  cannon.autoTarget = tank;
+  ticks(s, 30);
+  assert.ok(cannon.fired, 'fires while standing');
+  const last = cannon.fired.tick;
+  cannon.demolishing = true;
+  ticks(s, 30);
+  assert.equal(cannon.fired.tick, last);
+  assert.equal(s.weapons(cannon).length, 0);
+});
