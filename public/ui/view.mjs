@@ -155,7 +155,9 @@ function remember() {
   const { sim } = game;
   for (const e of sim.entities)
     if (e.hp > 0 && sim.type(e).kind === 1 && e.owner !== sim.player && inSight(e))
-      memory.set(e.id, { ...e, anim: structuredClone(anims.get(e.id) ?? { parts: {} }) });
+      // The copy drops the live target reference: it can lead back to the building (a cycle the
+      // browser save cannot serialize), and a remembered look never fires anyway.
+      memory.set(e.id, { ...e, autoTarget: null, anim: structuredClone(anims.get(e.id) ?? { parts: {} }) });
   for (const [id, r] of memory) if (!sim.entity(id) && inSight(r)) memory.delete(id);
 }
 export const remembered = () => [...memory.values()].filter(r => !inSight(r));

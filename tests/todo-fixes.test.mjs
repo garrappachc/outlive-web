@@ -643,6 +643,23 @@ test('spawned units avoid stacking on an existing unit of the same layer only', 
   );
 });
 
+test('spawned units avoid a cell another unit has reserved to step into', () => {
+  const s = game(),
+    factory = s.add(14, 0, 10, 10, { progress: 1 }),
+    t = s.type(factory),
+    sx = 10 + (t.spawnX || 0),
+    sy = 10 + (t.spawnY || 0),
+    walker = s.add(0, 0, sx - 2, sy);
+  s.issue([walker.id], 'move', { x: sx + 4, y: sy }, 0);
+  // The walker stands short of the exit cell but already holds it (Purple's two stuck Morphers).
+  ticksUntil(s, () => walker.next?.x === sx && walker.next?.y === sy && Math.round(walker.x) !== sx);
+  const spot = s.freeCellNear(sx, sy);
+  assert.ok(spot.x !== sx || spot.y !== sy, 'the reserved exit cell is not free');
+  // A unit just created holds its cell before the next occupancy refresh.
+  const fresh = s.add(0, 0, spot.x, spot.y);
+  assert.equal(s.unitCells.get(s.cellKey(fresh, spot.x, spot.y)), fresh.id);
+});
+
 test('Builders demolishing a building step it back down through the construction grids', () => {
   const s = game(),
     hq = s.add(12, 1, 10, 10, { progress: 1 }),

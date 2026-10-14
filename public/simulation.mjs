@@ -176,7 +176,9 @@ export class Simulation {
       e.aggro = 0;
     }
     this.entities.push(e);
-    // createEntity (0x4d1870) registers it and enters it in the lists around it.
+    // createEntity (0x4d1870) registers it and enters it in the lists around it; a unit holds its
+    // cell at once, so nothing reserves it before the next occupancy refresh.
+    if (!BUILDINGS.has(type) && owner !== 8 && !e.carriedBy) this.unitCells?.set(this.cellKey(e, Math.round(x), Math.round(y)), e.id);
     this.syncTargeting(e);
     if (owner < 8) this.aiEvent(owner, 0x13, e.id);
     return e;

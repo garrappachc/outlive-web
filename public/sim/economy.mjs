@@ -185,9 +185,12 @@ export const economy = {
       e => e.hp > 0 && !e.carriedBy && this.airborne(e) && Math.round(e.x) === x && Math.round(e.y) === y,
     );
   },
+  // A cell another unit has reserved to step into (occupancy bit, 0x4cbe70) is not free either:
+  // spawning there leaves the two waiting on each other's cell for good.
   freeCellNear(x, y, air = false, maxRadius = 8) {
     const cx = Math.round(x),
-      cy = Math.round(y);
+      cy = Math.round(y),
+      held = (x, y) => this.unitCells?.has((air ? this.map.width * this.map.height : 0) + y * this.map.width + x);
     for (let r = 0; r <= maxRadius; r++)
       for (let dy = -r; dy <= r; dy++)
         for (let dx = -r; dx <= r; dx++)
@@ -195,7 +198,8 @@ export const economy = {
             (Math.abs(dx) === r || Math.abs(dy) === r) &&
             (air
               ? this.inMap(cx + dx, cy + dy) && !this.edge(cx + dx, cy + dy) && !this.airUnitAt(cx + dx, cy + dy)
-              : !this.blocked(cx + dx, cy + dy) && !this.groundUnitAt(cx + dx, cy + dy))
+              : !this.blocked(cx + dx, cy + dy) && !this.groundUnitAt(cx + dx, cy + dy)) &&
+            !held(cx + dx, cy + dy)
           )
             return { x: cx + dx, y: cy + dy };
     return null;
