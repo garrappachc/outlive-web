@@ -706,6 +706,16 @@ test('helpers shooting a building turn on units that shoot back (0x406aa0, 0x40b
   assert.ok(plantHp >= before - 30);
 });
 
+test('a unit next to a taken goal has arrived, so exploring does not stall (0x4ded30)', () => {
+  const s = game(),
+    u = s.add(8, 0, 1, 20, { alt: 0 });
+  // Exploring toward a cell of the map's outer ring, which no ground unit may enter.
+  u.order = { kind: 'explore', x: 0, y: 20 };
+  s.pathTo(u, { x: 0, y: 20 });
+  for (let i = 0; i < 3; i++) s.tick();
+  assert.ok(!u.goal || u.goal.x !== 0, 'the next explore cell is picked');
+});
+
 test('aircraft spawn over free landing ground; the Vampire and a full map follow createEntity', () => {
   const s = game();
   s.refreshUnitCells();

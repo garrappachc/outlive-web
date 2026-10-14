@@ -391,8 +391,7 @@ export const movement = {
   // exploring, harassing or answering a call for help) it is given Stop. Neutral Abominables
   // give up at once.
   stuck(e, d) {
-    const c = this.cellOf(e);
-    if (d === -1 && c.x === e.goal.x && c.y === e.goal.y) return this.restMove(e, true);
+    if (d === -1 && this.arrived(e)) return this.restMove(e, true);
     const kind = e.order?.kind,
       exempt = ['gather', 'board', 'explore', 'harass'].includes(kind) || (kind === 'attack' && e.order.resume);
     if (d === -1 && !exempt) e.stuck = (e.stuck ?? 0) + 1;
@@ -402,6 +401,21 @@ export const movement = {
     if (!(e.type === 50 && e.owner === 8)) e.order = null;
     e.goal = null;
     this.restMove(e, true);
+  },
+  // 0x4ded30 (move, attack-move and explore orders): at the goal, or next to it while it is
+  // taken — water or cliff (both bits for aircraft), the map's outer ring (marked occupied by
+  // 0x440b60) or a unit's reservation (0x4000000 / 0x8000000).
+  arrived(e) {
+    const c = this.cellOf(e),
+      g = e.goal;
+    if (c.x === g.x && c.y === g.y) return true;
+    if (!this.inRange(c, g, 1)) return false;
+    const tile = this.map.tiles[g.y * this.map.width + g.x] ?? 0;
+    return (
+      this.edge(g.x, g.y) ||
+      (this.airborne(e) ? (tile & 0x3000) === 0x3000 : this.rough(g.x, g.y)) ||
+      !!this.unitCells?.has(this.cellKey(e, g.x, g.y))
+    );
   },
   mineOn(c) {
     return !!this.mines?.some(m => !m.freeze && m.x === c.x && m.y === c.y);

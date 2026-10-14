@@ -163,7 +163,7 @@ test('gatherers pick the depot by stock and distance (0x4ca1a0 mode 0)', () => {
   near.stock = 400000;
   assert.equal(s.pathSearch(g, 0), far.id, 'a full one loses to an empty one a few cells further');
 });
-test('a unit that cannot reach its goal retries, then stops after 7 tries (+0x6f)', () => {
+test('a unit next to a unit standing on its goal has arrived (0x4ded30, 0x417ca0)', () => {
   const s = game(),
     tank = s.add(6, 0, 10, 12),
     idle = s.add(6, 0, 14, 12);
@@ -174,11 +174,9 @@ test('a unit that cannot reach its goal retries, then stops after 7 tries (+0x6f
     i++;
   }
   assert.deepEqual([tank.x, tank.y], [13, 12], 'next to the unit on its goal');
-  assert.equal(tank.order?.kind, 'move', 'still trying');
-  ticks(s, 6);
-  assert.equal(tank.order?.kind, 'move');
   ticks(s, 1);
-  assert.equal(tank.order, null, 'given Stop on the seventh failure');
+  assert.equal(tank.order, null, 'the move is over on its first plan there, no retries');
+  assert.equal(tank.stuck, 0);
   assert.equal(idle.order, null);
 });
 test('a moving unit stops on the centre of a mined cell, then carries on (flag 0x20000000)', () => {
