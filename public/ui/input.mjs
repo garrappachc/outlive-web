@@ -19,7 +19,7 @@ import {
 } from './view.mjs';
 import { setSetting } from './settings.mjs';
 import { notify } from './feedback.mjs';
-import { click, voice } from './audio.mjs';
+import { click, voice, uiSound } from './audio.mjs';
 import { updateUI } from './panel.mjs';
 
 const MINE_BUILDINGS = [16, 17, 40, 41]; // must be placed on an ore mine
@@ -569,6 +569,18 @@ export function initInput() {
   document.addEventListener('keydown', e => {
     if ($('battle').classList.contains('hidden') || document.querySelector('dialog[open]')) return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+    // While the Messages console is open, typing goes to its input line (0x4c5140 focuses HOT 273).
+    if (game.hudMode === 'messages' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      const r = game.hud.type(e.key, hudState());
+      if (r) {
+        e.preventDefault();
+        for (const line of r.chat ?? []) {
+          notify(line);
+          uiSound(game.hud.constant(0x3ac));
+        }
+        return;
+      }
+    }
     game.keys.add(e.key);
     if (e.key.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
     if (e.repeat) return;

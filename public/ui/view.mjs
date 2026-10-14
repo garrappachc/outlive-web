@@ -746,7 +746,7 @@ export function hudState() {
     settings,
     // ponytail: one browser save slot, listed by its map name.
     saves: savedGame() ? [savedGame()] : [],
-    clock: `${Math.floor(game.sim.time / 3600)}:${String(Math.floor(game.sim.time / 60) % 60).padStart(2, '0')}:${String(Math.floor(game.sim.time % 60)).padStart(2, '0')}`,
+    clock: `${String(Math.floor(game.sim.time / 3600)).padStart(2, '0')}:${String(Math.floor(game.sim.time / 60) % 60).padStart(2, '0')}:${String(Math.floor(game.sim.time % 60)).padStart(2, '0')}`,
     minimap,
     view: {
       x: (game.camera.x - game.width / 2 / game.camera.zoom) / w,

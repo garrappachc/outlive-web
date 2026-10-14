@@ -622,7 +622,7 @@ Not mapped yet: the event sounds at CONST 0x44c–0x4a4 (used by ability code at
   selected: title "Squad", "Units N", up to five type groups (small type icon = the type's SIMBOLO
   field +0xf) and "Others". Locked buildings show only the lock time.
 - Production queue / cargo: HOT 159–164 / 165–170 (20×20 at y 446), the types' small icons.
-- Console top: HOT 171 shows the game time (`%d:%02d:%02d`), "Pause" while paused, and toggles
+- Console top: HOT 171 shows the game time (`%02d:%02d:%02d`, 0x429f50), "Pause" while paused, and toggles
   pause; Help "?" is HOT 172. Labels (0x526d50) are font 2, centred, normal ramp, active ramp on
   hover / press (pressed shifts 1 px), disabled ramp in state 3. Mode buttons HOT 13–16 have no normal tile (the console art
   shows through); F9 Information is the selection panel and is pressed by default.

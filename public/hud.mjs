@@ -1093,19 +1093,154 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     }
     return list;
   }
-  // Messages (F11) and Diplomacy (F12) panels in the console's centre.
+  // Messages console (F11; setup 0x4c3830, draw 0x4c4d00, clicks 0x4c3c30, send 0x4c42b0): a
+  // 32-line chat history (0x429d30) showing five, filled from the bottom, at CONST 0x190 from
+  // CONST 0x192 every CONST 0x194 px — the time in white, the text in the hover ramp, or the
+  // active ramp for "<name> …" lines; frames in 0x6b2b at CONST 0x1a4 / 0x1ac; the input line
+  // (HOT 273) at CONST 0x18c; Allies / Neutrals / Enemies (HOT 260–262, disabled without
+  // anyone to address), scroll arrows (263 / 264) and track (265, thumb tile CONST 0x1b4); a
+  // toggle per other player still in the game (HOT 266+, tile CONST 0x198 + colour +
+  // (on + race·2)·8). Everyone in the game starts selected.
+  const chat = { sim: null, history: [], first: -5, input: '', on: [], slots: [] };
+  const CHAT_ROWS = 5,
+    CHAT_KEEP = 32;
+  function chatOf(sim) {
+    if (chat.sim !== sim) {
+      Object.assign(chat, { sim, history: [], first: -CHAT_ROWS, input: '' });
+      chat.on = sim.players.map(p => !p.defeated);
+      chat.slots = sim.players.filter(p => !p.defeated && p.id !== sim.player).map(p => p.id).slice(0, 7);
+    }
+    // 0x4c3a20: eliminated players leave their slots, deselected.
+    chat.slots = chat.slots.filter(id => !sim.players[id].defeated || (chat.on[id] = false));
+    return chat;
+  }
+  const playerName = (sim, id) => sim.players[id]?.name || `Player ${id + 1}`;
+  // 0x429da0: a line is stamped with the game time; the view follows it when at the end.
+  function chatAdd(line, clock) {
+    const atEnd = chat.first + CHAT_ROWS >= chat.history.length;
+    chat.history.push(`${[...clock].map(ch => `\x01${ch}`).join('')} ${line}`);
+    if (atEnd) chat.first++;
+    if (chat.history.length > CHAT_KEEP) {
+      chat.history.shift();
+      chat.first--;
+    }
+  }
+  function chatThumb() {
+    const h = hot(265),
+      span = h.h - L(0x1ba),
+      total = chat.history.length;
+    if (total <= CHAT_ROWS) return 0;
+    if (chat.first + CHAT_ROWS >= total) return span;
+    return Math.trunc((Math.trunc((Math.max(0, chat.first) * 100) / (total - CHAT_ROWS)) * span) / 100);
+  }
+  function drawChat(ctx, state) {
+    const { sim } = state,
+      c = chatOf(sim);
+    for (let i = 0; i < CHAT_ROWS; i++) {
+      const line = c.history[c.first + i];
+      if (line)
+        text(ctx, line, L(0x190), L(0x192) + i * L(0x194), 0, 'left',
+          line.split(' ').slice(1).join(' ').startsWith('<') ? TINTS[side][2] : TINTS[side][1], WHITE);
+    }
+    text(ctx, c.input, L(0x18c), L(0x18e), 0, 'left', WHITE);
+    const disabled = !c.slots.length;
+    for (let i = 260; i <= 262; i++) {
+      const h = hot(i),
+        st = disabled ? 3 : hoverHot === i ? 1 : 0;
+      drawTile(ctx, h.tiles[st], h.x, h.y);
+      text(ctx, strings[0x11d - (i - 260)], h.x + h.w / 2, h.y + ((h.h - sides[side].fonts[2].height) >> 1),
+        2, 'center', st === 3 ? GREY : TINTS[side][st ? 2 : 0]);
+      hotspots.push({ h, text: tipOf(h) });
+    }
+    c.slots.forEach((id, k) => {
+      const p = sim.players[id];
+      drawTile(ctx, L(0x198) + ((p.color ?? id) % 8) + ((c.on[id] ? 1 : 0) + (p.faction ?? 0) * 2) * 8,
+        L(0x19c) + k * L(0x1a0), L(0x19e));
+      hotspots.push({ h: hot(266 + k), text: playerName(sim, id) });
+    });
+    for (const i of [263, 264, 265]) {
+      const h = hot(i);
+      drawTile(ctx, h.tiles[i < 265 && hoverHot === i ? 1 : 0], h.x, h.y);
+    }
+    ctx.strokeStyle = 'rgb(107,101,90)'; // RGB565 0x6b2b
+    ctx.lineWidth = 1;
+    for (const o of [0x1a4, 0x1ac]) ctx.strokeRect(L(o) + 0.5, L(o + 2) + 0.5, L(o + 4) - 1, L(o + 6) - 1);
+    const t = hot(265);
+    drawTile(ctx, L(0x1b4), t.x, t.y + chatThumb());
+  }
+  function chatClick(p, state) {
+    const c = chatOf(state.sim),
+      sim = state.sim,
+      me = sim.player,
+      i = [...Array(14)].map((_, k) => 260 + k).find(k => within(p, hot(k)));
+    if (i === undefined) return null;
+    if (i <= 262) {
+      if (!c.slots.length) return {};
+      const want = 2 - (i - 260); // allies 2, neutrals 1, enemies 0
+      sim.players.forEach(({ id, defeated }) => {
+        if (sim.relation(id, me) === want && !defeated) c.on[id] = true;
+        else if (i === 260 || id !== me) c.on[id] = false;
+      });
+    } else if (i === 263) {
+      if (c.history.length > CHAT_ROWS && c.first > 0) c.first--;
+    } else if (i === 264) {
+      if (c.first + CHAT_ROWS < c.history.length) c.first++;
+    } else if (i === 265) {
+      const h = hot(265),
+        pct = Math.trunc(((p.y - h.y) * 100) / h.h);
+      c.first = Math.max(0, Math.trunc(((c.history.length - CHAT_ROWS) * pct) / 100));
+      if (c.history.length <= CHAT_ROWS) c.first = c.history.length - CHAT_ROWS;
+    } else if (i >= 266 && i - 266 < c.slots.length) c.on[c.slots[i - 266]] = !c.on[c.slots[i - 266]];
+    return { menuSound: true };
+  }
+  // 0x443360: "<name> text" is cut into lines that fit the message fonts 4–6 within CONST 0x284 /
+  // 0x288 / 0x28c (and 127 characters), at the last space after the name, each line queued as a
+  // message (sound CONST 0x3ac) and added to the history.
+  function chatLines(name, msg) {
+    const prefix = `<${name}> `,
+      fits = s =>
+        [[4, 0x284], [5, 0x288], [6, 0x28c]].every(([f, o]) => !sides[side].fonts[f] || textWidth(s, f) <= L(o));
+    const out = [];
+    let rest = msg;
+    while (rest) {
+      const all = prefix + rest;
+      let n = 0;
+      while (n < all.length && n + 1 + 8 <= 0x7f && fits(all.slice(0, n + 1))) n++;
+      if (n < all.length && all[n] !== ' ') {
+        const cut = all.lastIndexOf(' ', n - 1);
+        if (cut > prefix.length - 1) n = cut;
+      }
+      if (n <= prefix.length) n = Math.max(n, prefix.length + 1);
+      out.push(all.slice(0, n));
+      rest = all.slice(n).replace(/^ /, '');
+    }
+    return out;
+  }
+  // Typing goes to the input line while the console is open; Enter sends to the selected players.
+  function type(k, state) {
+    const c = chatOf(state.sim);
+    if (k === 'Backspace') c.input = c.input.slice(0, -1);
+    else if (k === 'Enter') {
+      const msg = c.input.trim();
+      c.input = '';
+      if (!msg) return {};
+      const lines = chatLines(playerName(state.sim, state.sim.player), msg);
+      for (const line of lines) chatAdd(line, state.clock);
+      return { chat: lines };
+    } else if (k.length === 1 && k >= ' ' && c.input.length < 0x7f - 8) c.input += k;
+    else return null;
+    return {};
+  }
+  // Diplomacy (F12) panel in the console's centre.
   function drawMode(ctx, state) {
     const { sim } = state,
       lines = [];
-    if (state.mode === 'messages') {
-      lines.push('Messages', ...sim.events.filter(m => m.text).slice(-5).map(m => m.text.slice(0, 48)));
-    } else if (state.mode === 'diplomacy') {
-      lines.push('Diplomacy');
-      for (const o of sim.players)
-        lines.push(
-          `${o.name || `Player ${o.id + 1}`}  ${o.id === sim.player ? 'You' : o.defeated ? 'Eliminated' : 'Enemy'}`,
-        );
-    }
+    if (state.mode === 'messages') return drawChat(ctx, state);
+    lines.push('Diplomacy');
+    for (const o of sim.players)
+      lines.push(
+        `${o.name || `Player ${o.id + 1}`}  ${o.id === sim.player ? 'You' : o.defeated ? 'Eliminated' : 'Enemy'}`,
+      );
     lines.forEach((line, k) =>
       text(
         ctx,
@@ -2027,7 +2162,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     hover = at(x, y);
     if (listing.held && listing.held.i === listing.base + 7) dragThumb(pointer.y);
     hoverHot =
-      (minimized ? [174] : [13, 14, 15, 16, 171, 172, 173, 175]).find(i =>
+      (minimized ? [174] : [13, 14, 15, 16, 171, 172, 173, 175, 260, 261, 262, 263, 264]).find(i =>
         within(pointer, hot(i)),
       ) ?? null;
   }
@@ -2041,6 +2176,10 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     if (menuRun) return menuRun;
     const mode = MODES.findIndex((_, k) => within(p, hot(13 + k)));
     if (mode !== -1) return { mode: MODES[mode] };
+    if (state?.mode === 'messages') {
+      const chatRun = chatClick(p, state);
+      if (chatRun) return chatRun;
+    }
     if (within(p, hot(171))) return { pause: true };
     if (inMinimap(p)) return { minimap: { x: p.x - L(0), y: p.y - L(2) } };
     const b = at(x, y);
@@ -2094,6 +2233,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     click,
     release,
     key,
+    type,
     toggleMenu,
     minimize,
     minimapAt,
