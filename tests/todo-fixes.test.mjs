@@ -728,6 +728,19 @@ test('an aircraft attacking a building stops in reach, not over it, and the cann
   assert.equal(cannon.autoTarget, carrier, 'so the Anti-Aircraft Cannon can pick it');
 });
 
+test('a helper that acquires a target on the way stops there instead of heading on (0x40b1a0)', () => {
+  const s = game(),
+    helper = s.add(6, 0, 5, 10),
+    near = s.add(6, 1, 10, 15),
+    far = s.add(6, 1, 15, 10);
+  near.hp = far.hp = 1e6;
+  helper.order = { kind: 'attack', targetId: far.id, x: 15, y: 10, resume: { kind: 'move', x: 5, y: 10 }, home: { x: 5, y: 10 } };
+  s.pathTo(helper, far);
+  ticksUntil(s, () => helper.autoTarget === near);
+  ticksUntil(s, () => !helper.path.length && !s.stepping(helper));
+  assert.ok(helper.x < 10, `it stays to fight the Tank it met (x ${helper.x}), short of the far one's reach`);
+});
+
 test('a helper gives up once its target leaves attack range + help radius of home (0x40b1a0)', () => {
   const s = game(),
     helper = s.add(6, 0, 10, 10),
