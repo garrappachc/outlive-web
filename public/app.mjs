@@ -54,6 +54,25 @@ async function mapChanged() {
   }
 }
 
+// Everything a battle can show later (each army's buildable types in its colour, the fogged
+// variants, effect pages), fetched and decoded in the background so first draws don't pop in.
+// ponytail: skips masks, translucent and hologram atlases; add them if those still pop.
+function warmUp() {
+  const { sim, manifest } = game;
+  for (const p of sim.players)
+    for (const [type, t] of sim.types) {
+      const info = manifest.unitImages[type];
+      if (!info || info.colors < 2 || t.faction !== p.faction) continue;
+      const building = info.kind === 'building',
+        sheets = [...(building ? [''] : []), ...(info.parts?.length ? ['-p'] : [])];
+      // Only buildings stay drawn under fog (sprites.mjs: '-fog' / '-p-fog').
+      if (building && sim.fog && t.paletteVariants) sheets.push(...sheets.map(s => `${s}-fog`));
+      for (const s of sheets) atlas(type, p.color, s).decode().catch(() => {});
+    }
+  for (const page of new Set(Object.values(manifest.sprites).map(s => s.page)))
+    loadImage(`/assets/sprites/${page}.png`).decode().catch(() => {});
+}
+
 async function enter(explore = false, saved = null) {
   $('play').disabled = true;
   $('loading-status').textContent = 'Preparing terrain and armies…';
@@ -102,6 +121,7 @@ async function enter(explore = false, saved = null) {
         if (im && !im.complete) await im.decode().catch(() => {});
       }),
     );
+    warmUp();
     await makeMinimap();
     if (saved) restoreMemory(JSON.parse(saved).memory);
     centerBase();
