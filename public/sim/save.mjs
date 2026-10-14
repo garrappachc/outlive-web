@@ -15,6 +15,7 @@ export const save = {
       })),
       projectiles: this.projectiles,
       beams: this.beams,
+      stances: this.stances,
       mines: this.mines ?? [],
       icbms: this.icbms ?? [],
       clouds: this.clouds ?? [],
@@ -96,6 +97,13 @@ export const save = {
     this.players = s.players;
     this.entities = s.entities;
     this.projectiles = shots;
+    if (
+      Array.isArray(s.stances) &&
+      s.stances.length === this.players.length &&
+      s.stances.every(r => Array.isArray(r) && r.length === this.players.length && r.every(v => [0, 1, 2].includes(v)))
+    )
+      this.stances = s.stances;
+    else this.initStances();
     this.beams = Array.isArray(s.beams)
       ? s.beams.filter(b => ['tx', 'ty', 'attack', 'left'].every(k => Number.isFinite(b?.[k])))
       : [];

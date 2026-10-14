@@ -3,6 +3,7 @@ import { BUILDINGS } from '../simulation.mjs';
 import { $, game } from './state.mjs';
 import { notify } from './feedback.mjs';
 import { uiSound } from './audio.mjs';
+import { hudState } from './view.mjs';
 
 const ACTIONS = { 'spy:1': 'Open Sight', 'spy:4': 'Lock Buildings', 'spy:5': 'Redirect ICBM', sell: 'Sell Units', load: 'Load Unit', repairUnit: 'Repair Unit', recycle: 'Recycle Unit', dominate: 'Domination', timeBomb: 'Time Bomb', landMine: 'Land Mine', teleport: 'Teleport', incendiary: 'Incendiary Missile', airstrike: 'Airstrike', incubate: 'Incubation', radioactiveCloud: 'Radioactive Cloud', incineratorBeam: 'Incinerator Beam', energySteal: 'Energy Steal', clone: 'Clone', hologram: 'Hologram', freezeDevices: 'Freeze Device', icbm: 'ICBM', rally: 'Rally Point', demolish: 'Demolish Buildings', retreatPoint: 'Retreat Point', attackMove: 'Attack', escort: 'Escort', harass: 'Harass', patrol: 'Patrol', repair: 'Repair Buildings' };
 const twoDigits = n => String(Math.floor(n)).padStart(2, '0');
@@ -22,6 +23,7 @@ export function updateReadouts() {
     if (event.shown) continue;
     event.shown = true;
     if (event.text) notify(event.text);
+    if (event.chat) game.hud.log(event.text, hudState().clock);
     if (event.sound !== undefined) uiSound(game.hud.constant(event.sound));
   }
 }

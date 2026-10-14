@@ -36,6 +36,7 @@ import { specials } from './sim/specials.mjs';
 import { orders } from './sim/orders.mjs';
 import { creatures } from './sim/creatures.mjs';
 import { intelligence, INTEL_CENTERS } from './sim/intelligence.mjs';
+import { diplomacy } from './sim/diplomacy.mjs';
 
 export * from './sim/rules.mjs';
 
@@ -90,6 +91,7 @@ export class Simulation {
     this.sounds = [];
     this.result = null;
     this.paused = false;
+    this.initStances();
     this.visible = new Uint8Array(map.width * map.height);
     this.explored = new Uint8Array(map.width * map.height);
     for (const o of map.objects) {
@@ -220,9 +222,10 @@ export class Simulation {
     e.hpFrac = total % 65536;
   }
   // A message line (none when null); `sound` is a CONST offset the client plays with it
-  // (queueMessage 0x429760, playVoice 0x502200).
-  notify(text, sound) {
-    this.events.push({ text, time: this.time, sound });
+  // (queueMessage 0x429760, playVoice 0x502200); `chat` also logs it in the Messages history
+  // (0x429da0).
+  notify(text, sound, chat = false) {
+    this.events.push({ text, time: this.time, sound, chat });
     if (this.events.length > 30) this.events.shift();
   }
   // Minimap ping (0x4288b0) for the player: red marks an attacked unit, green good news at a
@@ -295,7 +298,10 @@ export class Simulation {
   refreshFog() {
     this.visible.fill(this.fog ? 0 : 1);
     if (this.fog)
-      for (const e of this.owned().filter(u => !u.carriedBy)) {
+      // Allies share vision (0x4f3830 / 0x4f3e40 keep a per-player count of whose sight counts).
+      for (const e of this.entities.filter(
+        u => u.hp > 0 && !u.carriedBy && u.owner < 8 && this.relation(u.owner, this.player) === 2,
+      )) {
         const r = this.type(e).sightRange ?? 0,
           cx = Math.round(e.x),
           cy = Math.round(e.y);
@@ -566,5 +572,6 @@ Object.assign(
   aiModules,
   aiDefence,
   aiAttack,
+  diplomacy,
   save,
 );

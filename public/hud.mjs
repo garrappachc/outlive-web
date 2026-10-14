@@ -1231,26 +1231,124 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     else return null;
     return {};
   }
-  // Diplomacy (F12) panel in the console's centre.
-  function drawMode(ctx, state) {
+  // Diplomacy console (F12; setup 0x4c56a0, draw 0x4c6880 / 0x4c6060 / 0x4c64d0, clicks
+  // 0x4c5930): a tab per other player still in the game (HOT 328+, tile CONST 0x2a0 + colour +
+  // (selected + race·2)·8, the selected one marked by tile CONST 0x2ec), the player's name,
+  // team, race and — allied — credits in white at CONST 0x2a4 every CONST 0x2a8 px, "Status:"
+  // and the relation centred at CONST 0x2b4, the Ally / Neutral / Enemy buttons (HOT 335–337)
+  // with the player's own stance marked on the right (mirrored sprite CONST 0x2d4 and "You") and
+  // theirs on the left, joined to their name by a 0x6b2b line; then Transfer Credits: the
+  // amount (100–10 000 in hundreds, HOT 338 / 339) and Send (HOT 340).
+  const dip = { sim: null, slots: [], sel: 0, amount: 100 };
+  function dipOf(sim) {
+    if (dip.sim !== sim)
+      Object.assign(dip, {
+        sim,
+        sel: 0,
+        amount: 100,
+        slots: sim.players.filter(p => !p.defeated && p.id !== sim.player).map(p => p.id).slice(0, 7),
+      });
+    // 0x4c5dc0: eliminated players leave their tabs.
+    const was = dip.slots[dip.sel];
+    dip.slots = dip.slots.filter(id => !sim.players[id].defeated);
+    dip.sel = Math.max(0, dip.slots.indexOf(was));
+    return dip;
+  }
+  const RGB_6B2B = 'rgb(107,101,90)';
+  // 0x5319e0: a frame; two pixels thin it is a line.
+  function frameRect(ctx, x, y, w, h) {
+    ctx.fillStyle = ctx.strokeStyle = RGB_6B2B;
+    if (w <= 2 || h <= 2) ctx.fillRect(x, y, w, h);
+    else {
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    }
+  }
+  function drawDiplomacy(ctx, state) {
     const { sim } = state,
-      lines = [];
+      d = dipOf(sim),
+      me = sim.player,
+      target = d.slots[d.sel];
+    d.slots.forEach((id, k) => {
+      const p = sim.players[id],
+        h = hot(328 + k);
+      drawTile(ctx, L(0x2a0) + ((p.color ?? id) % 8) + ((k === d.sel ? 1 : 0) + (p.faction ?? 0) * 2) * 8, h.x, h.y);
+      hotspots.push({ h, text: sim.playerName(id) });
+    });
+    if (target === undefined) return;
+    drawTile(ctx, L(0x2ec), L(0x2f0) + d.sel * L(0x2f8), L(0x2f2));
+    frameRect(ctx, L(0x2cc), L(0x2ce), L(0x2d0), L(0x2d2));
+    const theirs = sim.stance(target, me),
+      mine = sim.stance(me, target),
+      rel = Math.min(theirs, mine),
+      p = sim.players[target],
+      lines = [sim.playerName(target), strings[p.faction ? 77 : 76]];
+    if (rel === 2) lines.push(`${strings[289]} ${Math.floor(p.credits)}`);
+    lines.forEach((line, k) => text(ctx, line, L(0x2a4), L(0x2a6) + k * L(0x2a8), 0, 'left', WHITE));
+    text(ctx, `${strings[292]}: ${strings[286 + rel]}`, L(0x2b4), L(0x2b6), 0, 'center', WHITE);
+    for (const [i, label] of [[335, 288], [336, 287], [337, 286]]) {
+      const h = hot(i),
+        st = hoverHot === i ? 1 : 0;
+      drawTile(ctx, h.tiles[st], h.x, h.y);
+      text(ctx, strings[label], h.x + h.w / 2, h.y + ((h.h - sides[side].fonts[2].height) >> 1), 2, 'center',
+        TINTS[side][st ? 2 : 0]);
+    }
+    const theirY = L(0x2da) + (2 - theirs) * L(0x2e0),
+      mineY = L(0x2de) + (2 - mine) * L(0x2e0),
+      nameEnd = L(0x2a4) + textWidth(sim.playerName(target)) + 2;
+    drawSprite(ctx, sprite(0x2d4), L(0x2d8), theirY);
+    frameRect(ctx, nameEnd, L(0x2fe), L(0x2fc) - nameEnd, 2);
+    frameRect(ctx, L(0x2fc), L(0x2fe), 2, theirY - L(0x2fe) + 5);
+    const im = img(side, 'sprite-', sprite(0x2d4));
+    if (im.complete && im.naturalWidth) {
+      ctx.save();
+      ctx.translate(L(0x2dc) + im.width, mineY);
+      ctx.scale(-1, 1);
+      ctx.drawImage(im, 0, 0);
+      ctx.restore();
+    }
+    text(ctx, strings[293], L(0x2e8), L(0x2ea) + (2 - mine) * L(0x2e0), 0, 'left', WHITE);
+    text(ctx, strings[290], L(0x2bc), L(0x2be), 0, 'center', WHITE);
+    drawTile(ctx, L(0x2b8), L(0x2c0), L(0x2c2));
+    text(ctx, String(d.amount), L(0x2c8), L(0x2ca), 2, 'right', TINTS[side][1]);
+    for (const i of [338, 339, 340]) {
+      const h = hot(i),
+        st = hoverHot === i ? 1 : 0;
+      drawTile(ctx, h.tiles[st], h.x, h.y);
+      if (i === 340)
+        text(ctx, strings[291], h.x + h.w / 2, h.y + ((h.h - sides[side].fonts[2].height) >> 1), 2, 'center',
+          TINTS[side][st ? 2 : 0]);
+    }
+  }
+  function diplomacyClick(p, state) {
+    const { sim } = state,
+      d = dipOf(sim),
+      me = sim.player,
+      i = [...Array(13)].map((_, k) => 328 + k).find(k => within(p, hot(k)));
+    if (i === undefined) return null;
+    const target = d.slots[d.sel];
+    if (i < 335) {
+      if (i - 328 < d.slots.length) d.sel = i - 328;
+    } else if (target === undefined) return null;
+    else if (i <= 337) {
+      const want = 337 - i; // Ally 2, Neutral 1, Enemy 0 (command 'j')
+      if (sim.stance(me, target) !== want) sim.setStance(me, target, want, true);
+    } else if (i === 338) {
+      if (d.amount < 10000) d.amount += 100;
+    } else if (i === 339) {
+      if (d.amount > 100) d.amount -= 100;
+    } else if (i === 340) {
+      // Command 'i'; the sender hears CONST 0x3b8, or is told it lacks the credits.
+      if (sim.transferCredits(me, target, d.amount)) sound(L(0x3b8));
+      return {};
+    }
+    return { menuSound: true };
+  }
+  // F12 is disabled with nobody left to deal with (0x4c5dc0).
+  const diplomacyOpen = sim => dipOf(sim).slots.length > 0;
+  function drawMode(ctx, state) {
     if (state.mode === 'messages') return drawChat(ctx, state);
-    lines.push('Diplomacy');
-    for (const o of sim.players)
-      lines.push(
-        `${o.name || `Player ${o.id + 1}`}  ${o.id === sim.player ? 'You' : o.defeated ? 'Eliminated' : 'Enemy'}`,
-      );
-    lines.forEach((line, k) =>
-      text(
-        ctx,
-        line,
-        k ? (190 * FRAME_W) / 640 : L(0x100),
-        L(0x102) + k * 16,
-        0,
-        k ? 'left' : 'center',
-      ),
-    );
+    drawDiplomacy(ctx, state);
   }
   // The selection frame (0x4c00d0): a 48×24 nine-slice at CONST 0x11c; wide (0x124…0x144) with
   // nothing or several types selected and on full-width pages, narrow (0x148…0x168) otherwise.
@@ -2061,7 +2159,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     const mode = state.mode ?? 'info';
     MODES.forEach((m, k) => {
       const h = hot(13 + k);
-      drawTile(ctx, h.tiles[mode === m ? 2 : hoverHot === h.i ? 1 : 0], h.x, h.y);
+      drawTile(ctx, h.tiles[m === 'diplomacy' && !diplomacyOpen(state.sim) ? 3 : mode === m ? 2 : hoverHot === h.i ? 1 : 0], h.x, h.y);
       hotspots.push({ h, text: tipOf(h) });
     });
     if (mode === 'info') drawSelection(ctx, state);
@@ -2162,7 +2260,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     hover = at(x, y);
     if (listing.held && listing.held.i === listing.base + 7) dragThumb(pointer.y);
     hoverHot =
-      (minimized ? [174] : [13, 14, 15, 16, 171, 172, 173, 175, 260, 261, 262, 263, 264]).find(i =>
+      (minimized ? [174] : [13, 14, 15, 16, 171, 172, 173, 175, 260, 261, 262, 263, 264, 335, 336, 337, 338, 339, 340]).find(i =>
         within(pointer, hot(i)),
       ) ?? null;
   }
@@ -2175,10 +2273,14 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     const menuRun = state && menuClick(p, state);
     if (menuRun) return menuRun;
     const mode = MODES.findIndex((_, k) => within(p, hot(13 + k)));
-    if (mode !== -1) return { mode: MODES[mode] };
+    if (mode !== -1) return MODES[mode] === 'diplomacy' && state && !diplomacyOpen(state.sim) ? {} : { mode: MODES[mode] };
     if (state?.mode === 'messages') {
       const chatRun = chatClick(p, state);
       if (chatRun) return chatRun;
+    }
+    if (state?.mode === 'diplomacy') {
+      const dipRun = diplomacyClick(p, state);
+      if (dipRun) return dipRun;
     }
     if (within(p, hot(171))) return { pause: true };
     if (inMinimap(p)) return { minimap: { x: p.x - L(0), y: p.y - L(2) } };
@@ -2234,6 +2336,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     release,
     key,
     type,
+    log: chatAdd,
     toggleMenu,
     minimize,
     minimapAt,

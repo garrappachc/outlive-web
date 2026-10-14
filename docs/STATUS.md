@@ -29,14 +29,12 @@ See [MECHANICS.md](MECHANICS.md) for addresses and formulas. Now implemented fro
 
 ## Still provisional
 
-Animations tied to unimplemented systems (espionage, power-transmission events, paralysis) stay idle. F9 Information is the selection panel; Messages and Diplomacy (F11–F12) are simple text lists, Paths (F10) draws nothing yet. Not yet native: the Help "?" mode and F1 shortcut list, the mission-objectives list (no selection), save names (one browser save slot), the top-left status box, and the top communication panel's notices other than a completed research (and its Ctrl hotkeys).
+Animations tied to unimplemented systems (espionage, power-transmission events, paralysis) stay idle. F9 Information is the selection panel; Paths (F10) draws nothing yet. Not yet native: the Help "?" mode and F1 shortcut list, the mission-objectives list (no selection), save names (one browser save slot), the top-left status box, and the top communication panel's notices other than a completed research (and its Ctrl hotkeys).
 
 ## Not implemented
 
 - Deferred: campaign selection, tutorials, briefings, mission triggers, story progression, scripted allies/enemies and mission victory conditions.
-- Diplomacy and transfers.
 - Nuclear consequences.
-- AI alliances and diplomacy beyond credit gifts; retreat/escort/harass/explore behavior.
 - All animation state transitions, full direction mappings, construction overlays, original HUD/hotspots/fonts/cursors, video playback and ability event sounds.
 - Multiplayer, networking, replays, original saves and editor functionality.
 

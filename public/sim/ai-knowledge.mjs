@@ -30,11 +30,11 @@ export const knowledge = {
   quadsH() {
     return this.map.height >> 3;
   },
-  // Native relation 0x422870: 2 allied (self), 1 neutral (owner 8), 0 enemy. Skirmish maps
-  // here have no alliances.
+  // Native relation 0x422870: 2 allied (self), 1 neutral (owner 8), 0 enemy — the less
+  // friendly of the two players' declared stances (diplomacy.mjs).
   relation(a, b) {
     if (a === 8 || b === 8) return 1;
-    return a === b ? 2 : 0;
+    return Math.min(this.stance(a, b), this.stance(b, a));
   },
   // 0x4fff50 / 0x5000c0 for a player's view of an entity.
   isEnemy(p, e) {

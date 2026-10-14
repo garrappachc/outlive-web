@@ -941,3 +941,29 @@ test('Explore heads for reached, unexplored quads and keeps going (0x41aec0, 0x4
   const k = s.know(0);
   assert.ok(k.quads.filter(q => q.flags & 1).length > 4, 'quads it passed count as explored');
 });
+
+test('diplomacy: relation is the lesser of both stances, stance changes and transfers announce (0x422870, 0x4ce480, 0x4ce290)', () => {
+  const s = game();
+  s.player = 0;
+  assert.equal(s.relation(0, 1), 0);
+  s.setStance(1, 0, 2, true);
+  assert.equal(s.relation(0, 1), 0, 'one-sided ally is still an enemy');
+  assert.match(s.events.at(-1).text, /has changed diplomatic status to Ally$/);
+  assert.equal(s.events.at(-1).sound, 0x3f4);
+  s.setStance(0, 1, 1);
+  assert.equal(s.relation(1, 0), 1);
+  s.setStance(0, 1, 2);
+  assert.equal(s.relation(1, 0), 2);
+  const before = s.players[0].credits;
+  assert.equal(s.transferCredits(1, 0, 500), true);
+  assert.equal(s.players[0].credits, before + 500);
+  assert.match(s.events.at(-1).text, /^500 credits received from/);
+  assert.equal(s.transferCredits(0, 1, 1e9), false);
+  assert.equal(s.events.at(-1).text, 'Insufficient credits');
+  // Allies share vision.
+  const scout = s.add(2, 1, 30, 30);
+  s.fog = true;
+  s.refreshFog();
+  assert.ok(s.visible[30 * s.map.width + 30], 'an ally\'s unit lights its surroundings');
+  assert.ok(scout);
+});

@@ -1678,8 +1678,89 @@ export const aiModules = {
   },
 
   // ---- module 11: diplomacy (0x480140) -----------------------------------------------------------
-  // 0x4804d0: credits shared with poor allies. Alliances (0x480250) need diplomacy the skirmish
-  // here does not have, so allies never exist and nothing is given.
+  // 0x480970: each player's strength — its known own mines' ore value (4 per point, 2000 above
+  // 500), credits (2000 per 75 000), ground and air units (2000 per 150 humans / 100 robots) and
+  // buildings (1000 per 100), each capped — and each player's side: allies in full, neutrals half.
+  sideStrengths() {
+    const own = Array(8).fill(0),
+      side = Array(8).fill(0);
+    for (const { id: p, defeated } of this.players) {
+      if (defeated) continue;
+      let ore = 0;
+      for (const m of this.know(p).mines) if (m.owner === p) ore += oreValue(m.rich, m.ore);
+      const credits = Math.floor(this.players[p].credits),
+        units = this.typeCount(0x35, p) + this.typeCount(0x34, p),
+        cap = this.players[p].faction === 1 ? 100 : 150,
+        buildings = this.typeCount(0x36, p);
+      own[p] =
+        (ore > 500 ? 2000 : Math.trunc(ore * 4)) +
+        (credits < 75001 ? Math.trunc((credits * 2000) / 75000) : 2000) +
+        (units <= cap ? Math.trunc((units * 2000) / cap) : 2000) +
+        (buildings < 101 ? Math.trunc((buildings * 1000) / 100) : 1000);
+    }
+    for (let q = 0; q < this.players.length; q++)
+      for (let p = 0; p < this.players.length; p++) {
+        const r = this.relation(p, q);
+        if (r === 2) side[q] += own[p];
+        else if (r === 1) side[q] += Math.trunc(own[p] / 2);
+      }
+    return side;
+  },
+  // 0x480c50: two computer players (level 2 or more) at war may ally when everyone friendly
+  // with either is a computer player too and each still has at least two enemies.
+  mayAlly(c, d) {
+    const lev = p => this.aiState?.pl[p]?.agLev ?? 0;
+    if (this.players[c].defeated || this.players[d].defeated || this.relation(c, d) !== 0) return false;
+    if (lev(c) < 2 || lev(d) < 2) return false;
+    let ec = 0,
+      ed = 0;
+    for (const { id: w, defeated } of this.players) {
+      if (defeated) continue;
+      if (w !== c && this.relation(c, w) !== 0 && !lev(w)) return false;
+      if (w !== d && this.relation(d, w) !== 0 && !lev(w)) return false;
+      if (this.relation(c, w) === 0) ec++;
+      if (this.relation(d, w) === 0) ed++;
+    }
+    return ec > 1 && ed > 1;
+  },
+  // 0x480250: once 9000 − (strongest − weakest side) / 2 ticks have passed, the two weakest
+  // sides that together are still weaker than the strongest, may ally and are at war with it ally
+  // — the computer player of the weaker one makes everyone allied to each side allies (stances
+  // set both ways, unannounced).
+  aiAlliances() {
+    const p = this.aiCur,
+      side = this.sideStrengths(),
+      left = [...side],
+      order = [];
+    for (;;) {
+      let best = 0,
+        at = 0;
+      for (let q = 0; q < this.players.length; q++)
+        if (best < left[q]) [best, at] = [left[q], q];
+      if (!best) break;
+      order.push(at);
+      left[at] = 0;
+    }
+    if (!order.length || 9000 - ((side[order[0]] - side[order.at(-1)]) >> 1) > this.now()) return;
+    let c = -1,
+      d = -1;
+    search: for (let i = order.length - 1; i > 0; i--)
+      for (let j = i - 1; j > 0; j--)
+        if (side[order[j]] + side[order[i]] < side[order[0]] && this.mayAlly(order[i], order[j]) &&
+          this.relation(order[0], order[j]) === 0) {
+          [c, d] = [order[i], order[j]];
+          break search;
+        }
+    if (c !== p) return;
+    for (let u = 0; u < this.players.length; u++)
+      if (this.relation(u, c) === 2)
+        for (let v = 0; v < this.players.length; v++)
+          if (this.relation(v, d) === 2 && this.relation(v, u) !== 2) {
+            this.setStance(u, v, 2, false);
+            this.setStance(v, u, 2, false);
+          }
+  },
+  // 0x4804d0: credits shared with poor allies.
   aiDiplomacy() {
     const P = this.P(),
       p = this.aiCur,
@@ -1692,6 +1773,7 @@ export const aiModules = {
       return;
     }
     if (mod.state !== 0x11) return;
+    this.aiAlliances();
     const d = P.d.diplo,
       now = this.now(),
       wealth = o => this.netIncome(o) * 2 - 1000 - (this.aiState.pl[o] ? this.aiState.pl[o].commitCred : 0) + this.credits(o);
@@ -1723,10 +1805,8 @@ export const aiModules = {
       const r = this.req(d.req);
       if (r?.status === 2 && r.credits < this.credits()) {
         for (let o = 0; o < 8; o++)
-          if (d.credPl[o] > 0 && !this.players[o]?.defeated && this.relation(o, p) === 2) {
-            this.players[p].credits -= d.credPl[o];
-            this.players[o].credits += d.credPl[o];
-          }
+          if (d.credPl[o] > 0 && !this.players[o]?.defeated && this.relation(o, p) === 2)
+            this.transferCredits(p, o, d.credPl[o]);
       } else if (r?.status !== 3) return;
       this.reqRemove(p, 11, d.req);
       d.freeze = now + 0x2ee;

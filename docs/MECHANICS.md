@@ -834,3 +834,26 @@ Special abilities, research tree effects (RESEARCH section), market, intelligenc
   after it is observed. Fogged mines retain their last observed richness and ore type on the
   main map and their native minimap dot (0x42abe0); hidden changes are learned only when the
   site is seen again. These records are included in the existing client save memory.
+
+## Diplomacy
+
+- Stances (player record +0x44, 0x422830 / 0x4227e0): every player declares 0 enemy, 1 neutral or 2
+  ally toward each other player; 0x41dc40 starts everyone as enemies but themselves. The relation
+  of two players is the lesser of their two declarations (0x422870), so an alliance needs both.
+- Command 'j' (0x4ce480): sets the sender's stance; the target is told "<sender> has changed
+  diplomatic status to <Ally/Neutral/Enemy>" (STRINGs 295, 286–288, CONST 0x3f4, chat history).
+  Becoming or ceasing to be allies with the local player adds or removes the other's vision
+  (0x4f3830 / 0x4f3e40) and that of the players it monitors (0x439a70 / 0x439ad0).
+- Command 'i' (0x4ce290): moves credits (no income statistics); the receiver is told
+  "<n> credits received from <sender>" (CONST 0x3b8); refused for too few credits (STRING 361) or
+  an eliminated receiver (STRING 463), CONST 0x3a0.
+- F12 console (0x4c56a0 / 0x4c6880 / 0x4c5930): tabs for the other players still in the game,
+  name / team / race / allied credits, Status, Ally / Neutral / Enemy buttons with both stances
+  marked, and Transfer Credits (100–10 000 in hundreds, Send plays CONST 0x3b8).
+- Computer players (module 11, 0x480140, level ≥ 2): 0x480250 ranks sides by 0x480970 strength
+  (own mines' ore value, credits, units, buildings, each capped; allies counted in full, neutrals
+  half). After 9000 − (strongest − weakest) / 2 ticks, the two weakest sides that together are
+  still weaker than the strongest, both at war with it and allowed by 0x480c50 (only computer
+  players friendly with either, each with two or more enemies), ally: everyone allied to one side
+  becomes allied to everyone allied to the other, unannounced. 0x4804d0 then shares credits with
+  poor allies through command 'i'.
