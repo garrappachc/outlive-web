@@ -69,6 +69,9 @@ export const pathfinding = {
     const i = y * this.map.width + x,
       still = this.stillCells?.[layer * this.map.width * this.map.height + i];
     if (still && still !== self?.id) return true;
+    // 0x4cb930 marks a stopped unit's cell; 0x4cb980 (table 0x55e8ec) never clears the air-layer
+    // mark over terrain 0x3000, so the block outlives the unit until a map-load rebuild.
+    if (layer === 0 && this.staleAir?.has(i)) return true;
     return layer === 1 && (this.obstacles[i] === 1 || this.rough(x, y));
   },
   // Path cost (+0x20b00): 1, +10 within radius 1 of a burning tree (ground) and within the radius
@@ -329,12 +332,16 @@ export const pathfinding = {
     const P = this.pf(),
       layer = this.layer(e);
     if (e) ({ x: sx, y: sy } = this.cellOf(e));
+    if (mode <= 1) {
+      // Cases 0/1 open with FUN_00422480 stat +0x252 (alive count per type, sites included): the
+      // search does not even start without a depot of either kind standing.
+      const types = mode ? [39, 36] : [15, 12];
+      if (!this.entities.some(o => o.hp > 0 && o.owner === e.owner && types.includes(o.type))) return 0;
+    }
     if (mode === 2 || mode === 6) {
       if (sx === tx && sy === ty) return 1;
-      if (mode === 2) {
-        ({ x: tx, y: ty } = this.approach(e, { x: tx, y: ty }, true));
-        if (sx === tx && sy === ty) return 1;
-      }
+      ({ x: tx, y: ty } = this.approach(e, { x: tx, y: ty }, true));
+      if (sx === tx && sy === ty) return 1;
     } else if (mode === 4) {
       if (sx === tx && sy === ty) return 1;
       ({ x: tx, y: ty } = this.gatherSpot(tx, ty, sx, sy));
@@ -378,7 +385,7 @@ export const pathfinding = {
         c = cost(x, y);
       if (mode <= 1) {
         if (this.inMap(x, y)) depot(x, y, c);
-      } else if (mode !== 5 && x === tx && y === ty) return 1;
+      } else if ((mode === 2 || mode === 4 || mode === 6) && x === tx && y === ty) return 1;
       if (this.liveBlocked(layer, x, y)) continue;
       if (area) mark(x, y);
       P.dist[x * 256 + y] = c;
@@ -441,14 +448,17 @@ export const pathfinding = {
     return cur;
   },
   // 0x4cb080: after a mode-5 search, a quad counts as reached when it was marked, holds more
-  // than 47 free ground cells and the search got to every one of them.
+  // than 47 free ground cells and the search got to every one of them. Cells past the map edge
+  // read as free terrain the search never reached (the cell grid is zero-filled beyond the map),
+  // so a quad straddling the edge fails.
   quadReached(qx, qy) {
     const P = this.pf();
     if (!P.quads[qx * 32 + qy]) return false;
     let n = 0;
     for (let x = qx * 8; x < qx * 8 + 8; x++)
       for (let y = qy * 8; y < qy * 8 + 8; y++) {
-        if (!this.inMap(x, y) || this.rough(x, y) || this.liveBlocked(1, x, y)) continue;
+        if (!this.inMap(x, y)) return false;
+        if (this.rough(x, y) || this.liveBlocked(1, x, y)) continue;
         if (P.dist[x * 256 + y] === 0xffff) return false;
         n++;
       }

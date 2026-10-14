@@ -135,8 +135,14 @@ export const movement = {
     for (const e of this.entities) {
       if (e.hp <= 0 || BUILDINGS.has(e.type) || e.carriedBy) continue;
       const c = this.cellOf(e);
-      if (!e.path.length && !e.mv && this.inMap(c.x, c.y))
+      if (!e.path.length && !e.mv && this.inMap(c.x, c.y)) {
         this.stillCells[(this.airborne(e) ? 0 : n) + c.y * this.map.width + c.x] = e.id;
+        // 0x4cb930 on stop; 0x4cb980 never clears an air-layer mark over terrain 0x3000
+        // (table 0x55e8ec), so the block outlives the unit. In memory only: the mask is rebuilt
+        // on map load.
+        if (this.airborne(e) && (this.map.tiles[c.y * this.map.width + c.x] & 0x3000) === 0x3000)
+          (this.staleAir ??= new Set()).add(c.y * this.map.width + c.x);
+      }
       if (e.owner === 8) continue;
       const layer = this.airborne(e) ? n : 0;
       this.unitCells.set(layer + c.y * this.map.width + c.x, e.id);
@@ -394,7 +400,13 @@ export const movement = {
   // exploring, harassing or answering a call for help) it is given Stop. Neutral Abominables
   // give up at once.
   stuck(e, d) {
-    if (d === -1 && this.arrived(e)) return this.restMove(e, true);
+    if (d === -1 && this.arrived(e)) {
+      // 0x417ca0: a finished move clamps its order goal to the cell reached (attack-move 0x41ac50
+      // and explore 0x41ae60 do not; a Stop order's goal is clamped the same way by 0x4c8fa0, but
+      // a stopped unit here carries no goal or route, so there is nothing to clamp).
+      if (e.order?.kind === 'move') e.goal = { ...this.cellOf(e) };
+      return this.restMove(e, true);
+    }
     const kind = e.order?.kind,
       exempt = ['gather', 'board', 'explore', 'harass'].includes(kind) || (kind === 'attack' && e.order.resume);
     if (d === -1 && !exempt) e.stuck = (e.stuck ?? 0) + 1;
