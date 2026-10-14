@@ -184,7 +184,7 @@ export const orders = {
       : Math.floor(((e.options?.help ?? helpDefault(e.type)) * 5) / 100);
   },
   // Call for help (0x406aa0): the victim's units within its sight square (the victim included)
-  // that are idle or on attack-move (flag 0x4000) and not already fighting or helping — or that
+  // that are idle (flag 0x4000) and not already fighting or helping — or that
   // stand shooting something unable to shoot back while the attacker can hit them — able to hit
   // the attacker and in reach of it — attack range (+ range research) + help radius — attack it
   // (order 6), keeping their order to return to; an idle unit walks back to where it stood.
@@ -218,18 +218,21 @@ export const orders = {
       // Roaming and standing neutral Abominables answer too (flag 0x4000), unless fleeing
       // (state 0x1c); no Abominable answers against another (0x406aa0).
       // Status 4 answers whenever the attacker can hit it, even while already helping; otherwise
-      // only idle or attack-moving units not fighting or helping answer (flag 0x4000, pathStatus
-      // 0/2/3, order not 6).
+      // only units at rest with no order, not fighting or helping, answer (flag 0x4000, set when a
+      // move ends and cleared by orders — attack-move 0x18 included — with pathStatus 0/2/3 and
+      // order not 6); roaming and standing Abominables carry the flag too.
       const status = this.fightStatus(h);
       if (!(status === 4 && this.weapons(attacker, h).length) &&
-        (status || this.helping(h) || (h.order && !['attackMove', 'roam', 'stand'].includes(h.order.kind))))
+        (status || this.helping(h) || (h.order && !['roam', 'stand'].includes(h.order.kind))))
         continue;
       if (h.abState === 0x1c || (h.type === 50 && attacker.type === 50) || h.hatch) continue;
       if (Math.abs(Math.round(h.x) - Math.round(victim.x)) > r) continue;
       if (Math.abs(Math.round(h.y) - Math.round(victim.y)) > r) continue;
       if ((Math.round(h.x) === ax && Math.round(h.y) === ay) || !this.canAttack(h, attacker))
         continue;
-      if (!this.inRange(h, attacker, this.attackRange(h) + this.helpRadius(h))) continue;
+      // Reach is measured from where the helper stood when first called (+0x64/+0x65).
+      const home = (this.helping(h) && h.order.home) || this.cellOf(h);
+      if (!this.inRange(home, attacker, this.attackRange(h) + this.helpRadius(h))) continue;
       if (h.type === 50) {
         this.provoke(h);
         if (h.owner === 8) h.abState = 0x1b;
@@ -239,10 +242,11 @@ export const orders = {
         targetId: attacker.id,
         x: attacker.x,
         y: attacker.y,
-        // A unit already helping keeps the order it saved the first time.
+        // A unit already helping keeps the order and the cell it saved the first time.
         resume: this.helping(h)
           ? h.order.resume
           : (h.order ?? { kind: 'move', x: Math.round(h.x), y: Math.round(h.y) }),
+        home,
       };
     }
   },

@@ -775,13 +775,20 @@ CONST 0x4a0 / 0x4a4 are the Transporter's load / unload sounds (54 / 56).
   victim can hit back and is not standing in a fight with something that can shoot back
   (pathStatus 1, 0x415270): the victim's units within its sight square (the victim included)
   take order 6 against the attacker when it is within their attack range (+ research) + help
-  radius. Eligible are units idle or on attack-move (flag 0x4000) neither fighting from a
+  radius. Eligible are idle units (flag 0x4000: set when a move ends at rest, cleared by orders,
+  attack-move 0x18 included; roaming and standing Abominables carry it) neither fighting from a
   standstill nor already helping (pathStatus 0/2/3, order not 6) — and, whatever their order,
   units standing and shooting an acquired target that cannot shoot back (pathStatus 4, set by
   0x405700) when the attacker can hit them. They keep their first saved order (an idle unit its
-  cell) and return to it afterwards. Order 6 only steers the helper (0x40b1a0): it fires at what
+  cell) and the cell they stood on (+0x64/+0x65), from which later calls measure their reach, and
+  return to that order once the target dies or leaves attack range + help radius of that cell
+  (0x40b1a0 returns 3). Order 6 only steers the helper (0x40b1a0): it fires at what
   it has acquired (+0x6d) and closes in on the unit it was called against only when that one can
-  shoot back and its acquisition cannot. Then an idle ground unit
+  shoot back and its acquisition cannot. Orders 3 and 6, asked at rest and at every cell edge,
+  end the move at the centre of the cell held once the target is in reach of it by 0x4f8060 —
+  which leaves out the target's own blocking cells — and a unit on the target's cell (inside its
+  min-range disc) scatters first (order 0x54), so an aircraft never parks over a building it
+  attacks. Then an idle ground unit
   (flag 8) standing still that could hit the attacker but has no acquired target flees: order
   0x54 queues its order (0x4df110) and becomes Scatter (0x18), a run to a cell from the 0x4cb170
   flood fill, after which it walks back. The Scatter button uses the same flood fill.

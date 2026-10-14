@@ -716,6 +716,33 @@ test('a unit next to a taken goal has arrived, so exploring does not stall (0x4d
   assert.ok(!u.goal || u.goal.x !== 0, 'the next explore cell is picked');
 });
 
+test('an aircraft attacking a building stops in reach, not over it, and the cannon fires back (0x40b1a0)', () => {
+  const s = game(),
+    cannon = s.add(43, 1, 20, 20, { progress: 1 }),
+    carrier = s.add(8, 0, 20, 30, { alt: 0 });
+  cannon.hp = carrier.hp = 1e6;
+  s.issue([carrier.id], 'attack', cannon, 0);
+  ticksUntil(s, () => !carrier.path.length && !s.stepping(carrier) && carrier.y < 29);
+  const at = s.cellOf(carrier);
+  assert.ok(Math.max(Math.abs(at.x - 20), Math.abs(at.y - 20)) >= 1, 'it stops in reach, never over the cannon');
+  assert.equal(cannon.autoTarget, carrier, 'so the Anti-Aircraft Cannon can pick it');
+});
+
+test('a helper gives up once its target leaves attack range + help radius of home (0x40b1a0)', () => {
+  const s = game(),
+    helper = s.add(6, 0, 10, 10),
+    victim = s.add(6, 0, 14, 10),
+    // Beyond the helper's own reach (5), within reach + help radius (5) of it.
+    enemy = s.add(6, 1, 17, 10);
+  s.callForHelp(victim, enemy);
+  assert.equal(helper.order?.kind, 'attack');
+  assert.deepEqual(helper.order.home, { x: 10, y: 10 });
+  enemy.x = 35;
+  enemy.y = 35;
+  s.tick();
+  assert.notEqual(helper.order?.kind, 'attack', 'back to its own order');
+});
+
 test('aircraft spawn over free landing ground; the Vampire and a full map follow createEntity', () => {
   const s = game();
   s.refreshUnitCells();

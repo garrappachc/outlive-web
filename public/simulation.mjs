@@ -442,6 +442,16 @@ export class Simulation {
       // A free turret follows the hull on the move; standing, it keeps its facing (idle units look
       // around with it, 0x405700).
       if (e.dir1 !== undefined && !enemy && (e.mv > 0 || e.path.length)) e.wantDir1 = e.wantDir ?? e.dir;
+      // 0x40b1a0 (orders 3 and 6, asked at rest and at every cell edge): the attack target in
+      // reach of the cell the unit holds by 0x4f8060 — which leaves out the target's own blocking
+      // cells — ends the move at that cell's centre; a unit on the target's cell (its min-range
+      // disc) scatters first (order 0x54) and comes back.
+      if (enemy && enemy === target && order?.kind === 'attack' && !BUILDINGS.has(e.type)) {
+        const c = this.cellOf(e),
+          at = this.cellOf(target);
+        if (this.reaches(target, at, c.x, c.y, this.attackRange(e))) e.path = [];
+        else if (c.x === at.x && c.y === at.y && !this.stepping(e) && this.flee(e)) enemy = null;
+      }
       if (enemy) {
         if (this.inRange(e, enemy, this.attackRange(e))) {
           // Native 0x405700/0x4060a0 fire without stopping a unit already travelling, each weapon
@@ -468,7 +478,13 @@ export class Simulation {
         e.order = order.resume;
         if (e.order.kind === 'move') this.pathTo(e, e.order);
       }
-      if (order?.kind === 'attack' && !target) {
+      // 0x40b1a0 order 6 ends (3) once its target is out of attack range + help radius of the
+      // helper's home cell — saves from before this was kept use the cell it stands on.
+      const leash =
+        this.helping(e) &&
+        target &&
+        !this.inRange((order.home ??= this.cellOf(e)), this.cellOf(target), this.attackRange(e) + this.helpRadius(e));
+      if (order?.kind === 'attack' && (!target || leash)) {
         // A unit called for help takes back its previous order (saved by 0x406aa0).
         e.order = order.resume ?? null;
         e.path = [];
