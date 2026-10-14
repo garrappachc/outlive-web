@@ -1266,17 +1266,20 @@ export const aiModules = {
       cls = this.maskClass(22);
     let best = -1,
       at = null;
-    for (let ring = 1; ring < r + range; ring++)
+    for (let ring = 1; ring < r + range; ring++) {
+      // Every entity siteClear could see from this ring's cells.
+      const pool = this.buildingsNear(x, y, ring + 3);
       for (const [dx, dy] of this.ringOrder(ring)) {
         const cx = x + dx,
           cy = y + dy;
-        if (!this.siteClear(cx, cy, cls)) continue;
+        if (!this.siteClear(cx, cy, cls, pool)) continue;
         const v = this.plantScore(cx, cy, ring, 22);
         if (best < v && this.linksGrids(cx, cy, range, grid, 0)) {
           best = v;
           at = { x: cx, y: cy };
         }
       }
+    }
     return at;
   },
   // 0x478ea0: robots place Solar Collectors anywhere near the base (five rings past the first).
@@ -1286,10 +1289,11 @@ export const aiModules = {
       at = null,
       first = -1;
     for (let ring = 1; ring < this.map.width; ring++) {
+      const pool = this.buildingsNear(x, y, ring + 3);
       for (const [dx, dy] of this.ringOrder(ring)) {
         const cx = x + dx,
           cy = y + dy;
-        if (!this.siteClear(cx, cy, cls)) continue;
+        if (!this.siteClear(cx, cy, cls, pool)) continue;
         const v = this.plantScore(cx, cy, ring, 47);
         if (best < v) {
           best = v;

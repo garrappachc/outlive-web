@@ -115,6 +115,9 @@ export const specials = {
         if (!v) continue;
         // ponytail: scans every entity per cell; fires are few.
         for (const o of this.entities) {
+          // Footprint cells lie within 4 of the centre: skip building the list for far objects.
+          if (Math.abs(Math.round(o.x) - cx - dx) > 4 || Math.abs(Math.round(o.y) - cy - dy) > 4)
+            continue;
           if (o.hp <= 0 || hit.has(o) || o.carriedBy || this.airborne(o) || o.type === MINE)
             continue;
           if (isTree(o.type, DEAD_TREES)) continue;

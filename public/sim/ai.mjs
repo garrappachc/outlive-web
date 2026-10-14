@@ -24,6 +24,8 @@ export const newRec = (o = {}) => ({
   state: 0, nMod: 0, x: 0, y: 0, flag: 0, ...o,
 });
 const copyRec = r => ({ ...r, transp: [...r.transp] });
+// Footprint masks with any cell set (movement.mjs cells() treats an empty mask as one cell).
+const hasFootprint = new WeakMap();
 // Placement masks 0x55cbbc (7×7, row = dy + 3): 1 must be clear ground, 2 no foreign object.
 const MASKS = [
   '0000000000000000222000021200002220000000000000000',
@@ -1454,10 +1456,11 @@ export const ai = {
     return 4;
   },
   // Native 0x463770: the 7×7 mask around (x, y) is free of terrain/buildings/foreign objects.
-  siteClear(x, y, cls) {
+  // `pool` narrows the entity scan; it must hold every entity buildingsNear(x, y, 3) would return.
+  siteClear(x, y, cls, pool) {
     const mask = MASKS[Math.min(cls, 4)],
       p = this.aiCur,
-      near = this.buildingsNear(x, y, 3);
+      near = this.buildingsNear(x, y, 3, pool);
     for (let r = 0; r < 7; r++)
       for (let c = 0; c < 7; c++) {
         const v = mask[r * 7 + c],
@@ -1482,8 +1485,8 @@ export const ai = {
   },
   // Buildings, neutral objects and mines centred within 4 + r cells of (x, y), in entity order,
   // so repeated buildingAt calls around one spot skip the full entity scan.
-  buildingsNear(x, y, r = 0) {
-    return this.entities.filter(
+  buildingsNear(x, y, r = 0, pool = this.entities) {
+    return pool.filter(
       e =>
         e.hp > 0 &&
         (BUILDINGS.has(e.type) || e.owner === 8 || e.type === MINE) &&
@@ -1493,8 +1496,15 @@ export const ai = {
   },
   buildingAt(x, y, near = this.buildingsNear(x, y)) {
     for (const e of near) {
-      if (Math.abs(Math.round(e.x) - x) > 4 || Math.abs(Math.round(e.y) - y) > 4) continue;
-      if (this.cells(e.type, e.x, e.y, true).some(c => c.x === x && c.y === y)) return e;
+      const ex = Math.round(e.x),
+        ey = Math.round(e.y);
+      if (Math.abs(ex - x) > 4 || Math.abs(ey - y) > 4) continue;
+      // cells(e.type, e.x, e.y, true) contains (x, y), without building the list.
+      const m = this.types.get(e.type)?.footprintMask,
+        r = y - ey + 4;
+      if (m && !hasFootprint.has(m)) hasFootprint.set(m, m.some(Boolean));
+      if (m && hasFootprint.get(m) ? r >= 0 && r < 8 && m[(x - ex + 3) * 8 + r] === 1 : x === ex && y === ey)
+        return e;
     }
     return null;
   },
@@ -1538,12 +1548,14 @@ export const ai = {
         const score = this.areaScore(qx, qy);
         if (score <= best) continue;
         let d = 0x7fffffff;
+        // Every entity siteClear could see from this quad's cells (|dx| ≤ 7 of qx·8 … qx·8 + 7).
+        const pool = this.buildingsNear(qx * 8 + 4, qy * 8 + 4, 7);
         for (let cx = 0; cx < 8; cx++)
           for (let cy = 0; cy < 8; cy++) {
             const x = qx * 8 + cx,
               y = qy * 8 + cy,
               dist = Math.abs(y0 - y) + Math.abs(x0 - x);
-            if (dist < d && this.siteClear(x, y, cls)) {
+            if (dist < d && this.siteClear(x, y, cls, pool)) {
               d = dist;
               best = score;
               found = { x, y };
