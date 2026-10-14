@@ -35,6 +35,7 @@ Animations tied to unimplemented systems (espionage, power-transmission events, 
 
 - Deferred: campaign selection, tutorials, briefings, mission triggers, story progression, scripted allies/enemies and mission victory conditions.
 - Nuclear consequences.
+- AI retreat/escort/harass/explore behavior.
 - All animation state transitions, full direction mappings, construction overlays, original HUD/hotspots/fonts/cursors, video playback and ability event sounds.
 - Multiplayer, networking, replays, original saves and editor functionality.
 
