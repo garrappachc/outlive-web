@@ -751,6 +751,17 @@ test('a helper that acquires a target on the way stops there instead of heading 
   assert.ok(helper.x < 10, `it stays to fight the Tank it met (x ${helper.x}), short of the far one's reach`);
 });
 
+test('the computer planner leaves units fighting from a standstill alone (0x46bb30, 0x46c3e0)', () => {
+  const s = game(),
+    raider = s.add(26, 1, 10, 10),
+    idle = s.add(26, 1, 30, 30);
+  s.add(22, 0, 12, 10, { progress: 1 });
+  s.tick();
+  assert.ok(raider.autoTarget, 'the Raider has acquired the building');
+  assert.equal(s.planIdle(raider), false, 'pathStatus 4: fighting, not idle');
+  assert.equal(s.planIdle(idle), true);
+});
+
 test('a helper gives up once its target leaves attack range + help radius of home (0x40b1a0)', () => {
   const s = game(),
     helper = s.add(6, 0, 10, 10),

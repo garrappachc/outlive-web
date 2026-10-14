@@ -927,7 +927,7 @@ export const aiAttack = {
       const r = this.req(id),
         e = r?.status === 2 && this.ent(r.obj);
       if (!e) continue;
-      const idle = !e.order && !this.moving(e) && !this.busy(e);
+      const idle = this.planIdle(e);
       if (e.type === plan.typeA) {
         nA++;
         if (idle) {
@@ -1018,7 +1018,7 @@ export const aiAttack = {
     for (const id of plan.reqs) {
       const r = this.req(id),
         e = r?.status === 2 && r.tipo === type && this.ent(r.obj);
-      if (!e || (idleOnly && (e.order || this.moving(e) || this.busy(e)))) continue;
+      if (!e || (idleOnly && !this.planIdle(e))) continue;
       this.aiOrder(e, code, at.x, at.y);
     }
   },

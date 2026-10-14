@@ -1724,6 +1724,11 @@ export const ai = {
   busy(e) {
     return !!(e.carriedBy || e.alt > 0 || ['board', 'pickup', 'unload'].includes(e.order?.kind));
   },
+  // Idle to the planner (0x46bb30 counting, 0x46c3e0 ordering): Stop, pathStatus 0 — neither on
+  // its way nor standing in a fight with something acquired (pathStatus 1 / 4).
+  planIdle(e) {
+    return !e.order && !this.moving(e) && !this.busy(e) && !this.fightStatus(e);
+  },
   // pathStatus 3: on its way.
   moving(e) {
     return !!(e.path.length || this.stepping(e));
