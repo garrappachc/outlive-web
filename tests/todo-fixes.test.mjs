@@ -728,6 +728,16 @@ test('an aircraft attacking a building stops in reach, not over it, and the cann
   assert.equal(cannon.autoTarget, carrier, 'so the Anti-Aircraft Cannon can pick it');
 });
 
+test('an attacker stops at the first cell in reach, whatever +0x6d holds (0x4c7930 state 4 → 0x40b1a0)', () => {
+  const s = game(),
+    tank = s.add(6, 0, 18, 20),
+    enemy = s.add(6, 1, 30, 20);
+  enemy.hp = 1e6;
+  s.issue([tank.id], 'attack', enemy, 0);
+  ticksUntil(s, () => tank.x > 19 && !tank.path.length && !s.stepping(tank));
+  assert.equal(tank.x, 25, 'range 5: the cell 5 short of the target, not one past it');
+});
+
 test('a helper that acquires a target on the way stops there instead of heading on (0x40b1a0)', () => {
   const s = game(),
     helper = s.add(6, 0, 5, 10),

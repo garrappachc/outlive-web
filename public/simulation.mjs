@@ -411,7 +411,8 @@ export class Simulation {
       const t = this.type(e),
         order = e.order,
         target = order?.targetId ? this.entity(order.targetId) : null;
-      let enemy = null;
+      let enemy = null,
+        fightsOwn = false;
       // Order 6 (0x40b1a0) only steers the helper: it stays (1) and fights what it has acquired
       // (+0x6d) unless the unit it was called against can shoot back and that acquisition cannot;
       // staying, it neither moves nor plans a route.
@@ -423,6 +424,7 @@ export class Simulation {
         (!target || !this.weapons(target, e).length || this.weapons(own, e).length)
       ) {
         enemy = own;
+        fightsOwn = true;
         e.path = [];
       } else if (order?.kind === 'attack' && this.canAttack(e, target, true) && this.canSee(e.owner, target)) {
         enemy = target;
@@ -449,8 +451,9 @@ export class Simulation {
       // 0x40b1a0 (orders 3 and 6, asked at rest and at every cell edge): the attack target in
       // reach of the cell the unit holds by 0x4f8060 — which leaves out the target's own blocking
       // cells — ends the move at that cell's centre; a unit on the target's cell (its min-range
-      // disc) scatters first (order 0x54) and comes back.
-      if (enemy && enemy === target && order?.kind === 'attack' && !BUILDINGS.has(e.type)) {
+      // disc) scatters first (order 0x54) and comes back. On the move this is asked whatever +0x6d
+      // holds (0x4c7930 state 4), so the unit stops at the first cell in reach.
+      if (!fightsOwn && order?.kind === 'attack' && this.canAttack(e, target, true) && this.canSee(e.owner, target) && !BUILDINGS.has(e.type)) {
         const c = this.cellOf(e),
           at = this.cellOf(target);
         if (this.reaches(target, at, c.x, c.y, this.attackRange(e))) e.path = [];
