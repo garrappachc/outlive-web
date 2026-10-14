@@ -69,20 +69,24 @@ export const knowledge = {
     return this.knowledge[p];
   },
   // Native 0x426f70 / 0x427130 through 0x41e760: damage·15 / firing delay (Apocalypse ·75).
+  // The delay is the slot's own; the damage is the shot actually fired (a Fighter without the
+  // Air-Air Guided Missile uses its first weapon's).
   weaponDps(e, w) {
     const weapon = this.type(e).weapons?.[w];
     if (!weapon?.damage || !weapon.delayTicks) return 0;
     let delay = this.abilityDelay(e, this.fireDelay(e, weapon));
-    if (TOWERS.has(e.type)) delay = Math.floor((delay * 256) / Math.max(1, this.efficiency(e)));
+    if (TOWERS.has(e.type)) delay = Math.floor((delay * 256) / this.efficiency(e));
     if (!delay) return 0;
-    const damage = Math.floor(weapon.damage * this.damageFactor(e, weapon.projectile));
+    const damage = this.weaponDamage(e, this.firedWeapon(e, weapon));
     return Math.floor((damage * (e.type === 35 ? 75 : 15)) / delay) & 0xffff;
   },
   weaponMask(e, w) {
     if (this.players[e.owner]?.defeated) return 0;
     const t = this.type(e);
     if (w === 0) {
-      if (TOWERS.has(e.type)) return e.progress >= 1 ? (t.weapons?.[0]?.targetMask ?? 0) : 0;
+      // States 0xc (building site) and 0x11 (demolishing) count no weapon.
+      if (TOWERS.has(e.type))
+        return e.progress >= 1 && !e.demolishing ? (t.weapons?.[0]?.targetMask ?? 0) : 0;
       return ARMED.has(e.type) ? (t.weapons?.[0]?.targetMask ?? 0) : 0;
     }
     if (e.type !== 10 && !(SECOND[e.type] && this.researched(e.owner, SECOND[e.type]))) return 0;

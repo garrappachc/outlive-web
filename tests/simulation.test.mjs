@@ -1910,3 +1910,21 @@ test('towers and cannons fire slower when damaged or short of power (0x4da650)',
   tower.power = 64;
   assert.equal(fire(), 36, 'a quarter of the power, a quarter of the rate');
 });
+test('AI weapon DPS (0x41e760) uses fired damage, maintenance and tower efficiency', () => {
+  const s = new Simulation(fixture(), types, { ai: false, move, rangeMask, research: researchRecords }),
+    tank = s.add(6, 0, 10, 10),
+    tower = s.add(18, 0, 14, 14),
+    fighter = s.add(10, 0, 20, 20),
+    dps = (e, w = 0) => s.weaponDps(e, w);
+  const w = type(6).weapons[0];
+  tank.maint = 50;
+  assert.equal(dps(tank), Math.floor((maintained(w.damage, 50) * 15) / w.delayTicks));
+  tower.power = 64;
+  const t = type(18).weapons[0];
+  assert.equal(dps(tower), Math.floor((t.damage * 15) / (t.delayTicks * 4)));
+  const f = type(10).weapons;
+  assert.equal(dps(fighter, 1), Math.floor((maintained(f[0].damage, fighter.maint ?? 100) * 15) / f[1].delayTicks),
+    'without the Air-Air Guided Missile the second slot fires the first weapon');
+  tower.demolishing = true;
+  assert.equal(s.weaponMask(tower, 0), 0, 'a demolishing tower counts no weapon');
+});

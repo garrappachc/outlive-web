@@ -90,14 +90,18 @@ const CONE_DX = [
   CONE_MUL = Array.from({ length: 16 }, (_, d) => (d % 2 ? CONE_DIAGONAL.mul : CONE_STRAIGHT.mul));
 
 export const projectiles = {
-  // Native 0x4da650: maintained weapon damage; ground fire uphill loses 25%.
-  attackValue(e, target, weapon) {
+  // Native 0x427130: weapon damage with research and ability factors, maintained for units.
+  weaponDamage(e, weapon) {
     const base = Math.floor(
       weapon.damage *
         this.damageFactor(e, weapon.projectile) *
         this.abilityDamage(e, weapon.projectile),
     );
-    let attack = BUILDINGS.has(e.type) ? base : maintained(base, e.maint ?? 100);
+    return BUILDINGS.has(e.type) ? base : maintained(base, e.maint ?? 100);
+  },
+  // Native 0x4da650: maintained weapon damage; ground fire uphill loses 25%.
+  attackValue(e, target, weapon) {
+    let attack = this.weaponDamage(e, weapon);
     if (
       !this.airborne(e) &&
       !this.airborne(target) &&
