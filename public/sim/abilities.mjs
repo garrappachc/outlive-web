@@ -65,9 +65,15 @@ export const abilities = {
       const at = this.incendiaryCell(u);
       if (at) this.incendiary(u.id, at, owner);
     }
-    else if (u.type === 29) this.radioactiveCloud(u.id, u.autoTarget, owner);
+    else if (u.type === 29) {
+      const at = this.radioactiveCell(u);
+      if (at) this.radioactiveCloud(u.id, at, owner);
+    }
     if ([33, 34, 35].includes(u.type) && !u.shield) this.toggleForceField(u.id, owner);
-    else if (u.type === 30) this.incineratorBeam(u.id, u.autoTarget.id, owner);
+    else if (u.type === 30) {
+      const t = this.incineratorTarget(u);
+      if (t) this.incineratorBeam(u.id, t.id, owner);
+    }
     else this.activate(u);
   },
   energyMax(e) {

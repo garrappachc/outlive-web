@@ -326,6 +326,54 @@ export const specials = {
     this.sound(kind.sound, e, kind.soundVariants);
     if (++o.dropped >= 3) e.order = null;
   },
+  // Automatic Radioactive Cloud (0x4eb120): with a target acquired, at the cell 0x4eb370 picks.
+  // Every cell in attack range but the Chaos's own counts the visible ground units and finished
+  // towers in the radius-2 disc around it, where the ground path cost is still 1 (no cloud or
+  // fire yet) and the owner is not defeated; ties go to the smallest |dx|+|dy| sum. Aircraft
+  // never count, anything not hostile voids the cell, and neutrals other than an Abominable are
+  // ignored. Nothing counted: no shot.
+  radioactiveCell(e) {
+    this.refreshPathCosts();
+    const g = this.slots(),
+      w = this.map.width,
+      h = this.map.height,
+      inner = (x, y) => x > 0 && y > 0 && x < w - 1 && y < h - 1,
+      at = this.cellOf(e);
+    let best = 0,
+      bestSpread = 0xffff,
+      cell = null;
+    for (const [dx, dy] of this.disc(this.attackRange(e))) {
+      const x = at.x + dx,
+        y = at.y + dy;
+      if (!inner(x, y) || (!dx && !dy)) continue;
+      let count = 0,
+        spread = 0;
+      for (const [ox, oy] of this.disc(2)) {
+        const v = inner(x + ox, y + oy) && this.byId(g[(y + oy) * w + x + ox]);
+        if (!v || (v.owner === 8 && v.type !== 50)) continue;
+        if (!this.hostile(e, v)) {
+          count = 0;
+          break;
+        }
+        if (
+          this.pathCost(1, x + ox, y + oy) === 1 &&
+          v.hp > 0 &&
+          !this.hidden(v, e.owner) &&
+          !this.players[v.owner]?.defeated &&
+          (!BUILDINGS.has(v.type) || ([18, 42, 43].includes(v.type) && v.progress >= 1 && !v.demolishing))
+        ) {
+          count++;
+          spread += Math.abs(ox) + Math.abs(oy);
+        }
+      }
+      if (count > best || (count === best && spread < bestSpread)) {
+        best = count;
+        bestSpread = spread;
+        cell = { x, y };
+      }
+    }
+    return best > 0 ? cell : null;
+  },
   // Radioactive Cloud (Chaos, research 117; 0x4eae60): a full meter fires 0xa0 at a cell; it leaves
   // cloud 0xa2 (state 0x89) that hits everything in a radius payload 0x269 disc every 5 Hz tick for
   // payload 0x267 ticks, for payload 0x265 · weight / 3000 (0x4127b0 case 0xa2).
@@ -511,6 +559,28 @@ export const specials = {
     for (const fx of this.deathEffects(e)) this.spawnEffect(fx, e.x, e.y);
     this.onDeath(e);
     return true;
+  },
+  // Automatic Incinerator Beam (0x4ec700): at the listed hostile, visible ground entity whose
+  // two weapon slots hit hardest together (0x4fa680, 0x427130 each), the higher HP on a tie,
+  // the first listed on both; none if that is an invulnerable Heavy Tank.
+  incineratorTarget(e) {
+    const damage = v => {
+      const ws = this.type(v).weapons ?? [];
+      return [0, 1].reduce((sum, i) => sum + (ws[i] ? this.weaponDamage(v, this.firedWeapon(v, ws[i])) : 0), 0);
+    };
+    let best = null,
+      bestDamage = 0;
+    for (const id of e.cands ?? []) {
+      const v = this.byId(id);
+      if (!v || v.hp <= 0 || v.carriedBy || this.airborne(v) || !this.hostile(e, v) || this.hidden(v, e.owner))
+        continue;
+      const d = damage(v);
+      if (d > bestDamage || (d === bestDamage && v.hp > (best?.hp ?? 0))) {
+        best = v;
+        bestDamage = d;
+      }
+    }
+    return best && !this.invulnerable(best) ? best : null;
   },
   // Incinerator Beam (Incinerator, research 119; 0x4ec410): a full meter fires 0xa6 at a ground
   // unit or building with payload 0x269 attack (1200).

@@ -1171,6 +1171,35 @@ test('automatic Incendiary Missile ignores aircraft and aims at the best ground 
   assert.deepEqual([s.projectiles[0].tx, s.projectiles[0].ty], [9, 11], 'first cell covering both, in disc order');
   assert.ok(tank);
 });
+test('automatic Radioactive Cloud ignores aircraft and aims at the fullest ground disc (0x4eb370)', () => {
+  const s = game(),
+    chaos = s.add(29, 0, 10, 10);
+  s.add(10, 1, 12, 10);
+  s.initResearch(researchRecords);
+  s.players[0].research.push(117);
+  chaos.energy = type(29).ability.max * 65536;
+  s.autoAbility(chaos);
+  assert.equal(s.projectiles.length, 0, 'only aircraft around: no shot');
+  s.add(6, 1, 13, 10);
+  s.targetingSweep();
+  s.autoAbility(chaos);
+  assert.equal(s.projectiles.length, 1);
+  assert.deepEqual([s.projectiles[0].tx, s.projectiles[0].ty], [13, 10], 'one unit: its own cell, spread 0');
+});
+test('automatic Incinerator Beam takes the hardest-hitting listed ground target (0x4fa680)', () => {
+  const s = game(),
+    incinerator = s.add(30, 0, 10, 10);
+  s.add(10, 1, 12, 10);
+  s.add(1, 1, 10, 12);
+  const tank = s.add(6, 1, 12, 11);
+  s.initResearch(researchRecords);
+  s.players[0].research.push(119);
+  s.targetingSweep();
+  assert.equal(s.incineratorTarget(incinerator), tank);
+  tank.type = 7;
+  tank.active = true;
+  assert.equal(s.incineratorTarget(incinerator), null, 'an invulnerable Heavy Tank is refused');
+});
 test('Airstrike drops three half-splash bombs; Incubation hatches a Vampire from an Abominable', () => {
   const s = duel(8, 6),
     [transporter, tank] = s.entities;

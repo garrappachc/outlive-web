@@ -369,8 +369,14 @@ or 0x60/0x61, smoke 0x62–0x64 on buildings.
 - Radioactive Cloud (Chaos, research 117; 0x4eae60): a full meter fires 0xa0; it leaves cloud
   0xa2 (state 0x89) that hits everything (both sides) in a radius payload 0x269 (2) disc every
   5 Hz tick for payload 0x267 (5) ticks, for payload 0x265 (40) · weight / 3000.
+  In auto mode (0x4eb120, with a target acquired) it fires at the cell in range whose radius-2
+  disc holds most visible ground units and finished towers on cells of ground path cost 1, ties
+  to the smallest |dx|+|dy| sum; anything not hostile voids the cell (0x4eb370).
 - Incinerator Beam (Incinerator, research 119; 0x4ec410): a full meter fires 0xa6 at a ground
   target with payload 0x269 attack (1200).
+  In auto mode (0x4ec700) it fires at the listed hostile ground entity whose two weapon slots'
+  damage (0x427130) sums highest, higher HP on a tie — unless that is an invulnerable Heavy Tank
+  (0x4fa680).
 - Energy Steal (Electro, research 112; 0x4eba40 plug-in, 0x4ebb40 at 5 Hz): plugged into an enemy
   building (cable 0xa4, leech count +0xba), the Electro adds `leeches · payload 0x26c` (500;
   0x6215 = 27·907 + 620) to that grid's demand (0x4e06b0) and recharges by payload 0x26e · grid ratio / 256.
