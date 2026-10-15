@@ -218,12 +218,18 @@ test('a repair admission marker left by a dropped order or dead facility stops h
   assert.equal(s.canSee(1, robot), true, 'the unit is targetable again');
   s.serviceBuilding(f, s.players[0]);
   assert.equal(robot.repairFacility, undefined);
-  // The same must hold when the facility dies mid-repair with the order still standing.
+  // The same must hold when the facility dies mid-repair with the order still standing:
+  // 0x403c50 loops 0x4ee8f0, releasing every docked visitor to the exit cell and rally order.
   robot.order = { kind: 'repairUnit', targetId: f.id, x: f.x, y: f.y };
   robot.repairFacility = f.id;
   f.hp = 0;
+  s.onDeath(f);
+  assert.equal(robot.repairFacility, undefined, 'the visitor is undocked');
+  assert.equal(robot.order, null, 'order 0x83/0 replaces the repair order');
+  assert.ok(Math.hypot(robot.x - f.x, robot.y - f.y) <= 3, 'released at the exit cell');
   assert.equal(s.seen(robot), true, 'a dead facility cannot keep the unit in state 0x41');
   assert.equal(s.canSee(1, robot), true);
+  assert.equal(s.watching(robot), true);
 });
 
 test('extraction counter counts actual ore, uses ore-type divisor, caps and survives saving', () => {

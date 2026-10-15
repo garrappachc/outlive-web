@@ -2,6 +2,7 @@
 // Incendiary Missile), Airstrike and Incubation.
 // Methods of Simulation (mixed into its prototype in simulation.mjs).
 import { BUILDINGS, EXTRACTORS, PROCESSORS, SCRAPS, REFINE_DIVISOR, distance } from './rules.mjs';
+import { RECYCLE_FACILITY } from './orders.mjs';
 
 const FIXED = 65536;
 const word = (t, offset) => {
@@ -541,6 +542,10 @@ export const specials = {
       e.passengers = [];
       this.refreshUnitCells();
     }
+    // 0x403c50: a dying Recycle Facility releases every docked visitor through the same
+    // 0x4ee8f0 path a completed repair takes (exit cell, then the rally point).
+    if (e.type === RECYCLE_FACILITY)
+      for (const u of this.entities) if (u.repairFacility === e.id) this.releaseFromRepair(e, u);
     if (e.type === VAMPIRE && this.researched(e.owner, 36)) {
       const t = this.type(e);
       (this.clouds ??= []).push({

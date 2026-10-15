@@ -98,23 +98,7 @@ export const orders = {
       } else if (u.order.kind === 'repairUnit') {
         // Faster Repair (122) shortens the time by value / 16, Cheaper Repair (121) costs value
         // 8 instead of the Recycle Facility's 12 (0x4ee180).
-        if (u.hp >= u.maxHp) {
-          u.order = null;
-          delete u.repairFacility;
-          // 0x4ee8f0: a repaired unit leaves at the facility's exit cell (payload 0x358/0x35a)
-          // and heads for its rally point (order 0x83).
-          const t = this.type(f),
-            exit = this.freeCellNear(
-              Math.round(f.x) + (t.spawnX || 0),
-              Math.round(f.y) + (t.spawnY || 0),
-              this.type(u).ground === false,
-            );
-          if (exit) {
-            Object.assign(u, { x: exit.x, y: exit.y, path: [], seg: 0, from: null, next: null });
-            this.refreshUnitCells();
-          }
-          if (f.rally) this.issue([u.id], 'move', f.rally, u.owner);
-        }
+        if (u.hp >= u.maxHp) this.releaseFromRepair(f, u);
         else {
           if (u.repairFacility !== f.id) {
             if (this.entities.filter(e => e.hp > 0 && e.order?.targetId === f.id && e.repairFacility === f.id).length >= 6)
@@ -135,6 +119,24 @@ export const orders = {
         }
       }
     }
+  },
+  // 0x4ee8f0: a released visitor leaves at the facility's exit cell (payload 0x358/0x35a) and
+  // heads for its rally point (order 0x83) — the path both a completed repair and a dying
+  // facility take (0x403c50 loops it until the visitor list is empty).
+  releaseFromRepair(f, u) {
+    u.order = null;
+    delete u.repairFacility;
+    const t = this.type(f),
+      exit = this.freeCellNear(
+        Math.round(f.x) + (t.spawnX || 0),
+        Math.round(f.y) + (t.spawnY || 0),
+        this.type(u).ground === false,
+      );
+    if (exit) {
+      Object.assign(u, { x: exit.x, y: exit.y, path: [], seg: 0, from: null, next: null });
+      this.refreshUnitCells();
+    }
+    if (f.rally) this.issue([u.id], 'move', f.rally, u.owner);
   },
   // Unit orders (HOT 22–26).
   // Scatter (order 0x18, 0x40d140): each unit runs to a cell from the 0x4cb170 flood fill, the
