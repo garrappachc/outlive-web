@@ -101,6 +101,9 @@ Impact, 0x415270:
   Radioactive Cloud 0xa2 and a radiation leak 0xab ignore armor. Gas and leak clouds have no
   attacker (no call for help or flee), and leak hits on buildings raise no base alarm.
 - ×10 damage for some states (e.g. state 0x4f; buildings in states 12/17 with payload 0x238 = 1). Shields (+0x35 / +0x5c) absorb first.
+- An ore mine (type 0xff) loses no HP and cannot die: both the subtraction and the death branch
+  are guarded by `typeId != 0xff` (only the hit flags 0x20000/0x40000000 are set), so any blast —
+  including the ICBM that destroys the extractor built on it — leaves it standing.
 - Damaged units below the retreat threshold receive order 0x10 (retreat); idle units with
   command flag 8 and no acquired target flee hostile damage, including unarmed workers and aircraft (order 0x54, see Target acquisition). An invulnerable Heavy Tank takes
   nothing; hit by Corrosive Gas or a radiation leak it flees like from fire (idle or answering a

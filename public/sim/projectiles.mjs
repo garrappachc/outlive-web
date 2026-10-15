@@ -1,6 +1,6 @@
 // Projectiles, impacts and visual effects (native 0x4d53d0 spawn, 0x4f1c30 flight,
 // 0x4127b0 impact). Methods of Simulation (mixed into its prototype in simulation.mjs).
-import { BUILDINGS, maintained } from './rules.mjs';
+import { BUILDINGS, MINE, maintained } from './rules.mjs';
 import { GAS, LEAK, NO_ARMOR } from './specials.mjs';
 import { projectileLine, advanceProjectile } from './projectile-flight.mjs';
 
@@ -155,6 +155,10 @@ export const projectiles = {
     if (target.teleportTicks !== undefined) attack *= 10;
     const armor = NO_ARMOR.has(sourceType) ? 0 : this.armorOf(target);
     const damage = this.shieldAbsorb(target, Math.max(1, attack - armor));
+    // 0x415270 guards both HP subtraction and the death branch with typeId != 0xff: an ore
+    // mine keeps its HP through any blast, including the ICBM that kills the extractor
+    // built on it (the death handler then recreates it, 0x403c50).
+    if (target.type === MINE) return;
     target.hp -= damage;
     // 0x415270: damaging scraps destroys the corresponding ore, too.
     if (target.type === 256)

@@ -1427,6 +1427,21 @@ test('an ICBM charges, flies its native time and devastates a radius-2 disc; spi
   assert.ok(factory.hp <= 0, 'destroyed');
   assert.equal(hq.icbmInFlight, false);
 });
+test('an ICBM on an extractor restores the mine beneath, which no blast can destroy (0x415270)', () => {
+  const s = game(),
+    mine = s.add(255, 8, 20, 20, { richness: 40, oreType: 1 }),
+    extractor = s.add(16, 1, 20, 20, { richness: mine.richness, oreType: mine.oreType });
+  mine.hp = 0; // The extractor replaces the mine (0x4e2730).
+  s.icbmImpact({ tx: 20, ty: 20, attack: 10000, owner: 0, icbm: { radius: 2, id: 1 } });
+  assert.ok(extractor.hp <= 0, 'the extractor is destroyed');
+  const restored = s.entities.filter(e => e.type === 255 && e.hp > 0);
+  assert.equal(restored.length, 1, 'the mine reappears and survives the same blast');
+  assert.equal(restored[0].hp, type(255).hp, '0x415270 subtracts no HP from a mine');
+  assert.equal(restored[0].richness, 40, 'richness carries over');
+  assert.equal(restored[0].oreType, 1, 'ore type carries over');
+  s.applyDamage(restored[0], 10000, 0);
+  assert.equal(restored[0].hp, type(255).hp, 'direct fire leaves the mine at full HP');
+});
 test('research effects: Builder Improvement, Extra Plating, Create Abominable, Radar for the Mines', () => {
   const s = duel(6, 12),
     [tank] = s.entities;
