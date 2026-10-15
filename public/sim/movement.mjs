@@ -229,25 +229,46 @@ export const movement = {
     if (!e.path.length || e.goal?.x !== w.x || e.goal?.y !== w.y) this.pathTo(e, w);
     return false;
   },
-  // Native 0x4cb170: a flood fill (diagonals first, table 0x55e89c) from the unit's cell, other
-  // units counting on the first ring only, stops after 50 cells; one of them is picked at random.
+  // Native 0x4cb170: a bucketed flood over the shared search state (diagonals first, table
+  // 0x55e89c) from the unit's cell — the first ring sees live units, later rings the static mask,
+  // each step costs the cell's path cost, and every push counts toward the fifty-cell stop. Only
+  // cells of cost 1 (no fire or cloud) become flee candidates; one of them is picked at random.
   fleeCell(e) {
-    const start = this.cellOf(e),
-      w = this.map.width,
-      seen = new Set([start.y * w + start.x]),
-      queue = [start],
+    const P = this.pf(),
+      layer = this.layer(e),
+      { x: sx, y: sy } = this.cellOf(e),
       found = [];
-    for (let i = 0; i < queue.length && found.length < 50; i++) {
-      const c = queue[i];
+    let cells = 0;
+    this.pfReset(sx, sy);
+    for (const dir of [1, 3, 5, 7, 0, 2, 4, 6]) {
+      const x = sx + DIR_DX[dir],
+        y = sy + DIR_DY[dir];
+      if (this.liveBlocked(layer, x, y)) continue;
+      const c = this.pathCost(layer, x, y);
+      cells++;
+      P.dist[x * 256 + y] = c;
+      this.pfPush(x, y, (P.cursor + c) & 0xff);
+      if (c === 1) found.push({ x, y });
+    }
+    P.cursor = 1;
+    while (P.open > 0 && cells < 50) {
+      const node = this.pfPop(),
+        x = P.px[node],
+        y = P.py[node];
+      P.cur = P.dist[x * 256 + y];
       for (const dir of [1, 3, 5, 7, 0, 2, 4, 6]) {
-        const x = c.x + DIR_DX[dir],
-          y = c.y + DIR_DY[dir];
-        if (seen.has(y * w + x) || (i === 0 ? this.taken(e, x, y) : this.impassable(e, x, y)))
-          continue;
-        seen.add(y * w + x);
-        queue.push({ x, y });
-        found.push({ x, y });
+        const nx = x + DIR_DX[dir],
+          ny = y + DIR_DY[dir],
+          w = this.pathCost(layer, nx, ny) + P.cur;
+        if (w >= P.dist[nx * 256 + ny]) continue;
+        if (!this.solid(layer, nx, ny, e)) {
+          cells++;
+          this.pfPush(nx, ny, (P.cursor - P.cur + w) & 0xff);
+          if (this.pathCost(layer, nx, ny) === 1) found.push({ x: nx, y: ny });
+        }
+        P.dist[nx * 256 + ny] = w;
       }
+      this.pathBudget = (this.pathBudget ?? 0) + 1;
     }
     return found.length ? found[this.random(found.length)] : null;
   },

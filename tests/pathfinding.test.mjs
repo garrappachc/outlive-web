@@ -92,3 +92,59 @@ test('an aircraft stopped over terrain 0x3000 leaves its air cell blocked after 
   assert.equal(s.solid(0, 10, 10, { id: 999 }), true, 'the air cell stays path-blocked');
   assert.equal(s.solid(0, 11, 10, { id: 999 }), false, 'only the 0x3000 cell is affected');
 });
+
+// Water walls around (10, 10), leaving only an east corridor of the given length.
+function pocket(corridorLength) {
+  const tiles = Array(32 * 32).fill(0);
+  for (let x = 8; x <= 14; x++)
+    for (let y = 8; y <= 12; y++) {
+      const corridor = y === 10 && x >= 10 && x < 10 + corridorLength;
+      if (!(x === 10 && y === 10) && !corridor) tiles[y * 32 + x] = 0x1000;
+    }
+  return tiles;
+}
+
+test('fleeCell only offers cells of path cost 1 — a fire pocket has no way out (0x4cb170)', () => {
+  const s = game(32, 32, pocket(3));
+  const tank = s.add(6, 0, 10, 10);
+  const burner = s.add(8, 0, 12, 10, { hp: 1e9, maxHp: 1e9 }); // a burning aircraft does not block ground
+  burner.fire = 5;
+  s.tick(); // refreshPathCosts puts +10 on the corridor around the fire
+  assert.equal(s.fleeCell(tank), null, 'every reachable cell costs more than 1');
+  burner.fire = 0;
+  s.tick();
+  const picks = new Set();
+  for (let i = 0; i < 100; i++) picks.add(JSON.stringify(s.fleeCell(tank)));
+  assert.ok([...picks].length > 0, 'without the fire the corridor is offered again');
+});
+
+test('fleeCell stops at standing units beyond the first ring (static mask, 0x4cb170)', () => {
+  const s = game(32, 32, pocket(2));
+  const tank = s.add(6, 0, 10, 10);
+  s.add(6, 0, 12, 10); // parked at the corridor's far end
+  s.tick(); // refreshUnitCells puts it in the static mask
+  for (let i = 0; i < 100; i++)
+    assert.deepEqual(s.fleeCell(tank), { x: 11, y: 10 }, 'the held cell is never offered');
+});
+
+test('fleeCell spends the shared node budget (0x8ed18)', () => {
+  const s = game();
+  const tank = s.add(6, 0, 10, 10);
+  s.tick();
+  s.fleeCell(tank);
+  assert.ok(s.pathBudget > 0 && s.pathBudget <= 50, `budget counted the popped nodes (${s.pathBudget})`);
+});
+
+test('the stale air mask survives a save round-trip (FUN_00518ed0 saves the mask layers)', () => {
+  const tiles = Array(32 * 32).fill(0);
+  tiles[10 * 32 + 10] = 0x3000;
+  const a = game(32, 32, tiles);
+  const fighter = a.add(8, 0, 10, 10);
+  a.tick();
+  a.pathTo(fighter, { x: 20, y: 10 });
+  settle(a, fighter);
+  const b = game(32, 32, tiles);
+  b.load(a.save());
+  assert.ok(b.staleAir.has(10 * 32 + 10), 'the loaded game keeps the blocked air cell');
+  assert.equal(b.solid(0, 10, 10, { id: 999 }), true);
+});

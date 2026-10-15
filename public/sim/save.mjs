@@ -35,6 +35,8 @@ export const save = {
       icbmSerial: this.icbmSerial ?? 0,
       powerGrid: this.powerGrid ?? null,
       pathBudget: this.pathBudget ?? 0,
+      // The air-layer mask residue (0x4cb980) is part of the saved movement object natively.
+      staleAir: [...(this.staleAir ?? [])],
       fog: this.fog,
       explored: [...this.explored],
     });
@@ -134,6 +136,7 @@ export const save = {
     // Saves without grid state connect every finished building afresh.
     this.powerGrid = s.powerGrid ?? null;
     this.pathBudget = s.pathBudget ?? 0;
+    this.staleAir = new Set(Array.isArray(s.staleAir) ? s.staleAir.filter(Number.isInteger) : []);
     this.fog = s.fog;
     this.explored.set(s.explored);
     this.result = null;

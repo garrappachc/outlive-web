@@ -22,6 +22,7 @@ Written 2026-10-14; re-verify line numbers after edits.
 | `approach` | 0x4c9380 | matches |
 | `refreshPathCosts` | 0x4cba00 / 0x4cbad0 callers | deviation #10 |
 | `solid` | mask of 0x4cb810/0x4cb930/0x4cb980 | deviations #8, #9 + quirk #7 modeled |
+| `fleeCell` (movement.mjs) | 0x4cb170 | re-verified 2026-10-15, fixed (see #12) |
 | `ring` | ring walk of 0x4c9380 etc. | matches |
 | `fleeCell` (movement.mjs) | 0x4cb170 | not re-checked this pass |
 
@@ -98,6 +99,25 @@ Status after the 2026-10-14 fix pass (tests in `tests/pathfinding.test.mjs`):
    `staleAir` set (marked in `refreshUnitCells`, checked in `solid` layer 0,
    in memory only — the mask is rebuilt on map load).
 
+### Fixed in the follow-up pass (2026-10-15)
+
+12. **`fleeCell` (0x4cb170) was a plain BFS** — three mismatches, all fixed by
+    rewriting it over the shared bucket search: native records only cells of
+    **path cost 1** as flee candidates (a unit never flees into fire or cloud
+    cost), later rings test the **static mask** so standing units block beyond
+    the first ring, and the flood is cost-ordered with the **shared node
+    budget** charged per popped node. The fifty-cell stop counts pushes, and
+    with no candidate the unit keeps its own cell (no flee).
+
+13. **The savegame carries the movement object's mask and cost layers** —
+    `FUN_00518ed0` serializes, per column, `height` bytes of the ground mask
+    (+0xb00), air costs (+0x20b00), air mask (+0x10b00) and ground costs
+    (+0x30b00) (the decompiler's `undefined4*` arithmetic decodes to the
+    x·0x100 / layer·0x10000 strides). So the 0x4cb980 stale air marks persist
+    across save/load natively; `staleAir` is now serialized in save.mjs. The
+    saved cost layers would also carry the #10 cap-drift residue across a load;
+    the port still recomputes costs exactly (part of #10, left as is).
+
 ### Verified non-difference
 
 3. **Depot score** — native sums `oreStock` (+0xbd) + work+0x21 (+0xc1) +
@@ -134,8 +154,9 @@ Status after the 2026-10-14 fix pass (tests in `tests/pathfinding.test.mjs`):
 
 ## Suggested fix order
 
-#1–#7 are resolved (see above; #3 needed no change). Remaining known deviations
-are the deliberate ones (#8–#10): #9 (node-pool corruption) and the residue half
-of #10 (capped-add drift) are native bugs the port deliberately does not
-reproduce; #8's freshness gap and #10's per-tick cost refresh are architectural
-and only observable within a tick.
+#1–#7 and #12–#13 are resolved (see above; #3 needed no change). Remaining
+known deviations are the deliberate ones (#8–#11): #9 (node-pool corruption)
+and the residue half of #10 (capped-add drift, whose persistence through saves
+follows from #13) are native bugs the port deliberately does not reproduce;
+#8's freshness gap and #10's per-tick cost refresh are architectural and only
+observable within a tick.
