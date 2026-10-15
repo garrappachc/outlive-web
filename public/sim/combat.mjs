@@ -127,9 +127,12 @@ export const combat = {
     return this.reaches(w, w.watch, x, y, w.watch.r);
   },
   // Registered: an entity with an attack range that is not carried, dead or moving (0x4c7930
-  // states 1–6; native pathStatus 3).
+  // states 1–6; native pathStatus 3). A unit docked for repair is out of the cell flow
+  // (0x4edfc0 docks it into the facility), so it neither watches nor acquires.
   watching(e) {
-    return e.hp > 0 && !e.carriedBy && this.attackRange(e) > 0 && !(e.mv > 0);
+    return (
+      e.hp > 0 && !e.carriedBy && !this.hidden(e, e.owner) && this.attackRange(e) > 0 && !(e.mv > 0)
+    );
   },
   register(e) {
     const g = this.slots(),

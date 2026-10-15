@@ -204,6 +204,13 @@ test('a repair admission marker left by a dropped order or dead facility stops h
   s.serviceBuilding(f, s.players[0]);
   assert.equal(robot.repairFacility, f.id);
   assert.equal(s.seen(robot), false, 'state 0x41 hides the unit being repaired');
+  assert.equal(s.watching(robot), false, 'a docked unit is out of the cell flow (0x4edfc0)');
+  // An auto-target or help call replaces the order (the marker kept the unit invisible yet
+  // shooting in saved games): state 0x41 ends at once, and the facility tick clears the marker.
+  robot.order = null;
+  assert.equal(s.seen(robot), true, 'an overwritten order ends the repair state');
+  assert.equal(s.canSee(1, robot), true, 'the unit is targetable again');
+  assert.equal(s.watching(robot), true, 'an undocked unit watches again');
   // An auto-target or help call replaces the order (the marker kept the unit invisible yet
   // shooting in saved games): state 0x41 ends at once, and the facility tick clears the marker.
   robot.order = null;
