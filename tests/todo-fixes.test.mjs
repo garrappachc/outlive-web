@@ -195,6 +195,30 @@ test('right-click repair accepts damaged robots only, retaining other units orde
   assert.equal(s.players[0].repairsStarted, 1);
 });
 
+test('a repair admission marker left by a dropped order or dead facility stops hiding the unit', () => {
+  const s = game(),
+    f = s.add(45, 0, 20, 20),
+    robot = s.add(26, 0, 20, 20);
+  robot.hp -= 10;
+  assert.equal(contextCommand(s, [robot.id], f), true);
+  s.serviceBuilding(f, s.players[0]);
+  assert.equal(robot.repairFacility, f.id);
+  assert.equal(s.seen(robot), false, 'state 0x41 hides the unit being repaired');
+  // An auto-target or help call replaces the order (the marker kept the unit invisible yet
+  // shooting in saved games): state 0x41 ends at once, and the facility tick clears the marker.
+  robot.order = null;
+  assert.equal(s.seen(robot), true, 'an overwritten order ends the repair state');
+  assert.equal(s.canSee(1, robot), true, 'the unit is targetable again');
+  s.serviceBuilding(f, s.players[0]);
+  assert.equal(robot.repairFacility, undefined);
+  // The same must hold when the facility dies mid-repair with the order still standing.
+  robot.order = { kind: 'repairUnit', targetId: f.id, x: f.x, y: f.y };
+  robot.repairFacility = f.id;
+  f.hp = 0;
+  assert.equal(s.seen(robot), true, 'a dead facility cannot keep the unit in state 0x41');
+  assert.equal(s.canSee(1, robot), true);
+});
+
 test('extraction counter counts actual ore, uses ore-type divisor, caps and survives saving', () => {
   for (const buildingType of [16, 17, 40, 41])
     for (const [oreType, divisor] of [60, 90, 40].entries()) {

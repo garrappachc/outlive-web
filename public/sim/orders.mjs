@@ -83,6 +83,9 @@ export const orders = {
   },
   serviceVisitors(f, p) {
     for (const u of this.entities) {
+      // A repair order dropped or overwritten (auto-target, help call) ends state 0x41: clear
+      // the stale admission marker so the unit returns to the visible/selection/targeting lists.
+      if (u.repairFacility === f.id && u.order?.targetId !== f.id) delete u.repairFacility;
       if (u.hp <= 0 || u.order?.targetId !== f.id || distance(u, f) > 3) continue;
       if (u.order.kind === 'recycle') {
         const loss = Math.min(u.hp, this.hpStep(u));

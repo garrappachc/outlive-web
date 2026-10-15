@@ -393,6 +393,13 @@ export const abilities = {
     });
   },
   hidden(e, viewer) {
-    return !!e.repairFacility || (e.type === 10 && !!e.active && e.owner !== viewer);
+    // State 0x41 (0x407860, draw-list filtering) lasts only while the repair order and its
+    // facility live: the admission marker alone must not hide a unit the order no longer holds.
+    const repairing =
+      !!e.repairFacility &&
+      e.order?.kind === 'repairUnit' &&
+      e.order.targetId === e.repairFacility &&
+      !!this.entity(e.repairFacility);
+    return repairing || (e.type === 10 && !!e.active && e.owner !== viewer);
   },
 };
