@@ -123,6 +123,9 @@ export function animate(e, t, info) {
     const word = e.order.animation;
     st.parts[1] = { anim: word & 7, idx: word >> 4 & 127, hold: !!(word & 8) };
   }
+  // The invulnerable Heavy Tank's glow (part 1) runs the hull's animation: 0x4fd570 case 7
+  // copies part 0's record into part 1 while the ability is on, and hides it otherwise.
+  if (e.type === 7 && e.active) st.parts[1] = { ...st.parts[0] };
   return st;
 }
 export const offsetOf = (t, a) =>

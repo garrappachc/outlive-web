@@ -311,7 +311,16 @@ recomputed from the falling HP every tick, so the building steps back down throu
 construction-stage grids (animateBuilding, 0x4fd570) rather than the combat-damage ones. The
 Recycle Facility uses footprint work cells 2–4, selected with the unit’s layer reservation and terrain rules (0x41cb40). Repair order 0x47 admits a damaged, non-hologram robot to one of six slots and removes its map occupancy and targeting registration (0x4edfc0). At 5 Hz, repair adds `maxHP × efficiency / buildTicks` to an 8-bit fractional HP accumulator; cost is the difference of cumulative HP prices using `cost × repairFactor >> 4` (0x4ee180). Exit and facility destruction restore occupants through 0x4dfc40, with an air/ground dock search first for aircraft (0x4ee8f0); aircraft take off again. Recycling (0x4edeb0) removes the unit immediately and deposits `HP × 40 × cost / maxHP` ore if capacity permits. The facility converts that ore to credits at 40 ore/credit, at its efficiency-scaled ore rate.
 
-The computer uses abilities in combat once full (auto mode 0x4dc1d0). Domination, Incubation, Incendiary Missile,
+The automatic special ability (0x4dc1d0) runs at 5 Hz for every unit of every owner with the
+auto flag on (Advanced Options 348; createEntity starts it on): it needs a full meter, and each
+routine adds its own gate. The Invulnerability toggle (0x4e9240) requires flag 0x20000 — the
+unit was damaged since the last 5 Hz pass (set by 0x415270 before the per-type branches,
+cleared at the end of each entity's 5 Hz iteration); acquiring or shooting at a target does not
+trigger it. Nitro (0x4e7f90) and Stealth (0x4e9540) also need 0x20000 plus a movement order
+(0x17/0x1d/0x19 or Explore in transit, Stealth also state 0x2a); Teleport (0x4e7350) needs it
+too. Fast Repetition (0x4e8420), Napalm (0x4ea600), Quad Damage (0x4eaa30), Amplifier
+(0x4ecaf0) and the targeted casts use their own conditions without 0x20000. Domination,
+Incubation, Incendiary Missile,
 Radioactive Cloud and Incinerator Beam cast only in state +0x45 1 (idle, Stop, Hold, Move,
 attack-move), 0x1f (Patrol) or 0x49 / 0x4a (the 10 / 50-tick pauses between Harass legs,
 0x4de950), and not in transit (+0x59 ≠ 3): never on an attack order against a target (state 2),
@@ -595,7 +604,7 @@ CONST 0x4a0 / 0x4a4 are the Transporter's load / unload sounds (54 / 56).
     Single-part objects: a mine shows part `(richness > 25) + (ore type ? 2 : 0)`, scraps part 0–3 by remaining HP quarter (> ¾, > ½, > ¼, else), trees their two flame parts (anim 0) only while burning.
     The units-per-player cap (unit counts summed against 150 or 100) also stops the production animations; that cap isn't enforced here.
 - Turning (0x4d8290, every tick): each part steps its facing one sixteenth the shorter way every `max(1, (graphics flags & 0x3e0) >> 5)` ticks (0x4d9830; Explorer on nitro `(flags & 0x3c0) >> 6`). The Tank hull turns every 2 ticks, most bodies and turrets every tick. Turrets (part 1) aim at the target independently. Units spawn with a facing from the native multiplicative RNG. Exact half turns use the numeric facing order to choose direction; aligned parts retain the five-bit turn counter (0x4d8290).
-- Part visibility (0x4d1870): part 0 of every mobile unit; part 1 only for Rocket Launcher, Flamethrower, Tank, Chopper (rotor, anim 1 from creation), Tempest and types 11/30. The Heavy Tank's part 1 is its invulnerability glow and the Builder's is its crane. Building parts show once complete.
+- Part visibility (0x4d1870): part 0 of every mobile unit; part 1 only for Rocket Launcher, Flamethrower, Tank, Chopper (rotor, anim 1 from creation), Tempest and types 11/30. The Heavy Tank's part 1 is its invulnerability glow — shown only while the ability is on, running part 0's animation record (0x4fd570 case 7) — and the Builder's is its crane. Building parts show once complete.
 - Selection-panel miniatures are the SIMBOLO type icons drawn with the unit's SUBPALETA team bank.
 - Unit sprites are `base + frame × 9 + facing` (9 facings, mirrored for 9–15).
 

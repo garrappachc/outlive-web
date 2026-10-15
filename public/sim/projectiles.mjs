@@ -119,6 +119,9 @@ export const projectiles = {
   // Native 0x415270: damage = attack − maintained armor, never below 1.
   applyDamage(target, attack, by = null, sourceId = null, sourceType = null) {
     if (target.hp <= 0) return;
+    // 0x415270 flags the victim early (0x20000, before any per-type no-damage branch): hit
+    // since the last slow tick, which is what the automatic Invulnerability reacts to.
+    target.underFire = true;
     if (this.invulnerable(target)) {
       if (sourceType === GAS || sourceType === LEAK) this.fleeCloud(target);
       return;

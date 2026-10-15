@@ -55,8 +55,9 @@ export const abilities = {
   energy(e) {
     return (e[this.energyKey(e)] ?? 0) / FIXED;
   },
-  // Automatic special ability (computer players; Advanced Options flag 0x100000): used in
-  // combat once charged (0x4dc1d0).
+  // Automatic special ability (every owner; Advanced Options flag 0x100000, on from creation):
+  // 0x4dc1d0 runs it at 5 Hz — the Heavy Tank's Invulnerability once hit since the last slow
+  // tick (0x4e9240's 0x20000 gate), the others through their own routines' conditions.
   autoAbility(u) {
     if (u.type === 30) return this.autoIncinerator(u);
     if (!this.ability(u)) return;

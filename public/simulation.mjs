@@ -626,7 +626,10 @@ export class Simulation {
         if (e.maint < level && this.slowCount % 30 === 0) e.maint++;
         else if (e.maint > level && this.slowCount % 6 === 0) e.maint--;
       }
-      if (e.hp <= 0) continue;
+      if (e.hp <= 0) {
+        e.underFire = false;
+        continue;
+      }
       const t = this.type(e),
         p = this.players[e.owner];
       // 0x4db5e0 precedes paralysis decay. Active abilities still drain;
@@ -650,7 +653,10 @@ export class Simulation {
       if (e.hp > 0 && e.owner === 8 && t.fire && e.type >= 224 && e.type <= 254)
         this.treeTick(e);
       if (e.hp > 0 && (BUILDINGS.has(e.type) || e.type === 255)) this.leakTick(e);
-      if (e.hp <= 0 || e.owner === 8 || e.carriedBy) continue;
+      if (e.hp <= 0 || e.owner === 8 || e.carriedBy) {
+        e.underFire = false;
+        continue;
+      }
       if (!p) continue;
       // Native regeneration and retreat rearming continue during paralysis.
       if (!BUILDINGS.has(e.type)) {
@@ -698,7 +704,12 @@ export class Simulation {
       else if (e.order?.kind === 'repair') this.repair(e, p);
       if (e.order?.kind === 'gather' && GATHERERS.has(e.type)) this.gather(e, t, p);
       if (e.order?.kind === 'demolish') this.demolishTick(e, p);
-      if ((e.options?.auto ?? true) && e.autoTarget && e.type !== 30 && !e.hologram) this.autoAbility(e);
+      // The automatic special ability (0x4dc1d0) reacts to being hit since the last slow tick
+      // for a Heavy Tank (0x4e9240's 0x20000 gate); Beam runs at its earlier native dispatch point.
+      if ((e.options?.auto ?? true) && e.type !== 30 && !e.hologram &&
+          (e.type === 7 ? e.underFire : e.autoTarget))
+        this.autoAbility(e);
+      e.underFire = false;
     }
     this.upkeep();
     if (this.marketInfo) this.marketTick();

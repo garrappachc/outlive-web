@@ -55,7 +55,8 @@ export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir 
       BUILDERS.has(e.type) && e.craneAnim !== undefined && st.parts[1]?.anim === e.craneAnim,
     damaged = BUILDINGS.has(e.type) && Math.floor((e.hp * 4) / e.maxHp) < 3,
     // Creation (native 0x4d1870) shows part 0, plus part 1 for the game.types below; while
-    // building, the Builder hides its body and shows the crane part instead (0x4e3060).
+    // building, the Builder hides its body and shows the crane part instead (0x4e3060). The
+    // Heavy Tank's part 1 is its invulnerability glow, visible only while active (0x4fd570).
     shown = slot =>
       transforming ? slot === 1 : single !== undefined
         ? slot === single
@@ -64,7 +65,8 @@ export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir 
         : BUILDINGS.has(e.type) || e.owner === 8
           ? info.parts.some(p => p.slot === slot && p.visible) &&
             !(damaged && DAMAGED_HIDE[e.type]?.includes(slot))
-          : (slot === 0 && !craning) || (slot === 1 && (PART1_SHOWN.has(e.type) || craning)),
+          : (slot === 0 && !craning) ||
+            (slot === 1 && (PART1_SHOWN.has(e.type) || craning || (e.type === 7 && e.active))),
     facing = slot => partDir[slot] ?? (slot === 1 && e.dir1 !== undefined ? e.dir1 : dir);
   for (const part of [...info.parts].sort((a, b) => b.shadow - a.shadow)) {
     if (only && (only === 'shadow') !== !!part.shadow) continue;

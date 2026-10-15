@@ -936,6 +936,23 @@ test('abilities charge to full, then drain while active; invulnerability blocks 
   assert.ok(tank.hp < tank.maxHp);
   assert.ok(enemy);
 });
+test('invulnerability switches on automatically when hit, not while shooting (0x4dc1d0/0x4e9240)', () => {
+  const s = duel(7, 6),
+    [tank, enemy] = s.entities;
+  s.initResearch(researchRecords);
+  s.players[0].research.push(45);
+  tank.energy = type(7).ability.max * 65536;
+  tank.autoTarget = enemy; // a target alone must not trigger it
+  s.slowTick();
+  assert.ok(!tank.active);
+  assert.equal(tank.energy, type(7).ability.max * 65536, 'no drain without being hit');
+  s.applyDamage(tank, 10);
+  assert.equal(tank.underFire, true);
+  s.slowTick();
+  assert.equal(tank.active, true, 'activates on the slow tick after a hit');
+  assert.ok(s.sounds.some(x => x.id === 78), 'CONST 0x478 when it switches on');
+  assert.ok(!tank.underFire, 'the flag lasts one slow tick');
+});
 test('transporters carry up to their weight capacity and unload one at a time', () => {
   const s = duel(8, 6),
     [carrier, enemy] = s.entities,
