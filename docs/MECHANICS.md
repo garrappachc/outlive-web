@@ -893,3 +893,14 @@ Special abilities, research tree effects (RESEARCH section), market, intelligenc
   players friendly with either, each with two or more enemies), ally: everyone allied to one side
   becomes allied to everyone allied to the other, unannounced. 0x4804d0 then shares credits with
   poor allies through command 'i'.
+
+### Denied-action feedback
+
+- Refused commands use `CONST +0x3a0` = SOUND 1 in both factions' HUD tables.
+  The command handler (0x44db60) and arriving Builder/Morpher construction checks
+  (0x4e3060 / 0x4e2730: unique building, 100-building cap, insufficient credits)
+  pass it to `queueMessage` (0x429760). Construction notices are local-owner only.
+- This is a non-positional voice-channel sound (`playVoice`, 0x502200), so it follows
+  voice volume. A duplicate of the last message suppresses the text but explicitly
+  replays the sound. The port uses the same denial cue for rejected UI command
+  results and carries the CONST offset in deferred construction failure events.

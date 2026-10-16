@@ -297,7 +297,7 @@ export const abilities = {
     if (o.progress === 0) {
       if (this.minedCell(at.x, at.y)) return;
       if (p.credits < cost) {
-        if (e.owner === this.player) { this.notify('Insufficient credits'); this.sound(1); }
+        if (e.owner === this.player) { this.notify('Insufficient credits', 0x3a0); }
         this.stopOrder(e);
         return;
       }

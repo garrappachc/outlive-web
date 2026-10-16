@@ -161,17 +161,17 @@ export const economy = {
     // Facing the site, a second unique building is refused and the order dropped.
     if (UNIQUE_BUILDINGS.has(type) && this.owned(builder.owner).some(e => e.type === type)) {
       this.stopOrder(builder);
-      if (builder.owner === this.player) this.notify(UNIQUE_BUILDINGS.get(type));
+      if (builder.owner === this.player) this.notify(UNIQUE_BUILDINGS.get(type), 0x3a0);
       return;
     }
     if (this.owned(builder.owner).filter(e => e.type < 52 && this.type(e).kind === 1).length >= 100) {
       this.stopOrder(builder);
-      if (builder.owner === this.player) this.notify('Building limit reached.');
+      if (builder.owner === this.player) this.notify('Building limit reached.', 0x3a0);
       return;
     }
     if (p.credits < t.cost) {
       this.stopOrder(builder);
-      if (builder.owner === this.player) this.notify('Not enough credits.');
+      if (builder.owner === this.player) this.notify('Not enough credits.', 0x3a0);
       this.aiEvent(builder.owner, robot ? 8 : 4, builder.id);
       return;
     }

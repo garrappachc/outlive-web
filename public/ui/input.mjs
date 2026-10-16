@@ -19,7 +19,7 @@ import {
   visibleNow,
 } from './view.mjs';
 import { setSetting } from './settings.mjs';
-import { notify } from './feedback.mjs';
+import { notify, deny } from './feedback.mjs';
 import { click, voice, uiSound } from './audio.mjs';
 import { updateUI } from './panel.mjs';
 
@@ -32,7 +32,7 @@ function hitTest(x, y) {
 // A refused order shows why; an accepted one is answered (0x44b200): attack-type orders aimed
 // at a unit with the attack line, the rest with the order line.
 function answer(result, kind = 'order') {
-  if (result !== true) notify(result);
+  if (result !== true) deny(result);
   else voice(kind);
 }
 // `mods`: Alt sends a formation move, Shift queues the order (0x44d8d0).
@@ -42,7 +42,7 @@ function command(x, y, explicit = null, mods = {}) {
   if (explicit === 'clone' || explicit === 'hologram') {
     const target = hitTest(x, y),
       result = target ? game.sim.makeCopy(game.selected[0], target.id, explicit) : 'Choose a unit.';
-    if (result !== true) notify(result);
+    if (result !== true) deny(result);
     game.action = null;
     return updateUI();
   }
@@ -69,13 +69,13 @@ function command(x, y, explicit = null, mods = {}) {
   }
   if (explicit === 'teleport') {
     const result = game.sim.teleport(game.selected[0], cellAt(x, y));
-    if (result !== true) notify(result);
+    if (result !== true) deny(result);
     game.action = null;
     return updateUI();
   }
   if (explicit === 'icbm') {
     const result = game.sim.launchIcbm(game.selected[0], cellAt(x, y));
-    if (result !== true) notify(result);
+    if (result !== true) deny(result);
     game.action = null;
     return updateUI();
   }
@@ -168,7 +168,7 @@ function command(x, y, explicit = null, mods = {}) {
   }
   const contextual = !explicit ? contextCommand(game.sim, game.selected, target) : null;
   if (contextual !== null) {
-    if (contextual !== true) notify(contextual);
+    if (contextual !== true) deny(contextual);
     else {
       markOrderTarget(target.id);
       voice('order');
@@ -209,7 +209,7 @@ function command(x, y, explicit = null, mods = {}) {
 // Market "Sell Units": the clicked vehicle drives into the selected Market.
 function sellTo(target) {
   const result = target ? game.sim.sell(target.id, game.selected[0]) : 'Choose a vehicle to sell.';
-  if (result !== true) notify(result);
+  if (result !== true) deny(result);
   else voice('order');
   updateUI();
 }
@@ -240,7 +240,7 @@ function spyAt(mission, x, y) {
   else if (mission === 2 && sim.type(target).faction !== sim.type(center).faction)
     result = "Can't steal research from another race";
   else result = sim.startMission(game.selected[0], mission, target.owner);
-  if (result !== true) notify(result);
+  if (result !== true) deny(result);
   game.action = null;
   updateUI();
 }
@@ -376,7 +376,7 @@ function runHud(r) {
   if (r.returnOre) answer(game.sim.returnOre(game.selected));
   if ('research' in r && e) {
     const result = game.sim.startResearchGoal(e.id, r.research);
-    if (result !== true) notify(result);
+    if (result !== true) deny(result);
     game.hudMenu = null;
   }
   if (r.autoResearch && e) {
@@ -402,17 +402,17 @@ function runHud(r) {
   }
   if ('buy' in r && e) {
     const result = game.sim.buy(e.id, r.buy);
-    if (result !== true) notify(result);
+    if (result !== true) deny(result);
   }
   if ('spy' in r && e) {
     const result = game.sim.startMission(e.id, r.spy, r.target);
-    if (result !== true) notify(result);
+    if (result !== true) deny(result);
     game.hudMenu = null;
   }
   if (r.cancelSpy && e) game.sim.cancelMission(e);
   if ('steal' in r && e) {
     const result = game.sim.chooseStolen(e.id, r.steal);
-    if (result !== true) notify(result);
+    if (result !== true) deny(result);
   }
   if ('cancelVirus' in r && e) game.sim.cancelVirus(e.id, r.cancelVirus);
   if (r.demolish && e) game.sim.demolish(e.id);
@@ -446,7 +446,7 @@ function runHud(r) {
       else game.sim.activate(u);
   if (r.createVirus && e) {
     const result = game.sim.createVirus(e.id);
-    if (result !== true) notify(result);
+    if (result !== true) deny(result);
   }
   if (r.cancelSales)
     for (const u of game.sim.owned())
@@ -462,7 +462,7 @@ function runHud(r) {
   }
   if ('produce' in r && e) {
     const result = game.sim.produce(e.id, r.produce);
-    if (result !== true) notify(result);
+    if (result !== true) deny(result);
   }
   click();
   updateUI();
@@ -564,7 +564,7 @@ export function initInput() {
           Math.round(p.x),
           Math.round(p.y),
         );
-      if (typeof result === 'string') notify(result);
+      if (typeof result === 'string') deny(result);
       else {
         game.placement = null;
         voice('order');

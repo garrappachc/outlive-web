@@ -43,8 +43,7 @@ export const freezeDevices = {
         p = this.players[e.owner];
       if (p.credits < cost) {
         if (e.owner === this.player) {
-          this.notify('Insufficient credits');
-          this.sound(1);
+          this.notify('Insufficient credits', 0x3a0);
         }
         this.stopOrder(e);
         return;

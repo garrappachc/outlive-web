@@ -85,6 +85,25 @@ test('one HQ, Research Lab, Intelligence/Control/Tech/Information Center per own
     assert.equal(s.players[0].credits, credits, 'nothing paid');
     assert.equal(s.owned(0).filter(e => e.type === type).length, 1);
     assert.ok(builder.hp > 0, 'a Morpher is not consumed');
+    assert.equal(s.events.at(-1).sound, 0x3a0, 'arrival refusal plays the native denial sound');
+  }
+});
+
+test('construction credit and building-limit refusals sound only for the local player', () => {
+  for (const owner of [0, 1]) for (const robot of [false, true]) for (const limit of [false, true]) {
+    const s = game(), type = robot ? 37 : 22,
+      builder = s.add(robot ? 25 : 0, owner, 22, 25);
+    if (limit) for (let i = 0; i < 100; i++) s.add(type, owner, 10, 10);
+    s.players[owner].credits = limit ? 10000 : 0;
+    builder.order = { kind: 'construct', type, x: 25, y: 25 };
+    builder.dir = 6; // Human docking quadrant 3.
+    s.startConstruction(builder, s.players[owner]);
+    assert.equal(builder.order, null);
+    assert.ok(builder.hp > 0);
+    const failures = s.events.filter(e => e.sound === 0x3a0);
+    assert.equal(failures.length, owner === s.player ? 1 : 0);
+    if (failures.length) assert.equal(failures[0].text,
+      limit ? 'Building limit reached.' : 'Not enough credits.');
   }
 });
 

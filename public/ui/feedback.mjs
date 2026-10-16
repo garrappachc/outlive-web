@@ -1,6 +1,6 @@
 // Player feedback: on-screen notices, menu click sound and the music toggle.
 import { $, game } from './state.mjs';
-import { level } from './audio.mjs';
+import { level, uiSound } from './audio.mjs';
 
 // Messages go to the HUD's message lines (hud.mjs); the hidden status element reads them out.
 // A repeat of the last message is dropped (0x429760).
@@ -9,6 +9,13 @@ export function notify(text) {
   if (game.messages.at(-1)?.text === text) return;
   game.messages.push({ text, at: performance.now() / 1000 });
   if (game.messages.length > 8) game.messages.shift();
+}
+
+// Refused commands use CONST 0x3a0 (SOUND 1), through the voice channel.
+// Play even if notify suppresses a repeated line (queueMessage 0x429760).
+export function deny(text) {
+  notify(text);
+  uiSound(game.hud.constant(0x3a0));
 }
 
 export function updateNotice() {}
