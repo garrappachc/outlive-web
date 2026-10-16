@@ -617,7 +617,7 @@ export class Simulation {
     this.beamHits();
     this.icbmTick();
     for (const p of this.players) this.reconTick(p.id);
-    if (this.ai) this.statsTick();
+    this.statsTick();
     // 0x401000 walks the native active list in the same newest-first order.
     for (let i = this.entities.length - 1; i >= 0; i--) {
       const e = this.entities[i];
@@ -712,6 +712,7 @@ export class Simulation {
       e.underFire = false;
     }
     this.upkeep();
+    this.economyAlert();
     if (this.marketInfo) this.marketTick();
     if (this.slowCount % 10 === 0) {
       for (const p of this.players) p.defeated = !this.owned(p.id).some(e => e.type < 52);

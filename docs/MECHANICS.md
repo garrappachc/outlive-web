@@ -559,6 +559,20 @@ CONST 0x4a0 / 0x4a4 are the Transporter's load / unload sounds (54 / 56).
 
 ## Maintenance and upkeep
 
+- Budget warnings (`0x4024b0`, after upkeep billing): after an initial 300 simulation ticks,
+  check the local player's four completed minutes of average income minus upkeep. Below
+  100 credits/minute, warn if projected upkeep exceeds 1000 or research spending is positive.
+  `0x4357f0` estimates upkeep as `(eligible unit costs + floor(humanCount² × 40) +
+  floor(robotCount² × 60)) / floor(9000 / (setting × 3))`, truncated; zero setting gives zero.
+  Research uses the catalogue-wide `floor(sum(cost) × 300 / sum(time))` (`0x505ee0`),
+  multiplied per active laboratory by research percent and building efficiency / 25600.
+  The larger estimate selects STRING 478 “Maintenance too expensive” / CONST `0x3c4`,
+  or STRING 479 “Research too expensive” / CONST `0x3c8`; maintenance wins ties.
+  Both share a 300-tick cooldown, with a strict `currentTick > deadline` check (about
+  20 seconds at normal speed). Credit balance itself is not a trigger. Income history
+  advances even with computer opponents disabled.
+
+
 - Player maintenance setting defaults to 100 (0x41db40, player record +0xdcfa). CONST_HUM_640 values: 9000 (+0x300), 30 (+0x304), 6 (+0x308).
 - `0x435360` bills living, owned kind-0 units, including transported units, except Vampire (11), Soldier (49), Abominable (50), and holograms. Each contributes `floor(cost × 65536 / floor(900000 / setting))` in 16.16 credits per 5 Hz tick; setting zero skips contributions.
 - `0x4355e0` also bills combat-unit counts separately by faction, excluding Builder, Gatherer, Morpher and Marauder: `floor(count² × coefficient × 256 / (900000 / setting))` in 16.16 credits. The coefficients are CONST_HUM_640 payload 0x30c = 10240 for humans and 0x310 = 15360 for robots. The floating-point operands were verified in disassembly at 0x43565f–0x435719 (the C export omits the x87 arguments).

@@ -1146,3 +1146,92 @@ test('diplomacy: relation is the lesser of both stances, stance changes and tran
   assert.ok(s.visible[30 * s.map.width + 30], 'an ally\'s unit lights its surroundings');
   assert.ok(scout);
 });
+
+
+test('native economy warning thresholds, sound, initial delay and shared cooldown', () => {
+  const s = game(), p = s.players[0];
+  p.maintenanceCost = 1001;
+  s.tickCount = 300;
+  s.economyAlert();
+  assert.equal(s.events.length, 0);
+  s.tickCount = 303;
+  p.maintenanceCost = 1000;
+  s.economyAlert();
+  assert.equal(s.events.length, 0);
+  p.maintenanceCost = 1001;
+  s.know(0).stats.in = [100, 100, 100, 100, 0];
+  s.economyAlert();
+  assert.equal(s.events.length, 0);
+  s.know(0).stats.out[0] = 4;
+  s.economyAlert();
+  assert.equal(s.events.at(-1).text, 'Maintenance too expensive');
+  assert.equal(s.events.at(-1).sound, 0x3c4);
+  s.tickCount = 603;
+  s.economyAlert();
+  assert.equal(s.events.length, 1);
+  s.tickCount = 606;
+  s.economyAlert();
+  assert.equal(s.events.length, 2);
+  const restored = game();
+  restored.load(s.save());
+  assert.equal(restored.economyAlertAt, 906);
+});
+
+test('upkeep warning estimate includes native faction surcharges and slider rounding', () => {
+  const s = game(), p = s.players[0];
+  for (const id of [0, 1, 6, 6, 26]) s.add(id, 0, 5, 5);
+  s.add(50, 0, 6, 6); // biological exemption
+  s.add(26, 0, 7, 7, { hologram: true });
+  s.add(26, 1, 8, 8); // other player
+  const cost = [0, 1, 6, 6, 26].reduce((n, id) => n + s.types.get(id).cost, 0) + 4 * 40 + 60;
+  p.maintenanceSetting = 70;
+  s.upkeep();
+  assert.equal(p.maintenanceCost, Math.floor(cost / Math.floor(9000 / 210)));
+  p.maintenanceSetting = 0;
+  s.upkeep();
+  assert.equal(p.maintenanceCost, 0);
+});
+
+test('research competes with maintenance for the native budget warning', () => {
+  const s = game(), p = s.players[0], lab = s.add(44, 0, 10, 10);
+  const average = Math.floor(research.reduce((n, r) => n + r.cost, 0) * 300 /
+    research.reduce((n, r) => n + r.time, 0));
+  assert.equal(s.researchCostPerMinute, 900, 'native full RESEARCH catalogue average');
+  assert.equal(s.researchCostPerMinute, average);
+  lab.researching = { id: 94 };
+  lab.power = 256;
+  s.tickCount = 303;
+  p.maintenanceCost = 0;
+  s.economyAlert();
+  assert.equal(s.events.at(-1).text, 'Research too expensive');
+  assert.equal(s.events.at(-1).sound, 0x3c8);
+  s.tickCount = 606;
+  p.maintenanceCost = average;
+  s.economyAlert();
+  assert.equal(s.events.at(-1).text, 'Maintenance too expensive', 'maintenance wins ties');
+  s.tickCount = 909;
+  p.maintenanceCost = 0;
+  p.researchPercent = 0;
+  s.economyAlert();
+  assert.equal(s.events.length, 2);
+});
+
+test('income history rolls over with AI disabled', () => {
+  const s = game();
+  s.creditIn(0, 400);
+  for (let i = 0; i < 300; i++) s.slowTick();
+  assert.equal(s.income(0), 100);
+  assert.equal(s.know(0).stats.in[4], 0);
+});
+
+
+test('slow tick emits maintenance warning for an expensive army despite ample credits', () => {
+  const s = game();
+  for (let i = 0; i < 30; i++) s.add(26, 0, 5 + i % 10, 5 + Math.floor(i / 10));
+  s.add(0, 1, 30, 30);
+  s.tickCount = 300;
+  for (let i = 0; i < 3; i++) s.tick();
+  assert.ok(s.players[0].credits > 90000);
+  assert.ok(s.players[0].maintenanceCost > 1000);
+  assert.ok(s.events.some(e => e.text === 'Maintenance too expensive' && e.sound === 0x3c4));
+});

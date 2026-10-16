@@ -48,6 +48,10 @@ const CANNON_REPETITION = 123,
 
 export const research = {
   initResearch(records) {
+    // 0x505ee0: catalogue-wide average cost per minute for budget warnings.
+    const duration = records.reduce((sum, r) => sum + r.time, 0);
+    this.researchCostPerMinute = duration
+      ? Math.floor(records.reduce((sum, r) => sum + r.cost, 0) * 300 / duration) : 0;
     this.researchInfo = new Map(records.map(r => [r.id, r]));
     for (const p of this.players) p.research ??= records.filter(r => r.researched).map(r => r.id);
   },

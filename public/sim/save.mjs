@@ -35,6 +35,7 @@ export const save = {
       aiState: this.aiState ?? null,
       knowledge: this.knowledge ?? null,
       statsClock: this.statsClock ?? 0,
+      economyAlertAt: this.economyAlertAt ?? 300,
       icbmSerial: this.icbmSerial ?? 0,
       powerGrid: this.powerGrid ?? null,
       pathBudget: this.pathBudget ?? 0,
@@ -173,6 +174,7 @@ export const save = {
     this.knowledge = s.knowledge ?? null;
     this.knowledgeReady = !!s.knowledge;
     this.statsClock = s.statsClock ?? 0;
+    this.economyAlertAt = s.economyAlertAt ?? this.tickCount + 300;
     this.icbmSerial = s.icbmSerial ?? 0;
     // Saves without grid state connect every finished building afresh.
     this.powerGrid = s.powerGrid ?? null;

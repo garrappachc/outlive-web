@@ -561,16 +561,22 @@ export const economy = {
   upkeep() {
     for (const p of this.players) {
       const setting = p.maintenanceSetting ?? 100;
-      let fixed = Math.floor((p.upkeep || 0) * 65536);
+      let fixed = Math.floor((p.upkeep || 0) * 65536), cost = 0;
       if (setting) {
         const divisor = 900000 / setting, counts = [0, 0];
         for (const e of this.owned(p.id).filter(e => this.needsMaintenance(e))) {
+          cost += this.type(e).cost;
           fixed += Math.floor(this.type(e).cost * 65536 / Math.floor(divisor));
           if (![0, 1, 25, 31].includes(e.type)) counts[this.type(e).faction === 1 ? 1 : 0]++;
         }
-        for (const [faction, count] of counts.entries())
-          fixed += Math.floor(count * count * [10240, 15360][faction] * 256 / divisor);
+        for (const [faction, count] of counts.entries()) {
+          const surcharge = count * count * [10240, 15360][faction] * 256;
+          cost += Math.floor(surcharge / 65536);
+          fixed += Math.floor(surcharge / divisor);
+        }
       }
+      // 0x4357f0: projected upkeep per minute, with native integer rounding.
+      p.maintenanceCost = setting ? Math.floor(cost / Math.floor(9000 / (setting * 3))) : 0;
       const due = Math.floor(fixed / 65536), available = Math.floor(p.credits);
       // Keep the fractional balance even when the integer bill cannot be paid.
       p.upkeep = (fixed % 65536) / 65536;
@@ -583,5 +589,22 @@ export const economy = {
         p.credits -= available;
       }
     }
+  },
+  // 0x4024b0: shared maintenance/research warning, checked after billing.
+  economyAlert() {
+    if (this.tickCount <= (this.economyAlertAt ?? 300)) return;
+    const p = this.players[this.player];
+    if (!p) return;
+    const maintenance = p.maintenanceCost ?? 0;
+    let research = 0;
+    for (const e of this.owned())
+      if ([19, 44].includes(e.type) && e.researching)
+        research += Math.floor((this.researchCostPerMinute ?? 0) *
+          (p.researchPercent ?? 100) * this.efficiency(e) / 25600);
+    if ((maintenance <= 1000 && research <= 0) || this.netIncome(this.player) >= 100) return;
+    const researching = maintenance < research;
+    this.notify(researching ? 'Research too expensive' : 'Maintenance too expensive',
+      researching ? 0x3c8 : 0x3c4);
+    this.economyAlertAt = this.tickCount + 300;
   },
 };
