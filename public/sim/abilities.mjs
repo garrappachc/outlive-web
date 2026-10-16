@@ -45,7 +45,7 @@ const byte = (t, offset) => t.ability?.data?.[offset - 0x265] ?? 0;
 export const abilities = {
   ability(e) {
     const a = ABILITIES[e.type];
-    return a && this.researched(e.owner, a.research) ? a : null;
+    return a && this.researched(this.researchOwner(e), a.research) ? a : null;
   },
   // Energy in ability units (the meter for Amplifier, 0–100).
   // Amplifier keeps its own meter (+0xa1); everything else uses the unit energy (+0x5c).
@@ -58,9 +58,10 @@ export const abilities = {
   // Automatic special ability (computer players; Advanced Options flag 0x100000): used in
   // combat once charged (0x4dc1d0).
   autoAbility(u) {
+    if (u.type === 30) return this.autoIncinerator(u);
     if (!this.ability(u)) return;
     const owner = u.owner;
-    if ([3, 9, 29, 30].includes(u.type) && !this.castingState(u)) return;
+    if ([3, 9, 29].includes(u.type) && !this.castingState(u)) return;
     if (u.type === 3) this.dominate(u.id, u.autoTarget.id, owner);
     else if (u.type === 27) this.nova(u.id, owner);
     else if (u.type === 9) {
@@ -72,10 +73,6 @@ export const abilities = {
       if (at) this.radioactiveCloud(u.id, at, owner);
     }
     if ([33, 34, 35].includes(u.type) && !u.shield) this.toggleForceField(u.id, owner);
-    else if (u.type === 30) {
-      const t = this.incineratorTarget(u);
-      if (t) this.incineratorBeam(u.id, t.id, owner);
-    }
     else this.activate(u);
   },
   // The targeted auto abilities (0x4e9920, 0x4e86b0, 0x4eb120, 0x4ec700) need state +0x45 1 (idle,

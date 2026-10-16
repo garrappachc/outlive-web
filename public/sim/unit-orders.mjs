@@ -141,6 +141,7 @@ export const unitOrders = {
     if (order.kind === 'layMine') return this.mineOrderDecision(e);
     if (order.kind === 'freezeDevices') return this.freezeDecision(e);
     if (order.kind === 'airstrike') return this.airstrikeDecision(e);
+    if (order.kind === 'incineratorBeam') return this.incineratorDecision(e);
     if (order.kind === 'energySteal') return this.energyStealDecision(e);
     if (order.kind === 'board' || order.kind === 'pickup') return this.transportOrderDecision(e);
     if (order.kind === 'unload') return this.unloadOrderDecision(e);

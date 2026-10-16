@@ -237,7 +237,7 @@ int main(int argc, char **argv) {
     }
     printf("]\n"); return 0;
   }
-  if (atoi(argv[3])==23 || atoi(argv[3])==25 || (atoi(argv[3])>=30 && atoi(argv[3])<=59)) {
+  if (atoi(argv[3])==23 || atoi(argv[3])==25 || (atoi(argv[3])>=30 && atoi(argv[3])<=63)) {
     unsigned char *p=input+40+N*12+5120;
     unsigned count=U32(p), pick=U32(p+4), guard_size=U32(p+8); p+=12;
     unsigned char *types=calloc(384,907); PTR(0x595ab4,types);
@@ -259,6 +259,87 @@ int main(int argc, char **argv) {
     unsigned char *credits=calloc(1,0x200); PTR(0x59571c,credits);
     U32(starts+0x10)=h[8];
     for (unsigned i=0;i<9;i++) starts[i*0x88c+0x44+i]=2;
+    if (atoi(argv[3])==63) {
+      unsigned char *queue=*(unsigned char **)0x597c3c;
+      U32(queue+0x1624c)=1;
+      for (unsigned i=1;i<512;i++) U16(queue+i*10+8)=i+1;
+      PTR(0x5964b0,p+guard_size+0x4b00+9*256*6);
+      ((void (THIS *)(void *,unsigned))0x4df110)(entity,1);
+      printf("[");
+      unsigned head=U32(queue+0x16244), n=0;
+      while (head && n<255) {
+        unsigned char *cmd=queue+head*10;
+        printf("%s[%u,%u,%u,%u,%u]",n++?",":"",cmd[0]&127,cmd[1],cmd[2],U16(cmd+3),cmd[5]);
+        head=U16(cmd+8);
+      }
+      printf("]\n"); return 0;
+    }
+    if (atoi(argv[3])==61) {
+      unsigned *ops=(unsigned *)(p+guard_size+0x4b00+9*256*6), count=*ops++;
+      printf("[");
+      for (unsigned i=0;i<count;i++,ops+=5) {
+        ((void (THIS *)(void *,unsigned,unsigned,unsigned,unsigned,unsigned))
+          (ops[4]?0x4cba00:0x4cbad0))(movement,ops[0],ops[1],ops[2],ops[3],10);
+        printf("%s%u",i?",":"",hash(movement+0x20b00,2*N));
+      }
+      printf("]\n"); return 0;
+    }
+    if (atoi(argv[3])==62) {
+      entity[0x40]=255; U16(entity)=0x2000; U16(entity+2)=15; U16(entity+4)=2;
+      printf("[");
+      for (unsigned i=0;i<100;i++) {
+        if (U16(entity+4)&8) break;
+        ((void (THIS *)(void *,unsigned))0x4d8390)(entity,0);
+        printf("%s%u",i?",":"",U16(entity+4));
+      }
+      printf("]\n"); return 0;
+    }
+    if (atoi(argv[3])==60) {
+      unsigned char *audio=calloc(1,0x1800), *constants=calloc(1,0x600),
+        *effects=calloc(1,0x2014), *view=calloc(1,0x81000), *fx=entities+4*0xd7;
+      PTR(0x597b34,audio); PTR(0x596ed0,&constants); PTR(0x5962a8,effects); PTR(0x596074,view);
+      U32(starts+0x10)=7; U32(manager+0x200a)=4; U32(manager+0x200e)=8;
+      U16(effects+0x2004)=4; U16(effects+0x2006)=h[9]?4:5; U16(effects+8)=5;
+      if (h[8]==4) {
+        unsigned char order[6]={0x52,0,0,2,0,255};
+        printf("%u\n",((unsigned (*)(unsigned,void *))0x407860)(1,order)); return 0;
+      }
+      if (h[8]==5) {
+        unsigned char *move_data=p+guard_size+0x4b00+9*256*6;
+        memcpy(movement,move_data+4,0x700); PTR(movement+0x8ed00,move_data+0x704);
+        for (unsigned i=0;i<256;i++)
+          if (U32(movement+i*4)) U32(movement+i*4)+=(uint32_t)(move_data+0x704);
+        U32(entity+0x28)&=~0xc000; entity[0x2c]|=8;
+        printf("[");
+        for (unsigned tick=1;tick<=1500;tick++) {
+          U32(movement+0x8ed18)=0;
+          if (entity[0x66]) entity[0x66]--;
+          if (tick%3==0) ((void (THIS *)(void *,unsigned))0x4de390)(entity,1);
+          if (!U16(entity+0x85)) {
+            int ready=((int (*)(unsigned,int,unsigned,int))0x405700)(1,0,0,tick);
+            if (ready && entity[0x45]==0x45) ((void (THIS *)(void *,unsigned,unsigned))0x4ec410)(entity,1,2);
+            ((void (THIS *)(void *,unsigned))0x4d8290)(entity,0);
+            ((void (THIS *)(void *,unsigned))0x4d8290)(entity,1);
+          }
+          printf("%s[%u,%u,%u,%d,%d,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%.0f]",tick>1?",":"",
+            entity[0x45],entity[0x4e],entity[0x4f],S16(entity+0x2d),S16(entity+0x2f),
+            entity[0]&15,entity[6]&15,entity[0x91],entity[0x59],entity[0x60],entity[0x61],
+            entity[0x62],entity[0x63],U16(entity+0x85),U32(entity+0x5c),entity[0x66],random[0]);
+          if (entity[0x45]!=0x45) break;
+        }
+        printf("]\n"); return 0;
+      }
+      int result=-1;
+      if (h[8]==0) result=((int (*)(unsigned))0x40b1a0)(1);
+      else ((void (THIS *)(void *,unsigned,unsigned))0x4ec410)(entity,1,2);
+      printf("[%d,%u,%u,%u,%u,%u,%u,%u,%u,%.0f,%u",result,
+        entity[0x45],entity[0x4e],entity[0x4f],entity[6]&15,entity[6]>>4,
+        U32(entity+0x5c),entity[0x66],entity[0x2c]&1,random[0],!!U16(effects+0x2002));
+      if (U16(effects+0x2002)) printf(",%u,%u,%u,%u,%d,%d,%d,%d,%d,%d",U16(fx+0x41),
+        U16(fx+0x55),fx[0x57],fx[0x58],S16(fx+0x5a),S16(fx+0x5c),
+        S16(fx+0x5e),S16(fx+0x60),S16(fx+0x2d),S16(fx+0x2f));
+      printf("]\n"); return 0;
+    }
     if (atoi(argv[3])==59) {
       unsigned char *audio=calloc(1,0x1800), *constants=calloc(1,0x600),
         *effects=calloc(1,0x2014), *view=calloc(1,0x81000), *grid=calloc(1,0x9000),

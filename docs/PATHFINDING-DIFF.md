@@ -14,8 +14,9 @@ preserving overlapping bit clears and the air terrain residue (#7, #8, #13).
 Old `staleAir` saves migrate to that representation. `fleeCell` lives in
 `pathfinding.mjs` and uses the original weighted queue. Goal completion and Stop
 are handled by the four-result order dispatcher (#6). The off-map quad regression
-(#5) remains covered. Allocation guards and recomputed path costs remain documented
-deviations, rather than evidence of complete parity.
+(#5) remains covered. Incremental path costs and saved layers (#10, #13) are now
+implemented and directly compared with the executable, including saturation and
+cloud fade lifetimes. Allocation guards remain a documented deviation.
 
 ## Function map
 
@@ -127,8 +128,7 @@ Status after the 2026-10-14 fix pass (tests in `tests/pathfinding.test.mjs`):
     (+0x30b00) (the decompiler's `undefined4*` arithmetic decodes to the
     x·0x100 / layer·0x10000 strides). So the 0x4cb980 stale air marks persist
     across save/load natively; `staleAir` is now serialized in save.mjs. The
-    saved cost layers would also carry the #10 cap-drift residue across a load;
-    the port still recomputes costs exactly (part of #10, left as is).
+    saved cost layers now also retain #10 saturation history across a load.
 
 ### Verified non-difference
 
@@ -153,9 +153,11 @@ Status after the 2026-10-14 fix pass (tests in `tests/pathfinding.test.mjs`):
 
 10. **Path costs recomputed per tick** — native applies +10/−10 per disc cell on
     fire/cloud appear/disappear (cap 250, floor 1). Repeated capped adds followed
-    by removes leave residue in native (e.g. 240 instead of 1 after two
-    overlapping effects expire); the port is exact. Native also sees a mid-tick
-    fire immediately; the port sees it next `pathTick`.
+    by removes differ from recomputation: 26 overlapping adds reach 250; removing
+    one leaves 240 although 25 effects remain. The old example claiming residue
+    after two effects expire was incorrect. Native also sees mid-tick changes
+    immediately. **Resolved:** the port now applies these same events and saves
+    the resulting arrays; cloud costs remain until their fade animation ends.
 
 ### Defensive guards vs native UB
 
@@ -170,5 +172,5 @@ Status after the 2026-10-14 fix pass (tests in `tests/pathfinding.test.mjs`):
 known deviations are the deliberate ones (#8–#11): #9 (node-pool corruption)
 and the residue half of #10 (capped-add drift, whose persistence through saves
 follows from #13) are native bugs the port deliberately does not reproduce;
-#8's freshness gap and #10's per-tick cost refresh are architectural and only
+At the time of this review, #8's freshness gap and #10's per-tick cost refresh were architectural and only
 observable within a tick.

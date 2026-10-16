@@ -623,7 +623,8 @@ export function render() {
   for (const c of game.sim.clouds ?? []) {
     const type = c.leak ? 0xab : c.gas ? 0x5d : 0xa2;
     if (seen(c)) lists[Math.min(9, layer(type))].push(() =>
-      drawEffect({ type, x: c.x, y: c.y, start: c.start ?? game.sim.tickCount, loop: true }));
+      drawEffect({ type, x: c.x, y: c.y, start: c.start ?? game.sim.tickCount, loop: true,
+        fading: c.fadeAnimation !== undefined, opacityStart: c.fadeStart }));
   }
   for (const e of sorted) {
     if (ghosts.includes(e)) {

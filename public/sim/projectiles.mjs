@@ -190,9 +190,16 @@ export const projectiles = {
     if ([18, 24, 42, 43].includes(e.type)) return [0x8e + (t.faction === 1 ? 1 : 0), 0x87];
     return [0x57 + robot, 0x86];
   },
-  // Spawns the weapon's projectile; instant weapons (speed 0, e.g. machine guns) hit now.
-  // Instant ones without an impact effect (flames 112, 83) are their own animation.
+  // 0x4d15e0/0x4d16a0: 4094 usable slots, with zero and the free-tail
+  // sentinel reserved. Units and effects share this allocation limit.
+  effectSlotAvailable() {
+    return this.entities.filter(e => e.hp > 0).length + this.projectiles.length +
+      this.beams.length + this.effects.length + (this.clouds?.length ?? 0) +
+      (this.mines?.length ?? 0) < 4094;
+  },
+  // Spawns the weapon's projectile; instant weapons hit now.
   launch(e, target, weapon, attack) {
+    if (weapon.projectile === 166 && !this.effectSlotAvailable()) return false;
     const aim = e.aimPoint?.targetId === target.id && e.aimPoint.slot === weapon.slot ? e.aimPoint : null,
       kind = (weapon.projectile && this.types.get(weapon.projectile)?.projectile) || {
         speed: 0,
@@ -215,7 +222,9 @@ export const projectiles = {
         start: this.tickCount,
       };
     // Native 0x4d53d0 plays the spawned type's sound (+ random variant) at its position.
-    if (weapon.projectile) this.sound(kind.sound, e, kind.soundVariants);
+    if (weapon.projectile === 166) {
+      if (kind.sound !== -1) this.sound(kind.sound + this.random(kind.soundVariants), e);
+    } else if (weapon.projectile) this.sound(kind.sound, e, kind.soundVariants);
     if (weapon.projectile === MISSILE) return this.launchMissiles(e, target, shot);
     if (LINE_SHOTS.has(shot.type)) {
       const st = this.type(e), pt = this.types.get(shot.type);
@@ -252,7 +261,7 @@ export const projectiles = {
       this.rollWave(w, t.launchStep ?? 0);
       return void this.projectiles.push(w);
     }
-    if (kind.speed) return void this.projectiles.push(shot);
+    if (kind.speed) { this.projectiles.push(shot); return true; }
     // Beam 0xa5 (0x4d53d0, states 0x92): it lasts the shooter's payload 0x265 slow ticks, each
     // hitting for attack / that (0x4da650), drawn in the colour at the Incinerator's payload 0x267.
     if (weapon.projectile === BEAM) {
@@ -511,7 +520,7 @@ export const projectiles = {
     else if (p.type === INCENDIARY) this.igniteCells(around, () => p.attack, p);
     else if (p.icbm) this.icbmImpact(p);
     else if (p.cloud)
-      (this.clouds ??= []).push({ owner: p.owner, x: p.tx, y: p.ty, attack: p.attack, start: this.tickCount, ...p.cloud });
+      this.spawnCloud({ owner: p.owner, x: p.tx, y: p.ty, attack: p.attack, start: this.tickCount, ...p.cloud });
     else if (p.type === HEAVY_TANK_SHELL)
       AROUND_DX.forEach((dx, i) =>
         damage({ x: p.tx + dx, y: p.ty + AROUND_DY[i] }, i ? p.attack >> 2 : p.attack),

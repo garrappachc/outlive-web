@@ -508,13 +508,17 @@ test('radioactive cloud keeps its looping body through damage pulses and fades i
   assert.deepEqual(restored.clouds, s.clouds);
   s.tickCount += 3;
   s.cloudTick();
-  assert.equal(s.clouds.length, 0);
-  const fade = s.effects.find(f => f.type === 162);
-  assert.ok(fade.fading);
-  assert.ok(fade.loop);
+  const fade = s.clouds[0];
+  assert.equal(fade.fadeAnimation, 2);
   assert.equal(fade.start, 0, 'body animation keeps its phase');
-  assert.equal(fade.opacityStart, 15, 'transparency starts its own fade');
-  assert.equal(fade.end, 18);
+  assert.equal(fade.fadeStart, 15, 'transparency starts its own fade');
+  assert.equal(s.pathCost(0, 15, 15), 11, 'fade still obstructs paths');
+  restored.load(s.save());
+  for (let i = 0; i < 4; i++) { s.cloudFadeTick(); restored.cloudFadeTick(); }
+  assert.equal(s.clouds.length, 0);
+  assert.equal(s.pathCost(0, 15, 15), 1);
+  assert.deepEqual(restored.clouds, s.clouds);
+  assert.deepEqual(restored.pathCosts, s.pathCosts);
 });
 
 test('native salvage chances cover light, heavy and gatherer units with exact ore bounds', () => {

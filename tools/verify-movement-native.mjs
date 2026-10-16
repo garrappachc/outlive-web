@@ -320,6 +320,21 @@ function decisionInput(s, helper, pick) {
         if (e.order.animation === undefined) tail.writeUInt16LE(0, p + 4 + 6);
         else tail.writeUInt16LE(tail.readUInt16LE(p + 4) & ~0x2000, p + 4);
       }
+      if (['move', 'attackMove', 'hold', 'patrol', 'harass'].includes(e.order.kind)) {
+        const o = e.order;
+        if (o.kind !== 'attackMove') tail.writeUInt32LE((tail.readUInt32LE(p + 4 + 0x28) & ~0x4000) >>> 0, p + 4 + 0x28);
+        tail[p + 4 + 0x4d] = ({ hold: 7, patrol: 0x13, harass: 0x19 }[o.kind] ?? 1);
+        tail[p + 4 + 0x45] = o.kind === 'patrol' ? 0x1f : o.kind === 'harass' ?
+          ({ engage: 0x49, recover: 0x4a }[o.phase] ?? 0x29) : 1;
+        tail[p + 4 + 0x52] = o.routeFlags ?? 255;
+        tail[p + 4 + 0x9f] = o.routeIndex ?? 0;
+        tail[p + 4 + 0x92] = o.origin?.x ?? 0;
+        tail[p + 4 + 0x93] = o.origin?.y ?? 0;
+      }
+      if (e.order.kind === 'incineratorBeam') {
+        tail[p + 4 + 0x4d] = 0x52;
+        tail[p + 4 + 0x45] = 0x45;
+      }
       if (e.order.kind === 'energySteal') {
         tail[p + 4 + 0x4d] = 0x51;
         tail[p + 4 + 0x45] = e.plugged ? 0x44 : 0x43;
@@ -359,7 +374,7 @@ function decisionInput(s, helper, pick) {
         tail.writeUInt16LE(sourceId, p + 4 + 0xac);
         tail.writeUInt32LE(e.cargo, p + 4 + 0xa0);
       }
-      tail[p + 4 + 0x52] = 255;
+      tail[p + 4 + 0x52] = e.order.routeFlags ?? 255;
       tail.writeUInt16LE(e.order.resume?.targetId ?? 0, p + 4 + 0x56);
       tail[p + 4 + 0x64] = e.helpOrigin?.x ?? e.order.helpOrigin?.x ?? 0;
       tail[p + 4 + 0x65] = e.helpOrigin?.y ?? e.order.helpOrigin?.y ?? 0;
@@ -446,6 +461,112 @@ try {
       types,
       { ai: false, fog: false, rangeMask, move: moveData },
     );
+  if (process.argv.length <= 3 || process.argv.includes('--beam-costs-only')) {
+    let checks = 0;
+    const native = (s, e, mode, action = 0, tail = Buffer.alloc(0), full = false) => {
+      const bytes = decisionInput(s, e, null);
+      bytes.writeUInt32LE(action, 32); bytes.writeUInt32LE(+full, 36);
+      fs.writeFileSync(input, Buffer.concat([bytes, tail]));
+      return JSON.parse(execFileSync(probe, [exe, input, String(mode)], { timeout: 5000 }));
+    };
+    const setup = (type = 6) => {
+      const s = orderFixture(), e = s.add(30, 0, 10, 10), b = s.add(type, 1, 14, 10);
+      s.add(166, 8, 1, 1);
+      s.initResearch(researchRecords); s.players[0].research.push(119);
+      e.energy = s.energyMax(e) * 65536;
+      e.order = { kind: 'incineratorBeam', targetId: b.id, x: b.x, y: b.y };
+      s.pathTo(e, e.order);
+      return { s, e, b };
+    };
+    for (const radius of [0, 1, 2, 3, 8, 15]) for (const centre of [[0, 0], [31, 31], [16, 16]]) {
+      const { s, e } = setup(), ops = [];
+      for (let i = 0; i < 130; i++) ops.push([...centre, radius, i % 2, i < 55 ? 1 : 0]);
+      const tail = Buffer.alloc(4 + ops.length * 20); tail.writeUInt32LE(ops.length);
+      ops.flat().forEach((v, i) => tail.writeUInt32LE(v, 4 + i * 4));
+      const expected = native(s, e, 61, 0, tail), actual = [], costs = Buffer.alloc(2 * N, 1);
+      for (const [x, y, r, layer, add] of ops) {
+        s.changePathCost(layer, x, y, r, add ? 10 : -10);
+        for (let l = 0; l < 2; l++) for (let xx = 0; xx < 32; xx++) for (let yy = 0; yy < 32; yy++)
+          costs[l * N + xx * 256 + yy] = s.pathCost(l, xx, yy);
+        actual.push(hash(costs));
+      }
+      assert.deepEqual(actual, expected, `cost events ${radius}/${centre}`); checks += ops.length;
+    }
+    for (const type of [93, 162, 171]) {
+      const { s, e } = setup(); e.type = type;
+      const expected = native(s, e, 62), c = s.spawnCloud({ x: 16, y: 16, radius: 2,
+        attack: 0, ticks: 0, gas: type === 93, leak: type === 171, fadeAnimation: 2 });
+      const actual = [];
+      while (!(c.fadeAnimation & 8)) { s.cloudFadeTick(); actual.push(c.fadeAnimation); }
+      assert.deepEqual(actual, expected, `cloud fade ${type}`);
+      assert.equal(s.pathCost(0, 16, 16), 11);
+      s.cloudFadeTick(); assert.equal(s.pathCost(0, 16, 16), 1); checks += actual.length + 1;
+    }
+    for (const type of [1, 6, 7, 12, 19, 224]) for (const position of [[12, 10], [25, 25], [10, 10]])
+      for (const rangeResearch of [false, true]) {
+        const { s, e, b } = setup(type);
+        if (rangeResearch) s.players[0].research.push(141);
+        s.restoreUnit(b, ...position);
+        const expected = native(s, e, 60), result = s.incineratorDecision(e);
+        assert.deepEqual([result, 0x45, e.goal.x, e.goal.y], expected.slice(0, 4), `beam decision ${type}/${position}`); checks++;
+      }
+    for (const research of [false, true]) for (const hologram of [false, true])
+      for (const energy of [0, 359 * 65536, 360 * 65536, 360 * 65536 - 1]) {
+        const { s, e, b } = setup();
+        s.players[0].research = research ? [119] : []; e.hologram = hologram; e.energy = energy;
+        assert.equal(+s.canIncineratorBeam(e, b), native(s, e, 60, 4), `beam gate ${research}/${hologram}/${energy}`); checks++;
+      }
+    for (const type of [6, 12]) for (let facing = 0; facing < 16; facing++)
+      for (const full of [false, true]) for (const charged of [false, true]) {
+        const { s, e, b } = setup(type); e.dir1 = facing; e.cooldowns[0] = 17;
+        if (!charged) e.energy = 0;
+        const expected = native(s, e, 60, 1, Buffer.alloc(0), full);
+        if (full) s.effects = Array(4094).fill({});
+        s.incineratorAction(e);
+        const shot = s.projectiles[0], actual = [-1, e.order ? 0x45 : 1, e.goal.x, e.goal.y,
+          e.dir1, e.wantDir1 ?? e.dir1, e.energy, e.cooldowns[0], +(!!e.fired), s.seed, +!!shot];
+        if (shot) actual.push(shot.type, shot.attack, shot.tx, shot.ty, shot.mx, shot.my,
+          shot.gx, shot.gy, shot.pixelX, shot.pixelY);
+        assert.deepEqual(actual, expected, `beam action ${type}/${facing}/${full}/${charged}`); checks++;
+      }
+    for (const position of [[25, 25], [10, 20], [22, 10]]) for (const facing of [0, 5, 11])
+      for (const paralysis of [0, 2]) {
+        const { s, e, b } = setup(); s.restoreUnit(b, ...position);
+        e.dir = facing; e.dir1 = facing; e.paralysis = paralysis; b.owner = 0; b.paralysis = 65535;
+        s.seed = 1;
+        const expected = native(s, e, 60, 5, moveData);
+        // Isolate the same native fast dispatcher, with unrelated slow systems disabled.
+        s.knowledgeTick = () => {}; s.slowTick = () => s.paralysisTick(e);
+        for (let i = 0; i < expected.length; i++) {
+          s.tick();
+          const c = s.cellOf(e), a = s.occupiedCell(e), t = s.type(e);
+          const actual = [e.order ? 0x45 : 1, e.goal.x, e.goal.y,
+            Math.round(e.x * 48 + t.drawX), Math.round(e.y * 24 + t.drawY),
+            e.dir, e.dir1, e.pathStatus === 3 ? e.mv ?? 0 : 0, e.pathStatus, a.x, a.y, c.x, c.y, e.paralysis ?? 0, e.energy, e.cooldowns[0], s.seed];
+          if (expected[i][8] !== 3) expected[i][7] = 0; // Completed curve byte is inactive.
+          assert.deepEqual(actual, expected[i], `beam journey ${position}/${facing}/${paralysis} tick ${i + 1}`); checks++;
+        }
+        assert.equal(e.order, null);
+      }
+    for (const kind of ['move', 'attackMove', 'hold', 'patrol', 'harass'])
+      for (const phase of ['engage', 'recover']) for (const mode of [-1, 0, 1, 2])
+        for (const reverse of [false, true]) for (const index of [0, 1, 3, 4]) {
+          const { s, e } = setup(), routeBytes = Buffer.alloc(9 * 12 * 201),
+            flags = mode < 0 ? 255 : reverse ? 128 : 0;
+          for (const [i, point] of [[6, 5], [8, 6], [15, 8], [20, 12]].entries()) {
+            s.appendRoutePoint(0, ...point); routeBytes[i * 2] = point[0]; routeBytes[i * 2 + 1] = point[1];
+          }
+          s.setRouteMode(0, Math.max(0, mode)); routeBytes[198] = Math.max(0, mode); routeBytes[199] = 4;
+          e.order = { kind, phase, origin: { x: 4, y: 5 }, x: 12, y: 14, routeFlags: flags, routeIndex: index };
+          e.goal = { x: 12, y: 14 };
+          const expected = native(s, e, 63, 0, routeBytes), actual = s.incineratorContinuation(e).map(c => [
+            { move: 2, attackMove: 3, patrol: 0x13, harass: 0x19 }[c.kind], c.x, c.y, c.returnLeg ? 1 : 0, c.routeFlags,
+          ]);
+          assert.deepEqual(actual, expected, `beam continuation ${kind}/${phase}/${mode}/${reverse}/${index}`); checks++;
+        }
+    console.log(`${checks} native/JavaScript Beam and path-cost comparisons passed.`);
+  }
+  if (process.argv.includes('--beam-costs-only')) process.exit(0);
   if (process.argv.length <= 3 || process.argv.includes('--energy-steal-only')) {
     let decisions = 0,
       attachments = 0,

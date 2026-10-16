@@ -38,6 +38,7 @@ export const save = {
       icbmSerial: this.icbmSerial ?? 0,
       powerGrid: this.powerGrid ?? null,
       pathBudget: this.pathBudget ?? 0,
+      pathCosts: [...this.pathCosts],
       movementCells: this.unitCells && {
         reserved: [...this.unitCells], occupied: [...this.occupants],
         still: [...this.stillCells.entries()].filter(([, id]) => id),
@@ -129,6 +130,9 @@ export const save = {
           Number.isInteger(route.mode) && route.mode >= 0 && route.mode <= 255 &&
           route.points.every(p => p && ['x', 'y'].every(k => Number.isInteger(p[k]) && p[k] >= 0 && p[k] <= 255))))))))
       throw new Error('Invalid save routes');
+    if (s.pathCosts !== undefined && (!Array.isArray(s.pathCosts) || s.pathCosts.length !== cellCount ||
+        !s.pathCosts.every(v => Number.isInteger(v) && v >= 1 && v <= 250)))
+      throw new Error('Invalid save path costs');
     this.player = s.player;
     this.players = s.players;
     this.entities = s.entities;
@@ -173,6 +177,8 @@ export const save = {
     // Saves without grid state connect every finished building afresh.
     this.powerGrid = s.powerGrid ?? null;
     this.pathBudget = s.pathBudget ?? 0;
+    if (s.pathCosts !== undefined) this.pathCosts = Uint8Array.from(s.pathCosts);
+    else this.restoreLegacyPathCosts();
     this.fog = s.fog;
     this.explored.set(s.explored);
     this.result = null;

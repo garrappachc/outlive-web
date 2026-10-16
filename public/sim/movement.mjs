@@ -465,6 +465,9 @@ export const movement = {
         // 0x4c8c2f–0x4c8c93 applies facing deltas on this increment too.
         e.prog = M.speed[e.row][0];
         for (let i = 0; i < e.prog >> 8; i++) this.curveStep(e, i, true);
+        // 0x4060a0 return 4: only a boundary step aligns a free turret,
+        // using the hull's current facing before graphics turning.
+        if (e.dir1 !== undefined && !e.autoTarget) e.wantDir1 = e.dir;
         return;
       }
       case 5:
@@ -597,7 +600,7 @@ export const movement = {
   turn(e) {
     this.turnPart(e, 'dir', 'wantDir', 'turnWait', 0);
     if (e.dir1 !== undefined) {
-      if (e.wantDir1 === undefined) e.wantDir1 = e.wantDir;
+      if (e.wantDir1 === undefined) e.wantDir1 = e.dir1;
       this.turnPart(e, 'dir1', 'wantDir1', 'turnWait1', 1);
     }
   },

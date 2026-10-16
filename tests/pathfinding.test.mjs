@@ -106,11 +106,10 @@ function pocket(corridorLength) {
 test('fleeCell only offers cells of path cost 1 — a fire pocket has no way out (0x4cb170)', () => {
   const s = game(32, 32, pocket(3));
   const tank = s.add(6, 0, 10, 10);
-  const burner = s.add(8, 0, 12, 10, { hp: 1e9, maxHp: 1e9 }); // a burning aircraft does not block ground
-  burner.fire = 5;
-  s.tick(); // refreshPathCosts puts +10 on the corridor around the fire
+  s.changePathCost(1, 12, 10, 1, 10);
+  s.tick();
   assert.equal(s.fleeCell(tank), null, 'every reachable cell costs more than 1');
-  burner.fire = 0;
+  s.changePathCost(1, 12, 10, 1, -10);
   s.tick();
   const picks = new Set();
   for (let i = 0; i < 100; i++) picks.add(JSON.stringify(s.fleeCell(tank)));

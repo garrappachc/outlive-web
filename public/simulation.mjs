@@ -36,6 +36,7 @@ import { abilities, ABILITIES } from './sim/abilities.mjs';
 import { freezeDevices } from './sim/freeze-devices.mjs';
 import { airstrikes } from './sim/airstrike.mjs';
 import { energySteal } from './sim/energy-steal.mjs';
+import { incinerator } from './sim/incinerator.mjs';
 import { paralysis } from './sim/paralysis.mjs';
 import { transport } from './sim/transport.mjs';
 import { specials } from './sim/specials.mjs';
@@ -93,6 +94,7 @@ export class Simulation {
     this.accumulator = 0;
     this.events = [];
     this.effects = [];
+    this.pathCosts = new Uint8Array(2 * map.width * map.height).fill(1);
     this.projectiles = [];
     this.beams = [];
     this.sounds = [];
@@ -290,6 +292,7 @@ export class Simulation {
         return;
       }
       if (kind === 'airstrike' && !this.canAirstrike(e, target)) return;
+      if (kind === 'incineratorBeam' && !this.canIncineratorBeam(e, target)) return;
       if (kind === 'energySteal' && !this.canEnergySteal(e, target)) return;
       if (BUILDINGS.has(e.type) && !['attack', 'stop', 'hold'].includes(kind)) {
         // Command 0x0d stores bytes without resolving the route on the building.
@@ -310,7 +313,7 @@ export class Simulation {
       if (kind === 'retreat') this.queueRetreatRepair(e, at);
       this.cleanupOrder(e);
       e.movementCheckpoint = false;
-      if (kind === 'energySteal') {
+      if (kind === 'energySteal' || kind === 'incineratorBeam') {
         e.order = { kind, targetId: target.id, ...this.occupiedCell(target) };
         this.pathTo(e, e.order);
         accepted++;
@@ -364,7 +367,16 @@ export class Simulation {
         origin: { x: e.x, y: e.y },
         ...(at?.routeFlags === undefined ? {} : routeOrder),
       };
-      if (kind === 'harass') e.autoTarget = null;
+      if (kind === 'harass') {
+        e.autoTarget = null;
+        if (at?.returnLeg) {
+          e.order.phase = 'withdraw';
+          if ((e.order.routeFlags ?? 255) === 255) {
+            e.order.origin = { x: e.order.x, y: e.order.y };
+            Object.assign(e.order, this.occupiedCell(e));
+          } else e.order.routeFlags ^= 128;
+        }
+      }
       if (!BUILDINGS.has(e.type)) this.pathTo(e, e.order);
     });
     if (kind === 'attack' && !accepted && owner === this.player)
@@ -451,6 +463,7 @@ export class Simulation {
     this.pathTick();
     this.refreshUnitCells();
     if (this.tickCount % SLOW_EVERY === 0) this.slowTick();
+    this.cloudFadeTick();
     this.checkMines();
     // 0x4d1650 inserts at the head; 0x402730 walks newest entities first.
     for (let i = this.entities.length - 1; i >= 0; i--) {
@@ -474,7 +487,10 @@ export class Simulation {
       if (e.ordersEnabled !== false && e.pending?.length && (!e.order || e.pending[0].waitForIdle === false)) {
         const [p, ...rest] = e.pending;
         e.pending = [];
-        this.issue([e.id], p.kind, p.id ? this.entity(p.id) : { x: p.x, y: p.y, routeFlags: p.routeFlags }, e.owner);
+        const target = p.id
+          ? p.kind === 'incineratorBeam' ? this.byId(p.id) : this.entity(p.id)
+          : { x: p.x, y: p.y, routeFlags: p.routeFlags, returnLeg: p.returnLeg };
+        this.issue([e.id], p.kind, target, e.owner);
         e.pending = [...(e.pending ?? []), ...rest];
       }
       if (e.aiQueue) this.aiQueueTick(e);
@@ -515,6 +531,7 @@ export class Simulation {
       if (actionReady) this.gatherArrived(e);
       if (actionReady) this.builderArrived(e);
       if (actionReady) this.energyStealArrival(e);
+      if (actionReady) this.incineratorAction(e);
       if (actionReady) {
         this.freezeAction(e);
         if (e.hp <= 0) continue;
@@ -554,9 +571,6 @@ export class Simulation {
         if (!this.eligible(e, e.autoTarget)) e.autoTarget = null;
         enemy = e.autoTarget;
       }
-      // A free turret follows the hull on the move; standing, it keeps its facing (idle units look
-      // around with it, 0x405700).
-      if (e.dir1 !== undefined && !enemy && (e.mv > 0 || e.path.length)) e.wantDir1 = e.wantDir ?? e.dir;
       // A moving tick that comes to rest only registers the stationary acquisition
       // list; 0x405700 evaluates it (or the explicit attack) on the following tick.
       if (movementWasActive && e.pathStatus !== 3) enemy = null;
@@ -601,19 +615,9 @@ export class Simulation {
     if (this.researchInfo) for (const p of this.players) this.rememberMines(p.id);
     this.cloudTick();
     this.beamHits();
-    for (const e of this.entities)
-      if (e.hp > 0 && (BUILDINGS.has(e.type) || e.type === 255)) this.leakTick(e);
     this.icbmTick();
     for (const p of this.players) this.reconTick(p.id);
     if (this.ai) this.statsTick();
-    // Fires and incubations run on every entity, neutral creatures included.
-    for (const e of this.entities) {
-      if (e.hp > 0 && e.burn) this.burnTick(e);
-      if (e.hp > 0 && e.incubation) this.incubationTick(e);
-      if (e.hp > 0 && e.type === 50) this.calmAbominable(e);
-      if (e.hp > 0 && e.owner === 8 && this.type(e).fire && e.type >= 224 && e.type <= 254)
-        this.treeTick(e);
-    }
     // 0x401000 walks the native active list in the same newest-first order.
     for (let i = this.entities.length - 1; i >= 0; i--) {
       const e = this.entities[i];
@@ -640,7 +644,13 @@ export class Simulation {
       }
       this.paralysisTick(e);
       if (BUILDINGS.has(e.type)) this.updateLeechDemand(e);
-      if (e.owner === 8 || e.carriedBy) continue;
+      if (e.hp > 0 && e.burn) this.burnTick(e);
+      if (e.hp > 0 && e.incubation) this.incubationTick(e);
+      if (e.hp > 0 && e.type === 50) this.calmAbominable(e);
+      if (e.hp > 0 && e.owner === 8 && t.fire && e.type >= 224 && e.type <= 254)
+        this.treeTick(e);
+      if (e.hp > 0 && (BUILDINGS.has(e.type) || e.type === 255)) this.leakTick(e);
+      if (e.hp <= 0 || e.owner === 8 || e.carriedBy) continue;
       if (!p) continue;
       // Native regeneration and retreat rearming continue during paralysis.
       if (!BUILDINGS.has(e.type)) {
@@ -661,6 +671,8 @@ export class Simulation {
         if (e.selfBuild) this.construct(e, t, p);
         continue;
       }
+      if (e.type === 30 && (e.options?.auto ?? true) && !e.hologram && !p.defeated)
+        this.autoIncinerator(e);
       // A quarter of the units re-pick from their acquisition list per slow tick (0x4f8250); a
       // find calls the unit's allies for help (0x406aa0). Moving units keep +0x6d.
       if ((e.id & 3) === scan && this.weapons(e).length && e.watch) {
@@ -686,7 +698,7 @@ export class Simulation {
       else if (e.order?.kind === 'repair') this.repair(e, p);
       if (e.order?.kind === 'gather' && GATHERERS.has(e.type)) this.gather(e, t, p);
       if (e.order?.kind === 'demolish') this.demolishTick(e, p);
-      if ((e.options?.auto ?? true) && e.autoTarget && !e.hologram) this.autoAbility(e);
+      if ((e.options?.auto ?? true) && e.autoTarget && e.type !== 30 && !e.hologram) this.autoAbility(e);
     }
     this.upkeep();
     if (this.marketInfo) this.marketTick();
@@ -713,6 +725,7 @@ Object.assign(
   freezeDevices,
   airstrikes,
   energySteal,
+  incinerator,
   paralysis,
   transport,
   specials,

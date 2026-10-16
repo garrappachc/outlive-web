@@ -217,6 +217,32 @@ try {
   await page.mouse.click(leech.target.x, leech.target.y);
   await page.keyboard.up('Shift');
   assert.equal(await page.evaluate(id => outlive.simulation.entity(id).pending?.[0]?.kind, leech.id), 'energySteal');
+  const incinerator = await page.evaluate(async () => {
+    const s = outlive.simulation, p = s.players[s.player], b = s.owned().find(e => e.type === 12);
+    p.research = [...new Set([...p.research, 119])];
+    const e = s.add(30, s.player, b.x - 5, b.y, { options: { auto: false } });
+    e.energy = s.energyMax(e) * 65536; outlive.select([e.id]);
+    const hud = await (await fetch('/assets/interface/hud-hum-640.json')).json(),
+      r = document.querySelector('#world').getBoundingClientRect(),
+      scale = Math.min(r.width / 640, r.height / 480),
+      left = Math.round((r.width / scale - 640) / 2), top = Math.round(r.height / scale - 480),
+      h = hud.hotspots[100], target = outlive.screenOf(b);
+    return { id: e.id, targetId: b.id, energy: e.energy,
+      target: { x: target.x + r.x, y: target.y + r.y },
+      button: { x: r.x + (left + h.x + h.w / 2) * scale, y: r.y + (top + h.y + h.h / 2) * scale } };
+  });
+  await page.waitForTimeout(150);
+  await page.mouse.click(incinerator.button.x, incinerator.button.y);
+  assert.equal(await page.evaluate(async () => (await import('/ui/state.mjs')).game.action), 'incineratorBeam');
+  await page.mouse.click(incinerator.target.x, incinerator.target.y);
+  assert.deepEqual(await page.evaluate(id => {
+    const e = outlive.simulation.entity(id); return [e.order?.kind, e.order?.targetId, e.energy];
+  }, incinerator.id), ['incineratorBeam', incinerator.targetId, incinerator.energy]);
+  await page.mouse.click(incinerator.button.x, incinerator.button.y);
+  await page.keyboard.down('Shift');
+  await page.mouse.click(incinerator.target.x, incinerator.target.y);
+  await page.keyboard.up('Shift');
+  assert.equal(await page.evaluate(id => outlive.simulation.entity(id).pending?.[0]?.kind, incinerator.id), 'incineratorBeam');
   await page.evaluate(() => { outlive.simulation.paused = false; });
   const menu = () =>
     page.evaluate(() => document.getElementById('battle').classList.add('menu-open'));
@@ -267,6 +293,7 @@ try {
         freezeControls: true,
         airstrikeControls: true,
         energyStealControls: true,
+        incineratorBeamControls: true,
         saveLoad: true,
         pause: true,
         reference: true,

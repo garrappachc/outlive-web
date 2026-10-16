@@ -66,27 +66,23 @@ export const pathfinding = {
   },
   // Path cost (+0x20b00): 1, +10 within radius 1 of a burning tree (ground) and within the radius
   // of a gas, radioactive or leak cloud (both layers), at most 250 (0x4cba00 / 0x4cbad0).
-  refreshPathCosts() {
-    const w = this.map.width,
-      h = this.map.height,
-      costs = new Uint8Array(2 * w * h).fill(1),
-      add = (layer, x, y, r) => {
-        for (const [dx, dy] of this.disc(r)) {
-          const cx = x + dx,
-            cy = y + dy;
-          if (this.inMap(cx, cy)) {
-            const i = layer * w * h + cy * w + cx;
-            costs[i] = Math.min(250, costs[i] + 10);
-          }
-        }
-      };
-    for (const e of this.entities)
-      if (e.hp > 0 && (e.fire === 5 || e.fire === 6)) add(1, Math.round(e.x), Math.round(e.y), 1);
-    for (const c of this.clouds ?? []) {
-      add(1, c.x, c.y, c.radius ?? 1);
-      add(0, c.x, c.y, c.radius ?? 1);
+  // Apply each event separately: saturation deliberately loses excess increments.
+  changePathCost(layer, x, y, radius, amount) {
+    const w = this.map.width, h = this.map.height;
+    for (const [dx, dy] of this.disc(radius)) {
+      const cx = x + dx, cy = y + dy;
+      if (!this.inMap(cx, cy)) continue;
+      const i = layer * w * h + cy * w + cx;
+      this.pathCosts[i] = Math.max(1, Math.min(250, this.pathCosts[i] + amount));
     }
-    this.pathCosts = costs;
+  },
+  // Only for older saves, which did not store the native cost arrays.
+  restoreLegacyPathCosts() {
+    this.pathCosts.fill(1);
+    for (const e of this.entities)
+      if (e.hp > 0 && (e.fire === 5 || e.fire === 6))
+        this.changePathCost(1, Math.round(e.x), Math.round(e.y), 1, 10);
+    for (const c of this.clouds) this.cloudPathCost(c, 10);
   },
   pathCost(layer, x, y) {
     if (!this.inMap(x, y)) return 1;
@@ -306,7 +302,6 @@ export const pathfinding = {
   // Start of each 15 Hz tick: the shared budget recovers 0x800 nodes.
   pathTick() {
     this.pathBudget = Math.max(0, (this.pathBudget ?? 0) - BUDGET);
-    this.refreshPathCosts();
   },
 
   // 0x4cb170: the same cost buckets as the area search, without the direction bias.

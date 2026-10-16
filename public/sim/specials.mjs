@@ -59,6 +59,8 @@ export const specials = {
     if (!e.fire) {
       if (!isTree(e.type, LIVE_TREES) || e.hp >= f.burnAt) return;
       e.fire = 5;
+      this.changePathCost(1, Math.round(e.x), Math.round(e.y), 1, 10);
+      return;
     }
     const odd = this.slowCount & 1;
     if (e.fire === 5) {
@@ -76,7 +78,10 @@ export const specials = {
     } else if (e.fire === 6 || e.fire === 7) {
       const state = e.fire;
       if (e.smoulder) e.smoulder--;
-      else e.fire++;
+      else {
+        e.fire++;
+        if (state === 6) this.changePathCost(1, Math.round(e.x), Math.round(e.y), 1, -10);
+      }
       if (odd) {
         if (state === 6) this.spreadFire(e);
         this.flame(e);
@@ -299,7 +304,6 @@ export const specials = {
   // never count, anything not hostile voids the cell, and neutrals other than an Abominable are
   // ignored. Nothing counted: no shot.
   radioactiveCell(e) {
-    this.refreshPathCosts();
     const g = this.slots(),
       w = this.map.width,
       h = this.map.height,
@@ -374,9 +378,34 @@ export const specials = {
   },
   // Clouds (state 0x89, 0x401000): every 5 Hz tick they hit (0x4127b0) and count down, then fade
   // (state 0x8a, animation 2). A building or unit is hit once when any of its cells is in reach.
+  cloudPathCost(c, amount) {
+    for (const layer of [1, 0]) this.changePathCost(layer, c.x, c.y, c.radius ?? 1, amount);
+  },
+  spawnCloud(c) {
+    (this.clouds ??= []).push(c);
+    this.cloudPathCost(c, 10);
+    return c;
+  },
+  // 0x402730 state 0x8a checks the transparency animation's hold bit BEFORE
+  // 0x4d8390 advances it. Damage ends at the last slow pulse; costs end here.
+  cloudFadeTick() {
+    this.clouds = (this.clouds ?? []).filter(c => {
+      if (c.fadeAnimation === undefined) return true;
+      const word = c.fadeAnimation;
+      if (word & 8) { this.cloudPathCost(c, -10); return false; }
+      const t = this.types.get(c.leak ? LEAK : c.gas ? GAS : RADIOACTIVE_CLOUD),
+        index = (word >> 4) & 127,
+        next = t.animFrames[t.animStart[word & 7] + index + 1];
+      if (next === 255) c.fadeAnimation = (word & 0xf80f) | 15;
+      else if (next === 253) c.fadeAnimation = word | 8;
+      else c.fadeAnimation = (word & 0xf80f) | (((next === 254 ? 0 : index + 1) & 127) << 4);
+      return true;
+    });
+  },
   cloudTick() {
     if (!this.clouds?.length) return;
-    this.clouds = this.clouds.filter(c => {
+    [...this.clouds].reverse().forEach(c => {
+      if (c.fadeAnimation !== undefined) return true;
       c.start ??= this.tickCount;
       for (const v of this.entities) {
         if (v.hp <= 0 || v.carriedBy || (v.type >= 0xf4 && v.type <= 0xfe)) continue;
@@ -409,15 +438,9 @@ export const specials = {
         );
       }
       if (--c.ticks > 0) return true;
-      const type = c.leak ? LEAK : c.gas ? GAS : RADIOACTIVE_CLOUD,
-        t = this.types.get(type);
-      let fadeTicks = 0;
-      while ((t.animFrames[t.animStart[2] + fadeTicks] ?? 0xff) < 0xfd) fadeTicks++;
-      this.spawnEffect(type, c.x, c.y, {
-        start: c.start, loop: true, fading: true, opacityStart: this.tickCount,
-        end: this.tickCount + Math.max(1, fadeTicks),
-      });
-      return false;
+      c.fadeAnimation = 2;
+      c.fadeStart = this.tickCount;
+      return true;
     });
   },
   // Radiation leak (0x4e07a0, 5 Hz, buildings and mines): a type with a leak cloud (payload
@@ -431,14 +454,14 @@ export const specials = {
       e.leaking = false;
       return;
     }
-    if (this.isConstructionSite(e)) return; // a building site (state 0xc) waits
-    const c = this.clouds?.find(c => c.leak && c.source === e.id);
+    if (this.isConstructionSite(e) || e.demolishing) { e.leaking = false; return; }
+    const c = this.clouds?.findLast(c => c.leak && c.source === e.id);
     if (e.leaking) {
       if (c) c.ticks = l.pulses;
       return;
     }
     e.leaking = true;
-    (this.clouds ??= []).push({
+    this.spawnCloud({
       leak: true,
       source: e.id,
       owner: e.owner,
@@ -480,6 +503,10 @@ export const specials = {
   // down (0x4e7860); a Vampire with Corrosive Gas (36) leaves gas 0x5d of payload 0x265 attack
   // for payload 0x267 pulses.
   onDeath(e, sourceType = null) {
+    if (e.fire === 5 || e.fire === 6) {
+      this.changePathCost(1, Math.round(e.x), Math.round(e.y), 1, -10);
+      e.fire = 0;
+    }
     this.cleanupOrder(e, true);
     this.aiRemoved(e);
     this.leaveScraps(e, sourceType);
@@ -506,7 +533,7 @@ export const specials = {
     }
     if (e.type === VAMPIRE && this.researched(e.owner, 36)) {
       const t = this.type(e);
-      (this.clouds ??= []).push({
+      this.spawnCloud({
         owner: e.owner,
         x: Math.round(e.x),
         y: Math.round(e.y),
@@ -533,7 +560,7 @@ export const specials = {
   incineratorTarget(e) {
     const damage = v => {
       const ws = this.type(v).weapons ?? [];
-      return [0, 1].reduce((sum, i) => sum + (ws[i] ? this.weaponDamage(v, this.firedWeapon(v, ws[i])) : 0), 0);
+      return [0, 1].reduce((sum, i) => sum + (ws[i] ? this.weaponDamage(v, ws[i]) : 0), 0) & 65535;
     };
     let best = null,
       bestDamage = 0;
@@ -548,21 +575,6 @@ export const specials = {
       }
     }
     return best && !this.invulnerable(best) ? best : null;
-  },
-  // Incinerator Beam (Incinerator, research 119; 0x4ec410): a full meter fires 0xa6 at a ground
-  // unit or building with payload 0x269 attack (1200).
-  incineratorBeam(incineratorId, targetId, owner = this.player) {
-    const e = this.entity(incineratorId),
-      t = this.entity(targetId);
-    if (!e || e.owner !== owner || e.type !== 30 || !this.researched(owner, 119))
-      return 'Select an Incinerator with Incinerator Beam.';
-    if ((e.energy ?? 0) < this.type(e).ability.max * FIXED)
-      return 'Incinerator Beam is not charged.';
-    if (!t || t.hp <= 0 || t.owner === owner || this.airborne(t)) return 'Choose a ground target.';
-    if (!this.inRange(e, t, this.attackRange(e))) return 'Out of range.';
-    e.energy = 0;
-    this.launch(e, t, { projectile: 0xa6 }, word(this.type(e), 0x269));
-    return true;
   },
   leechDemand() {
     return word(this.types.get(27), 0x26c);

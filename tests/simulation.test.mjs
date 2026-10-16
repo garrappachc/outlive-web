@@ -1270,12 +1270,13 @@ test('Radioactive Cloud pulses in its disc; Incinerator Beam hits for 1200; Ener
   for (let i = 0; i < 5; i++) s.cloudTick();
   const perPulse = Math.floor((40 * type(6).weight) / 3000); // armor does not apply (0x415270)
   assert.equal(before - tank.hp, 5 * perPulse);
-  assert.equal(s.clouds.length, 0);
+  assert.equal(s.clouds[0].fadeAnimation, 2);
 
   const inc = s.add(30, 0, tank.x - 2, tank.y);
   inc.energy = type(30).ability.max * 65536;
   const hp = tank.hp;
   assert.equal(s.incineratorBeam(inc.id, tank.id), true);
+  for (let i = 0; i < 100 && inc.order; i++) { s.incineratorAction(inc); s.turn(inc); }
   for (let i = 0; i < 300 && s.projectiles.length; i++) s.moveProjectiles();
   assert.equal(hp - tank.hp, 1200 - s.armorOf(tank));
 
