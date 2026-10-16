@@ -54,6 +54,11 @@ export const research = {
   researched(owner, id) {
     return !this.researchInfo || !!this.players[owner]?.research?.includes(id);
   },
+  // Entity +0x44 is preserved by a temporary controller change (0x4dcd70).
+  // Domination changes +0x43; movement, weapon and armour research still use +0x44.
+  researchOwner(e) {
+    return e.originalOwner ?? e.owner;
+  },
   unlocked(owner, type) {
     const id = type === 50 ? 25 : TYPE_RESEARCH[type];
     return id === undefined || id < 0 || this.researched(owner, id);
@@ -75,7 +80,7 @@ export const research = {
     return type === LABS[r.faction];
   },
   researchOptions(e) {
-    if (!this.researchInfo || !BUILDINGS.has(e.type) || e.progress < 1) return [];
+    if (!this.researchInfo || !BUILDINGS.has(e.type) || this.isConstructionSite(e)) return [];
     return [...this.researchInfo.values()].filter(
       r => r.faction === this.type(e).faction && this.researchSite(r, e.type),
     );
@@ -102,7 +107,7 @@ export const research = {
   },
   startResearchGoal(buildingId, goal, owner = this.player) {
     const e = this.entity(buildingId), r = this.researchInfo?.get(goal);
-    if (!e || e.owner !== owner || !r || !this.researchSite(r, e.type) || e.progress < 1)
+    if (!e || e.owner !== owner || !r || !this.researchSite(r, e.type) || this.isConstructionSite(e))
       return 'Cannot research here.';
     if (e.researching) return 'Already researching.';
     const id = this.nextResearchFor(owner, goal);
@@ -195,13 +200,13 @@ export const research = {
   researchBonus(e, kind) {
     let sum = 0;
     for (const id of BONUS[kind])
-      if (this.researched(e.owner, id) && this.researchInfo?.get(id)?.types.includes(e.type))
+      if (this.researched(this.researchOwner(e), id) && this.researchInfo?.get(id)?.types.includes(e.type))
         sum += this.researchInfo.get(id).value;
     return sum;
   },
   damageFactor(e, projectile) {
     const id = DAMAGE[projectile];
-    return id && this.researchInfo && this.researched(e.owner, id)
+    return id && this.researchInfo && this.researched(this.researchOwner(e), id)
       ? this.researchInfo.get(id).value / 256
       : 1;
   },
@@ -217,7 +222,7 @@ export const research = {
   buildTicks(e) {
     const t = this.type(e),
       r = this.researchInfo?.get(27);
-    return t.faction === 0 && BUILDINGS.has(e.type) && r && this.researched(e.owner, 27)
+    return t.faction === 0 && BUILDINGS.has(e.type) && r && this.researched(this.researchOwner(e), 27)
       ? Math.max(1, (t.productionTicks * r.value) >> 4)
       : Math.max(1, t.productionTicks);
   },
@@ -227,13 +232,13 @@ export const research = {
   // Cannon Repetition shortens the Defense/Anti-Aircraft Cannon delay to value/16.
   fireDelay(e, weapon) {
     const r = this.researchInfo?.get(CANNON_REPETITION);
-    return r?.types.includes(e.type) && this.researched(e.owner, r.id)
+    return r?.types.includes(e.type) && this.researched(this.researchOwner(e), r.id)
       ? (weapon.delayTicks * r.value) >> 4
       : weapon.delayTicks;
   },
   // Without the Air-Air Guided Missile a Fighter fires its first weapon's shot from either slot.
   firedWeapon(e, weapon) {
-    return e.type === FIGHTER && weapon.slot === 1 && !this.researched(e.owner, AIR_AIR_MISSILE)
+    return e.type === FIGHTER && weapon.slot === 1 && !this.researched(this.researchOwner(e), AIR_AIR_MISSILE)
       ? { ...this.type(e).weapons[0], slot: 1 }
       : weapon;
   },

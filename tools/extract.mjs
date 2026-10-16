@@ -199,8 +199,8 @@ await flush();
 console.log(`Decoded ${sprites.length} sprites into ${page} atlases`);
 
 // Also preserve faction palette variants without changing original pixel data: unit sprites, the
-// selection ellipses 8023–8070 (one palette per player colour) and the HP / charge bars 9049–9154.
-const worldMarks = s => (s.id >= 8023 && s.id <= 8070) || (s.id >= 9049 && s.id <= 9154);
+// selection ellipses 8023–8070 (one palette per player colour) the HP / charge bars 9049–9154 and route point 9157.
+const worldMarks = s => (s.id >= 8023 && s.id <= 8070) || (s.id >= 9049 && s.id <= 9154) || s.id === 9157;
 for (const s of sprites.filter(
   s => s.paletteCount > 1 && (units.some(u => u.sprite === s.id) || worldMarks(s)),
 )) {

@@ -19,7 +19,7 @@ The extractor reads the installation without modifying it, writes generated asse
 
 Choose one of the 39 installed maps and an army, then enter a skirmish. Starting units, positions, terrain, and credits come from that map. Scenario objectives and triggers do **not** execute; this build uses a provisional elimination skirmish. “Explore map” lets you inspect the recovered terrain and objects without a running simulation.
 
-Campaigns are deferred. Core rules come from the decompiled game ([MECHANICS.md](docs/MECHANICS.md)): 15 simulation ticks/s with a 5 Hz economy tick, original movement speeds, ranges, firing delays, damage/armor, construction and production times, power grids, mining/refining rates and unit upkeep. Terrain passability is native; the pathfinding search and the AI's decisions are still new code. Buildings are paid in full when construction starts: a human Builder must stay on site, while a robot Morpher turns into the building, which then completes itself. Human power travels through connected buildings; robot power is wireless. Unpowered buildings work at 25%.
+Campaigns are deferred. Core rules come from the decompiled game ([MECHANICS.md](docs/MECHANICS.md)): 15 simulation ticks/s with a 5 Hz economy tick, original movement speeds, ranges, firing delays, damage/armor, construction and production times, power grids, mining/refining rates and unit upkeep. Terrain passability and the core pathfinding routines follow the original code; the [movement audit](docs/MOVEMENT-AUDIT.md) records direct comparisons and remaining gaps. Buildings are paid in full when construction starts: a human Builder must stay on site, while a robot Morpher turns into the building, which then completes itself. Human power travels through connected buildings; robot power is wireless. Unpowered buildings work at 25%.
 
 The battle screen uses the original interface graphics and button layout (HOT/SIMBOLO/FONT sections). Pause, save, music and leaving the battle are in the original **Menu** tab above the console.
 
@@ -34,6 +34,7 @@ The battle screen uses the original interface graphics and button layout (HOT/SI
 - The music button enables an extracted original track. Weapons, impacts and explosions play their original positional sounds; units answer with their original voices.
 - Research at a Research Lab / Tech Center (category buttons, Auto-Research); combat units and upgrades need research as in the original. Intelligence centres run spy missions; the Market buys and sells vehicles.
 - Ability buttons appear once researched (Nitro, Invulnerability, Stealth, Domination, Time Bomb, Land Mine, Teleport, Camouflage, Nova, …). Transporters and Twisters load and unload units.
+- F10 edits paths A–L (up to 99 steps): click the map to add points and use the original panel buttons to remove points or change the path mode. Leave the editor, then order units onto the first or last marker to follow it forward or backward. Paths also work as rally and retreat destinations.
 - F9–F12 switch the console between Information, Paths, Messages and Diplomacy. Options (game speed, scroll speed, volumes) are in the main menu and the battle Menu.
 
 Desktop mouse and keyboard are the primary supported controls.
@@ -49,13 +50,15 @@ Tests check every sprite, all maps and terrain indices, unit identities, composi
 
 Optional read-only native evidence check (requires the recovered executable, not the installation's setup loader): `node tools/verify-combat-native.mjs /path/to/Outlive.exe`.
 
+For direct movement/combat comparisons against original routines, run `node tools/verify-movement-native.mjs /path/to/Outlive.exe` (Linux x86, GCC with 32-bit support). See [the movement audit](docs/MOVEMENT-AUDIT.md) for covered routines, results and remaining fidelity gaps.
+
 For browser QA, use an existing Playwright installation:
 
 ```sh
 PLAYWRIGHT_MODULE=/absolute/path/to/playwright/index.mjs node tools/browser-check.mjs
 ```
 
-Browser verification covers loading, selection, movement, save/load, pause, weapon/reference details and a second terrain set. Screenshots are generated in `artifacts/`.
+Browser verification covers loading, selection, movement, route editing/reverse orders, save/load, pause, weapon/reference details and a second terrain set. Screenshots are generated in `artifacts/`.
 
 ## Project layout
 

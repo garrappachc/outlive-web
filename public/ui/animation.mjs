@@ -64,7 +64,7 @@ function wanted(e, t, slot) {
     }[e.type];
     return rules ? (rules[slot] ?? NONE) : NONE;
   }
-  if (BUILDERS.has(e.type) && recent(e.workTick) && e.craneAnim !== undefined)
+  if (BUILDERS.has(e.type) && e.order?.working && e.craneAnim !== undefined)
     return slot === 1 ? e.craneAnim : NONE;
   // Gatherer lights only while it picks up scraps (0x4e6470); docking leaves 0x1cc's NONE.
   if (GATHERERS.has(e.type) && recent(e.scrapTick)) return slot === 0 ? 2 : NONE;
@@ -102,9 +102,11 @@ export function animate(e, t, info) {
     }
   }
   for (; st.tick < game.sim.tickCount; st.tick++) {
+    if (t.kind === 0 && game.sim.locked(e)) continue;
     if (st.tick % every) continue;
-    for (const a of Object.values(st.parts)) {
+    for (const [slot, a] of Object.entries(st.parts)) {
       if (a.anim === NONE || a.hold) continue;
+      if (slot === '1' && e.order?.working && e.workPaused) continue;
       const next = t.animFrames[t.animStart[a.anim] + a.idx + 1];
       if (next === 0xff) {
         a.anim = NONE;
@@ -114,6 +116,12 @@ export function animate(e, t, info) {
       else if (next === 0xfe) a.idx = 0;
       else a.idx++;
     }
+  }
+  // Freeze Device transformation advances in simulation because its hold
+  // marker controls deployment, including while the Morpher is off screen.
+  if (e.order?.kind === 'freezeDevices' && e.order.animation !== undefined) {
+    const word = e.order.animation;
+    st.parts[1] = { anim: word & 7, idx: word >> 4 & 127, hold: !!(word & 8) };
   }
   return st;
 }

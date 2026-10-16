@@ -243,7 +243,7 @@ export const aiModules = {
         } else if (res?.status === 3) {
           res.status = 6;
           res.timeOut = 10;
-        } else if (res?.status === 2 && res.credits <= this.credits() && center?.progress >= 1 && !this.locked(center) && !center.spy) {
+        } else if (res?.status === 2 && res.credits <= this.credits() && center && !this.isConstructionSite(center) && !this.locked(center) && !center.spy) {
           this.missionOrder(center, d.mission);
           this.reqRemove(p, 2, resId);
           mod.state = 8;
@@ -253,7 +253,7 @@ export const aiModules = {
       case 7: {
         const center = this.ent(h?.r.obj);
         if (d.mission.tipo === 0xb && mod.intelTipo === 0xc) mod.state = 5;
-        else if (center && this.missionCost(d.mission.tipo) <= (center.viruses ?? 0) && center.progress >= 1 && !this.locked(center) && !center.spy) {
+        else if (center && this.missionCost(d.mission.tipo) <= (center.viruses ?? 0) && !this.isConstructionSite(center) && !this.locked(center) && !center.spy) {
           this.missionOrder(center, d.mission);
           mod.state = 8;
         }
@@ -291,7 +291,7 @@ export const aiModules = {
       return;
     }
     if (next.status !== 2) return;
-    if (this.credits() < next.credits || center.progress < 1 || this.locked(center)) return;
+    if (this.credits() < next.credits || this.isConstructionSite(center) || this.locked(center)) return;
     this.aiOrder(center, 0x38);
     this.reqRemove(p, 2, nextId);
   },
@@ -461,7 +461,7 @@ export const aiModules = {
     const c = this.ent(cc),
       type = this.hasScoutModel(),
       p = this.aiCur;
-    if (!c || !type || c.progress < 1 || this.locked(c) || (c.copyCharge ?? 0) <= 0x63ffff) return 0;
+    if (!c || !type || this.isConstructionSite(c) || this.locked(c) || (c.copyCharge ?? 0) <= 0x63ffff) return 0;
     const human = this.types.get(type).faction === 0;
     if (human && [50, 49, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0].reduce((n, t) => n + this.typeCount(t, p), 0) > 0x95) return 0;
     if (!human && [35, 34, 33, 31, 30, 29, 28, 27, 26, 25].reduce((n, t) => n + this.typeCount(t, p), 0) > 99) return 0;
@@ -1116,7 +1116,7 @@ export const aiModules = {
     let supply = 0,
       demand = 0;
     for (const e of this.live())
-      if (e.owner === this.aiCur && this.type(e).kind === 1 && this.type(e).faction === 1 && e.progress >= 1) {
+      if (e.owner === this.aiCur && this.type(e).kind === 1 && this.type(e).faction === 1 && !this.isConstructionSite(e)) {
         supply += this.plantSupply(e);
         demand += this.plantDemand(e);
       }
@@ -1134,7 +1134,7 @@ export const aiModules = {
       if (!e || this.type(e).faction !== 0) continue;
       supply += this.plantSupply(e);
       demand += this.plantDemand(e);
-      if (e.grid === undefined || e.progress < 1) {
+      if (e.grid === undefined || this.isConstructionSite(e)) {
         gridless = true;
         continue;
       }
@@ -1151,7 +1151,7 @@ export const aiModules = {
   },
   // 0x42e750: where a grid's consumers are, and how far they spread.
   gridInfo(grid) {
-    const members = this.live().filter(e => e.grid === grid && e.progress >= 1);
+    const members = this.live().filter(e => e.grid === grid && !this.isConstructionSite(e));
     const main = members.filter(e => ![22, 23, 24].includes(e.type)),
       at = main.length ? main : members;
     if (!at.length) return null;
@@ -1163,7 +1163,7 @@ export const aiModules = {
   },
   // 0x42daa0: a building at (x, y) with this sight range would join the grids.
   linksGrids(x, y, range, a, b) {
-    const reach = g => this.live().some(e => e.grid === g && e.progress >= 1 && this.type(e).faction === 0 && this.inRange({ x, y }, e, Math.min(range, this.type(e).sightRange)));
+    const reach = g => this.live().some(e => e.grid === g && !this.isConstructionSite(e) && this.type(e).faction === 0 && this.inRange({ x, y }, e, Math.min(range, this.type(e).sightRange)));
     return reach(a) && (!b || reach(b));
   },
   // Humans (0x477560 state 1): the weakest base gets a substation joining a richer grid, a
@@ -1407,10 +1407,10 @@ export const aiModules = {
     const t = this.type(e),
       lost = e.maxHp - e.hp;
     if (t.kind === 0) {
-      if (this.mark(e.id).alloc || lost <= 0 || e.progress < 1 || e.hologram || this.locked(e)) return 0;
+      if (this.mark(e.id).alloc || lost <= 0 || this.isConstructionSite(e) || e.hologram || this.locked(e)) return 0;
       return Math.trunc((lost * t.cost) / e.maxHp);
     }
-    if (lost <= 0 || this.locked(e) || e.progress < 1) return 0;
+    if (lost <= 0 || this.locked(e) || this.isConstructionSite(e)) return 0;
     if (!this.race(this.aiCur) && this.areaStats(Math.round(e.x) >> 3, Math.round(e.y) >> 3).nEU) return 0;
     return Math.trunc(Math.trunc((lost * t.cost) / e.maxHp) / 0x14);
   },
@@ -1499,7 +1499,7 @@ export const aiModules = {
       d = 0x7fffffff;
     for (const id of this.list(type)) {
       const e = this.ent(id);
-      if (!e || e.progress < 1 || this.locked(e)) continue;
+      if (!e || this.isConstructionSite(e) || this.locked(e)) continue;
       if (type === 20 && (e.power ?? 256) <= 0) continue;
       const dist = Math.abs(Math.round(e.x) - x) + Math.abs(Math.round(e.y) - y);
       if (dist < d) {
@@ -1562,7 +1562,7 @@ export const aiModules = {
       income = this.netIncome(p),
       age = this.now() - m.lastUp;
     if (!this.race(p) && t.kind === 1 && this.areaStats(Math.round(e.x) >> 3, Math.round(e.y) >> 3).nEU) return 0;
-    const free = !m.alloc && !m.use && e.hp > 0 && e.progress >= 1 && !this.locked(e);
+    const free = !m.alloc && !m.use && e.hp > 0 && !this.isConstructionSite(e) && !this.locked(e);
     const type = e.type;
     if ((type >= 1 && type <= 10) || (type >= 26 && type <= 35)) {
       const market = this.req(P.d.recycle.req);

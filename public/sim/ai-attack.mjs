@@ -1352,7 +1352,7 @@ export const aiAttack = {
         for (const e of this.live()) {
           if (this.type(e).kind !== 1 || !this.isEnemy(p, e) || this.inRange({ x, y }, e, radius) === false) continue;
           if (Math.max(Math.abs(Math.round(e.x) - x), Math.abs(Math.round(e.y) - y)) > radius) continue;
-          if ([18, 42, 43].includes(e.type) && e.progress >= 1) hit++;
+          if ([18, 42, 43].includes(e.type) && !this.isConstructionSite(e)) hit++;
           else other++;
           pl = e.owner;
         }

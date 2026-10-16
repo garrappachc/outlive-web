@@ -398,7 +398,7 @@ export const ai = {
         } else if (s.status === 2 && s.obj) {
           const site = this.ent(e?.order?.targetId);
           const busy =
-            (s.state === 2 && e?.order?.kind === 'build' && site?.progress < 1) ||
+            (s.state === 2 && e?.order?.kind === 'build' && this.isConstructionSite(site)) ||
             (s.state === 3 && e?.order?.kind === 'demolish');
           if ((s.state === 2 || s.state === 3) && busy && this.orphan(w, k - 1)) continue;
           if (!this.workHolds(w, k)) this.free(s.obj);
@@ -630,7 +630,7 @@ export const ai = {
         m.use = id;
         this.touch(b.id);
         s.obj = b.id;
-        return b.progress >= 1 ? 1 : 0;
+        return !this.isConstructionSite(b) ? 1 : 0;
       }
       case 2: {
         let pick = 0;
@@ -670,7 +670,7 @@ export const ai = {
         s.obj = u;
         s.x = Math.round(e.x);
         s.y = Math.round(e.y);
-        return e.progress >= 1 ? 1 : 0;
+        return !this.isConstructionSite(e) ? 1 : 0;
       }
       case 4: {
         if ((s.state === 2 || s.state === 3) && s.tipo === 25) return 1;
@@ -728,7 +728,7 @@ export const ai = {
         m.use = id;
         this.touch(b.id);
         s.obj = b.id;
-        return b.progress >= 1 ? 1 : 0;
+        return !this.isConstructionSite(b) ? 1 : 0;
       }
       case 9: {
         const e = this.ent(s.transp[0]);
@@ -1258,8 +1258,8 @@ export const ai = {
     const pick = own || best;
     if (count < 4 && parentType !== 12 && parentType !== 13) {
       const hq = this.ent(this.list(12)[0]);
-      if (hq && hq.progress >= 1) return pick;
-      if (this.list(13).some(u => this.ent(u)?.progress >= 1)) return pick;
+      if (hq && !this.isConstructionSite(hq)) return pick;
+      if (this.list(13).some(u => this.ent(u) && !this.isConstructionSite(this.ent(u)))) return pick;
       return 0;
     }
     return pick;
@@ -1393,7 +1393,7 @@ export const ai = {
     const p = this.aiCur,
       cc = this.ent(this.list(36)[0]),
       model = this.ent(this.list(type)[0]);
-    if (!cc || !model || !this.researched(p, 106) || cc.progress < 1 || cc.lockedUntil > this.tickCount) return false;
+    if (!cc || !model || !this.researched(p, 106) || this.isConstructionSite(cc) || this.locked(cc)) return false;
     if ((cc.copyCharge ?? 0) <= 0x63ffff) return false;
     const human = this.type(model).faction === 0;
     if (human && [50, 49, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0].reduce((n, t) => n + this.typeCount(t, p), 0) > 0x95) return false;
@@ -1414,7 +1414,7 @@ export const ai = {
       d = Infinity;
     for (const u of this.list(20)) {
       const e = this.ent(u);
-      if (!e || e.progress < 1 || e.lockedUntil > this.tickCount || (e.power ?? 256) <= 0) continue;
+      if (!e || this.isConstructionSite(e) || this.locked(e) || (e.power ?? 256) <= 0) continue;
       if (this.manhattan(e, x, y) < d) {
         d = this.manhattan(e, x, y);
         market = e;
@@ -1715,10 +1715,16 @@ export const ai = {
   },
   // Native 0x463b20 (also AI events 5 and 9): idle own units standing on a footprint scatter.
   clearFootprint(type, x, y) {
-    for (const c of this.cells(type, x, y)) {
-      const u = this.unitAt(c.x, c.y);
-      if (u && u.owner === this.aiCur && this.type(u).kind === 0 && !u.order && !this.moving(u)) this.aiOrder(u, 0x18);
-    }
+    const mask = this.types.get(type).footprintMask;
+    for (let row = 0; row < 8; row++)
+      for (let col = 0; col < 6; col++) {
+        const value = mask[col * 8 + row];
+        if (!value || value > 4) continue;
+        const u = this.entityAt(x + col - 3, y + row - 4);
+        if (u && u.owner === this.aiCur && this.type(u).kind === 0 && u.pathStatus !== 3 &&
+            (!u.order || ['move', 'attackMove', 'stand'].includes(u.order.kind) || u.order.fleeComplete))
+          this.aiOrder(u, 0x18);
+      }
   },
   // Entity +0x46: in a carrier transition (boarding, lifting, landing).
   busy(e) {
@@ -1727,7 +1733,7 @@ export const ai = {
   // Idle to the planner (0x46bb30 counting, 0x46c3e0 ordering): Stop, pathStatus 0 — neither on
   // its way nor standing in a fight with something acquired (pathStatus 1 / 4).
   planIdle(e) {
-    return !e.order && !this.moving(e) && !this.busy(e) && !this.fightStatus(e);
+    return !e.order && e.pathStatus === 0 && !this.busy(e);
   },
   // pathStatus 3: on its way.
   moving(e) {
@@ -1772,7 +1778,9 @@ export const ai = {
         return target && this.pickUp(e.id, target.id, p);
       case 0x16:
       case 0x43:
-        return this.unload(e.id, at, p);
+        return this.unloadAt(e.id, at, p);
+      case 0x99:
+        return this.unloadAll(e.id, p);
       case 0x18:
         return this.scatter([e.id], p);
       case 0x1e:
@@ -1938,8 +1946,7 @@ export const ai = {
         break;
       case 5:
       case 9: {
-        const t = this.ent(a);
-        if (t) this.clearFootprint(t.type, b, c);
+        this.clearFootprint(a, b, c);
         break;
       }
       case 0xe:

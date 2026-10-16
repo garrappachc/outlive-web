@@ -95,27 +95,24 @@ export const market = {
       p = this.players[owner],
       m = this.market,
       type = m?.offers[slot];
-    if (!b || b.owner !== owner || b.type !== MARKET || b.progress < 1 || type === undefined)
+    if (!b || b.owner !== owner || b.type !== MARKET || this.isConstructionSite(b) || type === undefined)
       return 'Select a Market.';
     const price = this.marketPrice(type);
     if (p.credits < price) return 'Not enough credits.';
     if (this.owned(owner).filter(e => !BUILDINGS.has(e.type)).length >= UNIT_CAP)
       return 'Unit limit reached.';
     const t = this.type(b),
-      spawn = this.spawnCell(
-        Math.round(b.x) + (t.spawnX || 0),
-        Math.round(b.y) + (t.spawnY || 0),
-        type,
-      );
+      spawn = this.spawnCell(Math.round(b.x) + (t.spawnX || 0), Math.round(b.y) + (t.spawnY || 0), type);
     p.credits -= price;
     m.demand[type] = Math.max(-(this.marketInfo.prices.length >> 1), m.demand[type] - 1);
     m.offers.splice(slot, 1);
     m.count--;
     const unit = this.add(type, owner, spawn.x, spawn.y, { maint: p.maintenance });
+    unit.retreatPoint = { ...(b.options?.point ?? b.retreatPoint ?? this.cellOf(b)) };
     // The vehicle takes the Market's Advanced Options, heads for its rally point (order 0x83)
     // and, for the player, answers with its ready voice (payload 0x23f).
     if (b.options) this.setAdvancedOptions([unit.id], b.options, owner);
-    if (b.rally) this.issue([unit.id], 'move', b.rally, owner);
+    this.queueRally(unit, b);
     if (owner === this.player) this.sound(this.types.get(type).voice?.ready);
     return true;
   },
@@ -130,6 +127,7 @@ export const market = {
     if (e.order?.kind === 'sell') return 'This unit is already going to the market';
     const t = this.type(b),
       exit = { x: Math.round(b.x) + (t.spawnX || 0), y: Math.round(b.y) + (t.spawnY || 0) };
+    this.cleanupOrder(e);
     e.order = { kind: 'sell', targetId: b.id, price: this.sellPrice(e), ...exit };
     this.market.selling[e.type]++;
     this.pathTo(e, exit);

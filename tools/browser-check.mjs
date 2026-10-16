@@ -10,7 +10,7 @@ try {
   page.on('console', msg => {
     if (msg.type() === 'error') errors.push(msg.text());
   });
-  await page.goto('http://127.0.0.1:3030');
+  await page.goto(process.env.BASE_URL || 'http://127.0.0.1:3030');
   // Menu screens: Main → Single Player → Custom Map (buttons carry data-go).
   const go = (from, to) => page.locator(`section[data-screen="${from}"] [data-go="${to}"]`).click();
   await go('main', 'single');
@@ -41,6 +41,183 @@ try {
     }, coords),
     'Selected unit moved',
   );
+  // Exercise the recovered route editor through real pointer and keyboard events.
+  await page.keyboard.press('F10');
+  const routePoints = await page.evaluate(() => {
+    const s = outlive.simulation, p = s.players[s.player],
+      r = document.querySelector('#world').getBoundingClientRect();
+    return [[p.x - 2, p.y - 3], [p.x + 1, p.y - 3], [p.x + 2, p.y - 1]].map(([x, y]) => {
+      const at = outlive.screenOf({ x, y });
+      return { x, y, sx: at.x + r.x, sy: at.y + r.y };
+    });
+  });
+  for (const p of routePoints) await page.mouse.click(p.sx, p.sy);
+  await page.mouse.click(routePoints[0].sx, routePoints[0].sy);
+  assert.deepEqual(await page.evaluate(() => outlive.simulation.routeList(outlive.simulation.player, 0).points),
+    routePoints.map(({ x, y }) => ({ x, y })));
+  await page.keyboard.press('t');
+  assert.equal(await page.evaluate(() => outlive.simulation.routeList(outlive.simulation.player, 0).mode), 1);
+  await page.keyboard.press('s');
+  assert.equal(await page.evaluate(() => outlive.simulation.routeList(outlive.simulation.player, 0).points.length), 2);
+  await page.mouse.click(routePoints[2].sx, routePoints[2].sy);
+  await page.screenshot({ path: 'artifacts/routes.png' });
+  await page.keyboard.press('b');
+  await page.mouse.click(routePoints[1].sx, routePoints[1].sy);
+  assert.equal(await page.evaluate(() => outlive.simulation.routeList(outlive.simulation.player, 1).points.length), 1);
+  await page.keyboard.press('p');
+  assert.equal(await page.evaluate(() => outlive.simulation.routeList(outlive.simulation.player, 1).points.length), 0);
+  await page.keyboard.press('F10');
+  await page.mouse.click(routePoints[2].sx, routePoints[2].sy, { button: 'right' });
+  assert.ok(await page.evaluate(id => {
+    const u = outlive.simulation.entity(id);
+    return !!((u.order?.routeFlags ?? u.pending?.[0]?.routeFlags ?? 0) & 128);
+  }, coords.id), 'Last route endpoint issues a reverse order');
+  // Cargo HOTs dispatch a selected passenger; Unload itself targets the ground.
+  const transport = await page.evaluate(async () => {
+    const s = outlive.simulation, p = s.players[s.player];
+    s.paused = true;
+    const c = s.add(8, s.player, p.x, p.y - 6, { alt: 0 }),
+      a = s.add(0, s.player, p.x, p.y - 4), b = s.add(0, s.player, p.x + 1, p.y - 4);
+    s.storePassenger(c, a);
+    s.storePassenger(c, b);
+    outlive.select([c.id]);
+    const hud = await (await fetch('/assets/interface/hud-hum-640.json')).json(),
+      r = document.querySelector('#world').getBoundingClientRect(),
+      scale = Math.min(r.width / 640, r.height / 480),
+      left = Math.round((r.width / scale - 640) / 2), top = Math.round(r.height / scale - 480),
+      point = id => {
+        const h = hud.hotspots[id];
+        return { x: r.x + (left + h.x + h.w / 2) * scale, y: r.y + (top + h.y + h.h / 2) * scale };
+      },
+      ground = { x: p.x + 3, y: p.y - 7 }, screen = outlive.screenOf(ground);
+    return { c: c.id, a: a.id, b: b.id, first: point(165), second: point(166), unload: point(60),
+      ground: { ...ground, sx: screen.x + r.x, sy: screen.y + r.y } };
+  });
+  await page.waitForTimeout(150);
+  await page.mouse.click(transport.second.x, transport.second.y);
+  assert.equal(await page.evaluate(id => outlive.simulation.entity(id).order?.targetId, transport.c), transport.b);
+  await page.mouse.click(transport.first.x, transport.first.y);
+  assert.equal(await page.evaluate(id => outlive.simulation.entity(id).pending?.[0]?.id, transport.c), transport.a);
+  await page.evaluate(id => outlive.simulation.issue([id], 'stop'), transport.c);
+  await page.mouse.click(transport.unload.x, transport.unload.y);
+  assert.equal(await page.evaluate(async () => (await import('/ui/state.mjs')).game.action), 'unload');
+  await page.mouse.click(transport.ground.sx, transport.ground.sy);
+  assert.deepEqual(await page.evaluate(id => outlive.simulation.entity(id).goal, transport.c),
+    { x: transport.ground.x, y: transport.ground.y - 2 });
+  const mine = await page.evaluate(async () => {
+    const s = outlive.simulation, p = s.players[s.player];
+    p.research = [...new Set([...p.research, 28])];
+    const e = s.add(0, s.player, p.x - 3, p.y - 5);
+    outlive.select([e.id]);
+    const hud = await (await fetch('/assets/interface/hud-hum-640.json')).json(),
+      r = document.querySelector('#world').getBoundingClientRect(),
+      scale = Math.min(r.width / 640, r.height / 480),
+      left = Math.round((r.width / scale - 640) / 2), top = Math.round(r.height / scale - 480),
+      h = hud.hotspots[33];
+    return { id: e.id, button: { x: r.x + (left + h.x + h.w / 2) * scale,
+      y: r.y + (top + h.y + h.h / 2) * scale } };
+  });
+  await page.waitForTimeout(150);
+  await page.mouse.click(mine.button.x, mine.button.y);
+  assert.equal(await page.evaluate(async () => (await import('/ui/state.mjs')).game.action), 'landMine');
+  await page.mouse.click(transport.ground.sx, transport.ground.sy);
+  assert.deepEqual(await page.evaluate(id => {
+    const o = outlive.simulation.entity(id).order;
+    return [o.kind, o.x, o.y, o.index, o.progress];
+  }, mine.id), ['layMine', transport.ground.x, transport.ground.y, 0, 0]);
+  await page.mouse.click(mine.button.x, mine.button.y);
+  await page.keyboard.down('Shift');
+  await page.mouse.click(transport.ground.sx, transport.ground.sy);
+  await page.keyboard.up('Shift');
+  assert.equal(await page.evaluate(id => outlive.simulation.entity(id).pending?.[0]?.kind, mine.id), 'layMine');
+  const freeze = await page.evaluate(async at => {
+    const s = outlive.simulation, p = s.players[s.player];
+    p.research = [...new Set([...p.research, 107])];
+    const e = s.add(25, s.player, at.x, at.y, { dir: 6 });
+    outlive.select([e.id]);
+    const hud = await (await fetch('/assets/interface/hud-hum-640.json')).json(),
+      r = document.querySelector('#world').getBoundingClientRect(),
+      scale = Math.min(r.width / 640, r.height / 480),
+      left = Math.round((r.width / scale - 640) / 2), top = Math.round(r.height / scale - 480),
+      h = hud.hotspots[156];
+    return { id: e.id, button: { x: r.x + (left + h.x + h.w / 2) * scale,
+      y: r.y + (top + h.y + h.h / 2) * scale } };
+  }, transport.ground);
+  await page.waitForTimeout(150);
+  await page.mouse.click(freeze.button.x, freeze.button.y);
+  assert.equal(await page.evaluate(async () => (await import('/ui/state.mjs')).game.action), 'freezeDevices');
+  await page.mouse.click(transport.ground.sx, transport.ground.sy);
+  assert.equal(await page.evaluate(id => outlive.simulation.entity(id).order?.freezeState, freeze.id), 0x53);
+  await page.mouse.click(freeze.button.x, freeze.button.y);
+  await page.keyboard.down('Shift');
+  await page.mouse.click(transport.ground.sx, transport.ground.sy);
+  await page.keyboard.up('Shift');
+  assert.equal(await page.evaluate(id => outlive.simulation.entity(id).pending?.[0]?.kind, freeze.id), 'freezeDevices');
+  await page.evaluate(id => {
+    const s = outlive.simulation, e = s.entity(id);
+    s.freezeTick(e);
+    s.freezeAnimationTick(e);
+  }, freeze.id);
+  await page.waitForTimeout(150);
+  assert.deepEqual(await page.evaluate(async id => {
+    const e = outlive.simulation.entity(id), a = (await import('/ui/animation.mjs')).anims.get(id)?.parts[1];
+    return [e.order.freezeState, a?.anim, a?.idx];
+  }, freeze.id), [0x54, 2, 1]);
+  await page.screenshot({ path: 'artifacts/freeze-device.png' });
+  const airstrike = await page.evaluate(async at => {
+    const s = outlive.simulation, p = s.players[s.player];
+    p.research = [...new Set([...p.research, 34])];
+    const e = s.add(8, s.player, at.x > 5 ? at.x - 4 : at.x + 4, at.y, { alt: 0, dir: 4 });
+    e.airstrikeCharge = 100 * 65536;
+    outlive.select([e.id]);
+    const hud = await (await fetch('/assets/interface/hud-hum-640.json')).json(),
+      r = document.querySelector('#world').getBoundingClientRect(),
+      scale = Math.min(r.width / 640, r.height / 480),
+      left = Math.round((r.width / scale - 640) / 2), top = Math.round(r.height / scale - 480),
+      h = hud.hotspots[61];
+    return { id: e.id, button: { x: r.x + (left + h.x + h.w / 2) * scale,
+      y: r.y + (top + h.y + h.h / 2) * scale } };
+  }, transport.ground);
+  await page.waitForTimeout(150);
+  await page.mouse.click(airstrike.button.x, airstrike.button.y);
+  assert.equal(await page.evaluate(async () => (await import('/ui/state.mjs')).game.action), 'airstrike');
+  await page.mouse.click(transport.ground.sx, transport.ground.sy);
+  assert.deepEqual(await page.evaluate(id => {
+    const o = outlive.simulation.entity(id).order;
+    return [o.kind, o.phase, o.x, o.y];
+  }, airstrike.id), ['airstrike', 'outbound', transport.ground.x, Math.max(1, transport.ground.y - 2)]);
+  await page.mouse.click(airstrike.button.x, airstrike.button.y);
+  await page.keyboard.down('Shift');
+  await page.mouse.click(transport.ground.sx, transport.ground.sy);
+  await page.keyboard.up('Shift');
+  assert.equal(await page.evaluate(id => outlive.simulation.entity(id).pending?.[0]?.kind, airstrike.id), 'airstrike');
+  const leech = await page.evaluate(async () => {
+    const s = outlive.simulation, p = s.players[s.player], b = s.owned().find(e => e.type === 12);
+    p.research = [...new Set([...p.research, 112])];
+    const e = s.add(27, s.player, b.x - 4, b.y);
+    outlive.select([e.id]);
+    const hud = await (await fetch('/assets/interface/hud-hum-640.json')).json(),
+      r = document.querySelector('#world').getBoundingClientRect(),
+      scale = Math.min(r.width / 640, r.height / 480),
+      left = Math.round((r.width / scale - 640) / 2), top = Math.round(r.height / scale - 480),
+      h = hud.hotspots[94], target = outlive.screenOf(b);
+    return { id: e.id, targetId: b.id, target: { x: target.x + r.x, y: target.y + r.y },
+      button: { x: r.x + (left + h.x + h.w / 2) * scale, y: r.y + (top + h.y + h.h / 2) * scale } };
+  });
+  await page.waitForTimeout(150);
+  await page.mouse.click(leech.button.x, leech.button.y);
+  assert.equal(await page.evaluate(async () => (await import('/ui/state.mjs')).game.action), 'energySteal');
+  await page.mouse.click(leech.target.x, leech.target.y);
+  assert.deepEqual(await page.evaluate(id => {
+    const o = outlive.simulation.entity(id).order;
+    return [o?.kind, o?.targetId];
+  }, leech.id), ['energySteal', leech.targetId]);
+  await page.mouse.click(leech.button.x, leech.button.y);
+  await page.keyboard.down('Shift');
+  await page.mouse.click(leech.target.x, leech.target.y);
+  await page.keyboard.up('Shift');
+  assert.equal(await page.evaluate(id => outlive.simulation.entity(id).pending?.[0]?.kind, leech.id), 'energySteal');
+  await page.evaluate(() => { outlive.simulation.paused = false; });
   const menu = () =>
     page.evaluate(() => document.getElementById('battle').classList.add('menu-open'));
   await menu();
@@ -84,6 +261,12 @@ try {
         maps: 39,
         selection: true,
         movement: true,
+        routeEditor: true,
+        transportControls: true,
+        mineControls: true,
+        freezeControls: true,
+        airstrikeControls: true,
+        energyStealControls: true,
         saveLoad: true,
         pause: true,
         reference: true,

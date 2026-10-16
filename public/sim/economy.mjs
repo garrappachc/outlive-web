@@ -8,7 +8,6 @@ import {
   PROCESSORS,
   MINE,
   SCRAPS,
-  distance,
   ORE_DIVISOR,
   DEPOTS,
   UNIQUE_BUILDINGS,
@@ -23,6 +22,63 @@ const DOCK = [6, 2, 10, 14],
   SCRAP_DOCK = [14, 12, 10, 0, 0, 0, 8, 0, 2, 4, 6];
 
 export const economy = {
+  // Native state 0x0c is distinct from its progress: cancelling demolition
+  // before the first HP loss can leave a site at 100% health.
+  isConstructionSite(e) {
+    return !!e && (e.constructionSite || e.progress < 1);
+  },
+  // +0xb2/+0xb3 count docked demolition/construction workers. Older saves
+  // did not store these bytes; recover them from their active worker states.
+  builderCount(target, field) {
+    return target[field] ??= this.entities.filter(e => e.order?.targetId === target.id &&
+      e.order.working && (field === 'constructionWorkers' ? e.order.constructing :
+        e.order.kind === 'demolish')).length & 255;
+  },
+  // 0x40c550 states 0x0b/0x0e/0x10. Release a worker exactly once, including
+  // when replacement dispatch calls Stop or installs a reciprocal transport order.
+  cleanupWorkerOrder(e) {
+    const order = e.order;
+    if (order?.kind === 'gather') {
+      delete e.docked;
+      order.working = false;
+    }
+    if (!order?.working || !['build', 'repair', 'demolish'].includes(order.kind)) return;
+    const target = this.byId(order.targetId);
+    if (target && order.constructing) {
+      const count = this.builderCount(target, 'constructionWorkers');
+      if (count === 1 && target.prepaid) {
+        target.prepaid = false;
+        target.buildPaid ??= Math.floor(this.type(target).cost *
+          Math.floor((target.buildFixed ?? target.progress * target.maxHp * 256) / 256) / target.maxHp);
+        this.players[target.owner].credits += this.type(target).cost - target.buildPaid;
+        if (target.owner === this.player) {
+          this.notify('Building aborted!');
+          this.sound(1);
+        }
+      }
+      target.constructionWorkers = (count - 1) & 255;
+    } else if (order.kind === 'demolish' && this.orderTargetValid(e, target)) {
+      const count = this.builderCount(target, 'demolitionWorkers');
+      target.demolitionWorkers = (count - 1) & 255;
+      if (count === 1) {
+        target.demolishing = false;
+        target.constructionSite = true;
+        target.buildFixed = target.hp * 256;
+        target.buildPaid = Math.floor(target.hp * this.type(target).cost / target.maxHp);
+        target.progress = target.hp / target.maxHp;
+      }
+    }
+    order.working = false;
+    order.constructing = false;
+  },
+  // 0x4d53d0, type 0xbb: set occupancy bit 0x80000000 in a 3×3 area.
+  // This excludes construction without obstructing unit movement.
+  excludeConstruction(x, y) {
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++)
+        if (this.inMap(x + dx, y + dy))
+          this.constructionExclusions[(y + dy) * this.map.width + x + dx] = 1;
+  },
   // Native 0x436740. Building cells (footprint 1) must be inside the map and clear: unexplored
   // ground is refused; under fog only terrain and buildings count; in sight a ground unit
   // refuses the cell too unless it is one of the `ignore`d (selected) units. Mining buildings go
@@ -57,6 +113,7 @@ export const economy = {
       if (v !== 1 || mine) continue;
       if (!this.inMap(px, py) || this.blocked(px, py)) return false;
       const k = py * width + px;
+      if (this.constructionExclusions[k]) return false;
       if (fog && !this.explored[k]) return false;
       if (fog && !this.visible[k]) continue;
       const unit = this.unitCells?.get(k);
@@ -84,6 +141,7 @@ export const economy = {
         ? 'Place this building on a mine.'
         : 'Choose clear ground.';
     for (const builder of builders) {
+      this.cleanupOrder(builder);
       builder.order = { kind: 'construct', type, x: Math.round(x), y: Math.round(y) };
       this.pathTo(builder, builder.order);
     }
@@ -96,164 +154,159 @@ export const economy = {
     const { type, x, y } = builder.order,
       t = this.types.get(type),
       robot = builder.type === 25;
-    // 0x418210: when the owner's building of this type already stands on the site, help build it.
-    const started =
-      !robot &&
-      this.entities.find(
-        e =>
-          e.hp > 0 &&
-          e.type === type &&
-          e.owner === builder.owner &&
-          Math.round(e.x) === x &&
-          Math.round(e.y) === y,
-      );
-    if (started) {
-      builder.order = { kind: 'build', targetId: started.id };
-      if (started.progress < 1) this.pathTo(builder, started);
-      else builder.order = null;
-      return;
-    }
-    // 0x418210: the builder walks onto the site's nearest work cell (footprint 2–4) first.
-    const at = this.serve(builder, type, x, y, [2, 3, 4]);
-    if (at === false) return;
-    if (at === null && distance(builder, { x, y }) >= (t.footprint || 1) / 2 + 2) {
-      if (!builder.path.length) this.pathTo(builder, { x, y });
-      return;
-    }
-    // A unit standing on the footprint's solid cells blocks the site (message 5).
-    const solid = this.cells(type, x, y, true).map(c => c.y * this.map.width + c.x);
-    if (
-      !this.canPlace(type, x, y, builder.owner, [builder.id]) ||
-      solid.some(i => this.unitCells?.has(i))
-    ) {
-      builder.order = null;
-      if (builder.owner === this.player) this.notify('Construction site is blocked.');
-      return;
-    }
-    if (p.credits < t.cost) {
-      builder.order = null;
-      if (builder.owner === this.player) this.notify('Not enough credits.');
-      return;
-    }
-    // 0x4e3060 / 0x4e2730 turn to the site (0x55eab4) before anything is paid.
-    if (!this.dock(builder, BUILD_FACING[(x >= builder.x) * 2 + (y >= builder.y)])) return;
+    // Called only for ACTION at 15 Hz. The Builder turns before the checks;
+    // 0x4e2730 consumes the Morpher immediately, without a docking turn.
+    const at = this.occupiedCell(builder), q = (x >= at.x) * 2 + (y >= at.y);
+    if (!robot && !this.dock(builder, BUILD_FACING[q])) return;
     // Facing the site, a second unique building is refused and the order dropped.
     if (UNIQUE_BUILDINGS.has(type) && this.owned(builder.owner).some(e => e.type === type)) {
-      builder.order = null;
+      this.stopOrder(builder);
       if (builder.owner === this.player) this.notify(UNIQUE_BUILDINGS.get(type));
       return;
     }
-    const mine = EXTRACTORS.has(type) || PROCESSORS.has(type) ? this.mineAt({ x, y }) : null;
+    if (this.owned(builder.owner).filter(e => e.type < 52 && this.type(e).kind === 1).length >= 100) {
+      this.stopOrder(builder);
+      if (builder.owner === this.player) this.notify('Building limit reached.');
+      return;
+    }
+    if (p.credits < t.cost) {
+      this.stopOrder(builder);
+      if (builder.owner === this.player) this.notify('Not enough credits.');
+      this.aiEvent(builder.owner, robot ? 8 : 4, builder.id);
+      return;
+    }
+    const mine = EXTRACTORS.has(type) || PROCESSORS.has(type) ? this.entityAt(x, y) : null;
+    // 0x4e2730 removes the Morpher, then the mine, before installing the new
+    // building's occupancy. Clearing their static masks afterwards erases it.
+    if (robot) {
+      builder.hp = 0;
+      builder.sold = true;
+      builder.order = null;
+      this.aiRemoved(builder);
+      this.syncUnitCells(builder);
+      this.syncTargeting(builder);
+    }
+    if (mine) {
+      mine.hp = 0;
+      this.syncUnitCells(mine);
+      this.syncTargeting(mine);
+    }
     p.credits -= t.cost;
     const building = this.add(type, builder.owner, mine?.x ?? x, mine?.y ?? y, {
       progress: 1 / 8,
       hp: Math.max(1, Math.floor(t.hp / 8)),
       selfBuild: robot,
       builderId: robot ? null : builder.id,
+      buildFixed: t.hp * 32,
+      buildPaid: Math.floor(t.cost / 8),
+      prepaid: true,
+      constructionWorkers: robot ? 0 : 1,
+      demolitionWorkers: 0,
       ...(mine && { richness: mine.richness, oreType: mine.oreType }),
     });
-    if (mine) mine.hp = 0; // ponytail: the mine is not restored if the building is destroyed.
     // Computer player events 2 (Builder) / 6 (Morpher) hand the request on to the building.
     this.aiEvent(builder.owner, robot ? 6 : 2, building.id, builder.id);
-    if (robot) {
-      builder.hp = 0;
-      builder.order = null;
-      this.aiRemoved(builder);
-    } else {
-      builder.order = { kind: 'build', targetId: building.id };
+    if (!robot) {
+      builder.order = { kind: 'build', targetId: building.id, working: true, constructing: true };
+      builder.craneAnim = [3, 2, 3, 2][q];
+      builder.workTick = this.tickCount;
       builder.path = [];
     }
     this.refreshObstacles();
   },
-  // ponytail: linear scan; spawns are rare.
-  groundUnitAt(x, y) {
-    return this.entities.some(
-      e =>
-        e.hp > 0 &&
-        !e.carriedBy &&
-        !BUILDINGS.has(e.type) &&
-        e.owner !== 8 &&
-        !this.airborne(e) &&
-        Math.round(e.x) === x &&
-        Math.round(e.y) === y,
-    );
+  // 0x4e4d50: work entry runs at 15 Hz, only after movement has finished.
+  // A repair of a leaking human nuclear/ore building becomes reconstruction.
+  builderArrived(e) {
+    const order = e.order;
+    if (!order || !['build', 'repair', 'demolish'].includes(order.kind) || order.working) return;
+    const target = this.entity(order.targetId);
+    if (!target) return;
+    const site = order.workSite ?? this.occupiedCell(target), own = this.occupiedCell(e),
+      q = (own.x <= site.x) * 2 + (own.y <= site.y);
+    if (!this.dock(e, BUILD_FACING[q])) return;
+    e.workPaused = false;
+    if (order.kind === 'demolish') {
+      // 0x4e53a0, state 0x0f -> 0x10. Joining an existing demolition
+      // preserves the shared fraction; the first worker resets it.
+      const workers = this.builderCount(target, 'demolitionWorkers');
+      order.working = true;
+      e.craneAnim = [5, 4, 5, 4][q];
+      e.workTick = this.tickCount;
+      if (target.demolishing) {
+        target.demolitionWorkers = (workers + 1) & 255;
+        return;
+      }
+      target.demolitionWorkers = 1;
+      if (!this.isConstructionSite(target)) {
+        for (const item of target.queue) this.players[target.owner].credits += this.types.get(item.type).cost;
+        target.queue = [];
+        if (target.type === 21) this.cancelMission(target);
+        if (target.type === 19) this.stopResearch(target.id, target.owner);
+      }
+      target.buildFixed = 0;
+      target.demolishing = true;
+      target.workerDemolition = true;
+      target.ordersEnabled = false;
+      this.disconnectGrid(target.id);
+      this.aiEvent(e.owner, 0x12, target.id, e.id);
+      return;
+    }
+    if (!this.isConstructionSite(target) && (target.type === 23 ||
+        ([16, 17].includes(target.type) && !target.oreType)) && target.hp <= this.type(target).leak.atHp) {
+      target.buildFixed = target.hp * 256;
+      target.buildPaid = Math.floor(target.hp * this.type(target).cost / target.maxHp);
+      target.prepaid = false;
+      target.progress = target.hp / target.maxHp;
+      target.demolitionWorkers = 0;
+      this.disconnectGrid(target.id);
+    }
+    if (this.isConstructionSite(target))
+      target.constructionWorkers = (this.builderCount(target, 'constructionWorkers') + 1) & 255;
+    order.working = true;
+    order.constructing = this.isConstructionSite(target);
+    order.kind = order.constructing ? 'build' : 'repair';
+    e.craneAnim = [3, 2, 3, 2][q];
+    e.workTick = this.tickCount;
   },
-  airUnitAt(x, y) {
-    return this.entities.some(
-      e => e.hp > 0 && !e.carriedBy && this.airborne(e) && Math.round(e.x) === x && Math.round(e.y) === y,
-    );
-  },
-  // A ground cell with no occupant id (units or footprints, bits 0xfff), no water or cliff
-  // (0x3000) and no reservation by a unit stepping into it (0x4000000, set by 0x4cbe70).
-  groundFree(x, y) {
-    return !this.blocked(x, y) && !this.groundUnitAt(x, y) && !this.unitCells?.has(y * this.map.width + x);
-  },
-  // The same for the air layer (bits 0xfff000 / 0x8000000), inside the map border.
-  airFree(x, y) {
-    const n = this.map.width * this.map.height;
-    return this.inMap(x, y) && !this.edge(x, y) && !this.airUnitAt(x, y) && !this.unitCells?.has(n + y * this.map.width + x);
-  },
-  // The cell itself, else rings walked clockwise from the top-left corner (0x4fc800 and kin).
-  ringSearch(x, y, free) {
-    if (free(x, y)) return { x, y };
-    for (let r = 1; r < 255; r++)
-      for (const [dx, dy] of ring(r)) if (free(x + dx, y + dy)) return { x: x + dx, y: y + dy };
-    return null;
-  },
-  freeCellNear(x, y, air = false) {
-    return this.ringSearch(Math.round(x), Math.round(y), air ? (x, y) => this.airFree(x, y) : (x, y) => this.groundFree(x, y));
-  },
-  // Native createEntity (0x4d1870) moves a new unit off a taken cell: ground units with 0x4fc800
-  // (skipping a reserved cell keeps the new unit and one about to step in from waiting on each
-  // other's cell for good), the Vampire with 0x4fc660 (air layer; only a cell both water and
-  // cliff is refused), other aircraft with 0x4fcd60 / 0x4fce80, which also want their landing
-  // cell two rows down free ground and stay above the map's last three rows. With nothing free
-  // the unit keeps the cell it was given.
+  // 0x4d1870 calls placement before writing a newly created unit's coordinates.
+  // Vampire uses the air search; other aircraft also require a free southern dock.
   spawnCell(x, y, type) {
-    const cx = Math.round(x),
-      cy = Math.round(y),
-      { width: W, height: H, tiles } = this.map,
-      free =
-        type === 11
-          ? (x, y) => this.airFree(x, y) && ((tiles[y * W + x] ?? 0) & 0x3000) !== 0x3000
-          : this.types.get(type)?.ground === false
-            ? (x, y) => y < H - 3 && this.airFree(x, y) && this.groundFree(x, y + 2)
-            : (x, y) => this.groundFree(x, y);
-    return this.ringSearch(cx, cy, free) ?? { x: cx, y: cy };
+    x = Math.round(x);
+    y = Math.round(y);
+    return type === 11 ? this.freeAir(x, y) : this.types.get(type).ground === false
+      ? this.aircraftExit({ id: 0 }, x, y) : this.freeGround(x, y);
   },
   // Native 0x4e38c0 / 0x4e1210: HP rises by maxHP/buildTicks per slow tick, while the
   // Builder stays on site (human) or unattended (robot; selfBuild). Already paid upfront.
   // Every Builder on site runs 0x4e38c0 for itself, so helpers multiply the speed.
-  construct(e, t, p) {
-    // A builder works once it stands on a work cell (footprint 2–4, 0x418670).
-    const builders = e.selfBuild
-      ? []
-      : this.entities.filter(
-          b =>
-            b.hp > 0 &&
-            b.owner === e.owner &&
-            b.order?.kind === 'build' &&
-            b.order.targetId === e.id &&
-            this.serve(b, e.type, e.x, e.y, [2, 3, 4]),
-        );
-    let steps = e.selfBuild ? 1 : 0;
-    for (const builder of builders) {
-      // 0x4e3060: the Builder first turns to 0x55eab4[q], then works with the crane 0x55eab8[q].
-      const q = (e.x >= builder.x ? 2 : 0) + (e.y >= builder.y ? 1 : 0);
-      if (!this.dock(builder, BUILD_FACING[q])) continue;
-      builder.craneAnim = [3, 2, 3, 2][q];
-      builder.workTick = this.tickCount;
-      steps++;
-    }
-    if (!steps) return;
-    e.progress = Math.min(1, e.progress + steps / this.buildTicks(e));
-    e.hp = Math.max(e.hp, Math.floor(e.maxHp * e.progress));
+  construct(e, t, p, builder = null) {
+    if (!this.isConstructionSite(e) || e.demolishing ||
+        (e.selfBuild ? e.paralysis || this.locked(e) : !builder || builder.paralysis)) return;
+    if (builder) builder.workTick = this.tickCount;
+    const max = e.maxHp * 256, step = Math.floor(max / this.buildTicks(e));
+    e.buildFixed ??= Math.floor(e.progress * max);
+    e.buildPaid ??= Math.floor(t.cost * Math.floor(e.buildFixed / 256) / e.maxHp);
+    const before = e.buildFixed, after = Math.min(max, before + step),
+      paid = Math.floor(t.cost * Math.floor(after / 256) / e.maxHp),
+      cost = paid - e.buildPaid;
+    if (builder) builder.workPaused = !e.selfBuild && e.prepaid === false && p.credits < cost;
+    if (builder?.workPaused) return;
+    if (!e.selfBuild && e.prepaid === false) p.credits -= cost;
+    e.hp += Math.floor(after / 256) - Math.floor(before / 256);
+    e.buildFixed = after;
+    e.buildPaid = paid;
+    e.progress = after / max;
     if (e.progress === 1) {
-      for (const builder of builders) {
-        builder.order = null;
-        builder.path = [];
+      // 0x418210 ends the construction order on the following fast tick.
+      e.buildFixed = 0;
+      e.prepaid = false;
+      e.constructionSite = false;
+      e.ordersEnabled = true;
+      if (!this.grids().of[e.id]) {
+        this.connectGrid(e);
+        this.gridAnchors.set(e.y * this.map.width + e.x, e);
       }
-      if (e.owner === this.player) {
+      if ((builder?.owner ?? e.owner) === this.player) {
         this.notify(`${t.name} complete.`);
         this.sound(t.voice?.ready);
         // Native Builder 0x4e38c0 / Morpher 0x4e1210: communication kind 2.
@@ -270,7 +323,7 @@ export const economy = {
     const f = this.entity(factoryId),
       p = this.players[owner],
       t = this.types.get(type);
-    if (!f || f.owner !== owner || f.progress < 1 || !FACTORIES[f.type]?.includes(type))
+    if (!f || f.owner !== owner || this.isConstructionSite(f) || !FACTORIES[f.type]?.includes(type))
       return 'Select the required factory.';
     if (!this.unlocked(owner, type)) return 'Research required.';
     // Six slots (HOT 159–164); the UI checks them before the price (0x44db60 case 0x2f).
@@ -304,10 +357,11 @@ export const economy = {
       sy = Math.round(e.y) + (t.spawnY || 0);
     const spawn = this.spawnCell(sx, sy, q.type);
     const unit = this.add(q.type, e.owner, spawn.x, spawn.y, { maint: p.maintenance });
+    unit.retreatPoint = { ...(e.options?.point ?? e.retreatPoint ?? this.cellOf(e)) };
     if (e.options) this.setAdvancedOptions([unit.id], e.options, e.owner);
     e.queue.shift();
     this.aiEvent(e.owner, 10, unit.id, e.id);
-    if (e.rally) this.issue([unit.id], 'move', e.rally, e.owner);
+    this.queueRally(unit, e);
     if (e.owner === this.player) {
       this.notify(`${qt.name} ready.`);
       this.sound(qt.voice?.ready);
@@ -357,33 +411,21 @@ export const economy = {
     e.oreCarry = total % div;
   },
   repair(e, p) {
+    if (!e.order.working || e.paralysis) return;
     const target = this.entity(e.order.targetId);
-    if (!target || target.hp >= target.maxHp) {
-      e.order = null;
-      return;
-    }
-    // 0x418a20: repairs from a work cell (footprint 2–4); units have none, so near will do.
-    const at = this.serve(e, target.type, target.x, target.y, [2, 3, 4]);
-    if (at === false) return;
-    if (at === null && distance(e, target) >= (this.type(target).footprint || 1) / 2 + 2) {
-      if (!e.path.length) this.pathTo(e, target);
-      return;
-    }
-    if (e.type === 0) {
-      const q = (target.x >= e.x ? 2 : 0) + (target.y >= e.y ? 1 : 0);
-      if (!this.dock(e, BUILD_FACING[q])) return;
-      e.craneAnim = [3, 2, 3, 2][q];
-      e.workTick = this.tickCount;
-    }
+    if (!target) return;
+    e.workTick = this.tickCount;
+    // 0x4e5030: the fraction belongs to the building, shared by all workers.
+    // Charge the difference of cumulative HP prices, not each tick's rounded gain.
     const tt = this.type(target),
-      gain = Math.min(
-        target.maxHp - target.hp,
-        Math.max(1, Math.floor(target.maxHp / this.buildTicks(target))),
-      ),
-      cost = Math.floor((tt.cost * gain) / target.maxHp);
-    if (cost > p.credits) return;
+      fixed = (target.buildFixed ?? 0) + Math.floor(target.maxHp * 256 / this.buildTicks(target)),
+      hp = Math.min(target.maxHp, target.hp + Math.floor(fixed / 256)),
+      cost = Math.floor(tt.cost * hp / target.maxHp) - Math.floor(tt.cost * target.hp / target.maxHp);
+    e.workPaused = cost > p.credits;
+    if (e.workPaused) return;
     p.credits -= cost;
-    target.hp += gain;
+    target.buildFixed = fixed & 255;
+    target.hp = hp;
   },
   // Native Builder state 0x10 (0x4e5810): the same per-tick rate as construction/repair, in
   // reverse. HP (and the refund) fall by hpStep per Builder on site; progress is recomputed from
@@ -391,30 +433,25 @@ export const economy = {
   // (stageOf, progress < 1) instead of the combat-damage ones. Several Builders each subtract
   // their own share, same as several Builders add their own step to construction.
   demolishTick(e, p) {
+    if (!e.order.working || e.paralysis) return;
     const target = this.entity(e.order.targetId);
-    if (!target || target.hp <= 0) {
-      e.order = null;
-      return;
-    }
-    const at = this.serve(e, target.type, target.x, target.y, [2, 3, 4]);
-    if (at === false) return;
-    if (at === null && distance(e, target) >= (this.type(target).footprint || 1) / 2 + 2) {
-      if (!e.path.length) this.pathTo(e, target);
-      return;
-    }
-    const q = (target.x >= e.x ? 2 : 0) + (target.y >= e.y ? 1 : 0);
-    if (!this.dock(e, BUILD_FACING[q])) return;
-    e.craneAnim = [3, 2, 3, 2][q];
+    if (!target) return;
     e.workTick = this.tickCount;
-    const loss = Math.min(target.hp, this.hpStep(target));
-    target.hp -= loss;
-    this.refund(target, p, loss);
+    this.demolishBuildingStep(target, p);
+  },
+  // 0x4e5810 / 0x4e1e20: Builder and autonomous robot demolition use
+  // the same accumulator and cumulative-price refund.
+  demolishBuildingStep(target, p) {
+    const fixed = (target.buildFixed ?? 0) + Math.floor(target.maxHp * 256 / this.buildTicks(target)),
+      hp = Math.max(0, target.hp - Math.floor(fixed / 256)), cost = this.type(target).cost;
+    p.credits += Math.floor(cost * target.hp / target.maxHp) - Math.floor(cost * hp / target.maxHp);
+    target.hp = hp;
+    target.buildFixed = fixed & 255;
     target.progress = target.hp / target.maxHp;
     if (target.hp <= 0) {
       target.sold = true;
       this.aiRemoved(target);
       this.refreshObstacles();
-      e.order = null;
     }
   },
   // A docking unit finishes its path, then turns to the native facing; true once it faces it.
@@ -438,22 +475,29 @@ export const economy = {
         bits |= e.docked.bit;
     return bits;
   },
+  // 0x4e6470 / 0x4e6990 run at 15 Hz after ACTION and after movement finishes.
+  gatherArrived(e) {
+    const order = e.order;
+    if (order?.kind !== 'gather' || order.working) return;
+    const target = this.entity(order.unloading ? order.depotId : order.sourceId ?? order.targetId);
+    if (!target) return;
+    let docked;
+    if (!order.unloading && target.type === SCRAPS) {
+      const col = e.x < target.x ? 8 : e.x === target.x ? 4 : 0,
+        row = e.y < target.y ? 2 : e.y === target.y ? 1 : 0;
+      docked = this.dock(e, SCRAP_DOCK[col + row]);
+    } else docked = this.dockAt(e, target);
+    if (docked) order.working = true;
+  },
   // Gatherers load at the extractor, unload unloadRate ore per slow tick (native 0x4e6670 / 0x4e6a90).
   gather(e, t, p) {
     const order = e.order,
       source = this.entity(order.sourceId || order.targetId);
-    if (source) order.sourceId = source.id;
-    else if (e.cargo > 0) order.unloading = true;
-    else {
-      e.order = null;
-      return;
-    }
-    if (e.cargo >= t.cargo || order.unloading) {
+    if (order.unloading) {
       // State 0x15 (0x401000): the depot search (0x4ca1a0 mode 0/1) runs at once, then every
-      // 16 slow ticks until one is found; the depot is kept for the trip (state 0x16).
+      // sixteen decrement ticks (17 slow ticks between searches); the depot is kept for the trip (state 0x16).
       let depot = this.entity(order.depotId);
-      if (!depot || depot.hp <= 0 || depot.owner !== e.owner || depot.progress < 1 || this.locked(depot)) {
-        order.depotId = 0;
+      if (!order.depotId) {
         if (order.depotWait > 0) {
           order.depotWait--;
           return;
@@ -462,11 +506,13 @@ export const economy = {
         depot = this.entity(this.pathSearch(e, this.type(e).faction === 1 ? 1 : 0));
         if (!depot) return;
         order.depotId = depot.id;
+        order.working = false;
+        return;
       }
-      order.unloading = true;
-      // 0x4195f0: unload from the depot's nearest work cell with footprint value 3.
-      if (this.serve(e, depot.type, depot.x, depot.y, [3])) {
-        if (!this.dockAt(e, depot)) return;
+      if (!order.working || !e.cargo || !this.orderTargetValid(e, depot) ||
+          this.isConstructionSite(depot) || depot.demolishing || depot.paralysis) return;
+      if (e.docked) e.docked.tick = this.tickCount;
+      {
         // 0x4e6a90: the first ore type carried goes into the depot's slot of that type.
         const k = e.ores.findIndex(n => n > 0),
           moved = k < 0 ? 0 : Math.min(e.ores[k], t.unloadRate, this.type(depot).oreCapacity - depot.stock);
@@ -478,24 +524,16 @@ export const economy = {
         }
         if (e.cargo <= 0) {
           e.cargo = 0;
-          order.unloading = false;
-          order.returning = false;
-          order.depotId = 0;
-          order.depotWait = 0;
-          if (!source) e.order = null;
         }
       }
       return;
     }
-    // 0x4190c0: load standing on a work cell with footprint value 3: beside scraps (N, E, S, W)
-    // or on an extractor's corner output.
-    if (!this.serve(e, source.type, source.x, source.y, [3])) return;
+    if (!order.working || !this.orderTargetValid(e, source) ||
+        this.isConstructionSite(source) || source.demolishing || source.paralysis) return;
+    if (e.docked) e.docked.tick = this.tickCount;
     if (source.type === SCRAPS) {
       // Facing 0x55eaf8 points the front at the scraps; the lights (animation 2) run while
       // it takes the scraps' ore rate per slow tick (0x4e6470 / 0x4ed6f0).
-      const col = e.x < source.x ? 8 : e.x === source.x ? 4 : 0,
-        row = e.y < source.y ? 2 : e.y === source.y ? 1 : 0;
-      if (!this.dock(e, SCRAP_DOCK[col + row])) return;
       e.scrapTick = this.tickCount;
       const amount = Math.min(source.resource, t.cargo - e.cargo, this.type(source).oreRate);
       e.cargo += amount;
@@ -504,17 +542,14 @@ export const economy = {
       if (source.resource <= 0) {
         source.hp = 0;
         this.refreshObstacles();
-        order.unloading = e.cargo > 0;
       } else
         source.hp = Math.max(1, Math.floor(source.resource / (this.type(source).scrapPerHp || 200)));
-    } else if (source.owner === e.owner && source.progress >= 1 && EXTRACTORS.has(source.type)) {
-      if (!this.dockAt(e, source)) return;
+    } else if (EXTRACTORS.has(source.type)) {
       // 0x4e6670: ore is loaded into the slot of the extractor's ore type.
       const { ore, oreType } = this.mine(source, this.type(source), t.cargo - e.cargo);
       e.cargo += ore;
       e.ores[oreType] += ore;
     }
-    if (e.cargo >= t.cargo) order.unloading = false;
   },
   // 0x435360: only living, owned kind-0 units; biological units and holograms are exempt.
   needsMaintenance(e) {

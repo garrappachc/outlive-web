@@ -174,10 +174,10 @@ export const power = {
   // Buildings join a grid when finished (0x4e38c0 / 0x4e1210) and leave it when destroyed,
   // locked (0x486ab0), demolished or taken over; supply and demand follow wind, research, HP and
   // plugged Electros. Ratio = ⌊⌊demand · supply / grid demand⌋ · 256 / demand⌋ (0x42e690).
-  updatePower() {
+  updatePower(deferLeechDemand = false) {
     const G = this.grids(),
       members = this.entities.filter(
-        e => e.hp > 0 && e.owner < 8 && e.progress >= 1 && BUILDINGS.has(e.type) && !this.locked(e),
+        e => e.hp > 0 && e.owner < 8 && !this.isConstructionSite(e) && !e.demolishing && BUILDINGS.has(e.type) && !this.locked(e),
       ),
       ids = new Set(members.map(e => e.id));
     this.gridAnchors = new Map();
@@ -193,7 +193,7 @@ export const power = {
       const g = G.of[e.id];
       if (!g) continue;
       const sup = this.supplyOf(e),
-        dem = this.demandOf(e);
+        dem = deferLeechDemand ? G.dem[e.id] : this.demandOf(e);
       G.supply[g] += sup - G.sup[e.id];
       G.demand[g] += dem - G.dem[e.id];
       G.sup[e.id] = sup;
@@ -215,20 +215,22 @@ export const power = {
         e.power = 256;
         continue;
       }
-      const sup = G.sup[e.id],
-        dem = G.dem[e.id],
-        total = G.demand[g],
-        p = this.players[e.owner];
-      e.grid = g;
-      e.gridSupply = G.supply[g];
-      e.gridDemand = total;
-      const share = total > 0 ? Math.trunc((dem * G.supply[g]) / total) : 0;
-      e.power = dem ? Math.max(64, Math.trunc((share * 256) / dem)) : 256;
+      const sup = G.sup[e.id], dem = G.dem[e.id], p = this.players[e.owner];
+      this.refreshGridPower(e);
       if (p) {
         p.energy += sup;
         p.demand += dem;
       }
     }
+  },
+  // 0x42e690 reads the grid at the moment a consumer requests its share.
+  refreshGridPower(e) {
+    const G = this.grids(), g = G.of[e.id], dem = G.dem[e.id], total = G.demand[g];
+    e.grid = g;
+    e.gridSupply = G.supply[g];
+    e.gridDemand = total;
+    const share = total > 0 ? Math.trunc(Math.imul(dem, G.supply[g]) / total) : 0;
+    e.power = dem ? Math.max(64, Math.trunc((share << 8) / dem)) : 256;
   },
   // 0x42d710 (every slow tick, at most once per 900 ticks): "Insufficient Energy" with sound 427
   // (CONST 0x3cc). Humans also get a green ping per short grid, at the mean cell of its consumers

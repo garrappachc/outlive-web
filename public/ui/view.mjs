@@ -5,6 +5,7 @@ import { canvas, ctx } from './canvas.mjs';
 import { teamColor, loadImage } from './assets.mjs';
 import { drawBeam, drawEffect, drawObject, drawProjectile } from './sprites.mjs';
 import { anims } from './animation.mjs';
+import { routeEndpoint, routePreview } from './route-controls.mjs';
 import { settings } from './settings.mjs';
 
 // The browser save slot's map name, or null.
@@ -649,19 +650,7 @@ export function render() {
       ctx.arc((m.x + 0.5) * 48, (m.y + 0.5) * 24, 3, 0, Math.PI * 2);
       ctx.fill();
     }
-  // Paths mode (F10): routes of the selected units.
-  if (game.hudMode === 'paths') {
-    ctx.strokeStyle = '#d8d070';
-    ctx.lineWidth = 1 / game.camera.zoom;
-    for (const id of game.selected) {
-      const e = game.sim.entity(id);
-      if (!e?.path?.length) continue;
-      ctx.beginPath();
-      ctx.moveTo((e.x + 0.5) * 48, (e.y + 0.5) * 24);
-      for (const c of e.path) ctx.lineTo((c.x + 0.5) * 48, (c.y + 0.5) * 24);
-      ctx.stroke();
-    }
-  }
+  drawRoutes();
   if (game.placement) {
     const p = cellAt(game.pointer.x, game.pointer.y),
       x = Math.round(p.x),
@@ -738,6 +727,44 @@ export function render() {
   game.hud?.draw(ctx, hudState());
 }
 
+// 0x4c3070–0x4c3640: dim endpoints, hovered route, then the edited route
+// and its pending point. These lists are independent of temporary unit waypoints.
+function drawRoutes() {
+  const sim = game.sim, editing = game.hudMode === 'paths' ? game.routeSlot : -1,
+    world = toWorld(game.pointer.x, game.pointer.y),
+    inside = game.hud?.inside(game.pointer.x, game.pointer.y),
+    hit = inside ? null : routeEndpoint(sim, world, { editing, action: game.action }),
+    lists = sim.routes?.[sim.player] ?? [];
+  const marker = (p, slot, index, dim = false) => {
+    const sp = spriteImage(game.hud.constant(0x340), dim ? 4 : 0);
+    if (sp) ctx.drawImage(sp.im, sp.sx, sp.sy, sp.w, sp.h, p.x * 48, p.y * 24, sp.w, sp.h);
+    game.hud.routeLabel(ctx, slot, index, p.x * 48, p.y * 24, dim);
+  };
+  const line = (a, b, selected) => {
+    ctx.strokeStyle = selected ? '#ffffff' : '#848284'; // RGB565 0xffff / 0x8410
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(a.x * 48 + 24, a.y * 24 + 12);
+    ctx.lineTo(b.x * 48 + 24, b.y * 24 + 12);
+    ctx.stroke();
+  };
+  const full = (slot, preview = null) => {
+    const points = lists[slot]?.points ?? [];
+    for (let i = 1; i < points.length; i++) line(points[i - 1], points[i], slot === editing);
+    if (preview && points.length) line(points.at(-1), preview, true);
+    points.forEach((p, i) => marker(p, slot, i));
+    if (preview) marker(preview, slot, points.length);
+  };
+  for (let slot = 11; slot >= 0; slot--) {
+    const points = lists[slot]?.points;
+    if (slot === editing || slot === hit?.slot || !points || points.length < 2) continue;
+    marker(points[0], slot, 0, true);
+    marker(points.at(-1), slot, points.length - 1, true);
+  }
+  if (hit) full(hit.slot);
+  if (editing >= 0) full(editing, inside ? null : routePreview(sim, editing, world, hit));
+}
+
 // Everything the HUD needs to draw one frame (see hud.mjs).
 export function hudState() {
   const p = game.sim.players[game.sim.player],
@@ -749,6 +776,7 @@ export function hudState() {
     menu: game.hudMenu,
     options: game.hudOptions,
     mode: game.hudMode,
+    routeSlot: game.routeSlot,
     color: p.color,
     maintenance: p.maintenance ?? 100,
     action: game.action,

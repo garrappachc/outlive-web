@@ -292,41 +292,6 @@ export const specials = {
       if (hit) this.ignite(v, attackOf(hit), p.sourceType, p.owner);
     }
   },
-  // Airstrike (Transporter, research 34; order 0x1b, 0x4e7c40): over the target the Transporter
-  // drops three 0x48 bombs of payload 0x268 attack (3×3 cells, centre full, others half).
-  airstrike(transporterId, at, owner = this.player) {
-    const e = this.entity(transporterId);
-    if (!e || e.owner !== owner || e.type !== 8 || !this.researched(owner, 34))
-      return 'Select a Transporter with Airstrike.';
-    e.order = { kind: 'airstrike', x: Math.round(at.x), y: Math.round(at.y), dropped: 0 };
-    this.pathTo(e, e.order);
-    return true;
-  },
-  airstrikeTick(e) {
-    const o = e.order;
-    if (distance(e, o) > 1.5) {
-      if (!e.path.length) this.pathTo(e, o);
-      return;
-    }
-    const kind = this.types.get(0x48).projectile;
-    this.projectiles.push({
-      type: 0x48,
-      owner: e.owner,
-      sourceId: e.id,
-      targetId: null,
-      attack: word(this.type(e), 0x268),
-      x: e.x,
-      y: e.y,
-      tx: o.x + o.dropped - 1,
-      ty: Math.min(this.map.height - 2, o.y + 1),
-      dir: e.dir ?? 0,
-      speed: kind.speed,
-      travelled: 0,
-      start: this.tickCount,
-    });
-    this.sound(kind.sound, e, kind.soundVariants);
-    if (++o.dropped >= 3) e.order = null;
-  },
   // Automatic Radioactive Cloud (0x4eb120): with a target acquired, at the cell 0x4eb370 picks.
   // Every cell in attack range but the Chaos's own counts the visible ground units and finished
   // towers in the radius-2 disc around it, where the ground path cost is still 1 (no cloud or
@@ -466,7 +431,7 @@ export const specials = {
       e.leaking = false;
       return;
     }
-    if (e.progress < 1) return; // a building site (state 0xc) waits
+    if (this.isConstructionSite(e)) return; // a building site (state 0xc) waits
     const c = this.clouds?.find(c => c.leak && c.source === e.id);
     if (e.leaking) {
       if (c) c.ticks = l.pulses;
@@ -515,8 +480,10 @@ export const specials = {
   // down (0x4e7860); a Vampire with Corrosive Gas (36) leaves gas 0x5d of payload 0x265 attack
   // for payload 0x267 pulses.
   onDeath(e, sourceType = null) {
+    this.cleanupOrder(e, true);
     this.aiRemoved(e);
     this.leaveScraps(e, sourceType);
+    if (e.type === 45) for (const id of [...(e.repairSlots ?? [])]) this.releaseRepair(e, id);
     // Native 0x403c50 restores the neutral mine represented by a destroyed extractor or processor
     // through getPowerSupply(type 0xff, owner 8), preserving ore type and remaining richness.
     if (EXTRACTORS.has(e.type) || PROCESSORS.has(e.type)) {
@@ -527,25 +494,16 @@ export const specials = {
     }
     if (e.passengers?.length) {
       const eject = e.type === 8 && this.researched(e.owner, 33);
-      for (const id of [...e.passengers]) {
+      if (eject) this.ejectPassengers(e);
+      else for (const id of [...e.passengers]) {
         const u = this.entities.find(c => c.id === id);
         if (!u) continue;
-        const spot = eject && this.freeCellNear(e.x, e.y);
-        if (spot) {
-          delete u.carriedBy;
-          Object.assign(u, { x: spot.x, y: spot.y, path: [], order: null });
-        } else {
-          u.hp = 0;
-          this.aiRemoved(u);
-        }
+        u.hp = 0;
+        this.aiRemoved(u);
       }
       e.passengers = [];
       this.refreshUnitCells();
     }
-    // 0x403c50: a dying Recycle Facility releases every docked visitor through the same
-    // 0x4ee8f0 path a completed repair takes (exit cell, then the rally point).
-    if (e.type === RECYCLE_FACILITY)
-      for (const u of this.entities) if (u.repairFacility === e.id) this.releaseFromRepair(e, u);
     if (e.type === VAMPIRE && this.researched(e.owner, 36)) {
       const t = this.type(e);
       (this.clouds ??= []).push({
@@ -606,48 +564,8 @@ export const specials = {
     this.launch(e, t, { projectile: 0xa6 }, word(this.type(e), 0x269));
     return true;
   },
-  // Energy Steal (Electro, research 112; 0x4eba40 / 0x4ebb40): the Electro plugs into an enemy
-  // building, adding payload 0x26c (500) of demand to its grid, and recharges by payload 0x26e · the grid's power
-  // ratio / 256 per 5 Hz tick.
-  energySteal(electroId, buildingId, owner = this.player) {
-    const e = this.entity(electroId),
-      b = this.entity(buildingId);
-    if (!e || e.owner !== owner || e.type !== 27 || !this.researched(owner, 112))
-      return 'Select an Electro with Energy Steal.';
-    if (!b || !BUILDINGS.has(b.type) || b.owner === owner || b.owner >= 8)
-      return 'Choose an enemy building.';
-    this.unplug(e);
-    e.order = { kind: 'energySteal', targetId: b.id, x: b.x, y: b.y };
-    this.pathTo(e, b);
-    return true;
-  },
   leechDemand() {
     return word(this.types.get(27), 0x26c);
-  },
-  unplug(e) {
-    const b = e.plugged && this.entity(e.plugged);
-    if (b) b.leeches = Math.max(0, (b.leeches ?? 1) - 1);
-    delete e.plugged;
-  },
-  energyStealTick(e) {
-    const b = this.entity(e.order.targetId);
-    if (!b || b.hp <= 0) {
-      this.unplug(e);
-      return (e.order = null);
-    }
-    if (!e.plugged) {
-      if (distance(e, b) > (this.type(b).footprint || 1) / 2 + 2) {
-        if (!e.path.length) this.pathTo(e, b);
-        return;
-      }
-      e.plugged = b.id;
-      b.leeches = (b.leeches ?? 0) + 1;
-      e.path = [];
-      this.spawnEffect(0xa4, e.x, e.y);
-    }
-    const t = this.type(e),
-      gain = Math.floor((this.wordAt(t, 0x26e) * (b.power ?? 256)) / 256);
-    e.energy = Math.min(t.ability.max * FIXED, (e.energy ?? 0) + gain);
   },
   wordAt(t, offset) {
     const d = t.ability?.data ?? [],
@@ -687,6 +605,7 @@ export const specials = {
       if (this.slowCount % 6 === 0) this.spawnEffect(e.type === 35 ? 0x92 : 0x93, e.x, e.y);
       return;
     }
+    if (this.locked(e)) return;
     const rate = this.researched(e.owner, 137) ? info.get(137).value : t.ability.recharge;
     e.energy = Math.min(
       t.ability.max * FIXED,
@@ -696,7 +615,7 @@ export const specials = {
   // Extra Plating (Tank, research 42; 0x4e7dc0): a second pool of payload 0x265 (150) points,
   // refilled by payload 0x267 · maintenance% per 5 Hz tick, takes damage before HP.
   platingTick(e) {
-    if (!this.researched(e.owner, 42) || !this.researchInfo) return;
+    if (this.locked(e) || !this.researched(e.owner, 42) || !this.researchInfo) return;
     const t = this.type(e),
       cap = word(t, 0x265) * FIXED;
     e.plating = Math.min(
@@ -770,7 +689,7 @@ export const specials = {
       !c ||
       c.owner !== owner ||
       c.type !== 36 ||
-      c.progress < 1 ||
+      this.isConstructionSite(c) ||
       !this.researched(owner, research)
     )
       return 'Select a Control Center.';
@@ -782,14 +701,13 @@ export const specials = {
     const t = this.type(c),
       // A camouflaged Raider is copied as the Abominable it appears to be (0x4ef400).
       copyType = u.type === 51 ? 50 : u.type,
-      spot = this.spawnCell(
-        Math.round(c.x) + (t.spawnX || 0),
-        Math.round(c.y) + (t.spawnY || 0),
-        copyType,
-      );
+      spot = this.spawnCell(Math.round(c.x) + (t.spawnX || 0), Math.round(c.y) + (t.spawnY || 0), copyType);
     c[key] -= 100 * FIXED;
     const copy = this.add(copyType, owner, spot.x, spot.y, { maint: u.maint });
+    copy.retreatPoint = { ...(c.options?.point ?? c.retreatPoint ?? this.cellOf(c)) };
+    if (c.options) this.setAdvancedOptions([copy.id], c.options, owner);
     if (kind === 'hologram') copy.hologram = true;
+    this.queueRally(copy, c);
     return true;
   },
   // ICBM (Headquarters, research 26; order '<', 0x4d7fe0 / 0x4eeca0): while no missile of its own is

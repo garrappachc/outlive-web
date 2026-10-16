@@ -2,6 +2,7 @@
 // Methods of Simulation (mixed into its prototype in simulation.mjs).
 import { BUILDINGS } from './rules.mjs';
 import { TARGET, weaponEnabled } from './weapons.mjs';
+import { movementFacing } from './movement.mjs';
 
 // prettier-ignore
 const HOSTILITY = [
@@ -14,6 +15,11 @@ const HOSTILITY = [
 ];
 
 export const combat = {
+  // 0x40d000 / the equivalent inline checks in 0x40b1a0: eliminated players
+  // and unfinished/demolishing defences cannot threaten a helper.
+  armedAgainst(e, target) {
+    return this.weapons(e, target).length > 0;
+  },
   targetClass(e) {
     return this.type(e).kind === 1 ? TARGET.building : this.airborne(e) ? TARGET.air : TARGET.ground;
   },
@@ -21,10 +27,13 @@ export const combat = {
   // a Builder, whose demolition leaves progress < 1) has no weapon: it neither scans, fires
   // (0x4da2a0) nor counts as shooting back (0x405700).
   weapons(e, target = null) {
-    if ([18, 42, 43].includes(e.type) && (e.progress < 1 || e.demolishing)) return [];
+    // 0x40d000's player and runtime-state gates apply to every caller,
+    // including acquisition priority and help, not only firing.
+    if (this.players[e.owner]?.defeated ||
+        ([18, 42, 43].includes(e.type) && (this.isConstructionSite(e) || e.demolishing))) return [];
     return (this.type(e).weapons || []).filter(
       w =>
-        weaponEnabled(this.type(e), w, this.players[e.owner]?.research) &&
+        weaponEnabled(this.type(e), w, this.players[this.researchOwner(e)]?.research) &&
         (!target || (w.targetMask & this.targetClass(target)) !== 0),
     );
   },
@@ -33,6 +42,7 @@ export const combat = {
       target &&
       target.hp > 0 &&
       !target.carriedBy &&
+      target.teleportTicks === undefined &&
       (target.owner < 8 || (direct && target.type >= 224 && target.type <= 254)) &&
       target.owner !== e.owner &&
       !this.disguised(target, e.owner) &&
@@ -70,8 +80,6 @@ export const combat = {
   // lists each cell's air, then ground occupant (0x4f4a30). Afterwards an entity crossing into a
   // covered cell is appended if absent (0x4cbf60 → 0x4f5730 → 0x4f2e90) and one leaving a covered
   // cell is replaced by the list's last (0x4f5f70 → 0x4f30e0); each change re-picks (0x4f8250).
-  // ponytail: events run in this port's entity order (oldest first, then a newest-first sweep for
-  // creation, death and carrying); native processes its entity list newest first throughout.
   // GUARD_MSK's offset lists (0x4f3400, [r][8]) hold the disc dx-major, then dy: the mask's order.
   discOffsets(r) {
     const cache = (this.discCache ??= []);
@@ -119,20 +127,18 @@ export const combat = {
   },
   // Native 0x4f8060: the watcher (its cell, or any blocking cell of a building) reaches the cell
   // within its registered range, off the min-range disc (payload 0x224, 0 for every type).
-  reaches(e, at, x, y, r) {
+  reaches(e, at, x, y, r, min = 0) {
     const from = this.type(e).kind === 0 ? [at] : this.cells(e.type, at.x, at.y, true);
-    return from.some(c => (c.x !== x || c.y !== y) && this.inRange(c, { x, y }, r));
+    return from.some(c => this.inRange(c, { x, y }, r) && !this.inRange(c, { x, y }, min));
   },
   covers(w, x, y) {
-    return this.reaches(w, w.watch, x, y, w.watch.r);
+    return this.reaches(w, w.watch, x, y, w.watch.r, this.type(w).minRange ?? 0);
   },
   // Registered: an entity with an attack range that is not carried, dead or moving (0x4c7930
   // states 1–6; native pathStatus 3). A unit docked for repair is out of the cell flow
   // (0x4edfc0 docks it into the facility), so it neither watches nor acquires.
   watching(e) {
-    return (
-      e.hp > 0 && !e.carriedBy && !this.hidden(e, e.owner) && this.attackRange(e) > 0 && !(e.mv > 0)
-    );
+    return e.hp > 0 && !e.carriedBy && !this.hidden(e, e.owner) && this.attackRange(e) > 0 && e.pathStatus !== 3 && !(e.mv > 0);
   },
   register(e) {
     const g = this.slots(),
@@ -167,7 +173,7 @@ export const combat = {
       at = k => ({ x: (k % n) % this.map.width, y: Math.floor((k % n) / this.map.width) });
     if (old.length !== now.length || old.some((k, i) => k !== now[i])) {
       for (const k of old.filter(k => !now.includes(k))) {
-        if (g[k] === e.id) g[k] = 0;
+        g[k] = 0; // 0x4cbf60 clears the old slot even after another spawn overwrote it.
         const c = at(k);
         for (const w of this.watchers)
           if (w !== e && this.covers(w, c.x, c.y)) {
@@ -200,7 +206,7 @@ export const combat = {
   scansNothing(e) {
     return (
       this.players[e.owner]?.defeated ||
-      e.progress < 1 ||
+      this.isConstructionSite(e) ||
       (e.type === 50 && !e.aggro) ||
       (e.type === 10 && !!e.active) ||
       this.disguised(e, -1) ||
@@ -213,7 +219,8 @@ export const combat = {
   // classes against each other look at the diplomacy (3: enemies, 5: not allied).
   hostileClass(e) {
     if (e.type === 50) return e.owner === 8 ? (e.aggro ? 0 : 4) : e.aggro ? 3 : 2;
-    if (e.type === 26 && e.active) return 2;
+    if (e.type === 51 || (e.type === 26 && e.active)) return 2;
+    if (e.type === 62) return 4;
     return e.owner === 8 ? 4 : 5;
   },
   hostile(a, b) {
@@ -223,11 +230,18 @@ export const combat = {
     if (v === 5) return this.relation(a.owner, b.owner) !== 2;
     return false;
   },
+  // 0x500010 uses the same table with a distinct predicate. Neutral and
+  // disguised units which cannot be acquired are not necessarily allied.
+  alliedEntities(a, b) {
+    const v = HOSTILITY[this.hostileClass(a) * 6 + this.hostileClass(b)];
+    return v === 2 || ((v === 3 || v === 4 || v === 5) && this.relation(a.owner, b.owner) === 2);
+  },
   eligible(e, n) {
     return (
       !!n &&
       n.hp > 0 &&
       !n.carriedBy &&
+      n.teleportTicks === undefined &&
       this.hostile(e, n) &&
       this.weapons(e, n).length > 0 &&
       !this.hidden(n, e.owner)
@@ -262,13 +276,13 @@ export const combat = {
   // attack order's own target is kept while in reach of the new cell.
   moveTarget(e) {
     const order = e.order,
-      target = order?.kind === 'attack' ? this.byId(order.targetId) : null;
+      target = order?.kind === 'attack' && !order.resume ? this.byId(order.targetId) : null;
     if (order?.kind === 'explore' || e.type === 50) return null;
-    const at = { x: Math.round(target?.x), y: Math.round(target?.y) };
+    const at = target && this.occupiedCell(target), from = this.occupiedCell(e);
     if (target && this.eligible(e, target) && !this.scansNothing(e) &&
-        this.reaches(target, at, e.at.x, e.at.y, this.attackRange(e)))
+        this.reaches(target, at, from.x, from.y, this.attackRange(e)))
       return target;
-    return this.discPick(e, e.at, this.attackRange(e));
+    return this.discPick(e, from, this.attackRange(e));
   },
   // Native 0x4ecdf0: an Abominable (any owner) acquires nothing until provoked (+0xa1): hit
   // (0x415270), firing (0x4da650), a Freeze Device (0x4f2940) or a call for help (0x406aa0).
@@ -293,9 +307,8 @@ export const combat = {
       dy = Math.round(b.y) - Math.round(a.y);
     if (Math.abs(dx) > r || Math.abs(dy) > r) return false;
     if (r >= 16) return true;
-    return this.rangeMask
-      ? this.rangeMask[r * 1024 + (dx + 16) * 32 + dy + 16] === 1
-      : dx * dx + dy * dy <= (r + 0.5) ** 2;
+    if (!this.rangeMask) throw new Error('Original GUARD_MSK data is required for range checks');
+    return this.rangeMask[r * 1024 + (dx + 16) * 32 + dy + 16] === 1;
   },
   // Native 0x4d9d00: a weapon fires only once the part it aims with (type +0x1e7 + slot; 0xff
   // none) faces the target, and until then that part is turned toward it — except, on the move
@@ -307,12 +320,39 @@ export const combat = {
     if (moving && [25, 26, 27, 29, 49].includes(e.type)) return false;
     if (weapon.aimPart === 0xff) return true;
     if (e.type === 50 && this.tickCount < (e.fireAnimEnd ?? 0)) return false;
-    const key = weapon.aimPart && e.dir1 !== undefined ? 'dir1' : 'dir',
-      want = {};
-    this.face(want, target.x - e.x, target.y - e.y, key);
-    if (want[key] === undefined || want[key] === e[key]) return true;
-    if (!moving || key === 'dir1') e[key === 'dir1' ? 'wantDir1' : 'wantDir'] = want[key];
-    return weapon.projectile === 0xa8;
+    const own = this.occupiedCell(e), theirs = this.occupiedCell(target);
+    if (own.x === theirs.x && own.y === theirs.y) return false;
+    const et = this.type(e), tt = this.type(target), projectile = this.firedWeapon(e, weapon).projectile,
+      cell = tt.kind === 1 ? this.buildingAimCell(e, target, own) : theirs,
+      centre = [0xa9, 0xaa, 0x70].includes(projectile),
+      tx = tt.kind === 1 ? cell.x * 48 + 24 : target.x * 48 + (centre ? 24 : tt.drawX + tt.fireX),
+      ty = tt.kind === 1 ? cell.y * 24 : target.y * 24 + (centre ? 12 : tt.drawY + tt.fireY),
+      alternate = [0x72, 0x4c].includes(projectile) && !this.airborne(target),
+      sx = e.x * 48 + et.drawX + (alternate ? et.fireX : et.extentX),
+      sy = e.y * 24 + et.drawY + (alternate ? et.fireY : et.extentY),
+      facing = movementFacing(Math.round(tx - sx), Math.round(ty - sy) * 2),
+      key = weapon.aimPart && e.dir1 !== undefined ? 'dir1' : 'dir';
+    // 0x4d9d00 rolls impact jitter before the facing/cooldown gate; it does not
+    // change the facing calculation. Heavy shells and incendiary missiles are exact.
+    const exact = [0x51, 0x6c].includes(projectile);
+    e.aimPoint = { slot: weapon.slot, targetId: target.id, x: cell.x, y: cell.y,
+      px: tx + (exact ? 0 : this.random(24) - 12), py: ty + (exact ? 0 : this.random(12) - 6) };
+    if (facing === e[key]) return true;
+    if (!moving || (key === 'dir1' && projectile !== 0xa8))
+      e[key === 'dir1' ? 'wantDir1' : 'wantDir'] = facing;
+    return projectile === 0xa8;
+  },
+  // 0x4db2d0: among reachable footprint-1 cells, prefer the one nearest the
+  // building anchor, then nearest the shooter; scan x-major, y-minor.
+  buildingAimCell(e, target, from) {
+    let best, near = Infinity, distance = Infinity;
+    for (const c of this.cells(target.type, target.x, target.y, true)) {
+      if ((c.x === from.x && c.y === from.y) || !this.inRange(from, c, this.attackRange(e))) continue;
+      const n = Math.abs(c.x - target.x) + Math.abs(c.y - target.y),
+        d = Math.abs(c.x - from.x) + Math.abs(c.y - from.y);
+      if (n < near || (n === near && d < distance)) { best = c; near = n; distance = d; }
+    }
+    return best ?? this.cellOf(target);
   },
   // Native 0x4da650 starts the first part's fire animation (type +0x1d8); 0x4d8390 advances it
   // one frame-table entry per tick until 0xff stops it (0xfd holds it, which also leaves the
@@ -336,6 +376,7 @@ export const combat = {
       ? Math.floor((delay * 256) / this.efficiency(e)) & 0xff
       : delay;
     e.fired = { tick: this.tickCount, slot: weapon.slot };
+    if (e.order?.kind === 'harass') e.order.fired = true;
     if (e.type === 50) this.startFireAnim(e);
     const shot = this.firedWeapon(e, weapon);
     this.launch(e, target, shot, this.attackValue(e, target, shot));

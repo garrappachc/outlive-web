@@ -14,6 +14,7 @@ test('native computer players build, produce, fight and survive save/load', () =
     move: new Uint8Array(
       fs.readFileSync(new URL('../public/assets/raw/MOVE.bin', import.meta.url)),
     ),
+    rangeMask: new Uint8Array(fs.readFileSync(new URL('../public/assets/raw/GUARD_MSK.bin', import.meta.url))).subarray(0, 16384),
     fog: false,
     seed: 7,
     research: asset('research.json'),
@@ -51,6 +52,7 @@ const aiDuel = () => {
     move: new Uint8Array(
       fs.readFileSync(new URL('../public/assets/raw/MOVE.bin', import.meta.url)),
     ),
+    rangeMask: new Uint8Array(fs.readFileSync(new URL('../public/assets/raw/GUARD_MSK.bin', import.meta.url))).subarray(0, 16384),
     fog: false,
     seed: 7,
     research: asset('research.json'),
@@ -94,5 +96,6 @@ test('computer players hand a dominated unit over to its new owner', () => {
   assert.ok(s.list(tank.type, 0).includes(tank.id), 'listed for the new owner');
   s.players[1].defeated = true;
   s.releaseDomination(tank);
-  assert.ok(!s.list(tank.type, 0).includes(tank.id));
+  assert.equal(tank.owner, 0, '0x402730 retains control when the original owner was defeated');
+  assert.ok(s.list(tank.type, 0).includes(tank.id));
 });

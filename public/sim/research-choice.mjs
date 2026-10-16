@@ -9,7 +9,7 @@ export function researchScore(sim, owner, r, counts = new Map()) {
       id === 53 ? sim.type(e).kind === 0 && sim.airborne(e) : (e.type === 51 ? 26 : e.type) === id,
     count = (id, mode = 5) => counts.get(id * 8 + mode) ?? counts.set(id * 8 + mode, sim.entities.filter(e => e.type < 52 && !e.hologram && matches(e, id) &&
       (mode === 3 ? e.killedBy === owner && e.owner !== owner : e.owner === owner &&
-        (mode === 2 ? e.killedBy !== undefined : e.hp > 0 && e.progress >= 1))).length).get(id * 8 + mode),
+        (mode === 2 ? e.killedBy !== undefined : e.hp > 0 && !sim.isConstructionSite(e)))).length).get(id * 8 + mode),
     c = id => count(id),
     kills = count(52, 3) - count(53, 3),
     neutralMines = Object.values(p.knownMines ?? {}).filter(m => m.owner === 8).length,

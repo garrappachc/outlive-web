@@ -146,10 +146,11 @@ test('Twister Improvement allows radius one around the offset docking cell', () 
     u = s.add(26, 0, 11, 12);
   s.pickUp(c.id, u.id);
   c.path = [];
-  assert.equal(s.transportTick(c), false);
+  assert.equal(s.orderDecision(c), 2);
   assert.equal(u.carriedBy, undefined);
   s.players[0].research.push(110);
-  assert.equal(s.transportTick(c), true);
+  assert.equal(s.orderDecision(c), 0);
+  s.transportTick(c);
   assert.equal(u.carriedBy, c.id);
 });
 
@@ -186,50 +187,38 @@ test('right-click repair accepts damaged robots only, retaining other units orde
   assert.notEqual(contextCommand(s, [robot.id], f), true, 'duplicate repair order refused');
   const enemy = s.add(45, 1, 30, 30);
   assert.equal(contextCommand(s, [robot.id], enemy), null);
-  robot.x = f.x;
-  robot.y = f.y;
-  s.serviceBuilding(f, s.players[0]);
+  s.efficiency = () => 256;
+  ticksUntil(s, () => robot.repairFacility === f.id);
   assert.equal(robot.repairFacility, f.id);
   assert.equal(s.seen(robot), false, 'native repair state is hidden from map and selection');
   ticksUntil(s, () => robot.hp === robot.maxHp);
   assert.equal(s.players[0].repairsStarted, 1);
 });
 
-test('a repair admission marker left by a dropped order or dead facility stops hiding the unit', () => {
+test('repair visitors remain removed until restored; a dying facility releases them (0x4edfc0/0x403c50)', () => {
   const s = game(),
     f = s.add(45, 0, 20, 20),
     robot = s.add(26, 0, 20, 20);
-  robot.hp -= 10;
+  robot.hp -= 100;
   assert.equal(contextCommand(s, [robot.id], f), true);
-  s.serviceBuilding(f, s.players[0]);
+  ticksUntil(s, () => robot.repairFacility === f.id);
   assert.equal(robot.repairFacility, f.id);
-  assert.equal(s.seen(robot), false, 'state 0x41 hides the unit being repaired');
-  assert.equal(s.watching(robot), false, 'a docked unit is out of the cell flow (0x4edfc0)');
-  // An auto-target or help call replaces the order (the marker kept the unit invisible yet
-  // shooting in saved games): state 0x41 ends at once, and the facility tick clears the marker.
-  robot.order = null;
-  assert.equal(s.seen(robot), true, 'an overwritten order ends the repair state');
-  assert.equal(s.canSee(1, robot), true, 'the unit is targetable again');
-  assert.equal(s.watching(robot), true, 'an undocked unit watches again');
-  // An auto-target or help call replaces the order (the marker kept the unit invisible yet
-  // shooting in saved games): state 0x41 ends at once, and the facility tick clears the marker.
-  robot.order = null;
-  assert.equal(s.seen(robot), true, 'an overwritten order ends the repair state');
-  assert.equal(s.canSee(1, robot), true, 'the unit is targetable again');
-  s.serviceBuilding(f, s.players[0]);
-  assert.equal(robot.repairFacility, undefined);
-  // The same must hold when the facility dies mid-repair with the order still standing:
-  // 0x403c50 loops 0x4ee8f0, releasing every docked visitor to the exit cell and rally order.
-  robot.order = { kind: 'repairUnit', targetId: f.id, x: f.x, y: f.y };
-  robot.repairFacility = f.id;
+  assert.equal(robot.carriedBy, f.id);
+  assert.equal(robot.ordersEnabled, false);
+  assert.equal(s.seen(robot), false);
+  assert.equal(s.watching(robot), false);
+  assert.equal(s.canSee(1, robot), false);
+  s.callForHelp(robot, s.add(26, 1, 21, 21));
+  assert.equal(robot.order, null, 'removed visitors cannot answer help calls');
   f.hp = 0;
   s.onDeath(f);
-  assert.equal(robot.repairFacility, undefined, 'the visitor is undocked');
-  assert.equal(robot.order, null, 'order 0x83/0 replaces the repair order');
-  assert.ok(Math.hypot(robot.x - f.x, robot.y - f.y) <= 3, 'released at the exit cell');
-  assert.equal(s.seen(robot), true, 'a dead facility cannot keep the unit in state 0x41');
-  assert.equal(s.canSee(1, robot), true);
+  assert.equal(robot.repairFacility, undefined);
+  assert.equal(robot.carriedBy, undefined);
+  assert.equal(robot.ordersEnabled, true);
+  assert.equal(s.seen(robot), true);
   assert.equal(s.watching(robot), true);
+  assert.equal(s.canSee(1, robot), true);
+  assert.deepEqual(f.repairSlots, []);
 });
 
 test('extraction counter counts actual ore, uses ore-type divisor, caps and survives saving', () => {
@@ -660,7 +649,7 @@ test('trees accept direct attack commands, use building weapon masks and never a
   assert.equal(s.add(244, 8, 15, 10).hp, 25, 'dead trees start at their native burnt HP');
 });
 
-test('spawned units avoid stacking on an existing unit of the same layer only', () => {
+test('production searches around an occupied air exit (0x4d1870)', () => {
   const s = game(),
     factory = s.add(14, 0, 10, 10, { progress: 1 }),
     t = s.type(factory),
@@ -668,16 +657,13 @@ test('spawned units avoid stacking on an existing unit of the same layer only', 
     sy = 10 + (t.spawnY || 0);
   // A ground unit alone at the exit cell must not stop an aircraft spawning there (different layer).
   s.add(0, 8, sx, sy);
-  assert.deepEqual(s.freeCellNear(sx, sy, true), { x: sx, y: sy });
   const blockingAir = s.add(9, 8, sx, sy, { alt: 46 });
   s.players[0].research.push(21); // Chopper's research gate
   assert.equal(s.produce(factory.id, 9, 0), true);
   ticksUntil(s, () => s.entities.some(e => e.type === 9 && e !== blockingAir), 3000);
   const spawned = s.entities.find(e => e.type === 9 && e !== blockingAir);
-  assert.ok(
-    Math.round(spawned.x) !== sx || Math.round(spawned.y) !== sy,
-    'a produced Chopper does not land on an existing aircraft at the exit cell',
-  );
+  assert.deepEqual([spawned.x, spawned.y], [sx - 1, sy - 1]);
+  assert.equal(s.unitCells.get(s.cellKey(spawned, sx - 1, sy - 1)), spawned.id);
 });
 
 test('spawned units avoid a cell another unit has reserved to step into', () => {
@@ -690,7 +676,7 @@ test('spawned units avoid a cell another unit has reserved to step into', () => 
   s.issue([walker.id], 'move', { x: sx + 4, y: sy }, 0);
   // The walker stands short of the exit cell but already holds it (Purple's two stuck Morphers).
   ticksUntil(s, () => walker.next?.x === sx && walker.next?.y === sy && Math.round(walker.x) !== sx);
-  const spot = s.freeCellNear(sx, sy);
+  const spot = s.freeGround(sx, sy);
   assert.ok(spot.x !== sx || spot.y !== sy, 'the reserved exit cell is not free');
   // A unit just created holds its cell before the next occupancy refresh.
   const fresh = s.add(0, 0, spot.x, spot.y);
@@ -699,7 +685,7 @@ test('spawned units avoid a cell another unit has reserved to step into', () => 
   // the right column comes before the left one.
   for (const dx of [-1, 0, 1]) s.add(0, 0, 20 + dx, 19);
   s.add(0, 0, 20, 20);
-  assert.deepEqual(s.freeCellNear(20, 20), { x: 21, y: 20 });
+  assert.deepEqual(s.freeGround(20, 20), { x: 21, y: 20 });
 });
 
 test('a U-turn at a cell edge ends facing the way the unit now goes (0x4c7930 state 4)', () => {
@@ -797,6 +783,11 @@ test('the computer planner leaves units fighting from a standstill alone (0x46bb
   assert.ok(raider.autoTarget, 'the Raider has acquired the building');
   assert.equal(s.planIdle(raider), false, 'pathStatus 4: fighting, not idle');
   assert.equal(s.planIdle(idle), true);
+  s.movementStatus(idle, 2);
+  assert.equal(s.planIdle(idle), false, 'blocked retry is not planner-idle even with no preview');
+  s.movementStatus(idle, 0);
+  idle.autoTarget = raider;
+  assert.equal(s.planIdle(idle), true, 'acquisition does not change native status until dispatch');
 });
 
 test('a helper gives up once its target leaves attack range + help radius of home (0x40b1a0)', () => {
@@ -807,7 +798,7 @@ test('a helper gives up once its target leaves attack range + help radius of hom
     enemy = s.add(6, 1, 17, 10);
   s.callForHelp(victim, enemy);
   assert.equal(helper.order?.kind, 'attack');
-  assert.deepEqual(helper.order.home, { x: 10, y: 10 });
+  assert.deepEqual(helper.order.helpOrigin, { x: 10, y: 10 });
   enemy.x = 35;
   enemy.y = 35;
   s.tick();
@@ -894,9 +885,7 @@ test('gatherers keep ore types apart from extractor to depot', () => {
     hq = s.add(12, 0, 20, 20);
   g.ores = [100, 50, 0];
   g.cargo = 150;
-  g.order = { kind: 'gather', unloading: true, depotId: hq.id };
-  s.serve = () => true;
-  s.dockAt = () => true;
+  g.order = { kind: 'gather', unloading: true, depotId: hq.id, working: true };
   s.gather(g, s.type(g), s.players[0]);
   assert.deepEqual(hq.ores, [100, 0, 0], 'one ore type per slow tick, the first carried');
   s.gather(g, s.type(g), s.players[0]);

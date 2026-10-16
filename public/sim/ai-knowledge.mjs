@@ -84,9 +84,7 @@ export const knowledge = {
     if (this.players[e.owner]?.defeated) return 0;
     const t = this.type(e);
     if (w === 0) {
-      // States 0xc (building site) and 0x11 (demolishing) count no weapon.
-      if (TOWERS.has(e.type))
-        return e.progress >= 1 && !e.demolishing ? (t.weapons?.[0]?.targetMask ?? 0) : 0;
+      if (TOWERS.has(e.type)) return !this.isConstructionSite(e) && !e.demolishing ? (t.weapons?.[0]?.targetMask ?? 0) : 0;
       return ARMED.has(e.type) ? (t.weapons?.[0]?.targetMask ?? 0) : 0;
     }
     if (e.type !== 10 && !(SECOND[e.type] && this.researched(e.owner, SECOND[e.type]))) return 0;

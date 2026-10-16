@@ -2,6 +2,7 @@
 // routines 0x4e7f90, 0x4e8420, 0x4e9240, 0x4e9540, 0x4eaa30, 0x4ecaf0).
 // Methods of Simulation (mixed into its prototype in simulation.mjs).
 import { BUILDINGS } from './rules.mjs';
+import { ORDER_ACTION, ORDER_MOVE, ORDER_END } from './unit-orders.mjs';
 
 const FIXED = 65536;
 // Per type: unlocking research, the payload offset of the drain per tick (16.16), and whether it
@@ -83,11 +84,9 @@ export const abilities = {
   // Explore, Retreat and the work orders never cast; a helper (order 6) keeps the state of the
   // order it interrupted.
   castingState(e) {
-    if (e.mv > 0) return false;
+    if (e.pathStatus === 3) return false;
     const o = this.helping(e) ? e.order.resume : e.order;
-    // ponytail: Harass turns straight round here, without the 10 / 50-tick pauses 0x4de950 adds;
-    // standing between legs stands in for them.
-    if (o?.kind === 'harass') return !e.path.length;
+    if (o?.kind === 'harass') return ['engage', 'recover'].includes(o.phase);
     return !o || ['move', 'attackMove', 'hold', 'patrol'].includes(o.kind);
   },
   energyMax(e) {
@@ -122,6 +121,7 @@ export const abilities = {
       } else e[this.energyKey(e)] -= drain;
       return;
     }
+    if (this.locked(e)) return;
     const rate = a.meter ? u32(t, 0x265) : t.ability.recharge;
     e[this.energyKey(e)] = Math.min(
       this.energyMax(e) * FIXED,
@@ -150,7 +150,8 @@ export const abilities = {
   },
   // Domination (0x4e9920 / 0x4e9d80): a Dominator with Domination researched and a full meter
   // takes control of an enemy unit in range (not a building; refused at 150 units, 0x4dcd70)
-  // until the dominating or the original player is eliminated (case 0x88, 0x4f0c60): the effect's
+  // until either player is eliminated (case 0x88, 0x4f0c60): loss of the original owner
+  // makes control permanent; loss of the controller returns the unit. The effect's
   // payload 0x16d (150) is stored at attach (0x4f0af0) but never counted down, only zeroed.
   dominate(dominatorId, targetId, owner = this.player) {
     const d = this.entity(dominatorId),
@@ -166,21 +167,36 @@ export const abilities = {
     u.dominatedBy = owner;
     u.originalOwner = u.owner;
     this.aiTransfer(u, owner);
-    u.order = null;
-    u.path = [];
-    u.autoTarget = null;
+    this.controllerChanged(u);
     this.sound(72, u);
     return true;
   },
   releaseDomination(u) {
     if (u.dominatedBy === undefined) return;
     if (!this.players[u.dominatedBy]?.defeated && !this.players[u.originalOwner]?.defeated) return;
-    this.aiTransfer(u, u.originalOwner);
+    // 0x402730 writes the controller to +0x44 before detaching if the
+    // original owner is defeated. 0x4f0c60 then returns control to +0x44.
+    const owner = this.players[u.originalOwner]?.defeated ? u.owner : u.originalOwner;
+    const changed = owner !== u.owner;
+    if (changed) this.aiTransfer(u, owner);
     delete u.dominatedBy;
     delete u.originalOwner;
-    u.order = null;
-    u.path = [];
+    if (changed) this.controllerChanged(u);
+  },
+  // 0x4dcd70 clears queued commands, resets the retreat point and requests
+  // Stop. A loading/takeoff transition keeps control until command flag 8 returns.
+  controllerChanged(u) {
+    u.retreatPoint = { ...this.cellOf(u) };
+    if (u.options) u.options.point = null;
+    u.pending = [];
+    this.issue([u.id], 'stop', null, u.owner);
     u.autoTarget = null;
+    this.syncTargeting(u);
+    if (u.watch) u.autoTarget = this.listTarget(u);
+    const cell = this.occupiedCell(u);
+    for (const watcher of this.watchers ?? [])
+      if (watcher !== u && this.covers(watcher, cell.x, cell.y))
+        watcher.autoTarget = this.listTarget(watcher);
   },
   // Time Bomb (Explorer, research 31): a separate charge (0x4e8260) of payload byte 0x272 bombs
   // ×100, recharged by payload 0x26e · maintenance% per tick. A planted bomb (type 63) detonates
@@ -189,7 +205,7 @@ export const abilities = {
     return (e.bombCharge ?? 0) / FIXED;
   },
   chargeBombs(e) {
-    if (e.type !== 2 || !this.researched(e.owner, 31)) return;
+    if (e.type !== 2 || this.locked(e) || !this.researched(e.owner, 31)) return;
     const t = this.type(e),
       cap = byte(t, 0x272) * 100 * FIXED;
     e.bombCharge = Math.min(cap, (e.bombCharge ?? 0) + Math.floor(((e.maint ?? 100) * u32(t, 0x26e)) / 100));
@@ -199,28 +215,22 @@ export const abilities = {
     if (!e || e.owner !== owner || e.type !== 2 || !this.researched(owner, 31))
       return 'Select an Explorer with Time Bomb.';
     if (this.bombCharge(e) < 100) return 'No Time Bomb ready.';
-    e.order = { kind: 'plantBomb', x: Math.round(at.x), y: Math.round(at.y) };
+    e.order = { kind: 'plantBomb', x: Math.round(at.x), y: Math.round(at.y),
+      targetId: at.id ?? null, origin: this.occupiedCell(e), phase: 'approach' };
     this.pathTo(e, e.order);
     return true;
   },
-  // 5 Hz: an Explorer at its bomb site plants; planted bombs count down.
+  // 0x41b250: creation happens as the Explorer vacates the exact planting cell.
+  placeTimeBomb(e, cell) {
+    this.unitCells.delete(cell.y * this.map.width + cell.x);
+    const t = this.type(e), bomb = this.add(63, e.owner, cell.x, cell.y);
+    bomb.fuse = byte(t, 0x26c) | (byte(t, 0x26d) << 8);
+    bomb.blast = byte(t, 0x26a) | (byte(t, 0x26b) << 8);
+    e.bombCharge -= 100 * FIXED;
+    this.refreshObstacles();
+  },
+  // 5 Hz: planted bombs count down. Planting is part of the movement decision.
   bombTick(e) {
-    if (e.order?.kind === 'plantBomb') {
-      if (Math.max(Math.abs(e.x - e.order.x), Math.abs(e.y - e.order.y)) > 1.5) {
-        if (!e.path.length) this.pathTo(e, e.order);
-        return;
-      }
-      if (this.bombCharge(e) < 100) return (e.order = null);
-      e.bombCharge -= 100 * FIXED;
-      const t = this.type(e),
-        cell = this.freeCellNear(e.x, e.y) ?? { x: Math.round(e.x), y: Math.round(e.y) },
-        bomb = this.add(63, e.owner, cell.x, cell.y);
-      // The fuse (+0xbf) counts down once per 5 Hz tick (0x41b250 sets it, 0x4e8300 runs it).
-      bomb.fuse = byte(t, 0x26c) | (byte(t, 0x26d) << 8);
-      bomb.blast = byte(t, 0x26a) | (byte(t, 0x26b) << 8);
-      e.order = null;
-      return;
-    }
     if (e.type === 63 && e.fuse !== undefined && --e.fuse <= 0) {
       const hit = new Set();
       for (let dy = -1; dy <= 1; dy++)
@@ -236,98 +246,129 @@ export const abilities = {
       this.aiRemoved(e);
     }
   },
-  // Land Mines (Builder, research 28; 0x4e5bf0 lay, 0x4f24e0 trigger): the Builder pays payload
-  // 0x265 credits and lays a mine on its cell over payload 0x267 ticks. Mines are hidden from
-  // other players until revealed by fire on their cell; an enemy ground unit on the cell sets
-  // one off for payload 0x269 damage.
-  layMine(builderId, at, owner = this.player) {
+  // Order 0x1e visits the four cells of a 2x2 square, using the original
+  // x/y tables at 0x55b8c0/0x55b8d0. Payment and work run at 5 Hz.
+  layMine(builderId, at, owner = this.player, queued = false) {
     const e = this.entity(builderId);
     if (!e || e.owner !== owner || e.type !== 0 || !this.researched(owner, 28))
       return 'Select a Builder with Land Mine.';
-    e.order = { kind: 'layMine', x: Math.round(at.x), y: Math.round(at.y), progress: 0 };
-    this.pathTo(e, e.order);
+    this.issue([e.id], 'layMine', at, owner, false, queued);
     return true;
+  },
+  mineDuration(e) {
+    const steps = byte(this.type(e), 0x267) | (byte(this.type(e), 0x268) << 8);
+    // Unlike movement upgrades, 0x4e5bf0 and cleanup use the current owner.
+    return this.researched(e.owner, 27)
+      ? ((steps * this.researchInfo.get(27).value) >> 4) & 0xffff : steps;
+  },
+  // 0x41c640. Actual occupants decide placement; reservations do not. An
+  // unoccupied mined cell is approached, then skipped once the Builder occupies it.
+  mineOrderDecision(e) {
+    if (this.mineCount(e.owner) >= 100) return ORDER_END;
+    const o = e.order;
+    let index = o.index ?? 0, x, y;
+    for (; index < 4; index++) {
+      x = o.x + (index & 1);
+      y = o.y + (index >> 1);
+      if (!this.inMap(x, y)) continue;
+      const k = y * this.map.width + x, occupant = this.entityAt(x, y)?.id ?? 0,
+        excluded = this.constructionExclusions[k],
+        mined = this.minedCell(x, y);
+      if ((occupant === e.id && !excluded && !mined) ||
+          (!occupant && !excluded && !this.rough(x, y))) break;
+    }
+    if (index === 4) return ORDER_END;
+    o.index = index;
+    this.updateMoveGoal(e, { x, y });
+    const cell = this.cellOf(e);
+    return cell.x === x && cell.y === y ? ORDER_ACTION : ORDER_MOVE;
+  },
+  // 0x40c550 state 0x31 refunds a partially paid mine, except on death.
+  cleanupMineOrder(e, dying = false) {
+    const o = e.order;
+    if (o?.kind !== 'layMine' || !o.progress || dying || o.progress >= this.mineDuration(e)) return;
+    this.players[e.owner].credits += byte(this.type(e), 0x265) | (byte(this.type(e), 0x266) << 8);
+    o.progress = 0;
   },
   mineTick(e) {
     const o = e.order,
-      t = this.type(e);
-    if (Math.round(e.x) !== o.x || Math.round(e.y) !== o.y) {
-      if (!e.path.length) this.pathTo(e, o);
-      return;
-    }
+      t = this.type(e), at = this.occupiedCell(e);
+    if (e.paralysis || e.pathStatus === 3 || e.goal?.x !== at.x || e.goal?.y !== at.y) return;
     const p = this.players[e.owner],
       cost = byte(t, 0x265) | (byte(t, 0x266) << 8);
-    if (this.mines?.some(m => m.x === o.x && m.y === o.y) || this.mineCount(e.owner) >= 100)
-      return (e.order = null);
     if (o.progress === 0) {
-      if (p.credits < cost) return (e.order = null);
+      if (this.minedCell(at.x, at.y)) return;
+      if (p.credits < cost) {
+        if (e.owner === this.player) { this.notify('Insufficient credits'); this.sound(1); }
+        this.stopOrder(e);
+        return;
+      }
       p.credits -= cost;
     }
-    // One step per 5 Hz tick up to payload 0x267, shortened by Builder Improvement (0x4e5bf0).
-    const steps = byte(t, 0x267) | (byte(t, 0x268) << 8),
-      improved = this.researchInfo && this.researched(e.owner, 27);
-    o.progress += 1;
-    if (o.progress < (improved ? (steps * this.researchInfo.get(27).value) >> 4 : steps)) return;
-    (this.mines ??= []).push({ owner: e.owner, x: o.x, y: o.y, damage: byte(t, 0x269) | (byte(t, 0x26a) << 8) });
-    e.order = null;
+    o.progress = (o.progress + 1) & 0xffff;
+    if (o.progress !== this.mineDuration(e)) return;
+    o.index = ((o.index ?? 0) + 1) & 0xffff;
+    o.progress = 0;
+    this.spawnMine({ owner: e.owner, x: at.x, y: at.y, damage: byte(t, 0x269) | (byte(t, 0x26a) << 8) });
   },
   // Each player may own at most 100 mines (player record +0xdcb2).
   mineCount(owner) {
     return (this.mines ?? []).filter(m => m.owner === owner).length;
   },
-  // Freeze Devices (Morpher, research 107; order 0x5c, 0x4e6160): the Morpher goes to the cell and
-  // turns into up to five devices on the cross around it (table 0x55eacc), skipping buildings,
-  // blocked and already mined cells.
-  freezeDevices(morpherId, at, owner = this.player) {
-    const e = this.entity(morpherId);
-    if (!e || e.owner !== owner || e.type !== 25 || !this.researched(owner, 107))
-      return 'Select a Morpher with Freeze Device.';
-    e.order = { kind: 'freezeDevices', x: Math.round(at.x), y: Math.round(at.y) };
-    this.pathTo(e, e.order);
-    return true;
+  minedCell(x, y) {
+    return !!this.mines?.some(m => !m.cellCleared && m.x === x && m.y === y);
   },
-  freezeTick(e) {
-    const o = e.order;
-    if (Math.round(e.x) !== o.x || Math.round(e.y) !== o.y) {
-      if (!e.path.length) this.pathTo(e, o);
-      return;
+  // 0x4d53d0 cases 0x4f/0xcd set the same occupancy bit and clear reveal.
+  // Freeze Devices always use research 29's radar radius, without its gate.
+  spawnMine(m) {
+    const t = this.types.get(m.freeze ? 205 : 79);
+    for (const other of this.mines ?? []) if (other.x === m.x && other.y === m.y) delete other.revealed;
+    m.radar = m.freeze ? this.researchInfo.get(29).value & 255 : 0;
+    m.timer = this.random(t.projectile.effectDelay) + 1;
+    (this.mines ??= []).push(m);
+    if (m.x && m.y && t.projectile.sound !== -1) {
+      // The native spawn draws even when the sound has only one variant.
+      const variant = this.random(t.projectile.soundVariants);
+      this.sound(t.projectile.sound + variant, m);
     }
-    for (const [dx, dy] of [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]]) {
-      const x = o.x + dx,
-        y = o.y + dy;
-      if (this.blocked(x, y) || this.mines?.some(m => m.x === x && m.y === y)) continue;
-      if (this.mineCount(e.owner) >= 100) break;
-      (this.mines ??= []).push({ owner: e.owner, x, y, freeze: true });
+    return m;
+  },
+  mineCellRevealed(x, y) {
+    return !!this.mines?.some(m => m.revealed && m.x === x && m.y === y);
+  },
+  // Mine presence/revelation are cell bits, shared by overlapping effects.
+  // Clearing the bits does not itself remove the other effects at that cell.
+  clearMineCell(x, y) {
+    for (const m of this.mines ?? []) if (m.x === x && m.y === y) {
+      m.cellCleared = true;
+      delete m.revealed;
     }
-    e.hp = 0;
-    e.sold = true;
-    this.aiRemoved(e);
-    this.refreshUnitCells();
   },
   checkMines() {
-    if (!this.mines?.length) return;
-    this.mines = this.mines.filter(m => {
-      const victims = this.entities.filter(
-        v => v.hp > 0 && !v.carriedBy && !BUILDINGS.has(v.type) && !this.airborne(v) && Math.round(v.x) === m.x && Math.round(v.y) === m.y,
-      );
-      const enemy = victims.find(v => v.owner !== m.owner && v.owner < 8);
-      if (!enemy) return true;
-      if (m.freeze) {
-        // Freeze Device (0x4f2940): paralyses the unit for research 107's value, no damage.
-        enemy.lockedUntil = this.tickCount + this.researchInfo.get(107).value * 3;
-        if (enemy.type === 26 && enemy.active) this.deactivate(enemy);
-        if (enemy.type === 50) this.provoke(enemy);
-        this.spawnEffect(0xce, m.x, m.y);
-        this.sound(70, m);
-        return false;
-      }
-      for (const v of victims) this.applyDamage(v, m.damage, m.owner);
-      this.spawnEffect(82, m.x, m.y);
-      return false;
-    });
+    for (let i = (this.mines?.length ?? 0) - 1; i >= 0; i--) {
+      const m = this.mines[i];
+      if (!(m.freeze ? this.triggerFreezeDevice(m) : this.triggerLandMine(m))) this.mines.splice(i, 1);
+    }
+  },
+  // 0x4f24e0, before units at 15 Hz. Unlike Freeze Devices, any moving
+  // phase can trigger a land mine. Impact (0x4151b0) hits its one actual
+  // ground occupant; revelation also detonates an empty or allied cell.
+  triggerLandMine(m) {
+    m.radar = this.researched(this.researchOwner(m), 29) ? this.researchInfo.get(29).value & 255 : 0;
+    const u = this.entityAt(m.x, m.y), allied = u && this.alliedEntities(m, u),
+      harmless = allied && this.type(u).kind === 1;
+    if (!harmless && !(u && !allied) && !this.mineCellRevealed(m.x, m.y)) return true;
+    if (m.radar) this.leaveMineSight(m);
+    this.clearMineCell(m.x, m.y);
+    if (!harmless) {
+      const t = this.types.get(79);
+      this.spawnEffect(u ? t.projectile.impact : t.projectile.trail, m.x, m.y);
+      if (u && !(u.type >= 54 && u.type <= 62)) this.applyDamage(u, m.damage, m.owner, null, 79);
+    }
+    return false;
   },
   mineVisible(m, viewer) {
-    return m.owner === viewer || !!m.revealed;
+    return m.owner === viewer || this.mineCellRevealed(m.x, m.y);
   },
   // Teleport (Twister, research 111; 0x4e7350 / 0x4e7150): costs payload 0x268 energy, moves
   // the Twister and its cargo, with effect 0x90 at both ends.
@@ -337,11 +378,16 @@ export const abilities = {
       return 'Select a Twister with Teleport.';
     const cost = u32(this.type(e), 0x268);
     if (this.energy(e) < cost) return 'Teleport is not charged.';
-    const spot = this.freeCellNear(at.x, at.y);
-    if (!spot) return 'No room there.';
     e.energy -= cost * FIXED;
     this.spawnEffect(0x90, e.x, e.y);
-    Object.assign(e, { x: spot.x, y: spot.y, path: [], seg: 0, from: null, next: null, order: null });
+    // 0x4e7150 removes the source first; 0x4dfc40 then uses 0x4fc800's
+    // clockwise ring search, without the old arbitrary eight-cell radius.
+    e.carriedBy = -1;
+    this.syncUnitCells(e);
+    this.syncTargeting(e);
+    this.restoreUnit(e, Math.round(at.x), Math.round(at.y));
+    e.teleportTicks = byte(this.type(e), 0x26c);
+    e.ordersEnabled = false;
     this.spawnEffect(0x90, e.x, e.y);
     this.refreshUnitCells();
     return true;
@@ -393,13 +439,8 @@ export const abilities = {
     });
   },
   hidden(e, viewer) {
-    // State 0x41 (0x407860, draw-list filtering) lasts only while the repair order and its
-    // facility live: the admission marker alone must not hide a unit the order no longer holds.
-    const repairing =
-      !!e.repairFacility &&
-      e.order?.kind === 'repairUnit' &&
-      e.order.targetId === e.repairFacility &&
-      !!this.entity(e.repairFacility);
-    return repairing || (e.type === 10 && !!e.active && e.owner !== viewer);
+    // 0x4edfc0 removes admitted visitors from the map until 0x4ee8f0 restores them.
+    return (!!e.repairFacility && e.carriedBy === e.repairFacility) ||
+      (e.type === 10 && !!e.active && e.owner !== viewer);
   },
 };

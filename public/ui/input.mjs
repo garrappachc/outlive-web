@@ -3,6 +3,7 @@ import { BUILDINGS, BUILDERS, GATHERERS } from '../simulation.mjs';
 import { $, game } from './state.mjs';
 import { canvas } from './canvas.mjs';
 import { hitTestWorld } from './hit-test.mjs';
+import { routeEndpoint, routePreview } from './route-controls.mjs';
 import { contextCommand, attackClickTarget } from './context-command.mjs';
 import {
   toWorld,
@@ -47,7 +48,7 @@ function command(x, y, explicit = null, mods = {}) {
   }
   if (['incineratorBeam', 'energySteal'].includes(explicit)) {
     const target = hitTest(x, y),
-      result = target ? game.sim[explicit](game.selected[0], target.id) : 'Choose a target.';
+      result = target ? game.sim[explicit](game.selected[0], target.id, game.sim.player, !!mods.shift) : 'Choose a target.';
     answer(result, 'attack');
     game.action = null;
     return updateUI();
@@ -61,7 +62,7 @@ function command(x, y, explicit = null, mods = {}) {
           ? target
             ? game.sim.incubate(id, target.id)
             : 'Choose an Abominable.'
-          : game.sim[explicit](id, { x: Math.round(at.x), y: Math.round(at.y) });
+          : game.sim[explicit](id, { x: Math.round(at.x), y: Math.round(at.y) }, game.sim.player, !!mods.shift);
     answer(result, explicit === 'incubate' ? 'attack' : 'order');
     game.action = null;
     return updateUI();
@@ -79,19 +80,14 @@ function command(x, y, explicit = null, mods = {}) {
     return updateUI();
   }
   if (explicit === 'freezeDevices') {
-    const result = game.sim.freezeDevices(game.selected[0], cellAt(x, y));
+    const result = game.sim.freezeDevices(game.selected[0], cellAt(x, y), game.sim.player, !!mods.shift);
     answer(result);
     game.action = null;
     return updateUI();
   }
   if (explicit === 'landMine') {
-    const result = game.sim.layMine(game.selected[0], cellAt(x, y));
+    const result = game.sim.layMine(game.selected[0], cellAt(x, y), game.sim.player, !!mods.shift);
     answer(result);
-    game.action = null;
-    return updateUI();
-  }
-  if (explicit === 'unload') {
-    answer(game.sim.unload(game.selected[0], cellAt(x, y)));
     game.action = null;
     return updateUI();
   }
@@ -126,10 +122,25 @@ function command(x, y, explicit = null, mods = {}) {
     game.action = null;
     return updateUI();
   }
+  if (explicit === 'unload') {
+    const cell = cellAt(x, y);
+    let result = 'Select a Transporter.';
+    for (const id of game.selected) {
+      const accepted = game.sim.unloadAt(id, cell, game.sim.player, !!mods.shift);
+      if (result !== true) result = accepted;
+    }
+    answer(result);
+    game.action = null;
+    return updateUI();
+  }
   if (explicit?.startsWith('spy:')) return spyAt(Number(explicit.slice(4)), x, y);
   if (explicit === 'retreatPoint') {
-    const cell = cellAt(x, y);
-    game.hudOptions.point = { x: Math.round(cell.x), y: Math.round(cell.y) };
+    const endpoint = routeEndpoint(game.sim, toWorld(x, y), { action: explicit }),
+      cell = cellAt(x, y);
+    game.hudOptions.point = endpoint ? { x: 0, y: 0,
+      routeFlags: endpoint.slot | (game.sim.routeList(game.sim.player, endpoint.slot).generation << 4) |
+        (endpoint.reverse ? 128 : 0) } :
+      { x: Math.round(cell.x), y: Math.round(cell.y), routeFlags: 255 };
     game.action = null;
     return updateUI();
   }
@@ -146,6 +157,14 @@ function command(x, y, explicit = null, mods = {}) {
   if (!own.length) {
     notify('Select your units first.');
     return;
+  }
+  const endpoint = routeEndpoint(game.sim, toWorld(x, y), { action: explicit });
+  if (endpoint) {
+    game.sim.issueRoute(own.map(e => e.id), explicit || 'move', endpoint.slot,
+      endpoint.reverse, game.sim.player, !!mods.shift);
+    game.action = null;
+    voice('order');
+    return updateUI();
   }
   const contextual = !explicit ? contextCommand(game.sim, game.selected, target) : null;
   if (contextual !== null) {
@@ -259,6 +278,21 @@ function runHud(r) {
   const e = game.sim.entity(game.selected[0]);
   if (r.mode) {
     game.hudMode = game.hudMode === r.mode ? null : r.mode;
+    if (game.hudMode === 'paths') {
+      game.action = null;
+      game.placement = null;
+      game.hudMenu = null;
+    }
+    return;
+  }
+  if ('routeSlot' in r) {
+    game.routeSlot = r.routeSlot;
+    return;
+  }
+  if (r.routePop || r.routeClear || 'routeMode' in r) {
+    if (r.routePop) game.sim.removeRoutePoint(game.routeSlot);
+    if (r.routeClear) game.sim.clearRoute(game.routeSlot);
+    if ('routeMode' in r) game.sim.setRouteMode(game.routeSlot, r.routeMode);
     return;
   }
   if ('budget' in r) {
@@ -405,6 +439,7 @@ function runHud(r) {
     }
     voice('order');
   }
+  if ('unloadPassenger' in r && e) answer(game.sim.unloadPassenger(e.id, r.unloadPassenger));
   if (r.ability)
     for (const u of game.selected.map(id => game.sim.entity(id)).filter(u => u?.type === e?.type))
       if (u.active && [2, 5, 10, 26].includes(u.type)) game.sim.deactivate(u);
@@ -461,6 +496,11 @@ export function initInput() {
       return;
     }
     canvas.setPointerCapture(e.pointerId);
+    // 0x443xxx / 0x456640: right-click leaves the path editor.
+    if (e.button === 2 && game.hudMode === 'paths') {
+      game.hudMode = null;
+      return;
+    }
     if (e.button === 2) {
       if (game.placement || game.action) {
         game.placement = null;
@@ -506,6 +546,16 @@ export function initInput() {
     // Only a click that selects answers with the select line (0x44b040); a placed building is
     // a build order (command 10 / 0x3e), answered with the order line (0x44b200).
     let selecting = false;
+    if (game.hudMode === 'paths') {
+      if (!game.hud?.inside(game.pointer.x, game.pointer.y)) {
+        const world = toWorld(game.pointer.x, game.pointer.y),
+          endpoint = routeEndpoint(game.sim, world, { editing: game.routeSlot }),
+          point = routePreview(game.sim, game.routeSlot, world, endpoint);
+        if (point) game.sim.appendRoutePoint(game.routeSlot, point.x, point.y);
+      }
+      game.drag = null;
+      return;
+    }
     if (game.placement) {
       const p = cellAt(game.pointer.x, game.pointer.y),
         result = game.sim.build(

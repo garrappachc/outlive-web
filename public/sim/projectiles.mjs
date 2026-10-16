@@ -2,6 +2,7 @@
 // 0x4127b0 impact). Methods of Simulation (mixed into its prototype in simulation.mjs).
 import { BUILDINGS, maintained } from './rules.mjs';
 import { GAS, LEAK, NO_ARMOR } from './specials.mjs';
+import { projectileLine, advanceProjectile } from './projectile-flight.mjs';
 
 const BEAM = 165,
   MISSILE = 0xa8,
@@ -11,6 +12,10 @@ const BEAM = 165,
   AIRSTRIKE_BOMB = 0x48,
   INCENDIARY = 0x6c,
   FLAMES = 112;
+// 0x4d53d0: ordinary flight state 0x81. Some sprites are centred using
+// their hit dimensions; the remaining types use their INFOTIPO draw origin.
+const CENTRED_SHOTS = new Set([0x42, 0x44, 0x80, 0x8c, 0x94, 0x95, 0x97, 0xa0, 0x6c, 0x8a]),
+  LINE_SHOTS = new Set([...CENTRED_SHOTS, 0x46, 0x68, 0x7e, 0xa6, 0x48, 0x6a, 0x82, 0x84, 0xae, 0xb0]);
 // Homing missile 0xa8 (0x4f2090): 32 headings, north first, as 8.8 steps (0x55ee30 / 0x55eeb0);
 // the heading wanted for an offset, by octant and slope bucket (0x55ee08); line steps
 // (0x4f1b30: axis 0x55eca0, diagonal 0x55eca8 by octant) over unit vectors 0x55edb0 / 0x55edd0.
@@ -143,18 +148,20 @@ export const projectiles = {
       return;
     }
     if (target.type === 26 && target.active && by !== target.owner) this.deactivate(target);
+    // State 0x4f remains vulnerable to existing impacts during teleport recovery.
+    if (target.teleportTicks !== undefined) attack *= 10;
     const armor = NO_ARMOR.has(sourceType) ? 0 : this.armorOf(target);
     const damage = this.shieldAbsorb(target, Math.max(1, attack - armor));
     target.hp -= damage;
     // 0x415270: damaging scraps destroys the corresponding ore, too.
     if (target.type === 256)
       target.resource = Math.max(0, target.resource - damage * this.type(target).scrapPerHp);
-    // 0x415270: a victim hostile to its attacker calls for help (0x406aa0) unless it stands
-    // fighting something that can shoot back (pathStatus 1), then may flee.
+    // 0x415270: a victim of a hostile attacker calls for help unless already
+    // fighting an armed target (pathStatus 1). Moving victims call too.
     const source = sourceId !== null && this.entity(sourceId);
     if (target.hp > 0 && target.type === 50 && !target.hatch) this.abominableHit(target, source);
     if (target.hp > 0 && source && this.hostile(target, source)) {
-      if (this.fightStatus(target) !== 1) this.callForHelp(target, source);
+      if (target.pathStatus !== 1) this.callForHelp(target, source);
       this.fleeAttack(target, source);
     }
     if (target.hp > 0) return this.checkRetreat(target);
@@ -186,7 +193,8 @@ export const projectiles = {
   // Spawns the weapon's projectile; instant weapons (speed 0, e.g. machine guns) hit now.
   // Instant ones without an impact effect (flames 112, 83) are their own animation.
   launch(e, target, weapon, attack) {
-    const kind = (weapon.projectile && this.types.get(weapon.projectile)?.projectile) || {
+    const aim = e.aimPoint?.targetId === target.id && e.aimPoint.slot === weapon.slot ? e.aimPoint : null,
+      kind = (weapon.projectile && this.types.get(weapon.projectile)?.projectile) || {
         speed: 0,
       },
       shot = {
@@ -199,9 +207,9 @@ export const projectiles = {
         attack,
         x: e.x,
         y: e.y,
-        tx: Math.round(target.x),
-        ty: Math.round(target.y),
-        dir: e.dir1 ?? e.dir ?? 0,
+        tx: aim?.x ?? Math.round(target.x),
+        ty: aim?.y ?? Math.round(target.y),
+        dir: weapon.aimPart === 1 ? e.dir1 ?? 0 : e.dir ?? 0,
         speed: kind.speed,
         travelled: 0,
         start: this.tickCount,
@@ -209,6 +217,19 @@ export const projectiles = {
     // Native 0x4d53d0 plays the spawned type's sound (+ random variant) at its position.
     if (weapon.projectile) this.sound(kind.sound, e, kind.soundVariants);
     if (weapon.projectile === MISSILE) return this.launchMissiles(e, target, shot);
+    if (LINE_SHOTS.has(shot.type)) {
+      const st = this.type(e), pt = this.types.get(shot.type);
+      Object.assign(shot, {
+        mx: Math.round(e.x * 48 + st.drawX + st.extentX),
+        my: Math.round(e.y * 24 + st.drawY + st.extentY),
+        gx: aim?.px ?? shot.tx * 48 + 24, gy: aim?.py ?? shot.ty * 24 + 12,
+      });
+      shot.pixelX = shot.mx + (CENTRED_SHOTS.has(shot.type) ? -(kind.hitW >> 1) : pt.drawX);
+      shot.pixelY = shot.my + (CENTRED_SHOTS.has(shot.type) ? -(kind.hitH >> 1) : pt.drawY);
+      projectileLine(shot);
+      // 0x4d5ff9 advances by the shooter's launch step; the return is ignored.
+      this.advanceShot(shot, st.launchStep);
+    }
     // Sonic wave 0xa9 (0xaa with the Amplifier on; 0x4da650 / 0x4d53d0 state 0x94): from the
     // shooter's cell centre it rolls out along heading 2f for its weapon range, starting at
     // payload 0x22f, then hits the cone in front of the shooter.
@@ -246,6 +267,17 @@ export const projectiles = {
       this.spawnEffect(weapon.projectile, at.x, at.y, { dir: shot.dir });
     }
     this.impact(shot);
+  },
+  advanceShot(p, speed) {
+    const kind = this.types.get(p.type).projectile,
+      hit = advanceProjectile(p, speed, kind.hitW, kind.hitH, () => {
+        if ([0x8c, 0x94].includes(p.type) && kind.trailEvery <= p.travelled) {
+          p.travelled -= kind.trailEvery;
+          if (kind.trail) this.spawnEffect(kind.trail, p.mx / 48 - 0.5, p.my / 24 - 0.5);
+        }
+      });
+    p.x = p.mx / 48 - 0.5; p.y = p.my / 24 - 0.5;
+    return hit;
   },
   // 0x4da650 case 0xa8: four missiles leave the shooter's extent point at headings 2f − 12,
   // −7, 0 and +7 (f its aiming part's facing), each moving out by its payload 0x22f (0x4d53d0).
@@ -416,6 +448,13 @@ export const projectiles = {
           this.spawnEffect(k.trail, p.mx / 48 - 0.5, p.my / 24 - 0.5);
         }
         [p.x, p.y] = [p.mx / 48 - 0.5, p.my / 24 - 0.5];
+        return true;
+      }
+      if (p.line) {
+        if (this.advanceShot(p, p.speed)) {
+          this.impact(p);
+          return false;
+        }
         return true;
       }
       const dx = (p.tx - p.x) * 48,

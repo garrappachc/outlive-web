@@ -171,6 +171,7 @@ function ready(sim, id, own, on) {
   if ([52, 55, 99, 100].includes(id)) return own.some(full);
   if (id === 93) return own.some(u => sim.energy(u) >= 200);
   if (id === 49) return own.some(u => sim.bombCharge(u) >= 100);
+  if (id === 61) return own.some(u => (u.airstrikeCharge ?? 0) >= 100 * 65536 && !u.order?.dropped);
   if (id === 64) return (e.icbmCharge ?? 0) >= 100 * 65536;
   if (id === 112) return (e.hologramCharge ?? 0) >= 100 * 65536;
   if (id === 113) return (e.cloneCharge ?? 0) >= 100 * 65536;
@@ -519,6 +520,7 @@ export function statSlots(sim, e, isBuilding) {
       ab[2],
       !done(ab[1])
         ? null
+        : e.type === 8 ? percent(e.airstrikeCharge ?? 0, 100 * 65536)
         : ab[3] === 'of'
           ? `${Math.floor(sim.energy(e))}/${sim.energyMax(e)}`
           : percent(sim.energy(e), sim.energyMax(e)),
@@ -929,6 +931,17 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     const { sim, selected, menu } = state,
       own = selected.map(id => sim.entity(id)).filter(e => e?.owner === sim.player),
       e = own[0];
+    if (state.mode === 'paths' && !state.exploring) {
+      const slot = state.routeSlot ?? 0, route = sim.routeList(sim.player, slot);
+      return Array.from({ length: 17 }, (_, k) => {
+        const i = 375 + k;
+        return { h: hot(i), icon: sides[side].symbols.commands[i],
+          run: i === 375 ? { routePop: true } : i === 376 ? { routeClear: true } :
+            i < 380 ? { routeMode: i - 377 } : { routeSlot: i - 380 },
+          active: i < 380 ? i === 377 + route.mode : i === 380 + slot };
+      });
+    }
+    if (state.mode && state.mode !== 'info') return [];
     if (!e || state.exploring) return [];
     const t = sim.type(e),
       list = [],
@@ -1092,6 +1105,21 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       });
     }
     return list;
+  }
+  // 0x4c1650 / 0x4c1f10: original STRING labels, FONTs and CONST coordinates.
+  function drawPaths(ctx, state) {
+    const slot = state.routeSlot ?? 0, route = state.sim.routeList(state.sim.player, slot);
+    drawFrame(ctx, false);
+    text(ctx, `${strings[279]} ${String.fromCharCode(65 + slot)}`, L(0x32c), L(0x32e), 2, 'center');
+    text(ctx, strings[280], L(0x330), L(0x332));
+    text(ctx, strings[281], L(0x334), L(0x336));
+    text(ctx, `${strings[282]} ${route.points.length}`, L(0x338), L(0x33a));
+  }
+  // World point labels (0x4c3640), called with the battlefield transform.
+  function routeLabel(ctx, slot, index, x, y, dim) {
+    text(ctx, `\x01${String.fromCharCode(65 + slot)}${String(index + 1).padStart(2, '0')}`,
+      x + 24, y + 12 - (sides[side].fonts[5].height >> 1), 5, 'center',
+      dim ? GREY : WHITE, dim ? YELLOW.map(c => c >> 1) : YELLOW);
   }
   // Messages console (F11; setup 0x4c3830, draw 0x4c4d00, clicks 0x4c3c30, send 0x4c42b0): a
   // 32-line chat history (0x429d30) showing five, filled from the bottom, at CONST 0x190 from
@@ -1630,14 +1658,14 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     // Production queue (HOT 159–164, a click cancels that slot, 0x4bfa90) or cargo (HOT 165–170).
     const items = queue
       ? queue.map(q => ({ type: q.type, owner: e.owner }))
-      : (e.passengers ?? []).map(id => sim.entities.find(c => c.id === id)).filter(Boolean);
+      : (own ? e.passengers ?? [] : []).map(id => sim.entities.find(c => c.id === id)).filter(Boolean);
     items.slice(0, 6).forEach((unit, k) => {
       const h = hot((queue ? 159 : 165) + k),
         name = sim.types.get(unit.type)?.name ?? '';
       drawTile(ctx, h.tiles[0], h.x, h.y);
       drawSmall(ctx, unit, state.colorOf(unit), h.x, h.y);
       if (queue) buttons.push({ h, run: { cancelQueue: k }, tip: name, drawn: true });
-      else hotspots.push({ h, text: name });
+      else buttons.push({ h, run: { unloadPassenger: unit.id }, tip: name, drawn: true });
     });
   }
   // Tooltip box (0x53f380 / 0x53f480): font 0 lines split at \x02, 3 px padding, white border on
@@ -2163,7 +2191,8 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       hotspots.push({ h, text: tipOf(h) });
     });
     if (mode === 'info') drawSelection(ctx, state);
-    else if (mode !== 'paths') drawMode(ctx, state);
+    else if (mode === 'paths') drawPaths(ctx, state);
+    else drawMode(ctx, state);
     for (const b of buttons) {
       if (b.bar) {
         // Advanced Options bars (0x4c0e00): label and value above, lit up to value / max.
@@ -2343,5 +2372,6 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     minimapSize,
     setResolution,
     constant: L,
+    routeLabel,
   };
 }

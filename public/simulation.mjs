@@ -18,6 +18,8 @@ import {
 } from './sim/rules.mjs';
 import { movement } from './sim/movement.mjs';
 import { pathfinding } from './sim/pathfinding.mjs';
+import { unitOrders, ORDER_ACTION, ORDER_WAIT, ORDER_MOVE, ORDER_END } from './sim/unit-orders.mjs';
+import { routes } from './sim/routes.mjs';
 import { combat } from './sim/combat.mjs';
 import { power } from './sim/power.mjs';
 import { economy } from './sim/economy.mjs';
@@ -31,6 +33,10 @@ import { projectiles } from './sim/projectiles.mjs';
 import { research } from './sim/research.mjs';
 import { market } from './sim/market.mjs';
 import { abilities, ABILITIES } from './sim/abilities.mjs';
+import { freezeDevices } from './sim/freeze-devices.mjs';
+import { airstrikes } from './sim/airstrike.mjs';
+import { energySteal } from './sim/energy-steal.mjs';
+import { paralysis } from './sim/paralysis.mjs';
 import { transport } from './sim/transport.mjs';
 import { specials } from './sim/specials.mjs';
 import { orders } from './sim/orders.mjs';
@@ -41,7 +47,7 @@ import { diplomacy } from './sim/diplomacy.mjs';
 export * from './sim/rules.mjs';
 
 export class Simulation {
-  // rangeMask: GUARD_MSK's first 16 KiB (mask[r][dx+16][dy+16]); circles if absent.
+  // rangeMask: GUARD_MSK's first 16 KiB (mask[r][dx+16][dy+16]).
   constructor(
     map,
     types,
@@ -59,6 +65,7 @@ export class Simulation {
     } = {},
   ) {
     this.map = map;
+    this.constructionExclusions = new Uint8Array(map.width * map.height);
     this.types = new Map(types.map(t => [t.id, t]));
     this.player = player;
     this.ai = ai;
@@ -118,6 +125,7 @@ export class Simulation {
     if (intelligence) this.initIntelligence(intelligence);
     this.buildTerrain();
     this.refreshObstacles();
+    this.refreshUnitCells();
     this.refreshFog();
     this.updatePower();
   }
@@ -149,36 +157,45 @@ export class Simulation {
       dir: 0,
       order: null,
       path: [],
+      pathStatus: 0,
       seg: 0,
       queue: [],
       cooldowns: [0, 0],
       progress: 1,
       cargo: 0,
       stock: 0,
+      retreatPoint: { x, y }, // 0x4d1870: the default retreat point is the creation cell.
       // Gatherer cargo / depot stock per ore type (+0xa0… / +0xbd…); cargo and stock are the totals.
       ores: [0, 0, 0],
       maint: 100,
       autoTarget: null,
       ...extra,
     };
+    if (BUILDINGS.has(type)) {
+      e.rally ??= this.defaultRally(e);
+      if (!extra.retreatPoint) e.retreatPoint = { x: (x + t.spawnX) & 255, y: (y + t.spawnY) & 255 };
+    }
     if (type === SCRAPS) e.resource = extra.resource ?? e.hp * (t.scrapPerHp || 200);
     // Native 0x4d1870 creates aircraft on the ground (+0x3f = 48 px, the Vampire 24) to rise.
     if (AIR.has(type) && extra.alt === undefined) e.alt = type === 11 ? 24 : 48;
-    // Units start with a random facing (native 0x4d1870 uses its RNG; a hash of the id here).
+    e.takingOff ??= !!e.alt;
+    e.ordersEnabled ??= !e.takingOff;
+    // Unit facing uses the simulation RNG (0x4d1870), shared by hull and turret.
     if (!BUILDINGS.has(type) && t.graphics?.[0]?.flags & 1 && extra.dir === undefined) {
-      e.dir = (e.id * 7 + 3) % 16;
-      const g1 = t.graphics[1];
-      if (g1?.width && g1.flags & 1 && g1.flags & 0x20) e.dir1 = e.dir;
+      e.dir = this.random(16);
     }
+    const g1 = t.graphics?.[1];
+    if (g1?.width && g1.flags & 1 && g1.flags & 0x20 && extra.dir1 === undefined) e.dir1 = e.dir;
     // createEntity starts an Abominable hatching (state 0x3a); it is not provoked (+0xa1).
     if (type === 50) {
       e.hatch = this.hatchTicks(t);
+      e.ordersEnabled = false;
       e.aggro = 0;
     }
     this.entities.push(e);
-    // createEntity (0x4d1870) registers it and enters it in the lists around it; a unit holds its
-    // cell at once, so nothing reserves it before the next occupancy refresh.
-    if (!BUILDINGS.has(type) && owner !== 8 && !e.carriedBy) this.unitCells?.set(this.cellKey(e, Math.round(x), Math.round(y)), e.id);
+    if (type === 187) this.excludeConstruction(x, y);
+    this.syncUnitCells(e);
+    // createEntity (0x4d1870) registers it and enters it in the lists around it.
     this.syncTargeting(e);
     if (owner < 8) this.aiEvent(owner, 0x13, e.id);
     return e;
@@ -205,12 +222,14 @@ export class Simulation {
     if (id === undefined || id < 0 || this.sounds.length >= 64) return;
     this.sounds.push({ id, variants, x: at?.x, y: at?.y });
   }
-  // Deterministic generator (mulberry32) for native random rolls; returns 0 … n−1.
+  // 0x52b950: state = (16307 * state) mod 2147483647, then integer remainder n.
+  // Both constants are doubles at 0x5639b0/0x5639b8. With an integer state the
+  // product fits exactly in JS's 53-bit significand, as it does in native x87.
   random(n) {
-    let t = (this.seed = (this.seed + 0x6d2b79f5) >>> 0);
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * n);
+    if (!n) return 0;
+    this.randomCalls = (this.randomCalls ?? 0) + 1;
+    this.seed = (16307 * this.seed) % 2147483647;
+    return this.seed % n;
   }
   // Native 0x4de810 (5 Hz, units only): non-robot units heal payload 0x261 · maintenance / 100
   // HP in 16.16 fixed point up to their maximum; holograms do not.
@@ -253,22 +272,80 @@ export class Simulation {
       // A move is command 2: every unit gets the same goal, which each moves off occupied cells
       // (0x4c9380). Only with Alt held (0x44d8d0) it is command 5, which keeps each unit's offset
       // from the centre of the selection's bounding box, clamped inside the map edge (0x4ce680).
-      const at =
+      let at =
         kind === 'move' && formation && box
           ? {
               x: clamp(Math.round(e.x) - box.x + Math.round(target.x), 1, this.map.width - 2),
               y: clamp(Math.round(e.y) - box.y + Math.round(target.y), 1, this.map.height - 2),
             }
           : target;
-      if (queued && e.order && !BUILDINGS.has(e.type)) {
-        (e.pending ??= []).push({ kind, id: at?.id ?? null, x: at?.x, y: at?.y });
+      // 0x407780/0x4d08a0/0x4d0be0: flag 8 gates dispatch. Commands received
+      // during loading, takeoff or recovery wait; an unshifted one replaces
+      // the queue and may interrupt as soon as flag 8 returns.
+      if (!BUILDINGS.has(e.type) && ((queued && e.order) || e.ordersEnabled === false)) {
+        if (!queued) e.pending = [];
+        (e.pending ??= []).push({ kind, id: at?.id ?? null, x: at?.x, y: at?.y,
+          routeFlags: at?.routeFlags, waitForIdle: queued });
         accepted++;
         return;
       }
+      if (kind === 'airstrike' && !this.canAirstrike(e, target)) return;
+      if (kind === 'energySteal' && !this.canEnergySteal(e, target)) return;
+      if (BUILDINGS.has(e.type) && !['attack', 'stop', 'hold'].includes(kind)) {
+        // Command 0x0d stores bytes without resolving the route on the building.
+        if (at) e.rally = { x: at.x ?? e.x, y: at.y ?? e.y, routeFlags: at.routeFlags ?? 255 };
+        e.pending = [];
+        accepted++;
+        return;
+      }
+      if (kind === 'repair' && this.isConstructionSite(target) &&
+          (target.owner !== owner || !BUILD_LIST[e.type]?.includes(target.type))) return;
+      if (kind === 'retreat') at = e.options?.point ?? e.retreatPoint ?? this.cellOf(e);
+      const routeOrder = { routeFlags: at?.routeFlags },
+        validRoute = this.startRoute(e, routeOrder),
+        orderKind = !validRoute && ['patrol', 'harass'].includes(kind) ? 'attackMove' : !validRoute && kind === 'retreat' ? 'move' : kind;
+      if (!validRoute) Object.assign(routeOrder, this.cellOf(e), { routeFlags: 255 });
       e.pending = [];
-      if (kind === 'repair' && target?.progress < 1) {
+      e.pathInterrupted = false;
+      if (kind === 'retreat') this.queueRetreatRepair(e, at);
+      this.cleanupOrder(e);
+      e.movementCheckpoint = false;
+      if (kind === 'energySteal') {
+        e.order = { kind, targetId: target.id, ...this.occupiedCell(target) };
+        this.pathTo(e, e.order);
+        accepted++;
+        return;
+      }
+      if (kind === 'airstrike') {
+        const c = at.id ? this.occupiedCell(at) : at;
+        e.order = { kind, phase: 'outbound', dropped: 0, origin: this.occupiedCell(e),
+          x: Math.round(c.x), y: clamp(Math.round(c.y) - 2, 1, this.map.height - 2) };
+        this.pathTo(e, e.order);
+        accepted++;
+        return;
+      }
+      if (kind === 'layMine' || kind === 'freezeDevices') {
+        e.order = { kind, x: Math.round(at.x), y: Math.round(at.y), progress: 0, index: 0 };
+        if (kind === 'freezeDevices') e.order.freezeState = 0x53;
+        this.pathTo(e, e.order);
+        accepted++;
+        return;
+      }
+      if (kind === 'pickup' || kind === 'board') {
+        if (target) this.setTransportOrder(e, kind, target);
+        accepted++;
+        return;
+      }
+      if (kind === 'unload') {
+        const dock = target?.id ? this.cellOf(e) :
+          { x: Math.round(target.x), y: Math.max(1, Math.round(target.y) - 2) };
+        e.order = { kind, targetId: target?.id ?? 0, phase: 'approach', ...dock };
+        this.pathTo(e, dock);
+        accepted++;
+        return;
+      }
+      if (kind === 'repair' && this.isConstructionSite(target)) {
         // Builders sent to an unfinished site help build it (0x401000 state 0xe → 0xb).
-        if (target.owner !== owner || !BUILD_LIST[e.type]?.includes(target.type)) return;
         e.order = { kind: 'build', targetId: target.id };
         this.pathTo(e, target);
         accepted++;
@@ -276,21 +353,18 @@ export class Simulation {
       }
       accepted++;
       if (kind === 'stop' || kind === 'hold') {
-        e.order = kind === 'hold' ? { kind: 'hold' } : null;
-        e.path = [];
-        return;
-      }
-      if (BUILDINGS.has(e.type) && kind !== 'attack') {
-        if (target) e.rally = { x: target.x, y: target.y };
+        this.stopOrder(e, kind === 'hold');
         return;
       }
       e.order = {
-        kind,
+        kind: orderKind,
         targetId: at?.id ?? null,
         x: at?.x ?? e.x,
         y: at?.y ?? e.y,
         origin: { x: e.x, y: e.y },
+        ...(at?.routeFlags === undefined ? {} : routeOrder),
       };
+      if (kind === 'harass') e.autoTarget = null;
       if (!BUILDINGS.has(e.type)) this.pathTo(e, e.order);
     });
     if (kind === 'attack' && !accepted && owner === this.player)
@@ -377,134 +451,151 @@ export class Simulation {
     this.pathTick();
     this.refreshUnitCells();
     if (this.tickCount % SLOW_EVERY === 0) this.slowTick();
-    for (const e of this.entities) {
-      if (e.hp <= 0 || e.carriedBy) continue;
+    this.checkMines();
+    // 0x4d1650 inserts at the head; 0x402730 walks newest entities first.
+    for (let i = this.entities.length - 1; i >= 0; i--) {
+      const e = this.entities[i];
+      if (e.hp <= 0) continue;
+      if (e.dominatedBy !== undefined) this.releaseDomination(e);
+      if (e.carriedBy) continue;
+      e.cooldowns = e.cooldowns.map(c => Math.max(0, c - 1));
+      // 0x402730 decrements cooldowns, then skips all mobile state work,
+      // movement and graphics turning while the paralysis counter is nonzero.
+      if (this.type(e).kind === 0 && this.locked(e)) continue;
       if (e.owner === 8 && e.type !== 50) {
         if (e.path.length) this.travel(e);
         continue;
       }
-      e.cooldowns = e.cooldowns.map(c => Math.max(0, c - 1));
+      if (e.teleportTicks !== undefined) { this.turn(e); continue; }
       if (e.type === 50) {
         if (this.abominableTick(e)) continue;
         if ([0x1a, 0x1b, 0x1c].includes(e.abState)) this.abominableState(e);
       }
-      // An idle Abominable or camouflaged Raider standing with nothing listed (0x405700 → 0x4ec220).
-      if ((e.type === 50 || (e.type === 26 && e.active)) && e.watch && (!e.order || e.roamFight))
-        this.idleWander(e);
-      else if (e.type !== 50 && !(e.type === 26 && e.active)) this.idleLook(e);
-      if (e.order?.kind === 'explore' && !this.locked(e)) this.exploreTick(e);
-      if (!e.order && e.pending?.length) {
+      if (e.ordersEnabled !== false && e.pending?.length && (!e.order || e.pending[0].waitForIdle === false)) {
         const [p, ...rest] = e.pending;
-        this.issue([e.id], p.kind, p.id ? this.entity(p.id) : { x: p.x, y: p.y }, e.owner);
-        e.pending = rest;
+        e.pending = [];
+        this.issue([e.id], p.kind, p.id ? this.entity(p.id) : { x: p.x, y: p.y, routeFlags: p.routeFlags }, e.owner);
+        e.pending = [...(e.pending ?? []), ...rest];
       }
       if (e.aiQueue) this.aiQueueTick(e);
-      this.turn(e);
-      if (!this.locked(e) && this.transportTick(e)) continue;
-      if (e.order?.kind === 'board') this.board(e);
       // Aircraft take off first (state 0x27): +0x3f lowers their parts, 2 px per tick.
-      if (e.alt > 0) {
-        e.alt = Math.max(0, e.alt - 2);
+      const transportTransition = ['pickup', 'unload'].includes(e.order?.kind) &&
+        ['lower', 'rise'].includes(e.order.phase);
+      if (e.takingOff || (e.alt > 0 && !transportTransition)) {
+        if (e.alt > 0) e.alt = Math.max(0, e.alt - 2);
+        else { e.takingOff = false; e.ordersEnabled = true; }
+        this.turn(e);
         continue;
       }
-      if (e.progress < 1 || this.locked(e)) continue;
-      const t = this.type(e),
-        order = e.order,
-        target = order?.targetId ? this.entity(order.targetId) : null;
-      let enemy = null,
-        fightsOwn = false;
-      // Order 6 (0x40b1a0) only steers the helper: it stays (1) and fights what it has acquired
-      // (+0x6d) unless the unit it was called against can shoot back and that acquisition cannot;
-      // staying, it neither moves nor plans a route.
-      const own = e.autoTarget;
-      if (
-        this.helping(e) &&
-        this.eligible(e, own) &&
-        this.inRange(e, own, this.attackRange(e)) &&
-        (!target || !this.weapons(target, e).length || this.weapons(own, e).length)
-      ) {
-        enemy = own;
-        fightsOwn = true;
-        e.path = [];
-      } else if (order?.kind === 'attack' && this.canAttack(e, target, true) && this.canSee(e.owner, target)) {
-        enemy = target;
-        order.x = target.x;
-        order.y = target.y;
-      } else if (
-        this.eligible(e, e.autoTarget) &&
-        (['roam', 'stand'].includes(order?.kind)
-          ? e.roamFight
-          : !order ||
-            ['hold', 'patrol', 'attackMove', 'escort', 'harass', 'explore'].includes(order.kind))
-      )
-        enemy = e.autoTarget;
-      // On the move (0x4060a0 states 3/4) a unit fires at +0x6d, whatever its order, and calls
-      // for help (0x406aa0) every tick it has one.
-      if (!e.watch && e.mv > 0) {
+      if (this.isConstructionSite(e) || this.locked(e)) continue;
+      const movementWasActive = e.pathStatus === 3,
+        previousOrder = e.order, previousPathStatus = e.pathStatus,
+        decision = this.orderDecision(e);
+      // 0x405700 handles END before invoking movement or an action. A curve only
+      // observes the decision; it must not discard a help order at a cell boundary.
+      if (decision === ORDER_END) {
+        this.resumeOrder(e);
+        this.finishOrderDispatch(e);
+        this.turn(e);
+        continue;
+      }
+      if (!BUILDINGS.has(e.type)) {
+        if (!movementWasActive && decision !== ORDER_MOVE && e.order === previousOrder &&
+            !this.stepping(e) && (e.path.length || e.mv || e.pathStatus === 3 || e.pathStatus === 2))
+          this.restMove(e, true);
+        if (decision === ORDER_MOVE || movementWasActive) this.travel(e);
+      }
+      const actionReady = decision === ORDER_ACTION && !movementWasActive && !this.stepping(e);
+      if (actionReady) this.finishOrderDispatch(e);
+      if (actionReady && this.transportTick(e)) {
+        this.movementStatus(e, 0);
+        this.turn(e);
+        continue;
+      }
+      if (actionReady) this.gatherArrived(e);
+      if (actionReady) this.builderArrived(e);
+      if (actionReady) this.energyStealArrival(e);
+      if (actionReady) {
+        this.freezeAction(e);
+        if (e.hp <= 0) continue;
+      }
+      if (actionReady && e.order?.kind === 'construct') {
+        this.startConstruction(e, this.players[e.owner]);
+        if (e.hp <= 0) continue;
+      }
+      if (actionReady && this.facilityArrival(e)) {
+        this.turn(e);
+        continue;
+      }
+      const order = e.order,
+        target = order?.targetId ? this.entity(order.targetId) : null,
+        harassEntered = actionReady && this.harassArrived(e);
+      let enemy = null;
+      if (actionReady) {
+        this.movementStatus(e, 0);
+        if (order?.kind === 'attack' && !order.resume && this.orderTargetValid(e, target))
+          enemy = target;
+      } else if (decision === ORDER_WAIT && !movementWasActive && !this.stepping(e)) {
+        // 0x405700: a blocked waiter returns to idle first. A newly acquired
+        // target enters state 1/4; only an already fighting unit fires this tick.
+        if (previousPathStatus === 2) this.movementStatus(e, 0);
+        else if (this.eligible(e, e.autoTarget)) {
+          const wasFighting = previousPathStatus === 1 || previousPathStatus === 4;
+          this.movementStatus(e, this.armedAgainst(e.autoTarget, e) ? 1 : 4);
+          if (wasFighting) enemy = e.autoTarget;
+        } else if (previousPathStatus === 0) {
+          if (e.type === 50 || e.type === 51 || (e.type === 26 && e.active)) this.idleWander(e);
+          else this.idleLook(e);
+        } else if (e.pathStatus === 1 || e.pathStatus === 4) this.movementStatus(e, 0);
+      }
+      // 0x4060a0 fires the moving acquisition target after the movement step,
+      // independent of the order. The completed movement tick does not fire.
+      if (e.pathStatus === 3 && (movementWasActive || previousPathStatus === 2)) {
         if (!this.eligible(e, e.autoTarget)) e.autoTarget = null;
         enemy = e.autoTarget;
-        if (enemy) this.callForHelp(e, enemy);
       }
       // A free turret follows the hull on the move; standing, it keeps its facing (idle units look
       // around with it, 0x405700).
       if (e.dir1 !== undefined && !enemy && (e.mv > 0 || e.path.length)) e.wantDir1 = e.wantDir ?? e.dir;
-      // 0x40b1a0 (orders 3 and 6, asked at rest and at every cell edge): the attack target in
-      // reach of the cell the unit holds by 0x4f8060 — which leaves out the target's own blocking
-      // cells — ends the move at that cell's centre; a unit on the target's cell (its min-range
-      // disc) scatters first (order 0x54) and comes back. On the move this is asked whatever +0x6d
-      // holds (0x4c7930 state 4), so the unit stops at the first cell in reach.
-      if (!fightsOwn && order?.kind === 'attack' && this.canAttack(e, target, true) && this.canSee(e.owner, target) && !BUILDINGS.has(e.type)) {
-        const c = this.cellOf(e),
-          at = this.cellOf(target);
-        if (this.reaches(target, at, c.x, c.y, this.attackRange(e))) e.path = [];
-        else if (c.x === at.x && c.y === at.y && !this.stepping(e) && this.flee(e)) enemy = null;
-      }
+      // A moving tick that comes to rest only registers the stationary acquisition
+      // list; 0x405700 evaluates it (or the explicit attack) on the following tick.
+      if (movementWasActive && e.pathStatus !== 3) enemy = null;
+      if (harassEntered) enemy = null;
       if (enemy) {
-        if (this.inRange(e, enemy, this.attackRange(e))) {
+        if (e.pathStatus === 3 || this.targetInReach(e, enemy)) {
           // Native 0x405700/0x4060a0 fire without stopping a unit already travelling, each weapon
           // once its aiming part faces the target (aimed). An attack order whose target is in
           // range does not start a move (0x40b1a0 returns 0).
           if (order?.kind === 'attack' && !e.mv) e.path = [];
-          const moving = e.path.length > 0 || this.stepping(e);
+          const moving = e.pathStatus === 3 || this.stepping(e);
           for (const weapon of this.weapons(e, enemy)) {
             if (enemy.hp <= 0) break;
             if (this.aimed(e, enemy, weapon, moving)) this.shoot(e, enemy, weapon);
           }
-        } else if (!BUILDINGS.has(e.type) && !['hold', 'roam', 'stand'].includes(order?.kind) && !e.path.length)
-          this.pathTo(e, enemy);
+        }
+        if (e.pathStatus === 3) this.callForHelp(e, enemy);
       }
-      if (!BUILDINGS.has(e.type)) this.travel(e);
-      if (order?.kind === 'patrol' && !e.path.length) {
-        const end = order.origin;
-        order.origin = { x: e.x, y: e.y };
-        this.pathTo(e, end);
-      }
-      if (order && ['move', 'attackMove'].includes(order.kind) && !e.path.length) e.order = null;
+      if (!actionReady) this.finishOrderDispatch(e);
+      if (e.order === order && order && ['move', 'attackMove', 'retreat'].includes(order.kind) &&
+          (order.routeFlags ?? 255) === 255 && !e.path.length && !this.stepping(e)) e.order = null;
       // After fleeing (order 0x54) the queued order resumes (0x4df110).
-      if (order?.kind === 'flee' && !e.path.length) {
-        e.order = order.resume;
-        if (e.order.kind === 'move') this.pathTo(e, e.order);
+      if (e.order === order && order?.kind === 'flee' && !e.path.length && !this.stepping(e)) {
+        this.resumeOrder(e);
       }
-      // 0x40b1a0 order 6 ends (3) once its target is out of attack range + help radius of the
-      // helper's home cell — saves from before this was kept use the cell it stands on.
-      const leash =
-        this.helping(e) &&
-        target &&
-        !this.inRange((order.home ??= this.cellOf(e)), this.cellOf(target), this.attackRange(e) + this.helpRadius(e));
-      if (order?.kind === 'attack' && (!target || leash)) {
-        // A unit called for help takes back its previous order (saved by 0x406aa0).
-        e.order = order.resume ?? null;
-        e.path = [];
-        if (e.order) this.pathTo(e, e.order);
-      }
+      // 0x402730 turns graphics after order/movement/firing, so an aiming request
+      // takes effect on this tick and firing observes that facing on the next.
+      this.turn(e);
+      this.freezeAnimationTick(e);
     }
     this.targetingSweep();
   }
   // 5 Hz update (native 0x401000).
   slowTick() {
     const scan = this.slowCount++ & 3;
+    this.tickFadingReveals();
     this.windTick();
-    this.updatePower();
+    // 0x401000 updates leech demand in active-list order, on each building.
+    this.updatePower(true);
     this.powerAlert();
     if (this.slowCount % 2 === 0) this.refreshFog();
     if (this.researchInfo) for (const p of this.players) this.rememberMines(p.id);
@@ -523,18 +614,51 @@ export class Simulation {
       if (e.hp > 0 && e.owner === 8 && this.type(e).fire && e.type >= 224 && e.type <= 254)
         this.treeTick(e);
     }
-    for (const e of this.entities) {
+    // 0x401000 walks the native active list in the same newest-first order.
+    for (let i = this.entities.length - 1; i >= 0; i--) {
+      const e = this.entities[i];
       if (this.needsMaintenance(e)) {
         const level = this.players[e.owner]?.maintenance ?? 100;
         if (e.maint < level && this.slowCount % 30 === 0) e.maint++;
         else if (e.maint > level && this.slowCount % 6 === 0) e.maint--;
       }
-      if (e.hp <= 0 || e.owner === 8 || e.carriedBy) continue;
+      if (e.hp <= 0) continue;
       const t = this.type(e),
         p = this.players[e.owner];
+      // 0x4db5e0 precedes paralysis decay. Active abilities still drain;
+      // recharging and building self-repair test the counter before decay.
+      if (p && e.owner !== 8 && !e.carriedBy && !this.isConstructionSite(e) &&
+          !e.demolishing && !(BUILDINGS.has(e.type) && this.locked(e))) {
+        if (ABILITIES[e.type]) this.chargeAbility(e);
+        if (e.type >= 33 && e.type <= 35) this.forceFieldTick(e);
+        if (e.type === 36 && this.researchInfo) this.copyCharge(e);
+        if (e.type === 12 && this.researchInfo) this.icbmCharge(e);
+        if (e.type === 6) this.platingTick(e);
+        if (e.type === 2) this.chargeBombs(e);
+        if (e.type === 8) this.chargeAirstrike(e);
+        if (BUILDINGS.has(e.type) && e.selfRepair && e.hp < e.maxHp) this.restore(e, p);
+      }
+      this.paralysisTick(e);
+      if (BUILDINGS.has(e.type)) this.updateLeechDemand(e);
+      if (e.owner === 8 || e.carriedBy) continue;
       if (!p) continue;
-      if (e.progress < 1) {
-        this.construct(e, t, p);
+      // Native regeneration and retreat rearming continue during paralysis.
+      if (!BUILDINGS.has(e.type)) {
+        this.regenerate(e, t);
+        this.resetRetreat(e);
+      }
+      if (this.locked(e)) continue;
+      // 0x401000 state 0x4f: decrement at 5 Hz, leave recovery on the following zero tick.
+      if (e.teleportTicks !== undefined) {
+        if (e.teleportTicks) e.teleportTicks--;
+        else { delete e.teleportTicks; e.ordersEnabled = true; }
+      }
+      if (e.demolishing && BUILDINGS.has(e.type)) {
+        this.serviceBuilding(e, p);
+        continue;
+      }
+      if (this.isConstructionSite(e)) {
+        if (e.selfBuild) this.construct(e, t, p);
         continue;
       }
       // A quarter of the units re-pick from their acquisition list per slow tick (0x4f8250); a
@@ -543,39 +667,28 @@ export class Simulation {
         e.autoTarget = this.listTarget(e);
         if (e.autoTarget) this.callForHelp(e, e.autoTarget);
       }
-      if (BUILDINGS.has(e.type) && this.locked(e)) continue;
-      if (BUILDINGS.has(e.type)) this.serviceBuilding(e, p);
-      if (['escort', 'harass'].includes(e.order?.kind)) this.followOrder(e);
+      if (BUILDINGS.has(e.type)) this.serviceBuilding(e, p, false);
+      if (['escort', 'harass', 'explore'].includes(e.order?.kind)) this.followOrder(e);
       if (e.queue.length) this.manufacture(e, t, p);
       if (e.researching && this.researchInfo) this.advanceResearch(e, p);
       if (e.order?.kind === 'sell') this.deliver(e);
-      if (ABILITIES[e.type]) this.chargeAbility(e);
-      if (e.type >= 33 && e.type <= 35) this.forceFieldTick(e);
-      if (e.type === 36 && e.progress >= 1 && this.researchInfo) this.copyCharge(e);
-      if (e.type === 12 && e.progress >= 1 && this.researchInfo) this.icbmCharge(e);
-      if (e.type === 6) this.platingTick(e);
-      if (e.dominatedBy !== undefined) this.releaseDomination(e);
-      if (e.type === 2) this.chargeBombs(e);
       if (e.type === 63 || e.order?.kind === 'plantBomb') this.bombTick(e);
       if (e.order?.kind === 'layMine') this.mineTick(e);
       if (e.order?.kind === 'freezeDevices') this.freezeTick(e);
-      if (e.order?.kind === 'airstrike') this.airstrikeTick(e);
       if (e.order?.kind === 'energySteal') this.energyStealTick(e);
-      else if (e.plugged) this.unplug(e);
       if (INTEL_CENTERS.includes(e.type) && this.intelInfo) this.advanceIntelligence(e);
       if (DEPOTS.has(e.type) && e.stock > 0) this.refine(e, t, p);
       if (PROCESSORS.has(e.type)) this.process(e, t, p);
-      if (e.order?.kind === 'construct') this.startConstruction(e, p);
-      if (e.order?.kind === 'repair') this.repair(e, p);
+      const workTarget = e.order?.working && ['build', 'repair'].includes(e.order.kind)
+        ? this.entity(e.order.targetId) : null;
+      if (workTarget && this.isConstructionSite(workTarget))
+        this.construct(workTarget, this.type(workTarget), p, e);
+      else if (e.order?.kind === 'repair') this.repair(e, p);
       if (e.order?.kind === 'gather' && GATHERERS.has(e.type)) this.gather(e, t, p);
       if (e.order?.kind === 'demolish') this.demolishTick(e, p);
       if ((e.options?.auto ?? true) && e.autoTarget && !e.hologram) this.autoAbility(e);
-      if (!BUILDINGS.has(e.type)) {
-        this.regenerate(e, t);
-      }
     }
     this.upkeep();
-    this.checkMines();
     if (this.marketInfo) this.marketTick();
     if (this.slowCount % 10 === 0) {
       for (const p of this.players) p.defeated = !this.owned(p.id).some(e => e.type < 52);
@@ -590,11 +703,17 @@ Object.assign(
   Simulation.prototype,
   movement,
   pathfinding,
+  unitOrders,
+  routes,
   combat,
   projectiles,
   research,
   market,
   abilities,
+  freezeDevices,
+  airstrikes,
+  energySteal,
+  paralysis,
   transport,
   specials,
   orders,

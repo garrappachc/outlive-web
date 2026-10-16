@@ -52,7 +52,7 @@ export const intelligence = {
   },
   intelCenter(owner) {
     return this.entities.find(
-      e => e.owner === owner && e.hp > 0 && INTEL_CENTERS.includes(e.type) && e.progress >= 1,
+      e => e.owner === owner && e.hp > 0 && INTEL_CENTERS.includes(e.type) && !this.isConstructionSite(e),
     );
   },
   // Counter-intelligence only works while the target's centre runs (not locked).
@@ -101,7 +101,7 @@ export const intelligence = {
       p = this.players[owner],
       robot = p?.faction === 1,
       info = this.intelInfo?.missions[mission + (robot ? 6 : 0)];
-    if (!c || c.owner !== owner || !INTEL_CENTERS.includes(c.type) || c.progress < 1 || !info)
+    if (!c || c.owner !== owner || !INTEL_CENTERS.includes(c.type) || this.isConstructionSite(c) || !info)
       return 'Select an intelligence building.';
     if (c.spy) return 'A mission is already under way.';
     if (mission === 5 && !this.enemyIcbm(owner)) return 'No enemy ICBM was detected';
@@ -140,7 +140,7 @@ export const intelligence = {
   createVirus(centerId, owner = this.player) {
     const c = this.entity(centerId),
       p = this.players[owner];
-    if (!c || c.owner !== owner || c.type !== 46 || c.progress < 1) return 'Select an Information Center.';
+    if (!c || c.owner !== owner || c.type !== 46 || this.isConstructionSite(c)) return 'Select an Information Center.';
     if ((c.viruses ?? 0) + (c.virusQueue ?? 0) >= MAX_VIRUSES) return "Can't create any more viruses";
     if (p.credits < this.intelInfo.virusCost) return 'Insufficient credits';
     p.credits -= this.intelInfo.virusCost;
@@ -330,7 +330,7 @@ export const intelligence = {
           !INTEL_CENTERS.includes(b.type) &&
           distance(b, at) <= info.lockRadius
         )
-          b.lockedUntil = until(info.lockTime);
+          this.setParalysis(b, info.lockTime);
     // Disarm (human, case 5) removes the missile; Redirect (robot, case 0xb) makes it the spy's and
     // sends it to the region chosen for the mission.
     if (mission === 5) {
@@ -346,19 +346,18 @@ export const intelligence = {
     // A completed mission aimed at a place gets a green ping there (0x484800).
     if (mine && (mission === 1 || mission === 4)) this.ping(at.x, at.y, true, null, true);
   },
-  // Buildings paralysed by Lock Buildings stop working (0x486ab0 sets +0x85).
-  locked(e) {
-    return (e.lockedUntil ?? 0) > this.tickCount;
-  },
   // Open Sight regions and monitored players add to the player's vision.
   intelVision(owner) {
     const cells = [];
-    this.reveals = (this.reveals ?? []).filter(r => r.until > this.tickCount);
+    this.reveals = (this.reveals ?? []).filter(r => r.ticks !== undefined || r.until > this.tickCount);
     for (const r of this.reveals) if (r.owner === owner) cells.push(r);
-    // Radar for the Mines (29): own mines watch a radius of the research's value around them.
-    if (this.researchInfo && this.researched(owner, 29))
-      for (const m of this.mines ?? [])
-        if (m.owner === owner && !m.freeze) cells.push({ x: m.x, y: m.y, r: this.researchInfo.get(29).value });
+    // Mine radar starts at zero and is updated by 0x4f24e0 each fast tick.
+    // Old saves lack the stored radius; recover it from their research state.
+    if (this.researchInfo)
+      for (const m of this.mines ?? []) {
+        const r = m.radar ?? ((m.freeze || this.researched(this.researchOwner(m), 29)) ? this.researchInfo.get(29).value & 255 : 0);
+        if (m.owner === owner && r) cells.push({ x: m.x, y: m.y, r });
+      }
     // No separate monitor radius exists in INTELLIGENCE; each unit/building contributes its own
     // sight range, exactly as it would for its owner (0x484800 sets no special-cased value).
     // An ally's monitored players count too (0x439a70 on allying).

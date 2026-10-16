@@ -88,9 +88,8 @@ test('an aircraft stopped over terrain 0x3000 leaves its air cell blocked after 
   s.tick(); // refreshUnitCells marks the stopped aircraft
   s.pathTo(fighter, { x: 20, y: 10 });
   settle(s, fighter);
-  assert.ok(s.staleAir.has(10 * 32 + 10), 'the stop is remembered');
-  assert.equal(s.solid(0, 10, 10, { id: 999 }), true, 'the air cell stays path-blocked');
-  assert.equal(s.solid(0, 11, 10, { id: 999 }), false, 'only the 0x3000 cell is affected');
+  assert.equal(s.staticBlocked(0, 10, 11, 0), true, 'the air cell stays path-blocked');
+  assert.equal(s.staticBlocked(0, 11, 11, 0), false, 'only the 0x3000 cell is affected');
 });
 
 // Water walls around (10, 10), leaving only an east corridor of the given length.
@@ -145,6 +144,18 @@ test('the stale air mask survives a save round-trip (FUN_00518ed0 saves the mask
   settle(a, fighter);
   const b = game(32, 32, tiles);
   b.load(a.save());
-  assert.ok(b.staleAir.has(10 * 32 + 10), 'the loaded game keeps the blocked air cell');
-  assert.equal(b.solid(0, 10, 10, { id: 999 }), true);
+  assert.equal(b.staticBlocked(0, 10, 11, 0), true);
+});
+
+
+test('legacy staleAir saves migrate to the native directional mask', () => {
+  const s = game(), old = JSON.parse(s.save());
+  delete old.staticDirections;
+  old.staleAir = [10 * 32 + 10];
+  s.load(old);
+  assert.equal(s.staticBlocked(0, 10, 11, 0), true);
+  assert.equal(s.staticBlocked(0, 11, 11, 0), false);
+  const copy = game();
+  copy.load(s.save());
+  assert.deepEqual(copy.staticDirections, s.staticDirections);
 });

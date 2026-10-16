@@ -33,11 +33,14 @@ Entities are 0xd7-byte records in the array at `DAT_00597a24`.
 - Game speed table 0x55f788 = `[16, 12, 8, 6, 4]` timer units per simulation tick; default speed index 2 (profile +0x2588, set in 0x5007e0 / 0x43cdc0) → **15 ticks/s**.
 - Scheduler 0x53b9c0 groups 3 ticks per sync frame (config built at 0x4cca80, value 3). Main loop 0x43c920:
   - `0x402730` every tick (15 Hz): movement, firing, cooldowns, projectiles.
-  - `0x401000` every sync frame (5 Hz): unit/building state machines — production, construction, mining, refining, maintenance, target scans.
+  - `0x401000` every sync frame (5 Hz), newest entities first: unit/building state machines — production, construction, mining, refining, maintenance, target scans.
 - Objective timers count 5 per second (`ticksObj / 5` in the debug dump at 0x510834).
 
 ## Movement
 
+- Order dispatch (0x40b1a0 / 0x405700) distinguishes ACTION (0), WAIT (1), MOVE (2) and END (3). Movement curves only test MOVE; END is consumed by the outer dispatcher. A new stationary acquisition starts fighting on the following tick. Stop retains the reserved destination until the current turn/curve finishes.
+- Scatter (0x417ca0 / order 0x18) finishes through WAIT and changes to order 1. Automatic flee (command 0x54) does nothing while a Scatter is still active; it does not choose a new escape cell or consume more randomness.
+- Help origins survive the return trip (0x405fd0): they clear on arrival at the saved origin, leaving its help-radius-plus-one disc, or finishing a simple order at the actual cell. Repeated calls therefore retain the original leash.
 - Speed index: payload 0x25c (`speed`). Terrain class: payload 0x25d.
 - MOVE section (loader 0x4c7670): `u32 blobSize; i32 path[4][8][8]; u8 rowSel[256]; {u16 inc, u16 len}[8][16]; blob`. Pixel steps are packed as 6-bit dx / 6-bit dy / 4-bit facing delta (0x4c7930).
 - For every curve row, `len / inc` gives the same ticks per cell for a given speed index: **`[52,48,44,40,36,32,28,24,20,16,12,8,8,8,4,4]`**. A cell transition takes the same time in any direction.
@@ -45,16 +48,19 @@ Entities are 0xd7-byte records in the array at `DAT_00597a24`.
 - Terrain (map tile word): 0x1000 water/chasm and 0x2000 cliffs/rocks block ground units (tests `high byte & 0x30` at 0x4c99d0 and in placement 0x436740); 0x8000 is high ground. Ground fire from low ground at a ground target on high ground loses 25% (0x4da650).
 - Pathing (0x4c8fa0, `public/sim/pathfinding.mjs`): the unit asks for a direction at every cell. Its target is the head of its waypoint list (pool +0x80b00, heads +0x88b00), else the order cell, moved off a held cell by 0x4c9380. `0x4c99d0` walks a Bresenham line kept on the unit (restarted when an order is given, a search ran or the unit stood facing its step): the first step must be free right now (occupancy bits 0x4000000 ground / 0x8000000 air, terrain 0x3000), later ones only of the static blocking mask (+0xb00: map ring, water/cliffs, footprint cells, units standing still — a unit unblocks its cell when it starts moving, 0x4cbc60, and blocks it again when it stops, 0x4cbba0), and any cell with path cost > 1 breaks the line. Otherwise `0x4c9c70` searches: bucketed Dijkstra (256 buckets on cost & 0xff, 4095 pooled nodes, LIFO per bucket, diagonals first 0x55e71c) where a step costs the cell's path cost plus a bias toward the target (0x55e75c: 0/2/5 by direction, row = (|dy| < |dx|) + quadrant·2). Every cell remembers its first step; `0x4cbd20` walks back from the target and leaves a waypoint every ninth cell. If the target is not reached, the reached cell nearest the order cell (0x4cb630) becomes the only waypoint. Searches share a per-tick budget: each expanded node counts, 0x800 is recovered per tick, and a unit's first plan waits while the count is over 0x800.
 - Path cost (+0x20b00, two layers): 1; +10 (≤ 250) in radius 1 of a burning or smouldering tree (ground) and in a gas, radioactive or leak cloud's radius (both layers) (0x4cba00 / 0x4cbad0). The Transporter's airstrike (order 0x1b sets entity +0x2c bit 8) ignores it.
-- Area searches (0x4ca1a0, used by the AI): the same queue without the bias; mode 2 reaches a target (adjusted like a gatherer's goal), 4 from a cell to a target, 5 marks the 8×8 quads reached from a cell (0x4cb080 accepts a quad when all of its > 47 free ground cells were reached), 6 also rejects routes through quads where the owner knows enemy ground fire. A negative limit makes steps cost 1 and bounds the search.
-- Stepping (0x4c7930, entity +0x91 state): at rest the unit plans (0), turns in place until its facing equals 2 × the direction (1; parts turn as in 0x4d8290), plans again from a fresh line and reserves the next cell (0x4cbe70). It then follows MOVE curves `path[facing][direction]`, which run edge to edge through the cell centre: progress (8.8 fixed, +0x8f) advances by the speed row's increment each tick (row = rowSel[facing][direction], speed index as above) and every 256 applies one packed step (6-bit dx, 6-bit dy px, 4-bit facing delta). From rest the straight curve starts halfway, so the unit leaves the centre; it waits there (2) while the next cell's occupant id is still set, then crosses to the edge (3). At the edge (4) the occupant id moves into the entered cell (0x4cbf60) and the next direction is asked for without restarting the line: with one, the unit reserves again and turns along the curve for (facing, direction) — only class-0 curves exist, every pair including reversals (a U-turn inside the cell) — with none it goes on to the cell centre and stops (5, then 2 with +0x28 bit 0x800). A land mine on the cell entered (cell flag 0x20000000, set when a mine is laid and cleared when it goes off; Freeze Devices do not set it) also stops the unit at the centre (state 6), from where it plans again from rest.
-- Stuck counter (0x4060a0, entity +0x6f, cleared with each new order): when the unit has not arrived and gets no step, it tries again next tick. Arrived (0x4ded30, used by the move, attack-move and explore handlers 0x417ca0 / 0x41ac50 / 0x41ae60) means holding the goal cell, or standing next to it while it is taken: water or cliff (both bits for aircraft), the map's outer ring (marked occupied by 0x440b60) or a unit's reservation — so a unit stops beside a unit standing on its goal, and an explorer sent to the map edge picks its next cell; each failure counts unless its order is gathering/returning ore (0x0e/0x0f), boarding (0x15/0x42), exploring (0x17), harassing (0x19) or answering a call for help (0x06), and the seventh gives it Stop (order 1). A neutral Abominable gives up at once, also on a node-budget wait. The first increment of a curve (state 4) applies its facing deltas like every other, so a unit's facing always matches the edge it entered by. Straight curves are 24 px north/south and 48 px otherwise, turns 18–30 steps; all rows take the same time per cell, so a move of n cells from rest takes n·MOVE_TICKS + 3 ticks.
-- Gatherers (state 0x15, 0x401000): the depot search runs when the return trip starts and then every 16 slow ticks until one is found (0x4ca1a0 mode 0 humans: Refinery, HQ; mode 1 robots: Purification Plant, Control Center): the same queue without the bias spreads from the gatherer, depots are seen on the blocking cells next to reached ones, and the score is stored ore (doubled for the HQ / Control Center) + depot capacity · path cost / 32, lowest winning; it stops once one is found and the search has passed cost 23. Depots under construction, being demolished or locked are skipped. The depot is kept for the trip (state 0x16). Right-clicking an own HQ / Refinery with Gatherers (Control Center / Purification Plant with Marauders) gives the loaded ones order 0x0f with that depot (0x456a10); with none loaded, STRING 408 "Can't return without load" and sound CONST 0x3a0.
+- Area searches (0x4ca1a0, used by the AI): the same queue without the bias; mode 2 reaches a target (adjusted like a gatherer's goal), 3 marks the reachable quads around a unit (all quads for aircraft, deferred while over budget), 4 from a cell to a target, 5 marks the 8×8 quads reached from a cell (0x4cb080 accepts a quad when all of its > 47 free ground cells were reached), 6 also rejects routes through quads where the owner knows enemy ground fire. A negative limit makes steps cost 1 and bounds the search.
+- Stepping (0x4c7930, entity +0x91 state): at rest the unit plans (0), turns in place until its facing equals 2 × the direction (1; parts turn as in 0x4d8290), plans again from a fresh line and reserves the next cell (0x4cbe70). It then follows MOVE curves `path[facing][direction]`, which run edge to edge through the cell centre: progress (8.8 fixed, +0x8f) advances by the speed row's increment each tick (row = rowSel[facing][direction], speed index as above) and every 256 applies one packed step (6-bit dx, 6-bit dy px, 4-bit facing delta). From rest the straight curve starts halfway, so the unit leaves the centre; it waits there (2) while the next cell's occupant id is still set, then crosses to the edge (3). At the edge (4) the occupant id moves into the entered cell (0x4cbf60) and the next direction is asked for without restarting the line: with one, the unit reserves again and turns along the curve for (facing, direction) — only class-0 curves exist, every pair including reversals (a U-turn inside the cell) — with none it goes on to the cell centre and stops (5, then 2 with +0x28 bit 0x800). A land mine on the cell entered (cell flag 0x20000000, set by both Land Mines and Freeze Devices in 0x4d53d0, cleared when consumed) also stops the unit at the centre (state 6), from where it plans again from rest.
+- Movement status (0x405700/0x4060a0, entity +0x59): 0 idle, 1 fighting an armed target, 2 blocked retry, 3 moving, 4 fighting a target unable to hit back. Movement starts on a separate tick before the first plan. The first failed moving plan restores stationary acquisition and resets the stuck counter; subsequent retries run only when `(id & 15) * 2 == (tick & 31)`. Seven counted failures give Stop, with the native gather/boarding/explore/harass/help exemptions; budget waits do not increment it. Neutral Abominables give up on the first retry failure. Changing the order only clears waypoints; starting movement resets the counter. The first increment of a curve applies both pixel and facing deltas. Straight curves are 24 px north/south and 48 px otherwise, turns 18–30 steps; an already-facing straight move of n cells from rest takes n·MOVE_TICKS + 4 ticks.
+- Gatherers (state 0x15, 0x401000): the depot search runs when the return trip starts and then after sixteen decrement ticks (seventeen slow ticks between searches) until one is found (0x4ca1a0 mode 0 humans: Refinery, HQ; mode 1 robots: Purification Plant, Control Center): the same queue without the bias spreads from the gatherer, depots are seen on the blocking cells next to reached ones, and the score is stored ore (doubled for the HQ / Control Center) + depot capacity · path cost / 32, lowest winning; it stops once one is found and the search has passed cost 23. Depots under construction, being demolished or locked are skipped. The depot is kept for the trip (state 0x16). Right-clicking an own HQ / Refinery with Gatherers (Control Center / Purification Plant with Marauders) gives the loaded ones order 0x0f with that depot (0x456a10); with none loaded, STRING 408 "Can't return without load" and sound CONST 0x3a0.
 - Occupancy (cell word): 0x4000000 ground, 0x8000000 air. A unit holds the cell it is entering from the start of the step (0x4cbe70 clears the old one), while the occupant id moves only as it crosses into the next cell (0x4cbf60, at the cell edge); a unit waits while its next cell's occupant is still leaving it (0x4c7930 state 2). 0x440b60 marks the map's outer ring occupied for both layers.
 - Re-planning: 0x4c8fa0 runs at every cell. The goal (+0x4e/+0x4f) is re-adjusted by 0x4c9380: when it is occupied (unit, building, water/cliff, edge), it becomes the free cell of the smallest ring around it with the least |dx|+|dy|, ties to the cell nearest the unit (Manhattan) and then the first in the clockwise walk from (−r,−r); the unit's own cell counts as free, so a unit next to an occupied goal stops there. Only the first step checks other units (the straight line's first cell, the search's first ring); farther cells use the static map. A goal the search cannot reach is replaced by the reached cell nearest it (0x4cb630).
 - Group move: a move is command 2, which gives every selected unit the same goal; each unit's goal then moves off occupied cells (0x4c9380), so a squad gathers around the clicked cell. Only with Alt held (0x44d8d0; input +0x1c from `GetAsyncKeyState(VK_MENU)`, 0x5390a0; Shift +0x14 sets the queue bit 0x80) does it become command 5 (0x4ce680): each unit's goal is its cell minus the centre of the selection's bounding box (`min + (max − min) >> 1`) plus the clicked cell, clamped to 1…size−2.
-- Aircraft are created on the ground (0x4d1870: +0x3f = 48 px, Vampire 24) in state 0x27, which lowers +0x3f by 2 per tick before they can act. Parts add +0x3f to their y (0x4d8810), shadows do not; there is no hover bob.
-- Fire (0x4171d0): units on a burning tree's damage cells whose order is idle (1, 6, 0x11), or attack (3) when the target stays in range from the flee cell, get order 0x54. It runs to a cell from 0x4cb170 (a flood fill from the unit, diagonals first, other units counted on the first ring only, stopping at 50 cells, one picked at random); 0x4df110 queues the interrupted order, so an idle unit walks back.
-- Open: exact sub-cell curves (we interpolate linearly).
+- Aircraft are created on the ground (0x4d1870: +0x3f = 48 px, Vampire 24) in state 0x27, which lowers +0x3f by 2 per tick and restores flag 8 on the following zero-altitude tick before they can act. Parts add +0x3f to their y (0x4d8810), shadows do not; there is no hover bob.
+- Fire (0x4171d0): units on a burning tree's damage cells whose order is idle (1, 6, 0x11), or attack (3) when the target stays in range from the flee cell, get order 0x54. It runs to a cell from 0x4cb170 (a weighted bucket search from the reserved cell, diagonals first, live occupancy on the first ring and static occupancy beyond it, ending after the node which brings the enqueue count to at least 50; only path-cost-1 cells enter the random candidate list); 0x4df110 queues the interrupted order, so an idle unit walks back.
+- Source-backed fixes and direct comparisons, including the limits of current equivalence evidence, are recorded in [MOVEMENT-AUDIT.md](MOVEMENT-AUDIT.md). MOVE pixel/turn curves and GUARD_MSK discs require the extracted original sections; no synthetic movement or circular-range fallback is used.
+
+- Player route lists (0x43bb00–0x43bca0) are separate from search waypoints: twelve per player, at most 99 byte-coordinate points, a mode and a three-bit generation. Clearing a nonempty list or removing its last point increments the generation modulo eight. A command packs list id, generation and reverse direction into its last byte. 0x4dec50 starts at the first or last point; 0x4dee00 ends, reflects or wraps according to the route mode and the command's behavior table. Move uses `[end, reflect, wrap]`, Patrol `[reflect, reflect, wrap]`, Harass `[end, end, end]` and reverses after engagement/recovery. An identical next point updates the index/direction but returns zero without resetting search waypoints. Retreat also uses `[end, end, end]` (0x41ae60); robot retreat queues facility repair at the final route point when appropriate (0x4defc0). The F10 editor (0x4c1650–0x4c3770) exposes A–L, append/delete/clear, and Normal/Patrol/Circular modes. It rejects duplicate points anywhere in a list. Endpoints accept forward/reverse orders before entity hit testing (0x444090); the selected editor route is excluded, and other endpoints use a full-cell editor hit area or the original scanline mask outside it.
+- Damage reactions (0x415270) use hostility, not the victim's weapon mask: unarmed workers and aircraft can flee while idle (pathStatus 0, order 1, flag 8 set, no acquisition pick). Hostile damage also calls helpers unless the victim already fights an armed target. Loading, takeoff and teleport recovery clear flag 8; its return enables pending command dispatch (0x407780). A plain command replaces the queue and can interrupt once enabled; Shift commands wait for completion (0x4d08a0/0x4d0be0).
 
 ## Ranges and sight
 
@@ -72,8 +78,7 @@ Firing, 0x4da650 (15 Hz path):
 4. Ground attacker on low ground vs. ground target on high ground (tile flag 0x8000): damage −25%.
 5. The weapon's projectile (an INFOTIPO type) is spawned by 0x4d53d0; damage lands on impact.
 6. Aim (0x4d9d00, called by 0x4da2a0 before 0x4da650): a weapon fires only once the part it
-   aims with (type +0x1e7 + slot; 0xff none) faces the target (16 facings from the cell-space
-   offset). Until then the part's wanted facing is set and it turns at its normal rate (0x4d8290),
+   aims with (type +0x1e7 + slot; 0xff none) faces the target (16 facings from integer pixel offsets, with doubled y and slope thresholds 52/172). A building uses the reachable footprint cell nearest its anchor, then the shooter. Unit targets use their original fire point; the original source offsets and impact jitter are preserved. Until then the part's wanted facing is set and it turns at its normal rate (0x4d8290),
    even while the weapon is cooling down, so a standing unit first turns, then fires; defensive
    buildings rotate their cannon or tower this way. The Apocalypse's beam (projectile 0xa8) fires
    while turning. 0x4da650 itself only switches the parts to their firing animation. An
@@ -96,8 +101,8 @@ Impact, 0x415270:
   Radioactive Cloud 0xa2 and a radiation leak 0xab ignore armor. Gas and leak clouds have no
   attacker (no call for help or flee), and leak hits on buildings raise no base alarm.
 - ×10 damage for some states (e.g. state 0x4f; buildings in states 12/17 with payload 0x238 = 1). Shields (+0x35 / +0x5c) absorb first.
-- Damaged units below the retreat threshold receive order 0x10 (retreat); idle ground units with
-  no target in reach flee (order 0x54, see Target acquisition). An invulnerable Heavy Tank takes
+- Damaged units below the retreat threshold receive order 0x10 (retreat); idle units with
+  command flag 8 and no acquired target flee hostile damage, including unarmed workers and aircraft (order 0x54, see Target acquisition). An invulnerable Heavy Tank takes
   nothing; hit by Corrosive Gas or a radiation leak it flees like from fire (idle or answering a
   call, or attacking a target still in reach from the flee cell; ground units only).
 - Radiation leak (0x4e07a0, 5 Hz, buildings and mines): types with payload 0x36b = 0xab (Nuclear
@@ -186,8 +191,7 @@ count with ids at +22; +42 icon; +44 effect value; +48 category (0 building, 1 u
   128–130); ore rates `·value >> 4` (0x4ee180 / 0x4edbb0: 47/48, 49, 125/126, 127, the higher tier
   first); Cannon Repetition (123) delay `·value >> 4`.
 
-Not modelled yet: special-ability research (domination, nitro, napalm, …) beyond unlocking, the
-research investment slider, and intelligence levels' effects.
+Research-dependent movement, armour, weapon range, power, delay, secondary weapons and transport capacity use the original research owner (+0x44), retained during domination. Ability-specific research gates still need a complete ownership audit.
 
 ## Market
 
@@ -289,23 +293,13 @@ Transport (0x40c550, 0x4cc650): Transporter and Twister carry at most payload by
 units whose weights (payload 0x25f: Builder 1000, Tank 4000, Heavy Tank 6000, …) fit payload
 0x265 (6000, +3000 with Extra Load / Twister Load Increase); above half capacity the carrier
 moves one MOVE step slower. Cargo is lost with its carrier.
-- Load: the carrier stops on the cell two rows north of the passenger (0x419a60 / 0x41a270; the
-  passenger, ordered 0x15 / 0x42 once in the carrier's sight, stops two rows south, 0x419e10).
-  A Transporter (0x4e6bf0) plays CONST 0x4a0 (sound 54), lowers +0x3f 4 px a tick to 24, takes
-  the passenger the tick after and rises 4 px a tick; a passenger stepping while it lowers sends
-  it back up to try again. A Twister (0x4e7460) takes a passenger at rest at once, effect 0x77
-  where it stood.
-- Unload (order 0x16 / 0x43, HOT 60 / 104 aimed at a cell; validity check 0x407860 case '\x16',
-  refused with STRING 423 "There are no vehicles to unload" when empty): the carrier heads two
-  rows north of the cell (0x40d158), to the first spot on rings around it (0x4fcd60 / 0x4fce80)
-  with no other aircraft, above the map's last three rows, and free ground two rows below,
-  searched again each tick (0x41a140 / 0x41ab40). There a Transporter (0x4e6f10) reserves that
-  ground cell (0x4000000), plays CONST 0x4a4 (sound 56), lowers as for a load, sets one passenger
-  down idle (0x4dfc40), rises and moves on to the next spot until empty. A Twister (0x4e7660)
-  sets one passenger a tick on the first free of (0,0), (0,−1), (−1,0), (1,0), (0,1), (−1,−1),
-  (1,−1), (−1,1), (1,1) around the cell two rows below (0x55eb0c / 0x55eb30), effect 0x78 there;
-  with Twister Improvement its spot only needs free ground in the three rows below, a column
-  either side (0x4fcf00 / 0x4fd060).
+- Pickup/boarding decisions (0x419a60/0x419e10, 0x41a270/0x41a6e0) use reserved cells. The carrier requests the reciprocal boarding order when its previous goal is in sight; a passenger requests pickup only if the carrier is not already picking up and flag 8 permits orders. Arrival checks the unclamped two-row offset before clamping a new movement goal. Passengers WAIT at the dock, retaining stationary combat. Twister Improvement and capacity research use the carrier's original research owner; capacity arithmetic wraps as an unsigned short.
+- Unload (0x41a140/0x41ab40, 0x4e6f10): the button targets a ground cell; the carrier's requested dock is two rows north. Clicking cargo HOT 165–170 requests that passenger at the carrier's current cell, appending if already unloading. Choose a dock with a free air cell and ground cell two rows south. The Transporter reserves the ground dock, descends in 4-pixel steps to 24, releases one passenger, and rises before repeating. The Twister releases one passenger per fast tick using the fixed nine-cell order around its southern dock (0x4e7660); its upgrade permits a nearby dock cell. Actions wait for movement to finish; completed loading/unloading ends on the following decision tick.
+- Cancelling an approach (0x40c550) stops the matching partner too; a passenger's cancellation does not stop a carrier already descending/ascending. Public transport commands defer through loading/takeoff. Removal moves cell coordinates to the carrier while retaining the passenger's pixel position (0x4df770/0x4e6bf0/0x4e7460).
+- Restoring a removed passenger or teleported unit (0x4dfc40) uses the layer-specific clockwise placement search (0x4fc800 / 0x4fc660), resets all movement coordinates, and clears the prior order. New production also searches, with an additional free southern landing dock for aircraft other than the Vampire.
+- Patrol (0x41ac50) swaps saved endpoints after arrival or interruption. Harass (0x41ad50 / 0x4de950 / 0x4dea80) advances until acquisition/arrival/interruption, fires until a shot or ten slow ticks, withdraws, then waits fifty slow ticks and an empty acquisition before advancing again.
+- Help orders (0x40b1a0) fight a nearby armed acquisition before pursuing the requested attacker. Escort help stays within the leader’s current sight disc; the escort must first be within its radius-4 following distance. Other helpers use their saved acceptance cell plus attack/help range.
+- Retreat defaults to the original creation cell (0x4d1870), not a base selected at the time of retreat. Production, Market purchases and Control Center copies inherit their source building’s retreat point.
 
 Building actions: robot buildings' own Demolish button (HOT 111) and Self-Repair both run
 unattended at the repair rate (0x4db5e0 → 0x4e20d0, flag 0x2000000; Demolish needs no Builder).
@@ -315,10 +309,7 @@ state 0x10, 0x4e5810: the same maxHP/buildTicks-per-tick formula as 0x4e38c0, se
 each subtracting their own share) and refunding the cost in proportion. `work.build.percent` is
 recomputed from the falling HP every tick, so the building steps back down through its
 construction-stage grids (animateBuilding, 0x4fd570) rather than the combat-damage ones. The
-Recycle Facility repairs units or recycles them for credits at the repair rate.
-Repair order 0x47 admits a damaged, non-hologram robot to the facility (maximum six visitors);
-the unit enters state 0x41 on arrival and is removed from the visible map, selection and targeting
-lists until repair completes (0x407860, 0x41190f, draw-list filtering).
+Recycle Facility uses footprint work cells 2–4, selected with the unit’s layer reservation and terrain rules (0x41cb40). Repair order 0x47 admits a damaged, non-hologram robot to one of six slots and removes its map occupancy and targeting registration (0x4edfc0). At 5 Hz, repair adds `maxHP × efficiency / buildTicks` to an 8-bit fractional HP accumulator; cost is the difference of cumulative HP prices using `cost × repairFactor >> 4` (0x4ee180). Exit and facility destruction restore occupants through 0x4dfc40, with an air/ground dock search first for aircraft (0x4ee8f0); aircraft take off again. Recycling (0x4edeb0) removes the unit immediately and deposits `HP × 40 × cost / maxHP` ore if capacity permits. The facility converts that ore to credits at 40 ore/credit, at its efficiency-scaled ore rate.
 
 The computer uses abilities in combat once full (auto mode 0x4dc1d0). Domination, Incubation, Incendiary Missile,
 Radioactive Cloud and Incinerator Beam cast only in state +0x45 1 (idle, Stop, Hold, Move,
@@ -327,24 +318,24 @@ attack-move), 0x1f (Patrol) or 0x49 / 0x4a (the 10 / 50-tick pauses between Hara
 Escort, Explore, Retreat or work orders.
 
 Domination (0x4e9920/0x4e9d80): with a full meter (payload 0x265 = 300) the Dominator attaches
-effect 0x5a (aircraft 0x59) to an enemy unit in range; the unit changes controller (+0x44,
-0x4dcd70, refused at 150 units). There is no timer: +0x53 is set to payload 0x16d (150) but never
-decremented, only zeroed. Control returns when the dominating or the original player is eliminated
-(15 Hz case 0x88), and the link ends when the unit dies (0x403c50) or changes control again.
+effect 0x5a (aircraft 0x59) to an enemy unit in range. Controller +0x43 changes while original
+research owner +0x44 is retained (0x4dcd70 / 0x4f0af0). There is no timer: +0x53 is set to
+payload 0x16d (150) but never decremented, only zeroed. At 15 Hz (state 0x88), loss of the
+original owner first copies the controller to +0x44, making control permanent; loss of the
+controller returns the unit through 0x4f0c60. Control changes reset the retreat point, pending
+commands and acquisition, with Stop deferred through loading/takeoff. Native transfer counts
+human and robot types separately (150/100); the port’s transfer limits and neutral captures
+still require completion.
 
 Time Bomb (Explorer, research 31): a separate charge (+0xa3, 0x4e8260) holds payload byte 0x272
 bombs ×100, recharged by payload 0x26e · maintenance% per 5 Hz tick. A planted bomb (type 63,
 state 0x2d) counts down and spawns 0x4e (0x4e8300), which damages every entity in the 3×3 cells
-once (0x4127b0) by payload 0x26a (2500). The fuse is payload 0x26c (15), set in 0x41b250 and decremented per 5 Hz tick: 3 s.
+once (0x4127b0) by payload 0x26a (2500). Planting (0x41b250) first approaches the site or a cardinal neighbour of the target, vacates the actual site, plants only after its ground occupant slot is empty, then returns to the saved origin. If another occupant claims the site, approach restarts. The fuse is payload 0x26c (15), set in 0x41b250 and decremented per 5 Hz tick: 3 s.
 
-Land Mines (Builder, research 28; lay 0x4e5bf0, trigger 0x4f24e0): the Builder pays payload
-0x265 (100) credits and lays a mine on its cell (+0xa4 counts one per 5 Hz tick up to payload 0x267 = 100, scaled by Builder Improvement
-value / 16: 20 s). The
-cell gets flag 0x20000000; fire on an empty mined cell reveals it (0x40000000, 0x4151b0). An
-enemy on the cell sets it off for payload 0x269 (300) damage; a friendly building clears it.
+Land Mines (Builder, order 0x1e; decision 0x41c640, work 0x4e5bf0): visit the four offsets `(0,0), (1,0), (0,1), (1,1)` from tables 0x55b8c0/0x55b8d0. Skip occupied or construction-excluded cells; empty cells also reject rough terrain. Reservations do not exclude placement. An empty mined cell is approached and then skipped when the Builder occupies it. End at four cells or 100 owned mines. The Builder pays payload 0x265 (100) credits on the first work tick and counts +0xa4 at 5 Hz to payload 0x267 (100), scaled by the current owner’s Builder Improvement value / 16. Work waits for the actual destination cell, movement completion and paralysis to clear. Completing one mine advances +0xa2 and resets work progress; the next fast decision picks the next cell. Cancellation refunds an incomplete mine, except on death (0x40c550). The cell gets flag 0x20000000; fire on an empty mined cell reveals it (0x40000000, 0x4151b0). At 15 Hz, 0x4f24e0 checks the actual ground occupant, including moving phases. A non-allied occupant or a revealed cell detonates the mine; an allied building removes it harmlessly. Impact 0x4151b0 hits only that ground slot for payload 0x269 (300), with normal armour and civilian immunity; mine kills do not leave salvage. Empty cells use effect 80, occupied cells 117. Consumption clears both mine/revelation bits shared by effects on that cell. Radar starts at zero and updates from research 29 on each fast tick; a consumed mine with nonzero radar leaves effect 84, shrinking by one radius every payload 0x169 (6) slow ticks.
 
 Teleport (Twister, research 111; 0x4e7350/0x4e7150): costs payload 0x268 (250) energy, moves
-the Twister and its cargo, effect 0x90 at both ends. Camouflage (Raider, research 108): a
+the Twister and its cargo, effect 0x90 at both ends. The old occupancy is removed before free-air placement, and movement state is reset. Recovery counts down payload 0x26c at 5 Hz and ends on the following zero tick; incoming attack is multiplied by ten before armour during recovery (0x415270). Camouflage (Raider, research 108): a
 toggled ability draining payload 0x265 (0.6/tick); others see an Abominable and do not target
 it; attacking or being attacked ends it.
 
@@ -363,8 +354,7 @@ or 0x60/0x61, smoke 0x62–0x64 on buildings.
   In auto mode it fires only with a hostile ground entity listed (0x4fb450), at the cell in range
   whose 3×3 ground occupants score most (0x4e8900: 10 armed against the Chopper, 5 unit, 1
   building; burning ones break ties; anything not hostile voids the cell) — never at aircraft.
-- Airstrike (Transporter, research 34; order 0x1b, 0x4e7c40): over the target it drops three 0x48
-  bombs of payload 0x268 attack (400): centre full, the other eight cells half.
+- Airstrike (Transporter, original-owner research 34; order 0x1b): dispatch 0x407860 requires a non-hologram, full charge, no partially dropped salvo and a target at least three cells away in Chebyshev distance. The flight goal is two rows north of the requested impact cell (0x41d9b0). Decision 0x41b0a0 drops at movement checkpoints (flag 0x80000) with remaining distances less than 3, 2 and 1; repeated decisions cannot double-drop at the same checkpoint. Each 0x48 bomb flies 48 pixels south from the extent point and impacts two rows south of the actual cell, clamped at the map edge (0x4e7c40 / 0x4d53d0). Payload 0x268 attack (400): centre full, the other eight cells half. Arrival, or path interruption within five cells, swaps to the departure destination and clears the charge; the return ends on reaching its reserved destination. Charge +0xb4 starts at zero, recharges by payload 0x26a times maintenance/100 each slow tick, and caps at 100 in 16.16 fixed point (0x4e7d30); paralysis blocks recharge. The third drop spends the charge. Cancelling after a partial salvo spends a still-full charge; cancelling before any drop retains it (0x40c550). Queued commands are validated when executed (0x407780).
 - Incubation (Dominator, research 35; 0x4ea220): payload 0x267 (200) energy plants 0x5b in an
   Abominable (flag 0x800000, timer = its payload 0x265 = 600); when the timer runs out (0x4ed1e0)
   it bursts and a Vampire emerges for the incubating player. A camouflaged Raider only loses its
@@ -381,9 +371,7 @@ or 0x60/0x61, smoke 0x62–0x64 on buildings.
   In auto mode (0x4ec700) it fires at the listed hostile ground entity whose two weapon slots'
   damage (0x427130) sums highest, higher HP on a tie — unless that is an invulnerable Heavy Tank
   (0x4fa680).
-- Energy Steal (Electro, research 112; 0x4eba40 plug-in, 0x4ebb40 at 5 Hz): plugged into an enemy
-  building (cable 0xa4, leech count +0xba), the Electro adds `leeches · payload 0x26c` (500;
-  0x6215 = 27·907 + 620) to that grid's demand (0x4e06b0) and recharges by payload 0x26e · grid ratio / 256.
+- Energy Steal (Electro, original-owner research 112; order 0x51): command validation 0x407860 accepts buildings of any owner, excluding Time Bombs and types 257–383, rejects holograms and duplicate targets, and runs when a queued command executes. Decision 0x418d40 chooses the nearest footprint cell with value 2/3/4 in row scan order, preferring free cells unless the reserved cell is already a work cell. Dead, hidden, removed, unfinished or demolishing targets end the order. Approach state 0x43 finishes movement before turning to `[14,10,2,6]`, indexed by target quadrant (0x55eb9c). Only the required facing attaches cable effect 164 and enters state 0x44 (0x4eba40); its two graphics parts loop the facing-quadrant animation at the Electro's extent point. Attachment increments the target's byte leech count and immediately adds payload 0x26c (500) per leech to its grid demand (0x4e06b0). At 5 Hz, 0x4ebb40 reads the building's allocated power, floors efficiency at 64/256 and caps it by HP quarter `[64,192,192,256,256]`. Original-owner Nova research 113 gates the gain `uint32(payload 0x26e × efficiency) >> 8`, capped at 250 energy. Every attached work tick marks the target's minimap hit; hostile leeching also pings and announces attacks on the viewer's or an allied base. Cleanup 0x40c550 removes the cable and decrements the count immediately; demand catches up when that building updates in the newest-first slow loop. Save/load retains this pending demand and restores the persistent cable without a sound or RNG draw.
 
 - Force Field (Avenger/Thunder/Apocalypse, research 136; order 0x4d, 0x4d98e0, 0x415270): with a
   full meter the shield (0x92 Apocalypse, 0x93 others) takes damage from energy before HP and drains
@@ -396,13 +384,11 @@ or 0x60/0x61, smoke 0x62–0x64 on buildings.
   16.16) · efficiency / 256 per 5 Hz tick up to bytes 0x385 / 0x386 (5) × 100. The copy of the
   chosen unit appears at the exit; holograms (flag 0x80000000) deal no damage and vanish when hit.
 
-- Freeze Devices (Morpher, research 107; order 0x5c, 0x4e6160 / 0x4f2940): the Morpher turns
-  into up to five devices (0xcd) on the cross of cells around the target (table 0x55eacc), capped
-  with land mines at 100 per player (+0xdcb2). An enemy ground unit stepping on one is paralysed
-  (+0x85) for research 107's value (80 ticks), with no damage.
+- Freeze Devices (Morpher, research 107; order 0x5c, 0x4e5e90 / 0x4e6160): face 6, pay 250, play animation 2 to its hold marker, count 200 slow ticks (current-owner research 27 scales by value / 16), then play animation 4 to its hold marker. Deployment consumes the Morpher and places up to five devices (0xcd) on the cross in table 0x55eacc, capped with land mines at 100 per player. Any mined cell in the cross reveals and delays all deployment. Cancellation refunds opening/working phases, but not closing or death.
+  Spawn (0x4d53d0) sets the same mine bit as type 0x4f, clears revelation, sets radar to research 29's value without a research gate, and draws the blink timer. Trigger (0x4f2940) runs before units at 15 Hz: actual ground non-allies trigger except while driving (path status 3, movement phases 2–6). Buildings remove devices harmlessly, revealed cells consume them even when empty, and civilian/flag states 0x4b/0x4c are immune to paralysis. Other eligible occupants receive research 107's value in +0x85; 0x4de390 decrements it at 5 Hz before work. The remaining sight effect (0x54, 0x4f1510) reduces its radius once per payload 0x169 slow ticks, removing after radius zero expires.
 
 - Death handler 0x403c50: a Transporter's cargo dies with it unless Eject System (33) sets it down
-  (0x4e7860). A Vampire with Corrosive Gas (36) leaves gas 0x5d (payload 0x265 = 25 attack, payload
+  (0x4e7860), scanning the nine southern exit cells in table order; passengers without an exit die. A Vampire with Corrosive Gas (36) leaves gas 0x5d (payload 0x265 = 25 attack, payload
   0x267 = 60 pulses) on the 3×3 cells, hitting ground and air but sparing Vampires; the order ';'
   (state 0x4e, 0x417670) makes it burst on purpose.
 
@@ -426,7 +412,7 @@ Research effects on work and units:
 - Create Abominable (25) unlocks Abominables at the Headquarters.
 - Radar for the Mines (29): own land mines watch a radius of the value (3) around them.
 - Twister Improvement (110; 0x41a270): without it units board a Twister only from the cell two rows
-  above it.
+  south of it; the upgrade permits the surrounding radius-1 disc.
 
 All special abilities in the original's order table (0x407860) are now modelled.
 
@@ -506,13 +492,15 @@ CONST 0x4a0 / 0x4a4 are the Transporter's load / unload sounds (54 / 56).
 ## Construction, production, repair
 
 - Both factions pay the **full cost upfront**, refused when credits < cost. The building starts at 1/8 HP and is flagged prepaid (+0x28 bit 0x1000000). The pro-rata charge in 0x4e38c0 applies only to buildings without that flag.
-  - **Humans** (Builder, 0x4e3060): the Builder walks to the site, pays on arrival and creates the building. The building then grows by maxHP·256/buildTicks per slow tick (0x4e38c0, state 0xb) **only while the Builder stays**. Leaving suspends it; a repair order resumes it at no further cost. 0x4e38c0 runs once per Builder on site (state 0xe repair of a site in state 0xc falls through to 0xb), so every helping Builder adds its own step.
+  - **Humans** (Builder, 0x4e3060): the Builder walks to the site, pays on arrival and creates the building. The building then grows by maxHP·256/buildTicks per slow tick (0x4e38c0, state 0xb) **only while the Builder stays**. When the last construction worker leaves, `cleanupOrder` (0x40c550) clears prepayment and refunds `cost − creditsPaid` to the building owner. A repair order resumes it with cumulative charges for the remaining work; combat damage is preserved. 0x4e38c0 runs once per Builder on site (state 0xe repair of a site in state 0xc falls through to 0xb), so every helping Builder adds its own step.
   - **Robots** (Morpher, 0x4e2730): the Morpher pays, is removed, and the building (state 0xc) **completes itself** at the same rate (0x4e1210). No builder is needed.
-- Production 0x4e0900 (5 Hz): progress += maxHP · efficiency / buildTicks; done after `productionTicks` slow ticks at full efficiency. Units are paid when queued (UI path 0x484320). `createEntity` (0x4d1870) places the finished unit at the factory's exit cell, payload 0x358/0x35a (`spawnX/Y`), moved first by 0x4fc800 (ground) / 0x4fcd60 (air): a ground cell is taken if it has an occupant id (0xfff, units and footprints), water or cliff (0x3000) or a unit's reservation to step into it (0x4000000); the search walks rings clockwise from the top-left corner inside the map border and keeps the exit cell if nothing is free. The new unit sets its cell's occupant id and reservation bit at once. Skipping reserved cells is what keeps a unit about to enter the exit cell from deadlocking with the new one (each would wait in step state 2 for the other's cell). The Vampire uses 0x4fc660 instead (air occupant and reservation only; a cell is refused for terrain only when it is both water and cliff), other aircraft 0x4fcd60 / 0x4fce80 (free air cell, plus free ground — no occupant id, reservation, water or cliff — two rows down, the landing spot; never in the map's last three rows). The same placement serves Market purchases (0x48ae30) and Control Center clones (0x4ef400).
-- Repair 0x4e20d0: same HP rate as construction, cost ∝ HP restored.
+- Production 0x4e0900 (5 Hz): progress += maxHP · efficiency / buildTicks; done after `productionTicks` slow ticks at full efficiency. Units are paid when queued (UI path 0x484320). `createEntity` (0x4d1870) searches from the factory's exit cell, payload 0x358/0x35a (`spawnX/Y`): ground units use 0x4fc800, the Vampire uses 0x4fc660, and other aircraft use 0x4fcd60, requiring a free ground landing dock two rows south. Searches check occupants and reservations separately and walk clockwise rings; if the entire map is full, the original cell is retained. Market purchases and Control Center copies call the same creation routine.
+- Construction placement (0x418210 / 0x417eb0): human Builders use footprint work cells 2–4; ordinary Morphers enter the site centre, while mining Morphers use work cells. A temporary solid-cell occupant causes WAIT at arrival and AI event 5/9 to clear the footprint. Rough solid cells or occupancy bit 0x80000000 end a non-mining order. Type 0xbb sets that bit in a 3×3 square without blocking movement. Human mining sites require a mine on every solid cell; robot mining decisions tolerate empty cells. A human Builder joins an existing same-type owned site instead of paying twice.
+- Construction entry (0x4e3060 / 0x4e2730 / 0x4e4d50) runs at 15 Hz. Builders turn before paying or joining work; Morphers transform without a docking turn. Original creation removes the Morpher and mine before installing the building mask. Construction uses an integer accumulator with eight fractional bits (0x4e38c0 / 0x4e1210): add `floor(maxHP × 256 / buildTicks)` and apply only the difference of whole HP to current health. Damage sustained during construction persists. Repairs of leaking human nuclear/ore buildings become paid reconstruction.
+- Builder repair 0x4e5030 and demolition 0x4e5810 share the building’s eight-bit HP fraction. Repair charges `floor(cost × newHP / maxHP) − floor(cost × oldHP / maxHP)` and preserves both HP and fraction when funds are insufficient; demolition refunds the reverse difference. The robot demolition routine 0x4e1e20 uses the same arithmetic. Docking into demolition (0x4e53a0) uses crane animations `[5,4,5,4]`, cancels/refunds queued production and disconnects the power grid. The last demolition worker leaving changes the surviving building to site state 0x0c, with fixed progress `HP << 8` and paid credits `floor(HP × cost / maxHP)`. It keeps its existing prepayment and command flags and stays disconnected until construction completes. State 0x0c is retained even if demolition was cancelled before the first HP loss.
 - Building efficiency (0x500260): `power ratio`, floored at 64/256 and capped by HP quarter `[64,192,192,256,256]` (table 0x55f070).
 - Footprint: payload 700 is a 6×8 mask (`footprintMask`); mask cell (c,r) covers map cell (x+c−3, y+r−4) (0x4d3ec0). Only value 1 blocks (0x4cbc60); 2–4 are walkable work cells (0x417eb0), e.g. the four corner outputs (3) of Ore Extractors, Mining Facilities and Refineries, where gatherers dock. Scraps block their own cell (1) and are loaded from the four cells beside it (3).
-- Work cells (0x4190c0 gather, 0x4195f0 unload: value 3; 0x418210 build site, 0x418670 help build, 0x418a20 repair: values 2–4): the unit heads for the matching cell nearest to it (Manhattan, row-major scan, first wins), a free one if any, otherwise an occupied one, and has arrived once it stands on one. The HQ unloads at (−1,−2), (−1,2) and (1,−2).
+- Work cells (0x4190c0 gather, 0x4195f0 unload: value 3; 0x418210 build site, 0x418670 assist/repair, 0x418a20 Builder demolition: values 2–4): the unit heads for the matching cell nearest to it (Manhattan, row-major scan, first wins), a free one if any, otherwise an occupied one, and has arrived once it stands on one. The HQ unloads at (−1,−2), (−1,2) and (1,−2).
 - Build site (0x418210): once the builder is on a work cell, a unit on any value-1 cell blocks the site (message, order dropped). 0x4e3060 / 0x4e2730 then turn the builder to `0x55eab4[(x ≤ site.x)·2 + (y ≤ site.y)]` before paying.
 
 ## Tree fires
@@ -610,7 +598,7 @@ CONST 0x4a0 / 0x4a4 are the Transporter's load / unload sounds (54 / 56).
     Below three quarters HP (`HP·4/max < 3`) buildings hide broken parts: HQ 0–1, Ore Extractor, Intelligence Center, Nuclear, Substation, Ore Assimilator, cannons, Tech Center and Recycle Facility 0, Basic Factory 1, Mining Facility 2–3, Radioactive Generator 1–2. Parts stay on the damaged grids.
     Single-part objects: a mine shows part `(richness > 25) + (ore type ? 2 : 0)`, scraps part 0–3 by remaining HP quarter (> ¾, > ½, > ¼, else), trees their two flame parts (anim 0) only while burning.
     The units-per-player cap (unit counts summed against 150 or 100) also stops the production animations; that cap isn't enforced here.
-- Turning (0x4d8290, every tick): each part steps its facing one sixteenth the shorter way every `max(1, (graphics flags & 0x3e0) >> 5)` ticks (0x4d9830; Explorer on nitro `(flags & 0x3c0) >> 6`). The Tank hull turns every 2 ticks, most bodies and turrets every tick. Turrets (part 1) aim at the target independently. Units spawn with a random facing (native RNG; an id hash here).
+- Turning (0x4d8290, every tick): each part steps its facing one sixteenth the shorter way every `max(1, (graphics flags & 0x3e0) >> 5)` ticks (0x4d9830; Explorer on nitro `(flags & 0x3c0) >> 6`). The Tank hull turns every 2 ticks, most bodies and turrets every tick. Turrets (part 1) aim at the target independently. Units spawn with a facing from the native multiplicative RNG. Exact half turns use the numeric facing order to choose direction; aligned parts retain the five-bit turn counter (0x4d8290).
 - Part visibility (0x4d1870): part 0 of every mobile unit; part 1 only for Rocket Launcher, Flamethrower, Tank, Chopper (rotor, anim 1 from creation), Tempest and types 11/30. The Heavy Tank's part 1 is its invulnerability glow and the Builder's is its crane. Building parts show once complete.
 - Selection-panel miniatures are the SIMBOLO type icons drawn with the unit's SUBPALETA team bank.
 - Unit sprites are `base + frame × 9 + facing` (9 facings, mirrored for 9–15).
@@ -731,7 +719,7 @@ CONST 0x4a0 / 0x4a4 are the Transporter's load / unload sounds (54 / 56).
   (+0x75 help range, +0x76 level, +0x77/+0x78 point, flag 0x100000 auto) and derives +0x70 help
   radius = range·5/100 cells (0 for Builder, Gatherer, Morpher, Marauder; added to the target
   search, 0x406aa0) and +0x71 = level·maxHP/100. Damage below +0x71 orders one retreat (flag
-  0x200000, 0x415270). Factories keep the options and pass them to their units.
+  0x200000, 0x415270), except during Hold or when flag 8 is clear. The 5 Hz pass clears the flag only once HP reaches twice the threshold, capped by max HP (0x401000). Factories keep the options and pass them to their units.
   createEntity (0x4d1870) starts every unit at help range 100% (the Vampire 150%, the four
   workers 0) with the automatic special ability on; produced units take the factory's flag. When the whole selection is workers, the help range buttons and bar (HOT 345–347)
   are disabled and the bar drawn grey (0x439cb0, 0x4c07e0); both bars print "%d%%".
@@ -784,27 +772,14 @@ CONST 0x4a0 / 0x4a4 are the Transporter's load / unload sounds (54 / 56).
   +0x6d) with the same rule over the range disc around the cell entered, air then ground occupant
   per cell; an attack order keeps its own target while it is in reach of that cell; exploring
   units, Abominables and camouflaged Raiders pick nothing. It fires at +0x6d whatever its order
-  and calls for help every tick it has one (0x4060a0). Call for help (0x406aa0), after an acquisition and on damage when the
-  victim can hit back and is not standing in a fight with something that can shoot back
-  (pathStatus 1, 0x415270): the victim's units within its sight square (the victim included)
-  take order 6 against the attacker when it is within their attack range (+ research) + help
-  radius. Eligible are idle units (flag 0x4000: set when a move ends at rest, cleared by orders,
-  attack-move 0x18 included; roaming and standing Abominables carry it) neither fighting from a
-  standstill nor already helping (pathStatus 0/2/3, order not 6) — and, whatever their order,
-  units standing and shooting an acquired target that cannot shoot back (pathStatus 4, set by
-  0x405700) when the attacker can hit them. They keep their first saved order (an idle unit its
-  cell) and the cell they stood on (+0x64/+0x65), from which later calls measure their reach, and
-  return to that order once the target dies or leaves attack range + help radius of that cell
-  (0x40b1a0 returns 3). Order 6 only steers the helper (0x40b1a0): it fires at what
-  it has acquired (+0x6d) and closes in on the unit it was called against only when that one can
-  shoot back and its acquisition cannot. Orders 3 and 6, asked at rest and at every cell edge,
-  end the move at the centre of the cell held once the target is in reach of it by 0x4f8060 —
-  which leaves out the target's own blocking cells — and a unit on the target's cell (inside its
-  min-range disc) scatters first (order 0x54), so an aircraft never parks over a building it
-  attacks. Then an idle ground unit
-  (flag 8) standing still that could hit the attacker but has no acquired target flees: order
-  0x54 queues its order (0x4df110) and becomes Scatter (0x18), a run to a cell from the 0x4cb170
-  flood fill, after which it walks back. The Scatter button uses the same flood fill.
+  and calls for help every tick it has one (0x4060a0). Call for help (0x406aa0) also runs on
+  hostile damage regardless of the victim’s weapons or whether it is walking (0x415270).
+  Eligible helpers retain their previous order and help origin. Normal helpers pursue within
+  attack range plus help radius from that origin; an escort uses its leader’s current sight
+  range. Acquisition can keep a helper fighting a closer armed enemy instead of chasing the
+  reported attacker. An idle victim with flag 8, path status 0 and no acquired target flees
+  hostile damage even if unarmed or airborne: order 0x54 saves its order (0x4df110) and runs the
+  0x4cb170 flood fill, then resumes. The Scatter button uses the same flood fill.
 - Abominables (0x4d1870 → state 0x3a) hatch on the 15 Hz pass after part 1's animation 2 reaches
   its 0xfd hold (0x4ed110, 10 ticks): a neutral one roams (state 0x1a, order 0x11, +0x47 = 0x40),
   others stand (order 1). Hostility (0x4ffe50, classes 0x500150, table 0x55f900): calm Abominables

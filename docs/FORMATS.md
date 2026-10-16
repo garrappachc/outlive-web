@@ -40,7 +40,8 @@ Offsets relative to the beginning of a 911-byte record, including its ID:
 | 537 | Offset into subsequent byte blob | Appears to address scanline hit masks |
 | 546 | u16 maximum HP | Strong data inference; matches map HPs |
 | 550 | u8 armor candidate | Inferred |
-| 551 | u8 base attack range | Native fallback load at 0x403ed5; exact distance metric unresolved |
+| 551 | u8 base attack range | Native fallback load at 0x403ed5; original GUARD_MSK disc |
+| 552 | u8 minimum attack range | Excluded inner GUARD_MSK disc at 0x40b1a0 / 0x4f8060; zero in the original records |
 | 553 | u8 base sight range | Native fallback load at 0x404192; sight-mask shape unresolved |
 | 554 | u8 ground flag, nonzero ground / zero aircraft | Native target classification at 0x405a78 |
 | 555, 557 | u16 drawing extents | Inferred |
@@ -63,7 +64,7 @@ The recovered gameplay executable stores the 907-byte payload without the serial
 
 At 0x405a65–0x405a82, payload category +0x160 equal to 1 selects target bit 4; otherwise payload ground flag +0x226 selects bit 1 when nonzero, bit 2 when zero. Primary and secondary masks are tested independently.
 
-Weapon-enable dispatch at 0x40d000 uses the type-index table at 0x40d10c. Ordinary armed types enable slot 0 only. Fighter (type 10) jumps to 0x40d0cc, returning true for either slot. Chopper (9), Tempest (28), and Avenger (33) enable slot 0 unconditionally and query research 41, 114, and 116 respectively for slot 1. Towers also have state-dependent disabling checks (runtime states 12 and 17), not yet represented in the browser. A player-level restriction precedes the type dispatch and remains unresolved. Research IDs do not imply that the rest of the research system is implemented.
+Weapon-enable dispatch at 0x40d000 uses the type-index table at 0x40d10c. Ordinary armed types enable slot 0 only. Fighter (type 10) jumps to 0x40d0cc, returning true for either slot. Chopper (9), Tempest (28), and Avenger (33) enable slot 0 unconditionally and query research 41, 114, and 116 respectively for slot 1. Towers disable both slots while under construction or demolition (runtime states 12 and 17). The preceding player check disables every slot when the owner is defeated. Both runtime gates are represented in the browser. Research IDs do not imply that the rest of the research system is implemented.
 
 `node tools/verify-combat-native.mjs /path/to/Outlive.exe` checks the exact executable hash, instruction bytes, and dispatch table without changing or executing the binary. These are static findings, not differential runtime tests. The attempted REA/Ghidra gameplay queries timed out; no successful decompilation evidence is claimed for them.
 

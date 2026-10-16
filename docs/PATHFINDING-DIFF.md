@@ -5,6 +5,18 @@ decompiled native movement object, exported from the annotated Ghidra rebuild
 (run-20261012T113704Z-pufWIO). Data tables verified directly from the exe.
 Written 2026-10-14; re-verify line numbers after edits.
 
+## Integration status, 2026-10-16
+
+The notes below record the earlier main-branch review. The merged implementation is
+tracked in [MOVEMENT-AUDIT.md](MOVEMENT-AUDIT.md), with direct native comparisons.
+It now stores and incrementally updates per-direction masks (`staticBlocked`),
+preserving overlapping bit clears and the air terrain residue (#7, #8, #13).
+Old `staleAir` saves migrate to that representation. `fleeCell` lives in
+`pathfinding.mjs` and uses the original weighted queue. Goal completion and Stop
+are handled by the four-result order dispatcher (#6). The off-map quad regression
+(#5) remains covered. Allocation guards and recomputed path costs remain documented
+deviations, rather than evidence of complete parity.
+
 ## Function map
 
 | Port | Native | Status |

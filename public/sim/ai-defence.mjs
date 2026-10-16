@@ -163,7 +163,7 @@ export const aiDefence = {
     for (const e of this.live()) {
       if (e.type !== 50 && e.type !== 51) continue;
       if (Math.round(e.x) >> 3 !== at[0] || Math.round(e.y) >> 3 !== at[1] || this.isFriend(p, e)) continue;
-      const shooter = this.list(tower).map(id => this.ent(id)).find(t => t && t.progress >= 1 && this.inRange(t, e, this.attackRange(t)));
+      const shooter = this.list(tower).map(id => this.ent(id)).find(t => t && !this.isConstructionSite(t) && this.inRange(t, e, this.attackRange(t)));
       if (shooter) return this.aiOrder(shooter, 3, Math.round(e.x), Math.round(e.y), e.id);
     }
   },

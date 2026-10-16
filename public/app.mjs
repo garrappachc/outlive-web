@@ -99,6 +99,8 @@ async function enter(explore = false, saved = null) {
     });
     if (saved) game.sim.load(JSON.parse(saved).state);
     game.selected = [];
+    game.routeSlot = 0;
+    game.hudMode = null;
     game.groups.clear();
     game.action = null;
     game.placement = null;

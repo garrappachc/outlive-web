@@ -60,19 +60,9 @@ export const pathfinding = {
     if (layer === 0) return this.unitCells?.has(this.map.width * this.map.height + i) ?? false;
     return this.blocked(x, y) || (this.unitCells?.has(i) ?? false);
   },
-  // Static blocking mask (+0xb00, 0x4cb810 / 0x4cb930 / 0x4cb980): the map's outer ring, water and
-  // cliffs, blocking footprint cells, and units standing still in that layer.
-  // ponytail: derived from current state, not the native per-direction bits, which differ only
-  // when two blockers share a cell.
-  solid(layer, x, y, self) {
-    if (!this.inMap(x, y) || this.edge(x, y)) return true;
-    const i = y * this.map.width + x,
-      still = this.stillCells?.[layer * this.map.width * this.map.height + i];
-    if (still && still !== self?.id) return true;
-    // 0x4cb930 marks a stopped unit's cell; 0x4cb980 (table 0x55e8ec) never clears the air-layer
-    // mark over terrain 0x3000, so the block outlives the unit until a map-load rebuild.
-    if (layer === 0 && this.staleAir?.has(i)) return true;
-    return layer === 1 && (this.obstacles[i] === 1 || this.rough(x, y));
+  // Static direction byte (+0xb00): updated when blockers are added/removed.
+  staticBlocked(layer, x, y, direction) {
+    return !!(this.staticDirections[layer * N + x * 256 + y] & (1 << direction));
   },
   // Path cost (+0x20b00): 1, +10 within radius 1 of a burning tree (ground) and within the radius
   // of a gas, radioactive or leak cloud (both layers), at most 250 (0x4cba00 / 0x4cbad0).
@@ -183,7 +173,7 @@ export const pathfinding = {
       for (const d of ORDER) {
         const nx = x + DIR_DX[d],
           ny = y + DIR_DY[d];
-        if (this.solid(layer, nx, ny, e)) continue;
+        if (this.staticBlocked(layer, x, y, d)) continue;
         const w = BIAS[row * 8 + d] + (flat ? 1 : this.pathCost(layer, nx, ny)) + P.cur;
         if (w >= P.dist[nx * 256 + ny]) continue;
         P.dist[nx * 256 + ny] = w;
@@ -278,7 +268,7 @@ export const pathfinding = {
       err += err < 0 ? L.incA : L.incB;
       const nx = x + DIR_DX[d],
         ny = y + DIR_DY[d];
-      const stop = k === 0 ? this.liveBlocked(layer, nx, ny) : this.solid(layer, nx, ny, e);
+      const stop = k === 0 ? this.liveBlocked(layer, nx, ny) : this.staticBlocked(layer, x, y, d);
       x = nx;
       y = ny;
       if ((!flat && this.pathCost(layer, x, y) > 1) || stop) return -1;
@@ -319,6 +309,46 @@ export const pathfinding = {
     this.refreshPathCosts();
   },
 
+  // 0x4cb170: the same cost buckets as the area search, without the direction bias.
+  // The 50 limit counts enqueues (including improved distances), not candidate cells.
+  // Finish expanding the current node before checking it. Only cost-1 cells can be chosen;
+  // expensive cells may be crossed to find an exit from a fire/cloud.
+  fleeCell(e) {
+    const P = this.pf(),
+      layer = this.layer(e),
+      { x: sx, y: sy } = this.cellOf(e),
+      candidates = [];
+    this.pfReset(sx, sy);
+    let enqueued = 0;
+    const push = (x, y, distance) => {
+      this.pfPush(x, y, (P.cursor - P.cur + distance) & 0xff);
+      enqueued++;
+      if (this.pathCost(layer, x, y) === 1) candidates.push({ x, y });
+    };
+    for (const d of ORDER) {
+      const x = sx + DIR_DX[d], y = sy + DIR_DY[d];
+      if (this.liveBlocked(layer, x, y)) continue;
+      const cost = this.pathCost(layer, x, y);
+      P.dist[x * 256 + y] = cost;
+      push(x, y, cost);
+    }
+    P.cursor = 1;
+    while (P.open && enqueued < 50) {
+      const node = this.pfPop(), x = P.px[node], y = P.py[node];
+      P.cur = P.dist[x * 256 + y];
+      for (const d of ORDER) {
+        const nx = x + DIR_DX[d], ny = y + DIR_DY[d];
+        if (!this.inMap(nx, ny)) continue;
+        const distance = P.cur + this.pathCost(layer, nx, ny), i = nx * 256 + ny;
+        if (distance >= P.dist[i]) continue;
+        if (!this.staticBlocked(layer, x, y, d)) push(nx, ny, distance);
+        P.dist[i] = distance;
+      }
+      this.pathBudget = (this.pathBudget ?? 0) + 1;
+    }
+    return candidates.length ? candidates[this.random(candidates.length)] : null;
+  },
+
   // ---- area searches (0x4ca1a0) -------------------------------------------------------------------
   // Modes 0 (humans: Refinery, HQ) and 1 (robots: Purification Plant, Control Center): the
   // gatherer's depot, found on the cells next to those the search reaches. Score = ore stock
@@ -331,43 +361,40 @@ export const pathfinding = {
   pathSearch(e, mode, tx = 0, ty = 0, limit = 0, sx = 0, sy = 0) {
     const P = this.pf(),
       layer = this.layer(e);
-    if (e) ({ x: sx, y: sy } = this.cellOf(e));
-    if (mode <= 1) {
-      // Cases 0/1 open with FUN_00422480 stat +0x252 (alive count per type, sites included): the
-      // search does not even start without a depot of either kind standing.
-      const types = mode ? [39, 36] : [15, 12];
-      if (!this.entities.some(o => o.hp > 0 && o.owner === e.owner && types.includes(o.type))) return 0;
-    }
+    if (mode <= 1 && !this.typeCount(mode ? 39 : 15, e.owner) && !this.typeCount(mode ? 36 : 12, e.owner)) return 0;
     if (mode === 2 || mode === 6) {
-      if (sx === tx && sy === ty) return 1;
+      const at = this.occupiedCell(e);
+      if (at.x === tx && at.y === ty) return 1;
       ({ x: tx, y: ty } = this.approach(e, { x: tx, y: ty }, true));
-      if (sx === tx && sy === ty) return 1;
+      if (at.x === tx && at.y === ty) return 1;
+    } else if (mode === 3) {
+      // 0x4ca1a0: unit reachability used by the computer, deferred over budget.
+      if ((this.pathBudget ?? 0) > BUDGET) return 0;
+      P.quads.fill(layer === 0 ? 1 : 0);
+      if (layer === 0) return 1;
+      const at = this.occupiedCell(e);
+      P.quads[(at.x >> 3) * 32 + (at.y >> 3)] = 1;
     } else if (mode === 4) {
       if (sx === tx && sy === ty) return 1;
       ({ x: tx, y: ty } = this.gatherSpot(tx, ty, sx, sy));
       if (sx === tx && sy === ty) return 1;
-    } else if (mode === 3) {
-      // Explore (0x4ca1a0 case 3): waits while the node budget is spent; aircraft reach every
-      // quad; ground units flood from their cell.
-      if ((this.pathBudget ?? 0) > BUDGET) return 0;
-      if (this.type(e).ground === false) {
-        P.quads.fill(1);
-        return 1;
-      }
-      P.quads.fill(0);
-      P.quads[(sx >> 3) * 32 + (sy >> 3)] = 1;
     } else if (mode === 5) {
       ({ x: sx, y: sy } = this.freeGround(sx, sy));
       P.quads.fill(0);
-      P.quads[(sx >> 3) * 32 + (sy >> 3)] = 1;
+      // 0x4ca414 writes unshifted cell coordinates, unlike mode 3. Preserve the
+      // original write, including its spill into the adjacent air direction grid.
+      const i = sx * 32 + sy;
+      if (i < 1024) P.quads[i] = 1;
+      else this.staticDirections[i - 1024] = 1;
     }
+    if (e) ({ x: sx, y: sy } = this.cellOf(e));
     let best = 0,
       bestScore = 0x7fffffff;
     const depot = (x, y, d) => {
       const o = this.entity(this.footprintIds?.[y * this.map.width + x]),
         types = mode ? [39, 36] : [15, 12];
-      if (!o || o.hp <= 0 || !types.includes(o.type) || o.owner !== e.owner || o.progress < 1 || this.locked(o)) return;
-      const v = (o.stock ?? 0) * (o.type === types[1] ? 2 : 1) + Math.floor((this.type(o).oreCapacity * d) / 32);
+      if (!o || o.hp <= 0 || !types.includes(o.type) || o.owner !== e.owner || this.isConstructionSite(o) || o.demolishing || this.locked(o)) return;
+      const v = ((o.stock ?? 0) * (o.type === types[1] ? 2 : 1) + (Math.imul(this.type(o).oreCapacity, d) >>> 5)) >>> 0;
       if (v < bestScore) {
         bestScore = v;
         best = o.id;
@@ -375,7 +402,7 @@ export const pathfinding = {
     };
     const unit = limit < 0,
       bound = Math.abs(limit),
-      area = mode === 5 || mode === 3,
+      area = mode === 3 || mode === 5,
       cost = (x, y) => (unit ? 1 : this.pathCost(layer, x, y)),
       mark = (x, y) => (P.quads[(x >> 3) * 32 + (y >> 3)] = 1);
     this.pfReset(sx, sy);
@@ -385,7 +412,7 @@ export const pathfinding = {
         c = cost(x, y);
       if (mode <= 1) {
         if (this.inMap(x, y)) depot(x, y, c);
-      } else if ((mode === 2 || mode === 4 || mode === 6) && x === tx && y === ty) return 1;
+      } else if (!area && x === tx && y === ty) return 1;
       if (this.liveBlocked(layer, x, y)) continue;
       if (area) mark(x, y);
       P.dist[x * 256 + y] = c;
@@ -402,7 +429,7 @@ export const pathfinding = {
           ny = y + DIR_DY[d],
           w = cost(nx, ny) + P.cur;
         if (P.dist[nx * 256 + ny] <= w) continue;
-        const open = !this.solid(layer, nx, ny, e);
+        const open = !this.staticBlocked(layer, x, y, d);
         if (mode <= 1) {
           if (this.inMap(nx, ny)) depot(nx, ny, w);
           if (best && P.cur > 0x17) return best;
@@ -466,14 +493,28 @@ export const pathfinding = {
   },
   // 0x4fc800: the first cell, ring by ring, with no object, no water/cliff and not held.
   freeGround(x, y) {
-    if (!this.liveBlocked(1, x, y) && !this.entityAt(x, y)) return { x, y };
+    if (this.groundCellFree(x, y)) return { x, y };
     for (let r = 1; r < 0xff; r++)
       for (const [dx, dy] of ring(r)) {
         const cx = x + dx,
           cy = y + dy;
-        if (cx > 0 && cy > 0 && cx < this.map.width - 1 && cy < this.map.height - 1 && !this.liveBlocked(1, cx, cy) && !this.entityAt(cx, cy))
+        if (this.groundCellFree(cx, cy))
           return { x: cx, y: cy };
       }
+    return { x, y };
+  },
+  // 0x4fd170: the ground occupant id and reservation both matter; aircraft do not.
+  groundCellFree(x, y) {
+    return !this.liveBlocked(1, x, y) && !this.occupants.has(y * this.map.width + x);
+  },
+  // 0x4fc660: aircraft placement ignores ground occupants and single terrain flags.
+  freeAir(x, y) {
+    const free = (cx, cy) => !this.liveBlocked(0, cx, cy) &&
+      !(this.terrain[cy * this.map.width + cx] & 4) &&
+      !this.occupants.has(this.map.width * this.map.height + cy * this.map.width + cx);
+    if (free(x, y)) return { x, y };
+    for (let r = 1; r < 255; r++) for (const [dx, dy] of ring(r))
+      if (free(x + dx, y + dy)) return { x: x + dx, y: y + dy };
     return { x, y };
   },
   // 0x4c9700: a held target moves to the nearest ring cell that is free, holds scraps or a tree,
@@ -501,8 +542,9 @@ export const pathfinding = {
     const e = this.entityAt(x, y);
     return !!e && (e.type === 0x100 || (e.type >= 0xe0 && e.type <= 0xfe));
   },
-  // The object whose anchor is the cell (occupancy id bits 0xfff).
+  // Actual ground occupant, including blocking footprint cells (occupancy id bits 0xfff).
   entityAt(x, y) {
-    return this.entities.find(e => e.hp > 0 && !e.carriedBy && Math.round(e.x) === x && Math.round(e.y) === y) ?? null;
+    const i = y * this.map.width + x;
+    return this.entity(this.occupants?.get(i) ?? this.footprintIds?.[i]) ?? null;
   },
 };

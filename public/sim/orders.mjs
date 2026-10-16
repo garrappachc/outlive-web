@@ -2,8 +2,7 @@
 // (Scatter, Retreat, Escort, Harass, Explore). Rates follow repair 0x4e20d0: maxHP / build ticks
 // per 5 Hz tick, credits in proportion to the HP.
 // Methods of Simulation (mixed into its prototype in simulation.mjs).
-import { BUILDINGS, BUILD_LIST, GATHERERS, distance } from './rules.mjs';
-import { qi } from './ai-knowledge.mjs';
+import { BUILDINGS, BUILD_LIST, GATHERERS, clamp } from './rules.mjs';
 
 export const RECYCLE_FACILITY = 45;
 // createEntity 0x4d1870 turns the automatic special ability on (flag 0x100000) for every
@@ -15,6 +14,21 @@ const VAMPIRE = 11,
   helpDefault = type => (NO_HELP.has(type) ? 0 : type === VAMPIRE ? 150 : 100);
 
 export const orders = {
+  // 0x4d2d60: buildings start with a coordinate rally at their clamped exit.
+  defaultRally(b) {
+    const t = this.type(b);
+    return { x: clamp(Math.round(b.x) + t.spawnX, 1, this.map.width - 2),
+      y: clamp(Math.round(b.y) + t.spawnY, 1, this.map.height - 2), routeFlags: 255 };
+  },
+  // 0x4e0900/0x48ae30/0x4ef400 append command 0x83; 0x4ee8f0 prepends it.
+  // Keep the packed route reference until dispatch, including its generation.
+  queueRally(u, b, prepend = false) {
+    const rally = b.rally ?? this.defaultRally(b),
+      command = { kind: 'attackMove', x: rally.x, y: rally.y,
+        routeFlags: rally.routeFlags ?? 255, waitForIdle: true };
+    if (prepend) (u.pending ??= []).unshift(command);
+    else (u.pending ??= []).push(command);
+  },
   hpStep(e) {
     return Math.max(1, Math.floor(e.maxHp / this.buildTicks(e)));
   },
@@ -22,6 +36,7 @@ export const orders = {
   demolish(id, owner = this.player) {
     const b = this.entity(id);
     if (!b || b.owner !== owner || !BUILDINGS.has(b.type)) return 'Select a building.';
+    b.buildFixed = 0;
     b.demolishing = true;
     return true;
   },
@@ -32,19 +47,13 @@ export const orders = {
     b.selfRepair = !b.selfRepair;
   },
   // 5 Hz building upkeep for the actions above.
-  serviceBuilding(b, p) {
+  serviceBuilding(b, p, maintenance = true) {
     if (b.demolishing) {
-      const loss = Math.min(b.hp, this.hpStep(b));
-      b.hp -= loss;
-      this.refund(b, p, loss);
-      if (b.hp <= 0) {
-        b.sold = true;
-        this.aiRemoved(b);
-        this.refreshObstacles();
-      }
+      if (b.workerDemolition && this.type(b).faction === 0) return;
+      if (!b.paralysis) this.demolishBuildingStep(b, p);
       return;
     }
-    if (b.selfRepair && b.hp < b.maxHp) this.restore(b, p);
+    if (maintenance && b.selfRepair && b.hp < b.maxHp) this.restore(b, p);
     if (b.type === RECYCLE_FACILITY) this.serviceVisitors(b, p);
   },
   // Credits for lost HP, keeping the fraction for the next tick.
@@ -74,69 +83,92 @@ export const orders = {
       // not already on a repair order; the facility has six occupied service slots.
       if (kind === 'repairUnit' && (this.type(u).faction !== 1 || u.hologram ||
         u.hp >= u.maxHp || u.order?.kind === 'repairUnit' ||
-        this.entities.filter(e => e.hp > 0 && e.order?.targetId === f.id && e.repairFacility === f.id).length >= 6)) continue;
+        (f.repairSlots?.length ?? 0) >= 6)) continue;
+      this.cleanupOrder(u);
       u.order = { kind, targetId: f.id, x: f.x, y: f.y };
       this.pathTo(u, f);
       n++;
     }
     return n ? true : 'Choose a unit.';
   },
+  // 0x4edeb0 / 0x4edfc0 run at 15 Hz, after movement reaches an entrance.
+  facilityArrival(u) {
+    if (!['repairUnit', 'recycle'].includes(u.order?.kind)) return false;
+    const f = this.entity(u.order.targetId);
+    if (!f || !this.workCell(u, f.type, f.x, f.y, [2, 3, 4], true)?.arrived) return false;
+    if (u.order.kind === 'recycle') {
+      const ore = Math.trunc(Math.imul(u.hp, 40 * this.type(u).cost) / u.maxHp);
+      if (f.stock + ore > this.type(f).oreCapacity) return true;
+      f.stock += ore;
+      if (u.type === 32 && u.passengers?.length) this.ejectPassengers(u);
+      u.hp = 0;
+      u.sold = true;
+      this.aiRemoved(u);
+      u.order = null;
+      this.syncUnitCells(u);
+      this.syncTargeting(u);
+    } else if (u.hp < u.maxHp && (f.repairSlots?.length ?? 0) < 6) {
+      (f.repairSlots ??= []).push(u.id);
+      u.repairFacility = f.id;
+      u.carriedBy = f.id;
+      u.ordersEnabled = false;
+      u.order = null;
+      u.path = [];
+      u.x = f.x;
+      u.y = f.y;
+      this.syncUnitCells(u);
+      this.syncTargeting(u);
+      const p = this.players[u.owner];
+      p.repairsStarted = (p.repairsStarted ?? 0) + 1;
+    }
+    return true;
+  },
+  // 0x4ee8f0 calls 0x4dfc40 even for ground exits. A restored aircraft takes
+  // off before consuming the facility's queued rally command.
+  releaseRepair(f, id) {
+    const u = this.entities.find(e => e.id === id), t = this.type(f),
+      x = Math.round(f.x) + t.spawnX, y = Math.round(f.y) + t.spawnY;
+    f.repairSlots.splice(f.repairSlots.indexOf(id), 1);
+    if (!u || u.hp <= 0) return;
+    const exit = this.airborne(u) ? this.aircraftExit(u, x, y) : { x, y };
+    delete u.repairFacility;
+    this.restoreUnit(u, exit.x, exit.y);
+    if (this.airborne(u)) { u.alt = 48; u.takingOff = true; u.ordersEnabled = false; }
+    this.queueRally(u, f, true);
+  },
+  // 0x4ee180: refinery stock and all six repair slots share building efficiency.
+  // Repair HP keeps an 8-bit fraction; payment is the difference between the
+  // cumulative prices at the old and new HP, so rounding cannot make repairs free.
   serviceVisitors(f, p) {
-    for (const u of this.entities) {
-      // A repair order dropped or overwritten (auto-target, help call) ends state 0x41: clear
-      // the stale admission marker so the unit returns to the visible/selection/targeting lists.
-      if (u.repairFacility === f.id && u.order?.targetId !== f.id) delete u.repairFacility;
-      if (u.hp <= 0 || u.order?.targetId !== f.id || distance(u, f) > 3) continue;
-      if (u.order.kind === 'recycle') {
-        const loss = Math.min(u.hp, this.hpStep(u));
-        u.hp -= loss;
-        this.refund(u, p, loss);
-        if (u.hp <= 0) {
-          u.sold = true;
-          this.aiRemoved(u);
-        }
-      } else if (u.order.kind === 'repairUnit') {
-        // Faster Repair (122) shortens the time by value / 16, Cheaper Repair (121) costs value
-        // 8 instead of the Recycle Facility's 12 (0x4ee180).
-        if (u.hp >= u.maxHp) this.releaseFromRepair(f, u);
-        else {
-          if (u.repairFacility !== f.id) {
-            if (this.entities.filter(e => e.hp > 0 && e.order?.targetId === f.id && e.repairFacility === f.id).length >= 6)
-              continue;
-            u.repairFacility = f.id;
-            // Native 0x4edfc0: cumulative admissions used by repair research priorities.
-            p.repairsStarted = (p.repairsStarted ?? 0) + 1;
-          }
-          const faster =
-              this.researchInfo && this.researched(f.owner, 122)
-                ? 16 / this.researchInfo.get(122).value
-                : 1,
-            cheaper =
-              this.researchInfo && this.researched(f.owner, 121)
-                ? this.researchInfo.get(121).value / 12
-                : 1;
-          this.restore(u, p, faster, cheaper);
-        }
+    const efficiency = this.efficiency(f);
+    if (f.stock >= 40) {
+      const total = Math.min(f.stock, (f.refineCarry ?? 0) + ((this.type(f).oreRate * efficiency) >> 8)),
+        credits = Math.floor(total / 40);
+      f.stock -= credits * 40;
+      f.refineCarry = total % 40;
+      p.credits += credits;
+      this.creditIn(f.owner, credits);
+    }
+    for (const id of [...(f.repairSlots ?? [])]) {
+      const u = this.entity(id);
+      if (!u) { f.repairSlots.splice(f.repairSlots.indexOf(id), 1); continue; }
+      const faster = this.researchInfo && this.researched(f.owner, 122),
+        ticks = faster ? (this.buildTicks(u) * this.researchInfo.get(122).value) >> 4 : this.buildTicks(u),
+        step = Math.trunc(u.maxHp * efficiency / ticks),
+        hp = Math.min(u.maxHp, u.hp + (((u.repairCarry ?? 0) + step) >> 8)),
+        cheaper = this.researchInfo && this.researched(f.owner, 121),
+        factor = cheaper ? this.researchInfo.get(121).value : (this.researchInfo?.get(84)?.value ?? 12),
+        fullCost = (this.type(u).cost * factor) >> 4,
+        cost = Math.trunc(hp * fullCost / u.maxHp) - Math.trunc(u.hp * fullCost / u.maxHp);
+      if (cost > p.credits) continue;
+      u.repairCarry = ((u.repairCarry ?? 0) + step) & 255;
+      u.hp = hp;
+      p.credits -= cost;
+      if (u.hp === u.maxHp) {
+        u.repairCarry = 0;
+        this.releaseRepair(f, id);
       }
     }
-  },
-  // 0x4ee8f0: a released visitor leaves at the facility's exit cell (payload 0x358/0x35a) and
-  // heads for its rally point (order 0x83) — the path both a completed repair and a dying
-  // facility take (0x403c50 loops it until the visitor list is empty).
-  releaseFromRepair(f, u) {
-    u.order = null;
-    delete u.repairFacility;
-    const t = this.type(f),
-      exit = this.freeCellNear(
-        Math.round(f.x) + (t.spawnX || 0),
-        Math.round(f.y) + (t.spawnY || 0),
-        this.type(u).ground === false,
-      );
-    if (exit) {
-      Object.assign(u, { x: exit.x, y: exit.y, path: [], seg: 0, from: null, next: null });
-      this.refreshUnitCells();
-    }
-    if (f.rally) this.issue([u.id], 'move', f.rally, u.owner);
   },
   // Unit orders (HOT 22–26).
   // Scatter (order 0x18, 0x40d140): each unit runs to a cell from the 0x4cb170 flood fill, the
@@ -145,16 +177,29 @@ export const orders = {
     for (const id of ids) {
       const u = this.entity(id),
         cell = u && u.owner === owner && !BUILDINGS.has(u.type) && this.fleeCell(u);
-      if (cell) this.issue([id], 'move', cell, owner);
+      if (cell) this.issue([id], 'flee', cell, owner);
     }
   },
-  // Retreat goes to each unit's retreat point (Advanced Options) or the main base.
+  // 0x40d140 order 0x10 resolves the stored point when the command is dispatched.
   retreat(ids, owner = this.player) {
-    const base = this.owned(owner).find(e => BUILDINGS.has(e.type)) ?? this.players[owner];
-    for (const id of ids) {
-      const home = this.entity(id)?.options?.point ?? base;
-      this.issue([id], 'move', { x: home.x, y: home.y }, owner);
+    return this.issue(ids.filter(id => {
+      const e = this.entity(id);
+      return e && !BUILDINGS.has(e.type);
+    }), 'retreat', null, owner);
+  },
+  // 0x4defc0: robot retreat queues repair if the final point lies on a ready
+  // owned Recycle Facility. The final point is opposite the route's entry end.
+  queueRetreatRepair(e, point) {
+    if (this.type(e).faction !== 1) return;
+    let end = point;
+    if ((point.routeFlags ?? 255) !== 255) {
+      const route = this.orderRoute(e, point);
+      if (!route) return;
+      end = route.points[point.routeFlags & 128 ? 0 : route.points.length - 1];
     }
+    const f = this.entityAt(end.x, end.y);
+    if (f?.type === 45 && f.owner === e.owner && !this.isConstructionSite(f) && !f.demolishing)
+      (e.pending ??= []).unshift({ kind: 'repairUnit', id: f.id, x: f.x, y: f.y, waitForIdle: true });
   },
   // Advanced Options (0x4c05d0): the selection's averages, retreat level rounded to 5 and help
   // range to 25, the automatic ability when most have it.
@@ -192,79 +237,98 @@ export const orders = {
       ? 0
       : Math.floor(((e.options?.help ?? helpDefault(e.type)) * 5) / 100);
   },
-  // Call for help (0x406aa0): the victim's units within its sight square (the victim included)
-  // that are idle (flag 0x4000) and not already fighting or helping — or that
-  // stand shooting something unable to shoot back while the attacker can hit them — able to hit
-  // the attacker and in reach of it — attack range (+ range research) + help radius — attack it
-  // (order 6), keeping their order to return to; an idle unit walks back to where it stood.
-  // 0x415270, after the call for help: an idle ground unit standing still with nothing acquired
-  // (+0x66200) flees (order 0x54 → Scatter, 0x40d140), then walks back — whether it cannot hit
-  // its attacker or has it out of reach.
+  // Order 6 retains the escort state: its chase is bounded by the leader's sight
+  // at the leader's current reserved cell (0x406aa0 / 0x40b1a0).
+  helpInReach(e, target) {
+    const o = e.order, previous = o?.resume ?? o,
+      leader = previous?.kind === 'escort' && this.entity(previous.targetId);
+    if (previous?.kind === 'escort')
+      return !!leader && this.inRange(this.cellOf(leader), this.cellOf(target), this.type(leader).sightRange);
+    return this.inRange(e.helpOrigin ?? o?.helpOrigin ?? this.cellOf(e), this.cellOf(target),
+      this.attackRange(e) + this.helpRadius(e));
+  },
+  // Call for help (0x406aa0): the victim's units within its sight square that are idle or on
+  // attack-move (flag 0x4000), not already fighting, able to hit the attacker and in reach of it
+  // — attack range (+ range research) + help radius — attack it (order 6), keeping their order
+  // to return to; an idle unit walks back to where it stood.
+  // 0x415270: hostility, not weapon compatibility, gates the damage reaction.
+  // An idle mobile unit with pathStatus 0 and no acquisition flees, including
+  // unarmed workers and aircraft. Removed/recovering/taking-off units lack flag 8.
   fleeAttack(victim, attacker) {
-    if (BUILDINGS.has(victim.type) || this.airborne(victim) || victim.order || victim.path?.length)
+    if (this.type(victim).kind !== 0 || victim.pathStatus !== 0 || victim.order || victim.hatch ||
+        victim.ordersEnabled === false || victim.carriedBy || victim.teleportTicks !== undefined || victim.alt > 0)
       return;
-    if (victim.autoTarget?.hp > 0) return;
+    if (this.listTarget(victim) || !this.hostile(victim, attacker)) return;
     this.flee(victim);
   },
   // Order 6: answering a call for help, with the interrupted order to return to.
   helping(h) {
     return h.order?.kind === 'attack' && !!h.order.resume;
   },
-  // 0x405700 pathStatus of a unit standing with a target acquired (+0x66200): 1 when that target
-  // can shoot back, 4 when not; 0 otherwise (idle, on the move, or busy with another order).
-  fightStatus(h) {
-    if (h.path?.length || this.stepping(h) || !this.eligible(h, h.autoTarget)) return 0;
-    if (h.order && !this.helping(h) && !['attackMove', 'roam', 'stand', 'hold'].includes(h.order.kind))
-      return 0;
-    return this.weapons(h.autoTarget, h).length ? 1 : 4;
-  },
   callForHelp(victim, attacker) {
     const r = this.type(victim).sightRange,
-      ax = Math.round(attacker.x),
-      ay = Math.round(attacker.y);
-    for (const h of this.entities) {
-      if (h.hp <= 0 || h.carriedBy || h.owner !== victim.owner || BUILDINGS.has(h.type)) continue;
+      at = this.occupiedCell(victim), target = this.cellOf(attacker),
+      grid = this.slots(), n = this.map.width * this.map.height, candidates = [];
+    // 0x406aa0 scans the sight square y-major, air before ground, through
+    // actual occupancy slots. Hidden overwritten occupants cannot answer.
+    for (let y = Math.max(1, at.y - r); y < Math.min(this.map.height - 1, at.y + r); y++)
+      for (let x = Math.max(1, at.x - r); x < Math.min(this.map.width - 1, at.x + r); x++)
+        for (const key of [n + y * this.map.width + x, y * this.map.width + x]) {
+          const h = this.entity(grid[key]);
+          if (h) candidates.push(h);
+        }
+    for (const h of candidates) {
+      if (h.ordersEnabled === false || h.carriedBy || h.teleportTicks !== undefined || (this.relation(h.owner, victim.owner) !== 2 &&
+        !(h.type === 50 && victim.type === 50 && h.dominatedBy === undefined)) || BUILDINGS.has(h.type)) continue;
       // Roaming and standing neutral Abominables answer too (flag 0x4000), unless fleeing
       // (state 0x1c); no Abominable answers against another (0x406aa0).
-      // Status 4 answers whenever the attacker can hit it, even while already helping; otherwise
-      // only units at rest with no order, not fighting or helping, answer (flag 0x4000, set when a
-      // move ends and cleared by orders — attack-move 0x18 included — with pathStatus 0/2/3 and
-      // order not 6); roaming and standing Abominables carry the flag too.
-      const status = this.fightStatus(h);
-      if (!(status === 4 && this.weapons(attacker, h).length) &&
-        (status || this.helping(h) || (h.order && !['roam', 'stand'].includes(h.order.kind))))
-        continue;
+      const armedResponse = h.pathStatus === 4 && this.weapons(attacker, h).length,
+        replacingHelp = this.helping(h) && armedResponse;
+      if (!armedResponse && h.order && !['attackMove', 'patrol', 'escort', 'roam', 'stand'].includes(h.order.kind) &&
+        !(h.order.kind === 'harass' && h.order.phase === 'recover')) continue;
+      if (h.pathStatus === 1 || (h.pathStatus === 4 && !this.weapons(attacker, h).length)) continue;
       if (h.abState === 0x1c || (h.type === 50 && attacker.type === 50) || h.hatch) continue;
-      if (Math.abs(Math.round(h.x) - Math.round(victim.x)) > r) continue;
-      if (Math.abs(Math.round(h.y) - Math.round(victim.y)) > r) continue;
-      if ((Math.round(h.x) === ax && Math.round(h.y) === ay) || !this.canAttack(h, attacker))
+      if (h.type === 10 && h.active || this.disguised(h, -1)) continue;
+      const c = this.occupiedCell(h);
+      if ((c.x === this.occupiedCell(attacker).x && c.y === this.occupiedCell(attacker).y) || !this.canAttack(h, attacker))
         continue;
-      // Reach is measured from where the helper stood when first called (+0x64/+0x65).
-      const home = (this.helping(h) && h.order.home) || this.cellOf(h);
-      if (!this.inRange(home, attacker, this.attackRange(h) + this.helpRadius(h))) continue;
+      if (h.order?.kind === 'escort') {
+        const leader = this.entity(h.order.targetId);
+        if (!leader || !this.inRange(this.cellOf(h), this.cellOf(leader), 4)) continue;
+      }
+      if (!this.helpInReach(h, attacker)) continue;
       if (h.type === 50) {
         this.provoke(h);
         if (h.owner === 8) h.abState = 0x1b;
       }
+      h.helpOrigin ??= h.order?.helpOrigin ?? this.cellOf(h);
       h.order = {
         kind: 'attack',
         targetId: attacker.id,
-        x: attacker.x,
-        y: attacker.y,
-        // A unit already helping keeps the order and the cell it saved the first time.
-        resume: this.helping(h)
-          ? h.order.resume
-          : (h.order ?? { kind: 'move', x: Math.round(h.x), y: Math.round(h.y) }),
-        home,
+        x: target.x,
+        y: target.y,
+        helpOrigin: h.helpOrigin,
+        resume: replacingHelp ? h.order.resume : h.order ?? { kind: 'attackMove', ...this.cellOf(h) },
       };
+      this.updateMoveGoal(h, this.cellOf(attacker));
     }
   },
   // 0x415270 (damage): below +0x71 = retreat level · max HP / 100 a unit retreats once (flag 0x200000).
   checkRetreat(e) {
-    if (BUILDINGS.has(e.type) || !e.options?.retreat || e.hp <= 0) return;
+    if (this.type(e).kind !== 0 || !e.options?.retreat || e.hp <= 0 ||
+        (e.type === 50 && e.owner === 8) || e.order?.kind === 'hold' || e.carriedBy ||
+        e.teleportTicks !== undefined || e.ordersEnabled === false || e.hatch || e.alt > 0 || e.retreating) return;
     const below = e.hp < Math.floor((e.options.retreat * e.maxHp) / 100);
-    if (below && !e.retreating) this.retreat([e.id], e.owner);
-    e.retreating = below;
+    if (below) {
+      e.retreating = true;
+      this.retreat([e.id], e.owner);
+    }
+  },
+  // 0x401000 clears ENTITY_RETREATED only at twice retreatHp (capped by maxHP),
+  // after regeneration, so a small heal cannot immediately retrigger retreat.
+  resetRetreat(e) {
+    if (e.hp >= Math.min(e.maxHp, 2 * Math.floor((e.options?.retreat ?? 0) * e.maxHp / 100)))
+      e.retreating = false;
   },
   // Return Ore (HOT 48 / 102): gatherers carrying ore head for a depot now.
   returnOre(ids, owner = this.player, depotId = 0) {
@@ -277,6 +341,7 @@ export const orders = {
     }
     for (const u of units) {
       if (!(u.cargo > 0)) continue;
+      this.cleanupOrder(u);
       u.order = { kind: 'gather', sourceId: u.order?.sourceId ?? null, unloading: true, depotId, returning: true };
       u.path = [];
     }
@@ -285,7 +350,7 @@ export const orders = {
 
   // Demolish Buildings (Builder, HOT 30; native Builder state 0x10, 0x4e5810): the Builder docks
   // at the building like a repair and stays, taking it down at the same rate as construction,
-  // in reverse (demolishTick, economy.mjs) — leaving stalls it, exactly like repair/construction.
+  // in reverse (demolishTick, economy.mjs). The last departure restores a construction site.
   demolishWith(ids, targetId, owner = this.player) {
     const b = this.entity(targetId);
     if (!b || b.owner !== owner || !BUILDINGS.has(b.type)) return 'Choose a building.';
@@ -293,79 +358,24 @@ export const orders = {
     for (const id of ids) {
       const u = this.entity(id);
       if (u?.owner !== owner || !BUILD_LIST[u.type]) continue;
+      this.cleanupOrder(u);
       u.order = { kind: 'demolish', targetId: b.id, x: b.x, y: b.y };
       this.pathTo(u, b);
       n++;
     }
     return n ? true : 'Select a Builder.';
   },
-  // Called from the 5 Hz update for units with an ongoing escort or harass order.
+  // Movement decisions run at 15 Hz; only Harass's firing/recovery timers run at 5 Hz.
   followOrder(e) {
     const o = e.order;
     if (o.kind === 'escort') {
-      const leader = this.entity(o.targetId);
-      if (!leader) return (e.order = null);
-      if (distance(e, leader) > 2.5 && !e.path.length) this.pathTo(e, leader);
+      // 0x417d40 is evaluated by movementDecision every tick and cell boundary.
+      this.movementDecision(e);
     } else if (o.kind === 'harass') {
-      if (e.path.length) return;
-      const back = o.returning;
-      o.returning = !back;
-      this.pathTo(e, back ? { x: o.x, y: o.y } : o.origin);
+      this.harassSlowTick(e);
+    } else if (o.kind === 'explore') {
+      // 0x41aec0 runs from movementDecision at 15 Hz, including cell boundaries.
+      return;
     }
-  },
-  // Explore (order 0x17, 0x41aec0, every tick): standing at its order cell or stopped short, the
-  // unit floods 24 steps (0x4ca1a0 mode 3) and heads for the best-scoring quad it reached, a
-  // random one if none scores; aircraft reach every quad. It never ends by itself.
-  exploreTick(e) {
-    const o = e.order;
-    if (e.path.length || this.stepping(e)) return;
-    if (!this.pathSearch(e, 3, 0, 0, -24)) return;
-    const P = this.pf(),
-      W = this.map.width >> 3,
-      H = this.map.height >> 3;
-    let qx = this.random(W),
-      qy = this.random(H),
-      best = 0;
-    for (let x = 0; x < W; x++)
-      for (let y = 0; y < H; y++) {
-        if (!P.quads[x * 32 + y]) continue;
-        const v = this.exploreScore(e, x, y);
-        if (best < v) [best, qx, qy] = [v, x, y];
-      }
-    let cell;
-    if (this.type(e).ground === false) cell = { x: this.random(8) + qx * 8, y: this.random(8) + qy * 8 };
-    else cell = this.reachedCellIn(qx, qy);
-    [o.x, o.y] = [cell.x, cell.y];
-    this.pathTo(e, cell);
-  },
-  // Native 0x420580: 0 for a quad the owner has explored; otherwise random(300), plus, for each
-  // in-bounds neighbour of the 3×3 around it (the native compares both coordinates with the
-  // width), 100 − 100 · the quad's known enemy fire at the unit's layer; plus 300 per quad
-  // closer to the owner's base and 10 per cell closer to the unit.
-  exploreScore(e, qx, qy) {
-    const q = this.know(e.owner).quads[qi(qx, qy)];
-    if (q.flags & 1) return 0;
-    const W = this.map.width >> 3,
-      ground = this.type(e).ground !== false;
-    let v = this.random(300);
-    for (let dx = -1; dx < 2; dx++)
-      for (let dy = -1; dy < 2; dy++) {
-        const x = qx + dx;
-        if (x < 0 || qy + dy < 0 || x >= W || x >= this.map.height >> 3) continue;
-        v += 100 - 100 * (ground ? q.eDpsG : q.eDpsA);
-      }
-    const base = this.players[e.owner],
-      c = this.cellOf(e),
-      dBase = Math.max(Math.abs((base.x >> 3) - qx), Math.abs((base.y >> 3) - qy)),
-      dUnit = Math.max(Math.abs(c.x - qx * 8 - 4), Math.abs(c.y - qy * 8 - 4));
-    return v + (W - dBase) * 300 + (this.map.width - dUnit) * 10;
-  },
-  // Native 0x4caf80: a random cell of the quad the last flood reached, else its centre.
-  reachedCellIn(qx, qy) {
-    const P = this.pf(),
-      cells = [];
-    for (let x = qx * 8; x < qx * 8 + 8; x++)
-      for (let y = qy * 8; y < qy * 8 + 8; y++) if (P.dist[x * 256 + y] !== 0xffff) cells.push({ x, y });
-    return cells[this.random(cells.length)] ?? { x: qx * 8 + 4, y: qy * 8 + 4 };
   },
 };

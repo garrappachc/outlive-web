@@ -50,13 +50,14 @@ export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir 
   if (!im?.complete || !im.naturalWidth) return;
   const st = state ?? (e.id ? animate(e, t, info) : { parts: {} }),
     single = singlePart(e),
+    transforming = e.order?.kind === 'freezeDevices' && e.order.animation !== undefined,
     craning =
       BUILDERS.has(e.type) && e.craneAnim !== undefined && st.parts[1]?.anim === e.craneAnim,
     damaged = BUILDINGS.has(e.type) && Math.floor((e.hp * 4) / e.maxHp) < 3,
     // Creation (native 0x4d1870) shows part 0, plus part 1 for the game.types below; while
     // building, the Builder hides its body and shows the crane part instead (0x4e3060).
     shown = slot =>
-      single !== undefined
+      transforming ? slot === 1 : single !== undefined
         ? slot === single
         : [138, 139, 169, 170].includes(e.type)
           ? slot < 2
@@ -71,7 +72,7 @@ export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir 
     if (part.shadow) {
       // 0x4d8cb0: shadow source 255 → part 0's facing alone; else the source part's frame and,
       // when that part is directional, its facing (mirrored past south).
-      const src = t.shadowPart ?? 255;
+      const src = transforming ? 255 : (t.shadowPart ?? 255);
       if (src === 255) {
         off = 0;
         d = dir;
@@ -242,6 +243,9 @@ export function drawProjectile(p) {
   if (p.wave) return drawFlying({ ...p, dir: 0 }, idx);
   if (p.homing)
     return drawFlying({ ...p, dir: p.heading > 16 ? 12 : 4 }, idx, 0, p.heading > 16 ? 32 - p.heading : p.heading);
+  if (p.line)
+    return drawFlying({ ...p, x: (p.pixelX - t.drawX) / 48 - 0.5,
+      y: (p.pixelY - t.drawY) / 24 - 0.5, dir: p.type === 0x8a ? 0 : p.dir }, idx);
   // 0x4d53d0 leaves both Electro effect parts at facing zero.
   const dir = p.type === 138 ? 0 : (Math.round(Math.atan2(p.ty - p.y, p.tx - p.x) / (Math.PI / 8)) + 20) % 16;
   drawFlying({ ...p, dir }, idx);

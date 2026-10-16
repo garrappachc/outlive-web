@@ -163,7 +163,7 @@ test('gatherers pick the depot by stock and distance (0x4ca1a0 mode 0)', () => {
   near.stock = 400000;
   assert.equal(s.pathSearch(g, 0), far.id, 'a full one loses to an empty one a few cells further');
 });
-test('a unit next to a unit standing on its goal has arrived (0x4ded30, 0x417ca0)', () => {
+test('an occupied adjacent destination completes the move (0x4ded30/0x417ca0)', () => {
   const s = game(),
     tank = s.add(6, 0, 10, 12),
     idle = s.add(6, 0, 14, 12);
@@ -174,14 +174,13 @@ test('a unit next to a unit standing on its goal has arrived (0x4ded30, 0x417ca0
     i++;
   }
   assert.deepEqual([tank.x, tank.y], [13, 12], 'next to the unit on its goal');
-  ticks(s, 1);
-  assert.equal(tank.order, null, 'the move is over on its first plan there, no retries');
-  assert.equal(tank.stuck, 0);
+  assert.equal(tank.order, null, 'the order adopts its reached cell; this is not a failed plan');
   assert.equal(idle.order, null);
 });
 test('a moving unit stops on the centre of a mined cell, then carries on (flag 0x20000000)', () => {
   const s = game(),
     tank = s.add(6, 0, 10, 12);
+  s.initResearch(researchRecords);
   tank.dir = tank.wantDir = 4;
   s.mines = [{ owner: 0, x: 12, y: 12, damage: 0 }];
   s.issue([tank.id], 'move', { x: 15, y: 12 });
@@ -195,7 +194,7 @@ test('a moving unit stops on the centre of a mined cell, then carries on (flag 0
 });
 test('movement takes MOVE_TICKS[speed] ticks per cell in any direction', () => {
   // MOVE rows differ in length (24 px north/south, 48 px otherwise) but not in time; a move
-  // from rest adds a planning tick, a reserving tick and the tick it stops on (0x4c7930).
+  // from rest adds start (0x405700), planning, reserving and stopping (0x4c7930).
   for (const [dx, dy] of [
     [6, 0],
     [0, 6],
@@ -210,7 +209,7 @@ test('movement takes MOVE_TICKS[speed] ticks per cell in any direction', () => {
       s.tick();
       n++;
     }
-    assert.equal(n, 6 * MOVE_TICKS[type(6).speed] + 3);
+    assert.equal(n, 6 * MOVE_TICKS[type(6).speed] + 4);
   }
 });
 const site = (s, builder) => {
@@ -337,10 +336,10 @@ test('native grids: ids, splitting, locks and HP-scaled supply', () => {
   assert.notEqual(hq.grid, plant.grid);
   assert.ok(hq.grid && plant.grid);
   // A locked building leaves its grid and works at full ratio (0x42e690 on no grid).
-  plant.lockedUntil = s.tickCount + 100;
+  s.setParalysis(plant, 100);
   s.updatePower();
   assert.equal(plant.grid, undefined);
-  plant.lockedUntil = 0;
+  s.setParalysis(plant, 0);
   // Below 3/4 HP a plant loses a quarter of its supply, below 1/4 three quarters (0x5001d0).
   plant.hp = Math.floor(plant.maxHp / 2);
   s.updatePower();
@@ -415,11 +414,12 @@ function duel(attacker, target) {
     { type: target, owner: 1, x: 12, y: 10 },
   ];
   const s = new Simulation(map, types, { ai: false, move, fog: true, rangeMask });
-  for (const e of s.entities) e.alt = 0; // already airborne
-  // Already aimed east at the target, so the first shot needs no turn (0x4d9d00).
+  for (const e of s.entities) Object.assign(e, { alt: 0, takingOff: false, ordersEnabled: true }); // already airborne
+  // Pre-aim using the original footprint and pixel offsets (0x4d9d00).
   const a = s.entities[0];
-  a.dir = a.wantDir = 4;
-  if (a.dir1 !== undefined) a.dir1 = a.wantDir1 = 4;
+  for (const weapon of s.weapons(a, s.entities[1])) s.aimed(a, s.entities[1], weapon, false);
+  a.dir = a.wantDir ?? a.dir;
+  if (a.dir1 !== undefined) a.dir1 = a.wantDir1 ?? a.dir1;
   s.issue([s.entities[1].id], 'move', { x: 12, y: 10 }, 1);
   return s;
 }
@@ -573,7 +573,7 @@ test('stopping a builder suspends construction; repair order resumes it without 
 test('map-specified zero starting credits remain zero', () => {
   const map = fixture();
   map.players[0].credits = 0;
-  const s = new Simulation(map, types, { ai: false, move });
+  const s = new Simulation(map, types, { ai: false, move, rangeMask });
   assert.equal(s.players[0].credits, 0);
   assert.equal(s.produce(s.entities[1].id, 0), 'Insufficient credits');
 });
@@ -959,7 +959,7 @@ test('transporters carry up to their weight capacity and unload one at a time', 
   for (let i = 0; i < 600 && (!builder.carriedBy || carrier.order); i++) s.tick();
   assert.deepEqual(carrier.passengers, [tanks[0].id, builder.id]);
   // Unload is aimed at a cell: the Transporter hovers two rows north of it and drops there.
-  assert.equal(s.unload(carrier.id, { x: 20, y: 20 }), true);
+  assert.equal(s.unloadAt(carrier.id, { x: 20, y: 20 }), true);
   for (let i = 0; i < 400 && carrier.order?.phase !== 'lower'; i++) s.tick();
   assert.deepEqual(s.cellOf(carrier), { x: 20, y: 18 });
   assert.ok(s.sounds.some(x => x.id === 56), 'unload sound (CONST 0x4a4)');
@@ -974,7 +974,7 @@ test('transporters carry up to their weight capacity and unload one at a time', 
   assert.notDeepEqual({ x: builder.x, y: builder.y }, { x: 20, y: 20 }, 'moved on to a free cell');
   for (let i = 0; i < 400 && carrier.order; i++) s.tick();
   assert.equal(carrier.alt, 0);
-  assert.equal(s.unload(carrier.id, { x: 20, y: 20 }), 'There are no vehicles to unload');
+  assert.equal(s.unloadAt(carrier.id, { x: 20, y: 20 }), 'Nothing to unload.');
 });
 test('a carrier and a boarding unit moving towards each other meet instead of swapping cells', () => {
   for (const [x, y] of [[9, 14], [12, 17], [11, 16], [10, 17], [15, 16]]) {
@@ -1001,16 +1001,19 @@ test('a Twister loads with effect 0x77 and unloads a passenger a tick with effec
   for (let i = 0; i < 600 && carrier.passengers?.length !== 2; i++) s.tick();
   assert.equal(carrier.passengers.length, 2);
   assert.ok(s.effects.some(f => f.type === 119));
-  assert.equal(s.unload(carrier.id, { x: 20, y: 20 }), true);
+  const [first, second] = carrier.passengers.map(id => s.entity(id));
+  s.initResearch(researchRecords);
+  s.players[0].research.push(110); // adjacent landing cells without moving the carrier
+  assert.equal(s.unloadAt(carrier.id, { x: 20, y: 20 }), true);
   for (let i = 0; i < 400 && carrier.passengers.length === 2; i++) s.tick();
-  assert.deepEqual({ x: u.x, y: u.y }, { x: 20, y: 20 });
+  assert.deepEqual({ x: first.x, y: first.y }, { x: 20, y: 20 });
   assert.equal(carrier.passengers.length, 1);
   s.tick();
   assert.equal(carrier.passengers.length, 0, 'the next one on the following tick');
-  assert.deepEqual({ x: v.x, y: v.y }, { x: 20, y: 19 });
+  assert.deepEqual({ x: second.x, y: second.y }, { x: 20, y: 19 });
   assert.ok(s.effects.some(f => f.type === 120));
 });
-test('demolishing returns the cost as HP falls; the Recycle Facility recycles units for credits', () => {
+test('demolishing returns cost as HP falls; the Recycle Facility converts admitted units to ore then credits', () => {
   const map = fixture();
   map.objects = [
     { type: 13, owner: 0, x: 10, y: 10 },
@@ -1027,9 +1030,13 @@ test('demolishing returns the cost as HP falls; the Recycle Facility recycles un
   assert.ok(p.credits - start > type(13).cost * 0.95, 'about the full cost back');
   const before = p.credits;
   assert.equal(s.sendToFacility([raider.id], facility.id, 'recycle'), true);
-  for (let i = 0; i < 2000 && !raider.sold; i++) s.serviceBuilding(facility, p);
+  for (let i = 0; i < 2000 && !raider.sold; i++) s.tick();
   assert.equal(raider.sold, true);
-  assert.ok(p.credits - before > type(26).cost * 0.95);
+  assert.equal(facility.stock, type(26).cost * 40);
+  assert.equal(p.credits, before, 'credits arrive only as the stored ore is refined');
+  facility.power = 256;
+  for (let i = 0; i < 2000 && facility.stock >= 40; i++) s.serviceBuilding(facility, p);
+  assert.equal(p.credits - before, type(26).cost);
 });
 test('domination lasts until the dominating or the original player is eliminated', () => {
   const s = duel(3, 6),
@@ -1065,16 +1072,15 @@ test('an Explorer plants a charged Time Bomb that blasts the 3×3 cells after it
   tank.y = bomb.y;
   tank.path = [];
   tank.order = { kind: 'hold' };
-  const fuse = bomb.fuse;
+  const fuse = bomb.fuse, hpBeforeBlast = tank.hp;
   for (let i = 0; i < fuse; i++) s.bombTick(bomb);
   assert.equal(bomb.sold, true);
-  assert.equal(tank.maxHp - tank.hp, Math.max(1, bomb.blast - type(6).armor));
+  assert.equal(hpBeforeBlast - tank.hp, Math.max(1, bomb.blast - type(6).armor));
 });
 test('a Builder lays a hidden land mine that an enemy ground unit sets off', () => {
   const s = duel(0, 6),
     [builder, tank] = s.entities;
-  tank.x = 28;
-  tank.y = 28;
+  s.restoreUnit(tank, 28, 28);
   s.initResearch(researchRecords);
   s.players[0].research.push(28);
   const credits = s.players[0].credits;
@@ -1083,9 +1089,8 @@ test('a Builder lays a hidden land mine that an enemy ground unit sets off', () 
   assert.equal(s.mines.length, 1);
   assert.ok(s.players[0].credits <= credits - 100);
   assert.equal(s.mineVisible(s.mines[0], 1), false, 'hidden from the enemy');
-  tank.x = 8;
-  tank.y = 10;
-  tank.path = [];
+  s.restoreUnit(builder, 5, 15);
+  s.restoreUnit(tank, 8, 10);
   tank.order = { kind: 'hold' };
   s.checkMines();
   assert.equal(s.mines.length, 0);
@@ -1178,9 +1183,9 @@ test('targeted auto abilities cast only idle, holding, moving, patrolling or bet
   s.initResearch(researchRecords);
   s.players[0].research.push(40);
   s.targetingSweep();
-  const casts = (order, mv = 0) => {
+  const casts = (order, status = 0) => {
     chopper.order = order;
-    chopper.mv = mv;
+    chopper.pathStatus = status;
     chopper.energy = type(9).ability.max * 65536;
     s.projectiles = [];
     s.autoAbility(chopper);
@@ -1191,7 +1196,11 @@ test('targeted auto abilities cast only idle, holding, moving, patrolling or bet
   assert.ok(!casts({ kind: 'attack', targetId: tank.id }), 'attack order on a target: state 2');
   assert.ok(!casts({ kind: 'escort', targetId: tank.id }));
   assert.ok(casts({ kind: 'attack', targetId: tank.id, resume: { kind: 'move', x: 10, y: 10 } }), 'helping');
-  assert.ok(!casts(null, 2), 'in transit');
+  assert.ok(!casts(null, 3), 'in transit');
+  assert.ok(casts({ kind: 'harass', phase: 'engage' }));
+  assert.ok(casts({ kind: 'harass', phase: 'recover' }));
+  assert.ok(!casts({ kind: 'harass', phase: 'advance' }));
+  assert.ok(!casts({ kind: 'harass', phase: 'withdraw' }));
 });
 test('automatic Radioactive Cloud ignores aircraft and aims at the fullest ground disc (0x4eb370)', () => {
   const s = game(),
@@ -1227,6 +1236,8 @@ test('Airstrike drops three half-splash bombs; Incubation hatches a Vampire from
     [transporter, tank] = s.entities;
   s.initResearch(researchRecords);
   s.players[0].research.push(34, 35);
+  transporter.airstrikeCharge = 100 * 65536;
+  s.restoreUnit(tank, 18, 10);
   tank.order = { kind: 'hold' };
   assert.equal(s.airstrike(transporter.id, tank), true);
   for (let i = 0; i < 600 && (transporter.order || s.projectiles.length); i++) s.tick();
@@ -1271,7 +1282,7 @@ test('Radioactive Cloud pulses in its disc; Incinerator Beam hits for 1200; Ener
   const hq = s.add(12, 1, 25, 25),
     electro = s.add(27, 0, 22, 25);
   assert.equal(s.energySteal(electro.id, hq.id), true);
-  for (let i = 0; i < 60; i++) (s.slowTick(), s.travel(electro));
+  for (let i = 0; i < 600 && !electro.plugged; i++) s.tick();
   assert.equal(hq.leeches, 1);
   s.updatePower();
   assert.ok(s.players[1].demand >= 500, 'the grid carries the Electro payload 0x26c demand');
@@ -1328,13 +1339,16 @@ test('a Morpher turns into five Freeze Devices that paralyse an enemy unit', () 
     [morpher, tank] = s.entities;
   tank.x = 28;
   tank.y = 28;
+  s.issue([tank.id], 'hold', null, 1);
   s.initResearch(researchRecords);
   s.players[0].research.push(107);
   assert.equal(s.freezeDevices(morpher.id, { x: 8, y: 10 }), true);
-  for (let i = 0; i < 600 && !s.mines?.length; i++) s.tick();
+  // 200 slow work ticks follow the opening animation and precede closing.
+  for (let i = 0; i < 900 && !s.mines?.length; i++) s.tick();
   assert.equal(s.mines.length, 5);
   assert.equal(morpher.sold, true, 'the Morpher is used up');
   Object.assign(tank, { x: 8, y: 9, path: [], order: { kind: 'hold' } });
+  s.syncUnitCells(tank);
   const hp = tank.hp;
   s.checkMines();
   assert.equal(s.mines.length, 4);
@@ -1534,7 +1548,7 @@ test('Advanced Options: retreat below the level once, factories pass them on; bu
   });
   assert.equal(s.helpRadius(tank), 5);
   s.applyDamage(tank, tank.maxHp * 0.6, 1);
-  assert.equal(tank.order?.kind, 'move');
+  assert.equal(tank.order?.kind, 'retreat'); // native command 0x10, state 0x19
   assert.deepEqual([tank.order.x, tank.order.y], [20, 20]);
   s.setAdvancedOptions([hq.id], { retreat: 30, help: 0, auto: true, point: null });
   hq.queue.push({ type: 1, progress: 0.999 });
@@ -1703,7 +1717,7 @@ test('units flee a burning tree and walk back; aircraft rise 2 px per tick after
   tree.hp = type(224).fire.burnAt - 1;
   for (let i = 0; i < 60 && tank.order?.kind !== 'flee'; i++) s.tick();
   assert.equal(tank.order?.kind, 'flee');
-  assert.deepEqual(tank.order.resume, { kind: 'move', x: 15, y: 16 });
+  assert.deepEqual(tank.order.resume, { kind: 'attackMove', x: 15, y: 16 });
   const fighter = s.add(10, 0, 5, 20);
   assert.equal(fighter.alt, 48);
   ticks(s, 10);
@@ -1763,7 +1777,7 @@ test('units acquire within attack range; allies in reach answer the call for hel
   s.applyDamage(a, 1, 1, enemy.id);
   assert.equal(a.order?.kind, 'attack');
   assert.equal(b.order?.targetId, enemy.id);
-  assert.deepEqual(b.order.resume, { kind: 'move', x: 10, y: 13 });
+  assert.deepEqual(b.order.resume, { kind: 'attackMove', x: 10, y: 13 });
 });
 test('acquisition prefers what can hit back, then the rest, lowest HP first (0x4f8250)', () => {
   const s = game(),
@@ -1850,9 +1864,10 @@ test('neutral Abominables: provoked when hit, flee below a quarter, recover abov
   wild.hp = Math.floor(wild.maxHp / 4) - 1;
   s.applyDamage(wild, 1, 0, tank.id);
   assert.equal(wild.abState, 0x1c);
-  const before = { ...wild.order };
+  const before = s.randomCalls;
   s.abominableState(wild);
-  assert.ok(wild.order.x !== before.x || wild.order.y !== before.y, 'a threat in sight: run anywhere');
+  assert.equal(s.randomCalls, before + 2, 'a threat in sight: choose two map coordinates');
+  assert.ok(wild.order.x >= 1 && wild.order.x < 31 && wild.order.y >= 1 && wild.order.y < 31);
   wild.hp = Math.floor(wild.maxHp / 2) + 1;
   s.abominableState(wild);
   assert.equal(wild.abState, 0x1a);
@@ -1889,9 +1904,10 @@ test('a unit keeps moving while it fires on a target in range, instead of haltin
     { type: 6, owner: 0, x: 10, y: 10 },
     { type: 6, owner: 1, x: 12, y: 10 },
   ];
-  const s = new Simulation(map, types, { ai: false, fog: false, rangeMask }),
+  const s = new Simulation(map, types, { ai: false, move, fog: false, rangeMask }),
     [tank, enemy] = s.entities;
-  s.issue([tank.id], 'attackMove', { x: 10, y: 14 });
+  // Plain Move cannot be interrupted by order-6 help. Attack-move can (0x406aa0).
+  s.issue([tank.id], 'move', { x: 10, y: 14 });
   let hits = 0,
     lastHp = enemy.hp,
     pathAfterSecondHit;
@@ -1903,7 +1919,7 @@ test('a unit keeps moving while it fires on a target in range, instead of haltin
     }
   }
   // The old behaviour cleared the path on the very first shot, so by the second it was long gone.
-  assert.ok(pathAfterSecondHit > 0, 'the attack-move path survives repeated firing, instead of being cleared on first contact');
+  assert.ok(pathAfterSecondHit > 0, 'the move path survives repeated firing');
   assert.ok(tank.y > 10.5, 'and the tank keeps advancing toward its goal cell by cell while it fires');
 });
 test('on the move only turret weapons turn to fire; hull weapons and robots hold fire (0x4da2a0/0x4d9d00)', () => {
@@ -1924,7 +1940,7 @@ test('on the move only turret weapons turn to fire; hull weapons and robots hold
       { type: id, owner: 0, x: 10, y: 8 },
       { type: 13, owner: 1, x: 13, y: 12 },
     ];
-    const s = new Simulation(map, types, { ai: false, fog: false, rangeMask }),
+    const s = new Simulation(map, types, { ai: false, move, fog: false, rangeMask }),
       [unit] = s.entities;
     unit.dir = unit.wantDir = 8; // already facing south, along the route
     if (unit.dir1 !== undefined) unit.dir1 = unit.wantDir1 = 8;
@@ -1959,7 +1975,8 @@ test('a standing unit turns its aiming part to the target before the first shot 
 test('an Abominable neither fires nor turns while its fire animation plays (0x4d9d00)', () => {
   const s = duel(50, 12),
     [abom, target] = s.entities,
-    weapon = type(50).weapons[0];
+    weapon = type(50).weapons[0],
+    facing = abom.dir;
   assert.equal(s.aimed(abom, target, weapon, false), true);
   s.shoot(abom, target, weapon);
   abom.cooldowns[0] = 0;
@@ -1969,7 +1986,7 @@ test('an Abominable neither fires nor turns while its fire animation plays (0x4d
   assert.equal(abom.dir, 0, 'and no turn toward the target');
   ticks(s, 1);
   assert.equal(s.aimed(abom, target, weapon, false), false);
-  assert.equal(abom.wantDir, 4, 'once it ends, the Abominable turns to aim again');
+  assert.equal(abom.wantDir, facing, 'once it ends, the Abominable turns to aim again');
   abom.fireAnimEnd = s.tickCount + 5;
   s.restMove(abom, true);
   assert.equal(abom.fireAnimEnd, undefined, 'arriving sets the idle animation');
@@ -1985,7 +2002,7 @@ test('an idle unit hit from beyond its reach flees and then walks back (0x415270
     [a, enemy] = s.entities;
   s.applyDamage(a, 1, 1, enemy.id);
   assert.equal(a.order?.kind, 'flee');
-  assert.deepEqual(a.order.resume, { kind: 'move', x: 10, y: 10 });
+  assert.deepEqual(a.order.resume, { kind: 'attackMove', x: 10, y: 10 });
 });
 test('damaged nuclear plants and ore-type-0 mines leak radiation; invulnerable Heavy Tanks flee it', () => {
   const map = fixture();

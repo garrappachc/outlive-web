@@ -68,6 +68,8 @@ export function parseUnitMetadata(buffer) {
         aimPart: buffer[p + 4 + 0x1e7 + slot],
       })),
       attackRange: buffer[p + 551],
+      // 0x40b1a0 / 0x4f8060: excluded inner GUARD_MSK disc (payload 0x224).
+      minRange: buffer[p + 552],
       sightRange: buffer[p + 553],
       ground: buffer[p + 554] !== 0,
       // Unit size fields inferred from multiple records; retained unmodified.
@@ -84,6 +86,8 @@ export function parseUnitMetadata(buffer) {
       // Projectile/effect fields (native 0x4f1c30 flight, 0x4127b0 impact): speed in half-pixels
       // per tick, trail effect every N, trail/impact effect types, hit box, firing sound id.
       projectile: {
+        // Mine blink timer and reveal-effect lifetime (0x4d53d0, payload 0x169).
+        effectDelay: buffer[p + 4 + 0x169],
         speed: buffer[p + 370],
         trailEvery: buffer[p + 371],
         trail: buffer.readUInt16LE(p + 372),

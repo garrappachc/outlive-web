@@ -1,5 +1,5 @@
 // Recovered Outlive.exe 0x40d000 weapon-enable dispatch and INFOTIPO masks.
-// Campaign restrictions, research effects and temporary tower states remain open.
+// Per-entity defeat and tower-state gates are applied by combat.weapons.
 export const SECONDARY_RESEARCH = Object.freeze({ 9: 41, 28: 114, 33: 116 });
 export const TARGET = Object.freeze({ ground: 1, air: 2, building: 4 });
 export function weaponEnabled(type, weapon, research = []) {

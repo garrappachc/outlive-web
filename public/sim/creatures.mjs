@@ -21,6 +21,7 @@ export const creatures = {
   },
   // 0x4ed110: a neutral one roams (state 0x1a, order 0x11, +0x47 = 0x40), others stand (order 1).
   hatch(e) {
+    e.ordersEnabled = true;
     e.aggro = 0;
     if (e.owner !== 8) return;
     e.abState = ROAM;
@@ -144,8 +145,7 @@ export const creatures = {
     if (this.tickCount % 32 || (e.id & 15) !== ((this.tickCount >> 5) & 15)) return;
     if (e.mv > 0 || e.path?.length || e.autoTarget || this.locked(e)) return;
     const tower = [18, 42, 43].includes(e.type);
-    if (tower ? e.progress < 1 || e.demolishing : this.type(e).kind !== 0) return;
-    if (!tower && e.order && e.order.kind !== 'hold') return;
+    if (tower ? this.isConstructionSite(e) || e.demolishing : this.type(e).kind !== 0) return;
     const part = tower ? 0 : this.type(e).idlePart;
     if (part === 0) e.wantDir = this.random(16);
     else if (part === 1 && e.dir1 !== undefined) e.wantDir1 = this.random(16);

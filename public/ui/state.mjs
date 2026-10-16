@@ -18,6 +18,7 @@ export const game = {
   fogCanvas: null,
   // Player interaction.
   selected: [],
+  routeSlot: 0, // selected F10 path, A–L
   hovered: null, // entity under the pointer (gets a dimmed ellipse and bar)
   action: null, // order waiting for a map click, e.g. 'move'
   placement: null, // building being placed: { builder, type }
