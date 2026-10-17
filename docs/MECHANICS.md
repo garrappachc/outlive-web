@@ -471,6 +471,17 @@ code in `public/sim/ai.mjs` (planner), `ai-knowledge.mjs` (engine-side knowledge
 
 Approximations: unit Advanced Options orders (0x1a) and alliances are skipped.
 
+## Selection visibility
+
+The ongoing UI handler `0x449fc0` checks a single selection with `0x4d8ef0`;
+a nonzero visibility result calls `0x44cd30`, which clears the entity's selected
+flag and the selection count, then invalidates the panel. `0x4d8ef0` checks current
+sight, including any visible footprint cell for buildings, rather than merely
+explored terrain. The click-selection filter `0x44d530` uses the same check.
+The port prunes selections before rendering each frame using the renderer's current
+visibility rule; remembered buildings cannot retain live selection information.
+Own entities remain selectable, and removed/contained entities are also pruned.
+
 ## Sounds
 
 - Effects are mono 22050 Hz 16-bit buffers, one per id (0x541860); playing an id again restarts its

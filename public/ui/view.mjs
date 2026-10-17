@@ -7,6 +7,7 @@ import { drawBeam, drawEffect, drawObject, drawProjectile } from './sprites.mjs'
 import { anims } from './animation.mjs';
 import { routeEndpoint, routePreview } from './route-controls.mjs';
 import { settings } from './settings.mjs';
+import { inSight as entityInSight, visibleNow as entityVisibleNow, pruneSelection } from './visibility.mjs';
 
 // The browser save slot's map name, or null.
 function savedGame() {
@@ -145,12 +146,7 @@ let dotList = [],
 // destroyed one is forgotten only once its area is seen again (0x42bb50).
 const memory = new Map();
 function inSight(r) {
-  const { sim } = game,
-    W = game.map.width;
-  return (
-    !sim.fog ||
-    sim.cells(r.type, r.x, r.y).some(c => sim.inMap(c.x, c.y) && sim.visible[c.y * W + c.x])
-  );
+  return entityInSight(game.sim, r);
 }
 function remember() {
   const { sim } = game;
@@ -181,7 +177,7 @@ export function restoreMemory(list) {
 // Other players' buildings and neutral scenery (mines, scraps, trees) draw live only while any
 // of their cells is in sight; the player's own are drawn whenever merely explored.
 export const visibleNow = e =>
-  game.sim.type(e).kind === 1 && e.owner !== game.sim.player ? inSight(e) : game.sim.seen(e);
+  entityVisibleNow(game.sim, e);
 function rebuildDots() {
   const { sim } = game,
     f = game.minimapFit,
@@ -510,6 +506,7 @@ const anchor = e =>
     ? { x: Math.round(e.from.x), y: Math.round(e.from.y) }
     : { x: Math.round(e.x), y: Math.round(e.y) };
 export function render() {
+  game.selected = pruneSelection(game.sim, game.selected);
   ctx.fillStyle = '#050906';
   ctx.fillRect(0, 0, game.width, game.height);
   const left = Math.max(0, Math.floor((game.camera.x - game.width / 2 / game.camera.zoom) / 48)),

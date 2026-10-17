@@ -16,9 +16,6 @@ export function updateReadouts() {
   $('power').style.color = player.energy < player.demand ? '#f09c79' : '';
   $('army-count').textContent = sim.owned().filter(e => !BUILDINGS.has(e.type)).length;
   $('time').textContent = `${twoDigits(sim.time / 60)}:${twoDigits(sim.time % 60)}`;
-  game.selected = game.selected.filter(
-    id => sim.entity(id) && !sim.entity(id).carriedBy && !sim.entity(id).repairFacility,
-  );
   for (const event of sim.events) {
     if (event.shown) continue;
     event.shown = true;
