@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Simulation } from '../public/simulation.mjs';
+import { knobs } from '../public/sim/ai-tuning.mjs';
 
 const asset = name =>
   JSON.parse(fs.readFileSync(new URL(`../public/assets/${name}`, import.meta.url)));
@@ -98,4 +99,16 @@ test('computer players hand a dominated unit over to its new owner', () => {
   s.releaseDomination(tank);
   assert.equal(tank.owner, 0, '0x402730 retains control when the original owner was defeated');
   assert.ok(s.list(tank.type, 0).includes(tank.id));
+});
+
+// Trained (3) plays Hard; its per-player knobs take overrides, and Hard's stay native.
+test('trained difficulty plays hard with per-player knob overrides', () => {
+  const s = aiDuel();
+  s.difficulty = 3;
+  s.aiParams = [{ armyCap: 30000 }, {}];
+  s.tick();
+  assert.equal(s.aiState.difficulty, 2);
+  assert.equal(s.tune(0).armyCap, 30000);
+  assert.deepEqual(s.tune(1), knobs(2));
+  assert.equal(knobs(1).troopShare, 0.4000000059604645);
 });

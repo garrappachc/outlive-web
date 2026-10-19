@@ -3,13 +3,9 @@
 import { qi, TOWERS } from './ai-knowledge.mjs';
 import { DIR_DX, DIR_DY } from './movement.mjs';
 
-const TURRET_INCOME = [1500, 2250, 3000],
-  TOWER_SPACING = [8, 6, 4],
-  MINE_INCOME = [2500, 4000, 0],
-  ABOMINABLE_PERIOD = [240, 120, 60],
-  TROOP_SHARE = [0.25, 0.4000000059604645, 0.6000000238418579],
-  // Cells counted near the base → weight of a quad for idle units (0x55dc48, by count >> 2).
-  QUAD_WEIGHT = [5, 4, 3, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+// Per-difficulty tables live in ai-tuning.mjs (this.tune()).
+// Cells counted near the base → weight of a quad for idle units (0x55dc48, by count >> 2).
+const QUAD_WEIGHT = [5, 4, 3, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
   // Defence research tiers (0x55db6c).
   TIERS = [
     [16, 18, 19, 20, 21, 22, 23, 24, 24],
@@ -154,7 +150,7 @@ export const aiDefence = {
       }
     let need = 3;
     if (--d.abominable < 1) {
-      const t = ABOMINABLE_PERIOD[this.aiState.difficulty];
+      const t = this.tune().abominable;
       d.abominable = this.rand(t) + t;
       need = 1;
     }
@@ -176,7 +172,7 @@ export const aiDefence = {
       now = this.now();
     d.turrets.forEach((w, k) => {
       if (w.st === 1) {
-        if (w.tick > now || this.income(p) < TURRET_INCOME[k]) return;
+        if (w.tick > now || this.income(p) < this.tune().turretIncome[k]) return;
         let best = -1,
           site = null;
         for (let qx = 0; qx < this.quadsW(); qx++)
@@ -240,7 +236,7 @@ export const aiDefence = {
     for (let o = 0; o < this.players.length; o++)
       if (this.know(p).seen[o] && this.relation(o, p) !== 2 && !this.players[o].defeated)
         score += (0x100 - Math.abs(x - this.players[o].x)) * 2 + (0x100 - Math.abs(y - this.players[o].y)) * 2;
-    let spacing = this.baseIncomplete() ? 8 : TOWER_SPACING[this.aiState.difficulty];
+    let spacing = this.baseIncomplete() ? 8 : this.tune().towerSpacing;
     const robot = this.race(p);
     if (robot) spacing++;
     const spread = type => {
@@ -297,7 +293,7 @@ export const aiDefence = {
     d.mines.forEach((w, k) => {
       if (w.st === 1) {
         if (w.tick > now) return;
-        if (this.mineCount(p) >= 100 || this.income(p) < MINE_INCOME[k]) return;
+        if (this.mineCount(p) >= 100 || this.income(p) < this.tune().mineIncome[k]) return;
         let best = -1,
           at = null;
         for (let qx = 0; qx < this.quadsW(); qx++)
@@ -491,7 +487,7 @@ export const aiDefence = {
       while (j > 0 && units[j - 1].dist > dist) j--;
       units.splice(j, 0, { e, dist });
     }
-    const need = Math.trunc(Math.fround(g + a) * TROOP_SHARE[this.aiState.difficulty]);
+    const need = Math.trunc(Math.fround(g + a) * this.tune().troopShare);
     let hp = 0,
       n = 0;
     for (const { e } of units) {

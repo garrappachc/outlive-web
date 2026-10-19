@@ -11,9 +11,7 @@ const ATTACK_TYPES = [
   [7, 10, 6, 9, 4, 5, 3, 2, 8],
   [35, 30, 34, 29, 33, 28, 27, 26, 32],
 ];
-const ARMY_CAP = [2500, 7500, 15000],
-  WEAK = [0.33, 0.5, 0.66],
-  RETRY = [1200, 600, 0];
+// Army cap, weak-assault share and retry delay live in ai-tuning.mjs (this.tune()).
 const NEAR9X = [0, 1, 1, 1, 0, -1, -1, -1, 0],
   NEAR9Y = [-1, -1, 0, 1, 1, 1, 0, -1, 0],
   KERNEL5 = [1, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, 2, 3, 2, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1],
@@ -117,7 +115,7 @@ export const aiAttack = {
         else if (r === 5 || r === 6) {
           this.runStrategy(4);
           d.state = 1;
-          d.freeze = RETRY[this.aiState.difficulty] + now;
+          d.freeze = this.tune().retry + now;
         }
       }
     }
@@ -738,7 +736,8 @@ export const aiAttack = {
   },
   assaultTick(plan) {
     const p = this.aiCur,
-      diff = this.aiState.difficulty;
+      diff = this.aiState.difficulty,
+      { armyCap, weak } = this.tune();
     if (plan.state === 0) {
       const total = plan.countA + plan.countB;
       let ready = 0;
@@ -760,9 +759,9 @@ export const aiAttack = {
       let e = this.battle(plan.typeA, plan.countA, plan.typeB, plan.countB, stats, 0) + 75;
       e = e < 0 ? 0 : Math.min(e, 150);
       const army = this.types.get(plan.typeA).cost * plan.countA + this.types.get(plan.typeB).cost * plan.countB;
-      if (!plan.reinforced && army < ARMY_CAP[diff] && e * 0.006666666666666667 <= WEAK[diff]) {
+      if (!plan.reinforced && army < armyCap && e * 0.006666666666666667 <= weak) {
         const cap = Math.min(0x20, plan.defenders * 3);
-        if (plan.mult + 1 + total < cap && (this.lastNet(p) > 499 || this.credits() >= ARMY_CAP[diff])) {
+        if (plan.mult + 1 + total < cap && (this.lastNet(p) > 499 || this.credits() >= armyCap)) {
           this.requestArmy(plan);
           return plan.state;
         }
@@ -820,7 +819,7 @@ export const aiAttack = {
       total = plan.countA + plan.countB,
       halfA = this.freeOf(plan.typeA) >> 1,
       halfB = plan.typeA === plan.typeB ? 0 : this.freeOf(plan.typeB) >> 1,
-      cap = ARMY_CAP[this.aiState.difficulty];
+      cap = this.tune().armyCap;
     let a = 0,
       b = 0;
     do {

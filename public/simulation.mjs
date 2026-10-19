@@ -62,6 +62,8 @@ export class Simulation {
       research = null,
       market = null,
       intelligence = null,
+      // Per-player knob overrides (ai-tuning.mjs), for tools/tune.mjs.
+      aiParams = null,
       seed = 1,
     } = {},
   ) {
@@ -70,8 +72,9 @@ export class Simulation {
     this.types = new Map(types.map(t => [t.id, t]));
     this.player = player;
     this.ai = ai;
-    // Computer difficulty 0 easy, 1 normal, 2 hard (native byte 0x593c33).
+    // Computer difficulty 0 easy, 1 normal, 2 hard (native byte 0x593c33), 3 trained (port only).
     this.difficulty = difficulty;
+    this.aiParams = aiParams;
     this.fog = fog;
     this.rangeMask = rangeMask;
     // MOVE section bytes (curves and speed rows, 0x4c7670); straight-only stand-ins without it.

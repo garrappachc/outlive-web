@@ -10,6 +10,7 @@ import { BUILDINGS, BUILD_LIST, MINE, SCRAPS, clamp } from './rules.mjs';
 import { DIR_DX, DIR_DY } from './movement.mjs';
 import { TOWERS, qi } from './ai-knowledge.mjs';
 import { ring } from './pathfinding.mjs';
+import { knobs } from './ai-tuning.mjs';
 
 export const MODULES = 16,
   WORKS = 16,
@@ -64,7 +65,8 @@ export const ai = {
   aiInit() {
     const s = (this.aiState = {
       cur: 7,
-      difficulty: this.difficulty ?? 1,
+      // Trained (3) plays Hard; its difference is in each player's knobs.
+      difficulty: Math.min(this.difficulty ?? 1, 2),
       numIa: 0,
       total: 0,
       free: [],
@@ -90,10 +92,15 @@ export const ai = {
         sorted: [],
         lists: {},
         d: {},
+        tune: knobs(this.difficulty ?? 1, this.aiParams?.[p]),
       };
       s.pl[p].mods[0].state = 1;
     }
     for (const e of this.live()) if (s.pl[e.owner] && e.type < 0x34) this.aiListAdd(e.owner, e.id, e.upgrading ? -1 : 0);
+  },
+  // Saves from before per-player knobs get their difficulty's native ones.
+  tune(p = this.aiCur) {
+    return (this.P(p).tune ??= knobs(this.aiState.difficulty));
   },
   P(p = this.aiCur) {
     return this.aiState.pl[p];
