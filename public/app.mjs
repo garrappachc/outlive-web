@@ -7,6 +7,7 @@ import { canvas } from './ui/canvas.mjs';
 import { loadImage, readyImage, getJSON, atlas } from './ui/assets.mjs';
 import { notify, updateNotice, clearNotice, toggleMusic } from './ui/feedback.mjs';
 import { playQueued, uiSound } from './ui/audio.mjs';
+import { edgeScroll } from './ui/cursor.mjs';
 import { initSettings, settings, speedFactor, scrollFactor } from './ui/settings.mjs';
 import {
   resize,
@@ -207,6 +208,12 @@ function frame(now) {
   if (game.keys.has('ArrowRight')) game.camera.x += pan;
   if (game.keys.has('ArrowUp')) game.camera.y -= pan;
   if (game.keys.has('ArrowDown')) game.camera.y += pan;
+  // Mouse edge scrolling: the edge hotspots scroll as the arrow keys do (0x444090).
+  const edge = edgeScroll();
+  if (edge) {
+    game.camera.x += edge[0] * pan;
+    game.camera.y += edge[1] * pan;
+  }
   game.camera.x = clamp(game.camera.x, 0, game.map.width * 48);
   game.camera.y = clamp(game.camera.y, 0, game.map.height * 24);
   if (!game.exploring) game.sim.step(dt * speedFactor());
@@ -291,6 +298,10 @@ try {
 
 // Inspection bridge for local browser verification.
 window.outlive = {
+  // Client state (pending command, placement, pointer) for cursor checks.
+  get client() {
+    return game;
+  },
   get simulation() {
     return game.sim;
   },

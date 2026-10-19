@@ -38,7 +38,7 @@ Animations tied to unimplemented systems (espionage, power-transmission events, 
 - Deferred: campaign selection, tutorials, briefings, mission triggers, story progression, scripted allies/enemies and mission victory conditions.
 - Nuclear consequences.
 - Full movement/combat equivalence (see the movement audit).
-- All animation state transitions, full direction mappings, construction overlays, original HUD/hotspots/fonts/cursors, video playback and ability event sounds.
+- All animation state transitions, full direction mappings, construction overlays, original HUD/hotspots/fonts, the Help "?" cursor and the menu cursor (MOUSE_ANIM_MENU), video playback and ability event sounds.
 - Multiplayer, networking, replays, original saves and editor functionality.
 
 ## Evidence ledger

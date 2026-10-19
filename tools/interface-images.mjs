@@ -116,7 +116,9 @@ export async function extractInterfaces(byName, write) {
 //   the interface code reads at fixed byte offsets (kept as raw i16s, `layout[offset / 2]`).
 // MAPA_CEL (loader 0x4401d0): u32, then four 21×32 column-major i16 tile grids (−1 empty);
 //   the second is the communication display (0x4338e0), drawn at column·48, row·24.
-export function parseHud(hot, simbolo, font, layout, mapaCel, spriteBase = 13121) {
+// MOUSE_ANIM (loader 0x5392a0): u32 count, count × 148-byte records {i32 hotX, hotY, frames,
+//   pingPong, delay (1/120 s ticks), i32 tiles[32]}; tiles are GRAPH_INT tile ids (group 0).
+export function parseHud(hot, simbolo, font, layout, mapaCel, mouse, spriteBase = 13121) {
   const n = hot.readUInt32LE(0),
     blobSize = hot.readUInt32LE(4),
     blob = hot.subarray(8 + n * 57, 8 + n * 57 + blobSize);
@@ -179,5 +181,17 @@ export function parseHud(hot, simbolo, font, layout, mapaCel, spriteBase = 13121
   )
     .map(col => col.slice(0, col.indexOf(-1) < 0 ? 32 : col.indexOf(-1)))
     .filter(col => col.length);
-  return { hotspots, symbols, fonts, layout: consts, commBox, spriteBase };
+  const cursors = Array.from({ length: mouse.readUInt32LE(0) }, (_, i) => {
+    const [hotX, hotY, frames, pingPong, delay] = Array.from({ length: 5 }, (_, k) =>
+      mouse.readInt32LE(4 + i * 148 + k * 4),
+    );
+    return {
+      hotX,
+      hotY,
+      pingPong: !!pingPong,
+      delay,
+      tiles: Array.from({ length: frames }, (_, k) => mouse.readInt32LE(4 + i * 148 + 20 + k * 4)),
+    };
+  });
+  return { hotspots, symbols, fonts, layout: consts, commBox, cursors, spriteBase };
 }

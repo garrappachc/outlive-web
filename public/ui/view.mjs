@@ -7,6 +7,8 @@ import { drawBeam, drawEffect, drawObject, drawProjectile } from './sprites.mjs'
 import { anims } from './animation.mjs';
 import { routeEndpoint, routePreview } from './route-controls.mjs';
 import { settings } from './settings.mjs';
+import { currentCursor } from './cursor.mjs';
+import { spyHint } from './spy-target.mjs';
 import { inSight as entityInSight, visibleNow as entityVisibleNow, pruneSelection } from './visibility.mjs';
 
 // The browser save slot's map name, or null.
@@ -505,20 +507,44 @@ const anchor = e =>
   e.from
     ? { x: Math.round(e.from.x), y: Math.round(e.from.y) }
     : { x: Math.round(e.x), y: Math.round(e.y) };
+// The map cells on screen.
+function screenCells() {
+  return {
+    left: Math.max(0, Math.floor((game.camera.x - game.width / 2 / game.camera.zoom) / 48)),
+    right: Math.min(game.map.width - 1, Math.ceil((game.camera.x + game.width / 2 / game.camera.zoom) / 48)),
+    top: Math.max(0, Math.floor((game.camera.y - game.height / 2 / game.camera.zoom) / 24)),
+    bottom: Math.min(game.map.height - 1, Math.ceil((game.camera.y + game.height / 2 / game.camera.zoom) / 24)),
+  };
+}
+// 0x437440: where a mining building may go — up to 32 mines from the remembered-object records
+// (explored, live or remembered) in the rows and columns on screen, one cell beyond on each side.
+const MINING = new Set([16, 17, 40, 41]);
+export function mineSites() {
+  const sim = game.sim,
+    { left, right, top, bottom } = screenCells(),
+    explored = m => !sim.fog || sim.cells(MINE, m.x, m.y).some(c => sim.inMap(c.x, c.y) && sim.explored[c.y * game.map.width + c.x]),
+    sites = new Map();
+  for (const r of remembered()) if (r.type === MINE && !(sim.entity(r.id)?.hp > 0)) sites.set(r.id, r);
+  for (const e of sim.entities) if (e.type === MINE && e.hp > 0 && explored(e)) sites.set(e.id, e);
+  return [...sites.values()]
+    .filter(
+      m =>
+        m.x >= Math.max(1, left - 1) &&
+        m.x <= Math.min(game.map.width - 2, right) &&
+        m.y >= Math.max(1, top - 1) &&
+        m.y <= Math.min(game.map.height - 2, bottom),
+    )
+    .sort((a, b) => a.y - b.y || a.x - b.x)
+    .slice(0, 32);
+}
+// 0x436740: a mining building's cell must be one of those mines exactly.
+export const onMineSite = (type, x, y) =>
+  !MINING.has(type) || mineSites().some(m => Math.round(m.x) === x && Math.round(m.y) === y);
 export function render() {
   game.selected = pruneSelection(game.sim, game.selected);
   ctx.fillStyle = '#050906';
   ctx.fillRect(0, 0, game.width, game.height);
-  const left = Math.max(0, Math.floor((game.camera.x - game.width / 2 / game.camera.zoom) / 48)),
-    right = Math.min(
-      game.map.width - 1,
-      Math.ceil((game.camera.x + game.width / 2 / game.camera.zoom) / 48),
-    );
-  const top = Math.max(0, Math.floor((game.camera.y - game.height / 2 / game.camera.zoom) / 24)),
-    bottom = Math.min(
-      game.map.height - 1,
-      Math.ceil((game.camera.y + game.height / 2 / game.camera.zoom) / 24),
-    );
+  const { left, right, top, bottom } = screenCells();
   // Terrain is drawn in screen space with whole-pixel tile edges; scaled
   // fractional edges leave visible seams between the 48×24 tiles.
   const sx = x => Math.round((x * 48 - game.camera.x) * game.camera.zoom + game.width / 2),
@@ -653,8 +679,24 @@ export function render() {
     const p = cellAt(game.pointer.x, game.pointer.y),
       x = Math.round(p.x),
       y = Math.round(p.y),
-      ok = game.sim.canPlace(game.placement.type, x, y, game.sim.player, game.selected),
-      t = game.sim.types.get(game.placement.type);
+      ok =
+        onMineSite(game.placement.type, x, y) &&
+        game.sim.canPlace(game.placement.type, x, y, game.sim.player, game.selected),
+      t = game.sim.types.get(game.placement.type),
+      ghost = { x, y, type: game.placement.type, owner: game.sim.player, progress: 1, hp: 1, maxHp: 1, id: 0 };
+    // 0x4375e0: a mining building's silhouette stands on each of those mines, its palette
+    // switching between banks 4 and 6 every CONST 0x39c ticks of 1/120 s (0x435d80).
+    if (MINING.has(ghost.type)) {
+      const ticks = ((performance.now() - (game.placement.at ?? 0)) * 120) / 1000,
+        dim = Math.floor(ticks / game.hud.constant(0x39c)) % 2 === 1;
+      for (const m of mineSites())
+        drawObject(
+          { ...ghost, x: Math.round(m.x), y: Math.round(m.y) },
+          dim ? { suffix: '-b6' } : { fog: true },
+        );
+    }
+    // The ghost itself is drawn opaque, intact (stage 7), under the cell marks (0x435f60).
+    drawObject(ghost, { stage: game.manifest.unitImages[ghost.type]?.intact });
     // Only the building cells (footprint 1) are marked; work cells stay clear (0x436740).
     ctx.fillStyle = ok ? '#94c75566' : '#f06b5566';
     (t.footprintMask || []).forEach((v, i) => {
@@ -689,19 +731,6 @@ export function render() {
           }
         });
     }
-    drawObject(
-      {
-        x,
-        y,
-        type: game.placement.type,
-        owner: game.sim.player,
-        progress: 1,
-        hp: 1,
-        maxHp: 1,
-        id: 0,
-      },
-      { alpha: 0.6, stage: game.manifest.unitImages[game.placement.type]?.intact },
-    );
   }
   ctx.restore();
   if (game.drag?.button === 0 && game.drag.moved && !game.placement) {
@@ -766,6 +795,7 @@ function drawRoutes() {
 // Everything the HUD needs to draw one frame (see hud.mjs).
 export function hudState() {
   const p = game.sim.players[game.sim.player],
+    cursor = currentCursor(),
     w = game.map.width * 48,
     h = game.map.height * 24;
   return {
@@ -789,6 +819,9 @@ export function hudState() {
     saves: savedGame() ? [savedGame()] : [],
     clock: `${String(Math.floor(game.sim.time / 3600)).padStart(2, '0')}:${String(Math.floor(game.sim.time / 60) % 60).padStart(2, '0')}:${String(Math.floor(game.sim.time % 60)).padStart(2, '0')}`,
     minimap,
+    pointer: cursor && game.pointer,
+    cursor,
+    spyHint: cursor && spyHint(cursor.hover),
     view: {
       x: (game.camera.x - game.width / 2 / game.camera.zoom) / w,
       y: (game.camera.y - game.height / 2 / game.camera.zoom) / h,

@@ -67,6 +67,7 @@ const hudOf = (side, res) =>
     byName.get(`[FONT_${side}_${res}]`),
     byName.get(`[CONST_${side}_${res}]`),
     byName.get(`[MAPA_CEL_${side}_${res}]`),
+    byName.get(`[MOUSE_ANIM_${side}_${res}]`),
   );
 for (const side of ['HUM', 'ROB'])
   for (const res of RESOLUTIONS)
@@ -155,6 +156,13 @@ for (const u of units) {
     if (u.kind === 1 && u.paletteVariants) {
       const fog = composeAtlas(u, { data, sprites }, palettes, color, span, u.paletteVariants === 2 ? 1 : 4);
       for (const [suffix, sheet] of [['-fog', fog.body], ['-p-fog', fog.parts]])
+        if (sheet) await write(`units/${u.id}-${color}${suffix}.png`, encodePNG(sheet.width, sheet.height, sheet.rgba));
+    }
+    // Mining buildings' placement silhouettes over mines alternate palette banks 4 (the fog
+    // atlas) and 6 (0x4375e0).
+    if ([16, 17, 40, 41].includes(u.id)) {
+      const hint = composeAtlas(u, { data, sprites }, palettes, color, span, 6);
+      for (const [suffix, sheet] of [['-b6', hint.body], ['-p-b6', hint.parts]])
         if (sheet) await write(`units/${u.id}-${color}${suffix}.png`, encodePNG(sheet.width, sheet.height, sheet.rgba));
     }
   }

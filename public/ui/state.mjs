@@ -26,6 +26,7 @@ export const game = {
   groups: new Map(), // control groups 1–9
   keys: new Set(), // keys held down
   pointer: { x: 0, y: 0 },
+  pointerOut: true, // pointer off the canvas (no cursor, no edge scrolling)
   messages: [], // HUD message lines: { text, at } (seconds)
   drag: null,
   // Viewport (CSS pixels) and camera (world pixels).

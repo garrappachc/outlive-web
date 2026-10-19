@@ -44,9 +44,9 @@ function singlePart(e) {
 // Native draw origin (0x4d3ce0): cell·(48,24) + INFOTIPO offset; parts add their record (x,y)
 // and the takeoff height +0x3f (0x4d8810), shadows do not (0x4d8cb0). `only` picks the shadow
 // or the body, which aircraft draw in separate lists.
-export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir = {}, only, transparency = 0, fog = false, column, hologram = false } = {}) {
+export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir = {}, only, transparency = 0, fog = false, column, hologram = false, suffix } = {}) {
   if (!info.parts?.length) return;
-  const im = atlas(e.type, color, fog && t.paletteVariants ? '-p-fog' : transparency ? `-p${transparency}` : '-p');
+  const im = atlas(e.type, color, suffix ? `-p${suffix}` : fog && t.paletteVariants ? '-p-fog' : transparency ? `-p${transparency}` : '-p');
   if (!im?.complete || !im.naturalWidth) return;
   const st = state ?? (e.id ? animate(e, t, info) : { parts: {} }),
     single = singlePart(e),
@@ -139,7 +139,7 @@ export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir 
 }
 export function drawObject(
   e,
-  { color = game.sim.players[e.owner]?.color ?? 0, alpha = 1, stage, only, state, fog = false } = {},
+  { color = game.sim.players[e.owner]?.color ?? 0, alpha = 1, stage, only, state, fog = false, suffix } = {},
 ) {
   const info = game.manifest.unitImages[e.type],
     t = game.sim.types.get(e.type);
@@ -147,7 +147,8 @@ export function drawObject(
   ctx.globalAlpha = alpha;
   let rect = null;
   if (info.kind === 'building') {
-    const im = atlas(e.type, color, fog && t.paletteVariants ? '-fog' : '');
+    // `suffix` picks another extracted palette bank (e.g. '-b6').
+    const im = atlas(e.type, color, suffix ?? (fog && t.paletteVariants ? '-fog' : ''));
     if (!im?.complete || !im.naturalWidth) {
       ctx.globalAlpha = 1;
       return null;
@@ -162,7 +163,7 @@ export function drawObject(
     const partDir = e.type === 12 ? { 0: game.sim.wind?.dir ?? 0 } : {};
     // Parts stay on the damaged grids (8–9) too; DAMAGED_HIDE drops the broken ones.
     if (e.progress >= 1 && st >= info.intact)
-      drawParts(e, t, info, color, { partDir, dir: e.dir || 0, state, fog });
+      drawParts(e, t, info, color, { partDir, dir: e.dir || 0, state, fog, suffix });
   } else {
     const p = info.parts[0];
     if (!p) {

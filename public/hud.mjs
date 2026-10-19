@@ -1672,6 +1672,56 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     ctx.strokeRect(x + 0.5, y + 0.5, w - 1, bh - 1);
     lines.forEach((s, k) => text(ctx, s, x + 4, y + 3 + k * lh));
   }
+  // Last on the screen (0x5263b0 tail): the espionage hint box (0x4822d0), then the cursor.
+  function drawPointer(ctx, state) {
+    if (!state.pointer || !state.cursor) return;
+    const p = toFrame(state.pointer.x, state.pointer.y);
+    if (state.spyHint) drawSpyHint(ctx, state.spyHint, p);
+    const r = cursor(state.cursor.id);
+    if (r) drawTile(ctx, r.tiles[state.cursor.frame], Math.round(p.x) - r.hotX, Math.round(p.y) - r.hotY);
+  }
+  // 0x482210: the tooltip box centred 12 px above the cursor, below it when there is no room,
+  // kept inside the view.
+  function drawSpyHint(ctx, str, p) {
+    const f = sides[side].fonts[0],
+      w = textWidth(str) + 6,
+      lh = f.line + 2,
+      x0 = -left,
+      x1 = width / scale - left - 1,
+      y1 = height / scale - top - 1,
+      px = Math.round(p.x),
+      py = Math.round(p.y);
+    let x = Math.max(x0, px - (w >> 1)),
+      y = py - 2 * lh - 12;
+    if (x + w >= x1) x = x1 - w;
+    if (y < -top) y = py + 12 + lh;
+    if (y + lh + 4 > y1) y = y1 - lh - 4;
+    ctx.fillStyle = '#212021';
+    ctx.fillRect(x, y, w, lh + 4);
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, lh + 3);
+    text(ctx, str, x + 4, y + 3);
+  }
+  // MOUSE_ANIM record (loader 0x5392a0) of the current interface set.
+  const cursor = id => sides[side]?.cursors?.[id] ?? null;
+  // Edge hotspots 0–11: 2 px strips along the screen's edges, the corners split off where HOT 0
+  // and 9 begin; here along the window's edges.
+  function edgeAt(x, y) {
+    if (!sides[side]) return null;
+    const p = toFrame(x, y),
+      x0 = -left,
+      y0 = -top,
+      x1 = width / scale - left,
+      y1 = height / scale - top,
+      along = hot(0).x,
+      down = hot(9).y;
+    if (p.y < y0 + 2) return p.x < x0 + along ? 11 : p.x >= x1 - along ? 1 : 0;
+    if (p.y >= y1 - 2) return p.x < x0 + along ? 7 : p.x >= x1 - along ? 5 : 6;
+    if (p.x < x0 + 2) return p.y < y0 + down ? 10 : p.y >= y1 - down ? 8 : 9;
+    if (p.x >= x1 - 2) return p.y < y0 + down ? 2 : p.y >= y1 - down ? 4 : 3;
+    return null;
+  }
   function resize(w, h) {
     width = w;
     height = h;
@@ -1701,6 +1751,9 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     g.imageSmoothingEnabled = false;
     g.setTransform(k, 0, 0, k, 0, 0);
     drawFrameUnits(g, state);
+    g.setTransform(k, 0, 0, k, 0, 0);
+    g.translate(left, top);
+    drawPointer(g, state);
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
@@ -2322,13 +2375,13 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       dragThumb(p.y);
       return { menuSound: true };
     }
-    return b && !b.disabled ? b.run : null;
+    return b && !b.disabled ? (b.run.order ? { ...b.run, hot: b.h.i } : b.run) : null;
   }
   function key(k) {
     const b = buttons.find(
       b => b.h.hotkey?.toLowerCase() === k.toLowerCase() && b.h.hotkey.length === 1,
     );
-    return b && !b.disabled ? b.run : null;
+    return b && !b.disabled ? (b.run.order ? { ...b.run, hot: b.h.i } : b.run) : null;
   }
   const toggleMenu = () => openPage(menu.page ? 0 : 1);
   const minimize = on => (minimized = on);
@@ -2356,5 +2409,8 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     setResolution,
     constant: L,
     routeLabel,
+    cursor,
+    edgeAt,
+    string: i => strings[i],
   };
 }

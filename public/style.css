@@ -259,6 +259,7 @@ input:focus-visible {
   height: 100%;
   outline: 0;
   touch-action: none;
+  cursor: none; /* the original MOUSE_ANIM cursor is drawn on the canvas */
   image-rendering: pixelated;
 }
 #notification {

@@ -787,6 +787,24 @@ CONST 0x4a0 / 0x4a4 are the Transporter's load / unload sounds (54 / 56).
   must be off the map edge and, for humans (or on a mine), on passable terrain. Only building
   cells are marked green/red. A human ghost links to up to 32 grid buildings within its sight
   range whose own sight range reaches the cursor cell (0x4358f0 → 0x42d850, drawn by 0x42f240).
+- Mining buildings (0x436740 cases 0x10/0x11/0x28/0x29): the cell must be exactly one of up to
+  32 mines listed from the remembered-object records (type 0xff, not wholly unexplored, +0xa1) in
+  the screen's rows and columns plus one (0x437440). Each listed mine shows the building's
+  silhouette (grid stage 7 and parts), palette bank 4 / 6 alternating every CONST 0x39c (40) ticks
+  of 1/120 s (0x4375e0, 0x435d80). The ghost at the cursor is drawn opaque (0x435f60).
+- Cursor (MOUSE_ANIM_<side>_<res>, loader 0x5392a0): 17 records {hotX, hotY, frames, ping-pong,
+  delay in 1/120 s ticks, tiles[32]}, tiles from GRAPH_INT group 0. 0–7 scroll arrows, 8/9
+  pointer, 10 yellow dashed ring, 11 fast red ring, 12 red ring, 13 yellow ring, 14 help, 15
+  rubber band (0x3abf), 16 unused. 0x444090 sets the hover region (0 none, 1 minimap with
+  0x444ad0's category, 2 a hotspot — edge hotspots 0–11 or arrow keys via table 0x55c9a0, 3
+  ground, 4/5 an entity the player may not / may attack (0x4fff50), 6/7 a remembered object of a
+  non-enemy / enemy owner, 8 a path end marker); 0x444e80 picks the record from the region and
+  the pending command's HOT id (0x3adb). Edge hotspots show table 0x55ca58's arrow, the pointer
+  where the view cannot scroll further.
+- Espionage hint (0x4817f0 → 0x481d20, drawn by 0x4822d0 like a tooltip, placed by 0x482210):
+  while a single intelligence building's target is chosen, a box 12 px above the cursor reads
+  the refusal (STRING 229–235) or "Success probability: N%" (0x482410 kept within 0–100), over
+  an object, or over ground for Open Sight / Lock Buildings / ICBM missions.
 - Order 10 (build) goes to every selected unit; a Builder heading for a site where its owner's
   building of that type already stands helps build it instead (order 0xb, 0x418210), so it is
   paid once.
