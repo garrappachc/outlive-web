@@ -5,6 +5,9 @@ import { BUILDINGS, EXTRACTORS, PROCESSORS, SCRAPS, REFINE_DIVISOR, distance } f
 import { RECYCLE_FACILITY } from './orders.mjs';
 
 const FIXED = 65536;
+const MORPHER = 25,
+  // 0x403c50 counts these with player stat 5 (0x422480).
+  ROBOT_UNITS = new Set([25, 26, 27, 28, 29, 30, 31, 33, 34, 35]);
 const word = (t, offset) => {
   const d = t.ability?.data ?? [],
     i = offset - 0x265;
@@ -519,6 +522,7 @@ export const specials = {
         oreType: e.oreType ?? 0,
       });
     }
+    if (BUILDINGS.has(e.type) && this.type(e).faction === 1) this.leaveMorpher(e);
     if (e.passengers?.length) {
       const eject = e.type === 8 && this.researched(e.owner, 33);
       if (eject) this.ejectPassengers(e);
@@ -543,6 +547,33 @@ export const specials = {
         start: this.tickCount,
       });
     }
+  },
+  // 0x403c50: a destroyed or demolished robot building (also a site) turns back into a Morpher
+  // with the HP it had when it morphed (work +0x14, a Morpher's full HP for buildings it never
+  // was), while its owner has fewer than 100 robot units besides Twisters. The Morpher stays
+  // dominated if it was (+0x16/+0x17, effect 0x59) and waits payload 0x26b ticks (state 0x52).
+  // ponytail: cause 3 (an eliminated player's units burst, 0x51e490) skips this; the port has no such path.
+  leaveMorpher(b) {
+    const owner = b.owner;
+    if (this.owned(owner).filter(u => ROBOT_UNITS.has(u.type)).length >= 100) {
+      if (owner === this.player) this.notify('Vehicles limit was reached', 0x3a0);
+      return;
+    }
+    this.refreshObstacles();
+    const t = this.types.get(MORPHER),
+      cell = this.spawnCell(b.x, b.y, MORPHER),
+      m = this.add(MORPHER, b.morpherOwner ?? owner, cell.x, cell.y, {
+        hp: b.morpherHp ?? t.hp,
+        emergeTicks: t.ability?.data?.[0x26b - 0x265] ?? 0,
+        ordersEnabled: false,
+      });
+    if (b.morpherOwner !== undefined && b.morpherOwner !== owner) {
+      m.dominatedBy = owner;
+      m.originalOwner = m.owner;
+      this.aiTransfer(m, owner);
+    }
+    this.aiEvent(m.owner, 0x11, m.id, b.id);
+    b.successor = m.id;
   },
   // Corrosive Gas order (';', state 0x4e): the Vampire bursts on purpose (0x417670).
   corrosiveGas(vampireId, owner = this.player) {

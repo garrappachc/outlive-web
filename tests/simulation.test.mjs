@@ -243,6 +243,32 @@ test('robot construction: the Morpher is consumed and the building completes its
   slowTicks(s, Math.ceil((type(47).productionTicks * 7) / 8));
   assert.equal(b.progress, 1);
 });
+test('a destroyed or demolished robot building leaves its Morpher (0x403c50)', () => {
+  const s = game(),
+    morpher = s.add(25, 0, 15, 15);
+  morpher.hp = 100;
+  s.refreshFog();
+  assert.equal(s.build(morpher.id, 47, 18, 15), true);
+  const b = site(s, morpher);
+  s.applyDamage(b, 100000, 1);
+  const m = s.byId(b.successor);
+  assert.equal(m.type, 25);
+  assert.equal(m.owner, 0);
+  assert.equal(m.hp, 100, 'with the HP it morphed with');
+  assert.equal(m.ordersEnabled, false, 'state 0x52 holds orders for payload 0x26b ticks');
+  slowTicks(s, type(25).ability.data[6] + 1);
+  assert.equal(m.ordersEnabled, true);
+  // A robot building it never was leaves a full-HP Morpher, demolished too.
+  const plant = s.add(47, 0, 22, 22);
+  s.demolish(plant.id);
+  for (let i = 0; i < 2000 && plant.hp > 0; i++) s.serviceBuilding(plant, s.players[0]);
+  assert.equal(s.byId(plant.successor).hp, type(25).hp);
+  // Not at 100 robot units.
+  for (let i = 0; i < 98; i++) s.add(26, 0, 1, 1);
+  const last = s.add(47, 0, 10, 22);
+  s.applyDamage(last, 100000, 1);
+  assert.equal(last.successor, undefined);
+});
 test('construction is refused without the full cost', () => {
   const s = game();
   s.players[0].credits = type(22).cost - 1;

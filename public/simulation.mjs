@@ -669,6 +669,11 @@ export class Simulation {
         if (e.teleportTicks) e.teleportTicks--;
         else { delete e.teleportTicks; e.ordersEnabled = true; }
       }
+      // State 0x52 (a Morpher leaving its building, leaveMorpher) shares that case.
+      if (e.emergeTicks !== undefined) {
+        if (e.emergeTicks) e.emergeTicks--;
+        else { delete e.emergeTicks; e.ordersEnabled = true; }
+      }
       if (e.demolishing && BUILDINGS.has(e.type)) {
         this.serviceBuilding(e, p);
         continue;

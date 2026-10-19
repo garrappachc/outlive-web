@@ -10,7 +10,9 @@ export const visibleNow = (sim, e) =>
 
 // UI update 0x449fc0 → 0x4d8ef0 → 0x44cd30 clears an out-of-sight selection.
 // Apply before drawing, so remembered buildings cannot expose live panel information.
+// A robot building's selection passes to the Morpher it leaves (0x403c50 → 0x44d1d0).
 export function pruneSelection(sim, ids) {
+  ids = ids.map(id => sim.byId(id)?.successor ?? id).filter((id, i, a) => a.indexOf(id) === i);
   return ids.filter(id => {
     const e = sim.entity(id);
     return e && e.hp > 0 && !e.carriedBy && !e.repairFacility && visibleNow(sim, e);

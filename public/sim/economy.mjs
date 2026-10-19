@@ -178,6 +178,7 @@ export const economy = {
     const mine = EXTRACTORS.has(type) || PROCESSORS.has(type) ? this.entityAt(x, y) : null;
     // 0x4e2730 removes the Morpher, then the mine, before installing the new
     // building's occupancy. Clearing their static masks afterwards erases it.
+    const morpherHp = builder.hp;
     if (robot) {
       builder.hp = 0;
       builder.sold = true;
@@ -202,7 +203,10 @@ export const economy = {
       prepaid: true,
       constructionWorkers: robot ? 0 : 1,
       demolitionWorkers: 0,
-      ...(mine && { richness: mine.richness, oreType: mine.oreType }),
+      // 0x4e2730 work +0x14/+0x16/+0x17: the Morpher it leaves on death (leaveMorpher).
+      ...(robot && { morpherHp }),
+      ...(robot && builder.dominatedBy !== undefined && { morpherOwner: builder.originalOwner }),
+      ...(mine &&{ richness: mine.richness, oreType: mine.oreType }),
     });
     // Computer player events 2 (Builder) / 6 (Morpher) hand the request on to the building.
     this.aiEvent(builder.owner, robot ? 6 : 2, building.id, builder.id);
@@ -448,9 +452,10 @@ export const economy = {
     target.hp = hp;
     target.buildFixed = fixed & 255;
     target.progress = target.hp / target.maxHp;
+    // 0x417610 then runs the death handler with cause 0 (no salvage).
     if (target.hp <= 0) {
       target.sold = true;
-      this.aiRemoved(target);
+      this.onDeath(target);
       this.refreshObstacles();
     }
   },
