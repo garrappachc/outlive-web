@@ -99,15 +99,19 @@ Impact, 0x415270:
 - Armor = payload 0x222 (+ research), maintained for units the same way.
 - **`final = max(1, damage − armor)`**; the Chopper's shot 0x46, Corrosive Gas 0x5d, the
   Radioactive Cloud 0xa2 and a radiation leak 0xab ignore armor. Gas and leak clouds have no
-  attacker (no call for help or flee), and leak hits on buildings raise no base alarm.
+  attacker (no call for help or attacker flee), and leak hits on buildings raise no base alarm.
+  The Radioactive Cloud is spawned without an attacker either (0x4127b0 case 0xa0 passes 0), so
+  its hits provoke no reaction at all.
 - ×10 attack before armour (0x415270) in state 0x4f and for robot buildings (faction, payload 0x238 = 1) that are sites (state 0xc) or demolishing themselves (0x11). Shields (+0x35 / +0x5c) absorb first.
 - An ore mine (type 0xff) loses no HP and cannot die: both the subtraction and the death branch
   are guarded by `typeId != 0xff` (only the hit flags 0x20000/0x40000000 are set), so any blast —
   including the ICBM that destroys the extractor built on it — leaves it standing.
 - Damaged units below the retreat threshold receive order 0x10 (retreat); idle units with
   command flag 8 and no acquired target flee hostile damage, including unarmed workers and aircraft (order 0x54, see Target acquisition). An invulnerable Heavy Tank takes
-  nothing; hit by Corrosive Gas or a radiation leak it flees like from fire (idle or answering a
-  call, or attacking a target still in reach from the flee cell; ground units only).
+  nothing. Any unit (kind 0, neutrals and aircraft included) hit by Corrosive Gas or a radiation
+  leak — the invulnerable Heavy Tank too — flees like from fire (order 0x54) when it has command
+  flag 8, is not moving (pathStatus 3) and is idle (1), answering a call (6), roaming (0x11), or
+  attacking (3) a target still in reach from the flee cell; this tail runs after the retreat check.
 - Radiation leak (0x4e07a0, 5 Hz, buildings and mines): types with payload 0x36b = 0xab (Nuclear
   Power Plant, Radioactive Generator, ore buildings, mines; the mining kinds only on ore type 0) at
   or below HP 0x369 (75% for buildings, always for a mine) give off cloud 0xab at their cell:

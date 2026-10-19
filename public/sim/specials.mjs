@@ -163,12 +163,24 @@ export const specials = {
       return;
     this.flee(u, cell);
   },
-  // 0x415270: an invulnerable Heavy Tank takes nothing from Corrosive Gas or a radiation leak but,
-  // on the ground and idle, answering a call or attacking a target still in reach from the flee
-  // cell, runs off (order 0x54).
+  // 0x415270 (tail; also the invulnerable Heavy Tank, which takes nothing): a unit hit by
+  // Corrosive Gas or a radiation leak runs off (order 0x54) when idle (1), answering a call (6),
+  // roaming (0x11) or attacking (3) a target still in reach from the flee cell, not moving
+  // (pathStatus 3) and holding command flag 8. Neutrals and aircraft too; the Radioactive
+  // Cloud 0xa2 does not count (and, spawned without an attacker, provokes no reaction at all).
   fleeCloud(u) {
-    if (this.airborne(u) || u.path?.length) return;
-    this.fleeFire(u);
+    const o = u.order;
+    if (this.type(u).kind !== 0 || u.pathStatus === 3 || u.ordersEnabled === false || u.carriedBy ||
+        u.teleportTicks !== undefined || u.hatch || u.alt > 0 ||
+        (o && !['attack', 'stand', 'roam'].includes(o.kind)))
+      return;
+    const cell = this.fleeCell(u);
+    if (!cell) return;
+    if (o?.kind === 'attack' && !o.resume) {
+      const target = this.entity(o.targetId);
+      if (!target || !this.inRange({ ...u, ...cell }, target, this.attackRange(u))) return;
+    }
+    this.flee(u, cell);
   },
   // Smoke drift (0x417b40, every tick): calm air lifts it, wind carries it.
   driftSmoke() {

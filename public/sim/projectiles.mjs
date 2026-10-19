@@ -174,7 +174,11 @@ export const projectiles = {
       if (target.pathStatus !== 1) this.callForHelp(target, source);
       this.fleeAttack(target, source);
     }
-    if (target.hp > 0) return this.checkRetreat(target);
+    if (target.hp > 0) {
+      this.checkRetreat(target);
+      if (sourceType === GAS || sourceType === LEAK) this.fleeCloud(target);
+      return;
+    }
     // Native statistics (0x421bd0) feed the scientist's research priorities.
     target.killedBy = by;
     // Player +0xdd36: who destroyed this player's last building (computer attack choice 0x46ca60).

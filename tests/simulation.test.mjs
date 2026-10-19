@@ -2140,6 +2140,24 @@ test('damaged nuclear plants and ore-type-0 mines leak radiation; invulnerable H
   slowTicks(s, leak.pulses + 1);
   assert.equal(s.clouds.filter(c => c.leak).length, 0, 'runs out once repaired');
 });
+test('units hit by Corrosive Gas or a radiation leak flee; the Radioactive Cloud does not scare (0x415270 tail)', () => {
+  for (const variant of [{ gas: true }, { leak: true }, {}]) {
+    const s = game(),
+      tank = s.add(6, 0, 10, 10),
+      moving = s.add(6, 0, 30, 30),
+      held = s.add(6, 0, 10, 11);
+    s.issue([moving.id], 'move', { x: 40, y: 30 });
+    ticks(s, 2);
+    s.issue([held.id], 'hold');
+    s.spawnCloud({ x: 10, y: 10, owner: 1, radius: 2, attack: 1, ticks: 5, ...variant });
+    s.spawnCloud({ x: moving.x, y: moving.y, owner: 1, radius: 2, attack: 1, ticks: 5, ...variant });
+    slowTicks(s, 1);
+    const scared = !!(variant.gas || variant.leak);
+    assert.equal(tank.order?.kind === 'flee', scared, JSON.stringify(variant));
+    assert.notEqual(moving.order?.kind, 'flee', 'a moving unit keeps going');
+    assert.equal(held.order?.kind, 'hold');
+  }
+});
 test('towers and cannons fire slower when damaged or short of power (0x4da650)', () => {
   const s = game(),
     tower = s.add(18, 0, 10, 10),
