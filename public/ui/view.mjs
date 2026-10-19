@@ -7,7 +7,7 @@ import { drawBeam, drawEffect, drawObject, drawProjectile } from './sprites.mjs'
 import { anims } from './animation.mjs';
 import { routeEndpoint, routePreview } from './route-controls.mjs';
 import { settings } from './settings.mjs';
-import { currentCursor } from './cursor.mjs';
+import { currentCursor, showCursor } from './cursor.mjs';
 import { spyHint } from './spy-target.mjs';
 import { inSight as entityInSight, visibleNow as entityVisibleNow, pruneSelection } from './visibility.mjs';
 
@@ -138,7 +138,60 @@ function startBlink(id, dim) {
   const b = blinks.get(id);
   blinks.set(id, { n: 0, dim: b && !b.dim ? false : dim });
 }
-export const markOrderTarget = id => startBlink(id, true);
+// Order feedback (0x42c210 adds, 0x42ca30 animates on the 1/120 s clock, at most 32): an order
+// aimed at the ground plays sprites CONST 0x230 + 0…CONST 0x234 − 1 through the player's
+// palette at the clicked point (0x42d4c0), one frame per 60 / count ticks. One aimed at a unit
+// (not the one selected unit) blinks its minimap dot and draws its selection ellipse in palette
+// bank 8 → 0 → 8, a step per 60/18 ticks, three times (0x42d260); bank n is the owner's colour at
+// (8 − n)/8, bank 8 already the next player's. A repeated target keeps its running feedback.
+let feedback = [];
+const ticks = () => (performance.now() * 120) / 1000;
+export function orderFeedback(target, world) {
+  if (feedback.length >= 32) return;
+  const one = game.selected.length === 1 && game.sim.entity(game.selected[0]);
+  if (target) {
+    if (one?.id === target.id || feedback.some(f => f.id === target.id)) return;
+    startBlink(target.id, true);
+    feedback.push({ id: target.id, at: ticks() });
+    return;
+  }
+  const x = Math.floor(world.x) - 24,
+    y = Math.floor(world.y) - 12;
+  if (one && Math.round(one.x) === Math.floor(world.x / 48) && Math.round(one.y) === Math.floor(world.y / 24)) return;
+  if (!feedback.some(f => f.x === x && f.y === y)) feedback.push({ x, y, at: ticks() });
+}
+// The running feedback's frame (ground) or ellipse bank (unit), null once it has ended.
+function feedbackStep(f, now) {
+  const t = now - f.at;
+  if (f.id === undefined) {
+    const n = game.hud.constant(0x234),
+      frame = Math.floor((t * n) / 60);
+    return frame < n ? frame : null;
+  }
+  const cycle = Math.floor(t / 53); // 16 steps of 60/18 ticks
+  if (cycle >= 3 || !(game.sim.entity(f.id)?.hp > 0)) return null;
+  let step = 0;
+  while (step < 15 && Math.floor(((step + 1) * 60) / 18) <= t - cycle * 53) step++;
+  return step <= 8 ? 8 - step : step - 8;
+}
+const flashes = new Map();
+function updateFeedback() {
+  const now = ticks();
+  flashes.clear();
+  feedback = feedback.filter(f => {
+    f.step = feedbackStep(f, now);
+    if (f.step !== null && f.id !== undefined) flashes.set(f.id, f.step);
+    return f.step !== null;
+  });
+}
+function drawGroundFeedback() {
+  spriteImage(game.hud.constant(0x230)); // loads its atlas before the first, half-second ring
+  for (const f of feedback) {
+    if (f.id !== undefined) continue;
+    const c = tintedSprite(game.hud.constant(0x230) + f.step, teamColor(game.sim.player));
+    if (c) ctx.drawImage(c, f.x, f.y);
+  }
+}
 let dotList = [],
   dotRound = -1;
 // Remembered stationary objects (records 0x42a630 / 0x42b320): kind 1 covers buildings and
@@ -380,6 +433,8 @@ function spriteImage(id, palette = 0) {
   const im = loadImage(`/assets/sprites/${s.page}.png`);
   return im.complete && im.naturalWidth ? { im, sx: s.x, sy: s.y, w: s.width, h: s.height } : null;
 }
+const dimmed = (hex, k) =>
+  '#' + [1, 3, 5].map(i => Math.floor(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
 // A greyscale sprite through a player's colour (the native remaps it with the owner's palette).
 const tintedMarks = new Map();
 function tintedSprite(id, color) {
@@ -448,17 +503,17 @@ function drawGrid(grids, sorted) {
   }
 }
 // Ellipse sprite (INFOTIPO 0x20f; +2 + digit inside a control group) through the owner's colour.
-function drawMarker(e) {
+// `bank`: an order-feedback flash (orderFeedback), drawn in that palette bank.
+function drawMarker(e, bank) {
   const t = game.sim.type(e),
     m = t.marker;
   if (!m?.sprite) return;
+  if (bank === 8 && e.owner >= 7) return; // past the player palette table
   const group = [...game.groups].findLast(([, ids]) => ids.includes(e.id))?.[0],
-    c = tintedSprite(
-      m.sprite + (group !== undefined ? 2 + (Number(group) % 10) : 0),
-      teamColor(e.owner),
-    );
+    color = bank === undefined ? teamColor(e.owner) : bank === 8 ? teamColor(e.owner + 1) : dimmed(teamColor(e.owner), (8 - bank) / 8),
+    c = tintedSprite(m.sprite + (group !== undefined ? 2 + (Number(group) % 10) : 0), color);
   if (!c) return;
-  ctx.globalAlpha = game.selected.includes(e.id) ? 1 : 0.6;
+  ctx.globalAlpha = bank !== undefined || game.selected.includes(e.id) ? 1 : 0.6;
   ctx.drawImage(c, e.x * 48 + t.drawX + m.x, e.y * 24 + t.drawY + m.y + (e.alt ?? 0)); // 0x4d9c60 adds +0x3f
   ctx.globalAlpha = 1;
 }
@@ -625,6 +680,7 @@ export function render() {
       q = anchor(b);
     return p.y - q.y || p.x - q.x;
   });
+  updateFeedback();
   const grids = shownGrids();
   if (grids) drawGrid(grids, sorted);
   // Native draw lists (0x5241d0), each filled row by row and cell by cell: 0 mines, 1 ground
@@ -658,7 +714,9 @@ export function render() {
     const shown = game.sim.disguised(e, game.sim.player) ? { ...e, type: 50, owner: 8 } : e,
       air = game.sim.airborne(e),
       mark = marked(e);
-    if (mark) lists[air ? 7 : 1].push(() => drawMarker(e));
+    // A flashing order target draws only its flash ellipse (0x5241d0 → 0x42d260).
+    if (flashes.has(e.id)) lists[air ? 7 : 1].push(() => drawMarker(e, flashes.get(e.id)));
+    else if (mark) lists[air ? 7 : 1].push(() => drawMarker(e));
     if (mark) lists[air ? 8 : 2].push(() => drawBars(e));
     if (air) {
       lists[3].push(() => drawObject(shown, { only: 'shadow' }));
@@ -666,6 +724,7 @@ export function render() {
     } else lists[e.type === MINE ? 0 : 2].push(() => drawObject(shown));
   }
   for (const list of lists) for (const draw of list) draw();
+  drawGroundFeedback();
   // Land mines the player can see (own, or revealed).
   ctx.fillStyle = '#c84030';
   for (const m of game.sim.mines ?? [])
@@ -751,7 +810,9 @@ export function render() {
       Math.abs(game.pointer.y - game.drag.y),
     );
   }
-  game.hud?.draw(ctx, hudState());
+  const hud = hudState();
+  game.hud?.draw(ctx, hud);
+  showCursor(hud.cursor);
 }
 
 // 0x4c3070–0x4c3640: dim endpoints, hovered route, then the edited route

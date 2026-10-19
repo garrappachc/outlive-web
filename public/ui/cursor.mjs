@@ -1,6 +1,7 @@
 // The battle's mouse cursor: what the pointer is over (0x444090 / 0x444ad0), which MOUSE_ANIM
 // record that shows (0x444e80) and its animation (0x539340 / 0x5393b0).
 import { game } from './state.mjs';
+import { canvas } from './canvas.mjs';
 import { hitTestWorld } from './hit-test.mjs';
 import { routeEndpoint } from './route-controls.mjs';
 import { toWorld, remembered, minimapCell } from './view.mjs';
@@ -92,4 +93,18 @@ export function currentCursor() {
 export function edgeScroll() {
   if (!last || last.id > 7 || !game.pointer || game.pointerOut) return null;
   return game.hud.edgeAt(game.pointer.x, game.pointer.y) === null ? null : SCROLL[last.id];
+}
+
+// Shows the cursor as the canvas's CSS cursor (hud.cursorCss); the first value the browser
+// accepts wins (image-set for high-DPI screens, then a plain image).
+let shown = '';
+export function showCursor(c) {
+  const values = (c && game.hud.cursorCss(c.id, c.frame, devicePixelRatio || 1)) ?? ['none'],
+    key = values[0];
+  if (key === shown) return;
+  shown = key;
+  for (const v of values) {
+    canvas.style.cursor = v;
+    if (canvas.style.cursor) return;
+  }
 }

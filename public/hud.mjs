@@ -1672,13 +1672,37 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     ctx.strokeRect(x + 0.5, y + 0.5, w - 1, bh - 1);
     lines.forEach((s, k) => text(ctx, s, x + 4, y + 3 + k * lh));
   }
-  // Last on the screen (0x5263b0 tail): the espionage hint box (0x4822d0), then the cursor.
+  // Last on the screen (0x5263b0 tail): the espionage hint box (0x4822d0). The cursor itself is
+  // a CSS cursor (cursorCss), which the browser moves without the canvas frame's latency.
   function drawPointer(ctx, state) {
-    if (!state.pointer || !state.cursor) return;
-    const p = toFrame(state.pointer.x, state.pointer.y);
-    if (state.spyHint) drawSpyHint(ctx, state.spyHint, p);
-    const r = cursor(state.cursor.id);
-    if (r) drawTile(ctx, r.tiles[state.cursor.frame], Math.round(p.x) - r.hotX, Math.round(p.y) - r.hotY);
+    if (state.pointer && state.spyHint) drawSpyHint(ctx, state.spyHint, toFrame(state.pointer.x, state.pointer.y));
+  }
+  // One MOUSE_ANIM frame as a CSS cursor value, scaled like the interface (at most the 128 px
+  // browsers allow) and drawn for the device pixel ratio; null until its bitmap has loaded.
+  const cursorValues = new Map();
+  function cursorCss(id, frame, dpr = 1) {
+    const r = cursor(id),
+      t = r && tile(r.tiles[frame]);
+    if (!t) return null;
+    const size = Math.min(128, Math.round(t.g.tileWidth * scale)),
+      key = `${side}${FRAME_W}:${id}:${frame}:${size}:${dpr}`;
+    if (cursorValues.has(key)) return cursorValues.get(key);
+    const im = img(side, '', t.g.id);
+    if (!im.complete || !im.naturalWidth) return null;
+    const url = n => {
+        const c = document.createElement('canvas');
+        c.width = c.height = n;
+        const g = c.getContext('2d');
+        g.imageSmoothingEnabled = false;
+        g.drawImage(im, t.sx, t.sy, t.g.tileWidth, t.g.tileHeight, 0, 0, n, n);
+        return c.toDataURL();
+      },
+      k = size / t.g.tileWidth,
+      hot = `${Math.round(r.hotX * k)} ${Math.round(r.hotY * k)}`,
+      plain = `url(${url(size)}) ${hot}, auto`,
+      value = dpr === 1 ? [plain] : [`image-set(url(${url(Math.round(size * dpr))}) ${dpr}x) ${hot}, auto`, plain];
+    cursorValues.set(key, value);
+    return value;
   }
   // 0x482210: the tooltip box centred 12 px above the cursor, below it when there is no room,
   // kept inside the view.
@@ -2410,6 +2434,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     constant: L,
     routeLabel,
     cursor,
+    cursorCss,
     edgeAt,
     string: i => strings[i],
   };

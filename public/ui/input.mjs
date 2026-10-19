@@ -14,7 +14,7 @@ import {
   hudState,
   minimapCell,
   fitMinimap,
-  markOrderTarget,
+  orderFeedback,
   remembered,
   visibleNow,
   onMineSite,
@@ -33,13 +33,22 @@ function hitTest(x, y) {
 }
 // A refused order shows why; an accepted one is answered (0x44b200): attack-type orders aimed
 // at a unit with the attack line, the rest with the order line.
-function answer(result, kind = 'order') {
+// `at`: what the order was aimed at, for the order feedback (0x42c210, view.mjs).
+function answer(result, kind = 'order', at = null) {
   if (result !== true) deny(result);
-  else voice(kind);
+  else {
+    voice(kind);
+    if (at) orderFeedback(at.target, at.world);
+  }
 }
 // `mods`: Alt sends a formation move, Shift queues the order (0x44d8d0).
 function command(x, y, explicit = null, mods = {}) {
   if (game.exploring) return;
+  // A minimap order is aimed at the minimap cell's corner (0x42c210 case 3).
+  const world = mods.minimap
+      ? { x: Math.floor(mods.minimap.x) * 48 + 24, y: Math.floor(mods.minimap.y) * 24 + 12 }
+      : toWorld(x, y),
+    aimed = target => ({ target, world });
   if (explicit === 'sell') return sellTo(hitTest(x, y));
   if (explicit === 'clone' || explicit === 'hologram') {
     const target = hitTest(x, y),
@@ -51,7 +60,7 @@ function command(x, y, explicit = null, mods = {}) {
   if (['incineratorBeam', 'energySteal'].includes(explicit)) {
     const target = hitTest(x, y),
       result = target ? game.sim[explicit](game.selected[0], target.id, game.sim.player, !!mods.shift) : 'Choose a target.';
-    answer(result, 'attack');
+    answer(result, 'attack', aimed(target));
     game.action = null;
     return updateUI();
   }
@@ -65,7 +74,7 @@ function command(x, y, explicit = null, mods = {}) {
             ? game.sim.incubate(id, target.id)
             : 'Choose an Abominable.'
           : game.sim[explicit](id, { x: Math.round(at.x), y: Math.round(at.y) }, game.sim.player, !!mods.shift);
-    answer(result, explicit === 'incubate' ? 'attack' : 'order');
+    answer(result, explicit === 'incubate' ? 'attack' : 'order', aimed(target));
     game.action = null;
     return updateUI();
   }
@@ -83,26 +92,26 @@ function command(x, y, explicit = null, mods = {}) {
   }
   if (explicit === 'freezeDevices') {
     const result = game.sim.freezeDevices(game.selected[0], cellAt(x, y), game.sim.player, !!mods.shift);
-    answer(result);
+    answer(result, 'order', aimed(null));
     game.action = null;
     return updateUI();
   }
   if (explicit === 'landMine') {
     const result = game.sim.layMine(game.selected[0], cellAt(x, y), game.sim.player, !!mods.shift);
-    answer(result);
+    answer(result, 'order', aimed(null));
     game.action = null;
     return updateUI();
   }
   if (explicit === 'timeBomb') {
     const result = game.sim.plantBomb(game.selected[0], cellAt(x, y));
-    answer(result);
+    answer(result, 'order', aimed(null));
     game.action = null;
     return updateUI();
   }
   if (explicit === 'dominate') {
     const target = hitTest(x, y),
       result = target ? game.sim.dominate(game.selected[0], target.id) : 'Choose an enemy unit.';
-    answer(result, 'attack');
+    answer(result, 'attack', aimed(target));
     game.action = null;
     return updateUI();
   }
@@ -111,7 +120,7 @@ function command(x, y, explicit = null, mods = {}) {
       result = target
         ? game.sim.sendToFacility([target.id], game.selected[0], explicit)
         : 'Choose a unit.';
-    answer(result);
+    answer(result, 'order', aimed(target));
     game.action = null;
     return updateUI();
   }
@@ -120,7 +129,7 @@ function command(x, y, explicit = null, mods = {}) {
       result = target
         ? game.sim.pickUp(game.selected[0], target.id)
         : 'Choose a unit to load.';
-    answer(result);
+    answer(result, 'order', aimed(target));
     game.action = null;
     return updateUI();
   }
@@ -131,7 +140,7 @@ function command(x, y, explicit = null, mods = {}) {
       const accepted = game.sim.unloadAt(id, cell, game.sim.player, !!mods.shift);
       if (result !== true) result = accepted;
     }
-    answer(result);
+    answer(result, 'order', aimed(null));
     game.action = null;
     return updateUI();
   }
@@ -149,7 +158,7 @@ function command(x, y, explicit = null, mods = {}) {
   if (explicit === 'demolish') {
     const target = hitTest(x, y),
       result = target ? game.sim.demolishWith(game.selected, target.id) : 'Choose a building.';
-    answer(result);
+    answer(result, 'order', aimed(target));
     game.action = null;
     return updateUI();
   }
@@ -172,7 +181,7 @@ function command(x, y, explicit = null, mods = {}) {
   if (contextual !== null) {
     if (contextual !== true) deny(contextual);
     else {
-      markOrderTarget(target.id);
+      orderFeedback(target, world);
       voice('order');
     }
     game.action = null;
@@ -199,9 +208,8 @@ function command(x, y, explicit = null, mods = {}) {
   if (kind === 'repair') ids = own.filter(e => BUILDERS.has(e.type)).map(e => e.id);
   if (kind === 'gather') ids = own.filter(e => GATHERERS.has(e.type)).map(e => e.id);
   game.sim.issue(ids, kind, target || cell, game.sim.player, !!mods.alt, !!mods.shift);
-  // 0x447500 → 0x42c210 case 1: an order aimed at a unit blinks that unit's minimap dot dimmed.
-  if (target && !(game.selected.length === 1 && game.selected[0] === target.id))
-    markOrderTarget(target.id);
+  // 0x447500 / 0x456a10 → 0x42c210: feedback on the unit or the ground the order was aimed at.
+  orderFeedback(target, world);
   game.action = null;
   // Attack (command 3) and Harass aimed at a unit use the attack line; on the ground, the order line.
   voice(kind === 'attack' || (kind === 'harass' && target) ? 'attack' : 'order');
@@ -453,7 +461,7 @@ export function initInput() {
           cell = at && minimapCell(at.x, at.y);
         if (cell && game.selected.length) {
           const p = screenOf({ x: cell.x - 0.5, y: cell.y - 0.5 });
-          command(p.x, p.y, null, { alt: e.altKey, shift: e.shiftKey });
+          command(p.x, p.y, null, { alt: e.altKey, shift: e.shiftKey, minimap: cell });
           return;
         }
         // A type's research list steps back to its category page, other pages to the first

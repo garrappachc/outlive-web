@@ -801,6 +801,12 @@ CONST 0x4a0 / 0x4a4 are the Transporter's load / unload sounds (54 / 56).
   non-enemy / enemy owner, 8 a path end marker); 0x444e80 picks the record from the region and
   the pending command's HOT id (0x3adb). Edge hotspots show table 0x55ca58's arrow, the pointer
   where the view cannot scroll further.
+- Order feedback (0x42c210 add, 0x42ca30 animate, at most 32 on the 1/120 s clock): an order aimed
+  at the ground plays GRAPH_SPR CONST 0x230 + 0…CONST 0x234 − 1 (9280–9284) through the player's
+  palette at the clicked point less (24, 12), one frame per 60 / 5 ticks, over the map (0x42d4c0).
+  One aimed at a unit (not the one selected unit) blinks its minimap dot and draws its selection
+  ellipse in player-palette bank 8 → 0 → 8, a step per 60/18 ticks, three times (0x42d260); bank n
+  is the colour at (8 − n)/8 (table +0x77ee1, built at 0x43d…), bank 8 already the next player's.
 - Espionage hint (0x4817f0 → 0x481d20, drawn by 0x4822d0 like a tooltip, placed by 0x482210):
   while a single intelligence building's target is chosen, a box 12 px above the cursor reads
   the refusal (STRING 229–235) or "Success probability: N%" (0x482410 kept within 0–100), over
