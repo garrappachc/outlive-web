@@ -15,7 +15,9 @@ export function stageOf(e, info) {
   if (e.owner === 8 || info.intact !== 7) return info.intact;
   return [9, 8, 8, 7, 7][Math.floor((e.hp * 4) / e.maxHp)];
 }
-// Parts a building hides while below three quarters of its HP (0x4fd570, HP quarter < 3).
+// Parts a building hides while below three quarters of its HP (0x4fd570, HP quarter < 3). The
+// Defense Tower and both cannons (18/42/43) share that function's case 0x12, which has no such
+// check — their turret part stays visible on the damaged grids, aiming as usual.
 const DAMAGED_HIDE = {
   12: [0, 1],
   16: [0],
@@ -25,8 +27,6 @@ const DAMAGED_HIDE = {
   37: [1],
   40: [2, 3],
   41: [0],
-  42: [0],
-  43: [0],
   44: [0],
   45: [0],
   48: [1, 2],
