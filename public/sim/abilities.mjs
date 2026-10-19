@@ -73,8 +73,8 @@ export const abilities = {
       const at = this.radioactiveCell(u);
       if (at) this.radioactiveCloud(u.id, at, owner);
     }
-    if ([33, 34, 35].includes(u.type) && !u.shield) this.toggleForceField(u.id, owner);
-    else this.activate(u);
+    if ([33, 34, 35].includes(u.type) && !u.shield) this.toggleForceField(u.id, owner, true);
+    else this.activate(u, true);
   },
   // The targeted auto abilities (0x4e9920, 0x4e86b0, 0x4eb120, 0x4ec700) need state +0x45 1 (idle,
   // Stop, Hold, Move, attack-move), 0x1f (Patrol) or 0x49 / 0x4a (between Harass legs), and
@@ -90,10 +90,18 @@ export const abilities = {
   energyMax(e) {
     return ABILITIES[e.type]?.meter ? 100 : (this.type(e).ability?.max ?? 0);
   },
-  // Activation needs a full meter (0x4e7f90 / 0x4e9240).
-  activate(e) {
+  // A manual click (handleCommandButton case 0x21 → order 0x1c, 0x44eb80 / 0x4cf360) only needs
+  // 1% of the max charge, truncated to whole units — not a full meter. Automatic casting
+  // (0x4dc1d0's own per-type routines, e.g. 0x4e7f90 / 0x4e9240) still needs the full meter.
+  activate(e, auto = false) {
     const a = this.ability(e);
-    if (!a || a.targeted || e.active || this.energy(e) < this.energyMax(e)) return false;
+    if (!a || a.targeted || e.active) return false;
+    if (
+      auto
+        ? this.energy(e) < this.energyMax(e)
+        : Math.floor(this.energy(e)) < Math.floor(this.energyMax(e) / 100)
+    )
+      return false;
     e.active = true;
     this.sound(ON_SOUND[e.type] ?? 72, e);
     return true;

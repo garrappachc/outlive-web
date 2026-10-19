@@ -622,7 +622,9 @@ export const specials = {
   // a full meter the shield (0x92 on the Apocalypse, 0x93 otherwise) takes damage from the unit's
   // energy before its HP and drains Force Field's value per tick; it collapses when energy runs
   // out. Down, the meter recharges by payload 0x234, or by Advanced Force Field's value.
-  toggleForceField(id, owner = this.player) {
+  // A manual click (order 0x4d, 0x4cf360) needs only 1% of the max charge, truncated; automatic
+  // casting needs the full meter instead.
+  toggleForceField(id, owner = this.player, auto = false) {
     const e = this.entity(id);
     if (!e || e.owner !== owner || ![33, 34, 35].includes(e.type) || !this.researched(owner, 136))
       return 'Select a unit with Force Field.';
@@ -630,7 +632,8 @@ export const specials = {
       e.shield = false;
       return true;
     }
-    if ((e.energy ?? 0) < this.type(e).ability.max * FIXED) return 'Force Field is not charged.';
+    const have = Math.floor((e.energy ?? 0) / FIXED), max = this.type(e).ability.max;
+    if (auto ? have < max : have < Math.floor(max / 100)) return 'Force Field is not charged.';
     e.shield = true;
     this.spawnEffect(e.type === 35 ? 0x92 : 0x93, e.x, e.y);
     return true;

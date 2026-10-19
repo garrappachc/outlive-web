@@ -966,6 +966,16 @@ test('abilities charge to full, then drain while active; invulnerability blocks 
   s.initResearch(researchRecords);
   s.players[0].research.push(45);
   assert.equal(s.activate(tank), false, 'needs a full meter');
+  // A manual click only needs 1% of the max charge (handleCommandButton 0x44eb80 / 0x4cf360);
+  // the automatic caster (0x4e9240) still needs a full meter.
+  tank.energy = Math.floor(t.ability.max / 100) * 65536;
+  assert.equal(s.activate(tank), true, 'a manual click only needs 1% of the max charge');
+  s.deactivate(tank);
+  tank.underFire = true;
+  s.slowTick();
+  assert.equal(tank.active, false, 'the automatic caster still needs a full meter');
+  tank.energy = 0;
+  tank.underFire = false;
   const ticksToFull = Math.ceil((t.ability.max * 65536) / t.ability.recharge);
   for (let i = 0; i < ticksToFull; i++) s.chargeAbility(tank);
   assert.equal(s.energy(tank), t.ability.max);
@@ -1352,6 +1362,12 @@ test('Force Field soaks damage from energy first and recharges faster with the a
     [avenger] = s.entities;
   s.initResearch(researchRecords);
   s.players[0].research.push(136);
+  // A manual click only needs 1% of the max charge; the automatic caster still needs a full
+  // meter (0x4cf360 case 0x4d vs 0x4dc1d0).
+  avenger.energy = Math.floor(type(33).ability.max / 100) * 65536;
+  assert.equal(s.toggleForceField(avenger.id, 0, true), 'Force Field is not charged.');
+  assert.equal(s.toggleForceField(avenger.id), true, 'a manual click only needs 1% of the max charge');
+  avenger.shield = false;
   avenger.energy = type(33).ability.max * 65536;
   assert.equal(s.toggleForceField(avenger.id), true);
   const hp = avenger.hp,

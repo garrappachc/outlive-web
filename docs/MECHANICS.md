@@ -162,8 +162,10 @@ count with ids at +22; +42 icon; +44 effect value; +48 category (0 building, 1 u
   (0x5061a0). E.g. 33 Land Mine (28), 49 Time Bomb (31), 50/51 Nitro (30), 64 ICBM (26), 65
   Abominable (25), 156 Freeze Device (107). applyCommandPanel (0x439cb0) sets state 3 (disabled)
   from this research gate alone (help range 345–347 is the one exception, gated by an all-worker
-  selection instead) — an ability's own energy/bomb/missile/copy charge never greys its button;
-  an uncharged command is simply refused when run (its own "not charged" denial).
+  selection instead) — an ability's own energy/bomb/missile/copy charge never greys its button.
+  A toggle ability's own manual-click gate (handleCommandButton 0x44eb80 → 0x4cf360) is also far
+  looser than "full": `floor(max/100)` whole units suffice; see Abilities below. A command still
+  below that gets refused when run (its own "not charged" denial).
 - Only the Research Lab and Tech Center open research pages (panel modes 8–14, 0x50ae90), so all
   research, building upgrades and intelligence included, runs at the faction's laboratory. Page 8:
   four category buttons (HOT 432–435, robots 436–439 → pages 9–12) and All Researches (440 → page
@@ -282,9 +284,16 @@ Not modelled: the shuffled success deck (a plain roll is used).
 ## Abilities
 
 Energy (0x4db5e0, 5 Hz, 16.16 fixed point): once the ability is researched the meter recharges by
-payload 0x234 · maintenance% / 100 per tick up to payload 0x220; activation needs a full meter
-(0x4e7f90, 0x4e9240, …); while active it drains per tick and switches off when empty. Sounds:
-CONST 0x460 on / 0x464 off (Invulnerability 0x478, Stealth off 0x474).
+payload 0x234 · maintenance% / 100 per tick up to payload 0x220; while active it drains per tick
+and switches off when empty. Sounds: CONST 0x460 on / 0x464 off (Invulnerability 0x478, Stealth
+off 0x474).
+
+A manual toggle click (handleCommandButton 0x44db60's gate at 0x44eb80, order 0x1c/0x4d dispatched
+to 0x4cf360) needs only `floor(payload 0x220 / 100)` whole units of charge, e.g. 3 of 300 for
+Invulnerability or Stealth — not a full meter, so a near-empty ability can still be switched on
+and will just run out almost immediately. Only the automatic caster (0x4dc1d0, each ability's own
+routine — 0x4e7f90 Nitro, 0x4e9240 Invulnerability, 0x4e9540 Stealth, …) requires a full meter
+before it triggers on its own.
 
 | Type | Ability (research) | Drain (payload) | Effect |
 | --- | --- | --- | --- |
