@@ -153,6 +153,9 @@ export const projectiles = {
     if (target.type === 26 && target.active && by !== target.owner) this.deactivate(target);
     // State 0x4f remains vulnerable to existing impacts during teleport recovery.
     if (target.teleportTicks !== undefined) attack *= 10;
+    // So does a robot building site (state 0xc) or one demolishing itself (0x11).
+    if (BUILDINGS.has(target.type) && this.type(target).faction === 1 &&
+      (this.isConstructionSite(target) || target.demolishing)) attack *= 10;
     const armor = NO_ARMOR.has(sourceType) ? 0 : this.armorOf(target);
     const damage = this.shieldAbsorb(target, Math.max(1, attack - armor));
     // 0x415270 guards both HP subtraction and the death branch with typeId != 0xff: an ore

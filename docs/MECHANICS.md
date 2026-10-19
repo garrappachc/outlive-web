@@ -100,7 +100,7 @@ Impact, 0x415270:
 - **`final = max(1, damage − armor)`**; the Chopper's shot 0x46, Corrosive Gas 0x5d, the
   Radioactive Cloud 0xa2 and a radiation leak 0xab ignore armor. Gas and leak clouds have no
   attacker (no call for help or flee), and leak hits on buildings raise no base alarm.
-- ×10 damage for some states (e.g. state 0x4f; buildings in states 12/17 with payload 0x238 = 1). Shields (+0x35 / +0x5c) absorb first.
+- ×10 attack before armour (0x415270) in state 0x4f and for robot buildings (faction, payload 0x238 = 1) that are sites (state 0xc) or demolishing themselves (0x11). Shields (+0x35 / +0x5c) absorb first.
 - An ore mine (type 0xff) loses no HP and cannot die: both the subtraction and the death branch
   are guarded by `typeId != 0xff` (only the hit flags 0x20000/0x40000000 are set), so any blast —
   including the ICBM that destroys the extractor built on it — leaves it standing.

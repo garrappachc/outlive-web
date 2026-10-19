@@ -269,6 +269,22 @@ test('a destroyed or demolished robot building leaves its Morpher (0x403c50)', (
   s.applyDamage(last, 100000, 1);
   assert.equal(last.successor, undefined);
 });
+test('robot building sites and self-demolishing robot buildings take ten times the attack (0x415270)', () => {
+  const s = game(),
+    site = s.add(47, 0, 18, 15, { progress: 1 / 8, hp: 200, selfBuild: true }),
+    done = s.add(47, 0, 22, 22, { hp: 200 }),
+    human = s.add(22, 0, 10, 22, { progress: 1 / 8, hp: 200 }),
+    armor = e => s.armorOf(e);
+  s.applyDamage(site, 10, 1);
+  assert.equal(site.hp, 200 - (100 - armor(site)));
+  s.applyDamage(done, 10, 1);
+  assert.equal(done.hp, 200 - Math.max(1, 10 - armor(done)));
+  s.demolish(done.id);
+  s.applyDamage(done, 10, 1);
+  assert.equal(done.hp, 200 - Math.max(1, 10 - armor(done)) - (100 - armor(done)));
+  s.applyDamage(human, 10, 1);
+  assert.equal(human.hp, 200 - Math.max(1, 10 - armor(human)), 'human sites take normal damage');
+});
 test('construction is refused without the full cost', () => {
   const s = game();
   s.players[0].credits = type(22).cost - 1;
