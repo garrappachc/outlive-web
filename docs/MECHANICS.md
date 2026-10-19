@@ -160,7 +160,10 @@ count with ids at +22; +42 icon; +44 effect value; +48 category (0 building, 1 u
   RESEARCH_BUTTON (`u32 count`, then 16-byte records of up to four research ids per HOT button
   index): disabled until all are researched (0x506150), hidden when one is unavailable in the game
   (0x5061a0). E.g. 33 Land Mine (28), 49 Time Bomb (31), 50/51 Nitro (30), 64 ICBM (26), 65
-  Abominable (25), 156 Freeze Device (107).
+  Abominable (25), 156 Freeze Device (107). applyCommandPanel (0x439cb0) sets state 3 (disabled)
+  from this research gate alone (help range 345–347 is the one exception, gated by an all-worker
+  selection instead) — an ability's own energy/bomb/missile/copy charge never greys its button;
+  an uncharged command is simply refused when run (its own "not charged" denial).
 - Only the Research Lab and Tech Center open research pages (panel modes 8–14, 0x50ae90), so all
   research, building upgrades and intelligence included, runs at the faction's laboratory. Page 8:
   four category buttons (HOT 432–435, robots 436–439 → pages 9–12) and All Researches (440 → page

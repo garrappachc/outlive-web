@@ -159,25 +159,6 @@ function toggled(id, own) {
     on = real.filter(u => (id === 106 ? u.shield : id === 109 ? u.selfRepair : u.active)).length;
   return on > real.length >> 1;
 }
-// Charges a button waits for (full energy, a bomb, a missile, a copy).
-function ready(sim, id, own, on) {
-  const e = own[0],
-    full = u => sim.energy(u) >= sim.energyMax(u);
-  if (TOGGLES[id] !== undefined && id !== 109)
-    return (
-      on ||
-      own.some(u => (id === 106 ? (u.energy ?? 0) >= sim.type(u).ability.max * 65536 : full(u)))
-    );
-  if ([52, 55, 99, 100].includes(id)) return own.some(full);
-  if (id === 93) return own.some(u => sim.energy(u) >= 200);
-  if (id === 49) return own.some(u => sim.bombCharge(u) >= 100);
-  if (id === 61) return own.some(u => (u.airstrikeCharge ?? 0) >= 100 * 65536 && !u.order?.dropped);
-  if (id === 64) return (e.icbmCharge ?? 0) >= 100 * 65536;
-  if (id === 112) return (e.hologramCharge ?? 0) >= 100 * 65536;
-  if (id === 113) return (e.cloneCharge ?? 0) >= 100 * 65536;
-  if (id === 145 || id === 151) return !!sim.enemyIcbm(sim.player);
-  return true;
-}
 // The button of the order the whole selection is carrying out draws with the active palette
 // (0x4b2180 → 0x4b2260): idle units light Stop, moving ones Move; robot variants of Gather,
 // Return Ore, Load and Unload are 0x36 further on (orders 0x0e/0x0f, 0x41, 0x43).
@@ -949,7 +930,9 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
         if (h) list.push({ h, run, icon: icon ?? sides[side].symbols.commands[h.i], ...extra });
       },
       // Research gate (RESEARCH_BUTTON, 0x5061a0 / 0x506150): hidden when a required research
-      // is unavailable in this game, disabled until every one is researched.
+      // is unavailable in this game, disabled until every one is researched. This is the only
+      // way a page-0 button draws disabled (0x439cb0) — an uncharged ability is clickable but
+      // its command is refused at execution (e.g. 0x4ea600's "not charged" denial).
       gate = id => {
         const ids = researchButtons[id] ?? [];
         if (sim.researchInfo && ids.some(r => !sim.researchInfo.get(r)?.available)) return null;
@@ -1101,7 +1084,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
         cost: made !== undefined ? sim.types.get(made).cost : undefined,
         active: flag,
         current: shown === current,
-        disabled: g.disabled || !ready(sim, id, own, flag),
+        disabled: g.disabled,
       });
     }
     return list;
