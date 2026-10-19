@@ -16,19 +16,24 @@ const NOVA_RINGS = [
   '0002222200002220002220020000000202200000002220000000002200000000022000000000222000000022020000000200222000222000022222000',
 ];
 
+// manualDivisor (handleCommandButton 0x44db60, per-ability cases): a manual click only needs
+// floor(max / manualDivisor) charge — 100 (1%) for Nitro/Stealth/Camouflage (cases 0x21/0x2c/
+// 0x3c), 10 (10%) for Napalm (case 0x27, 0x4ea600). Fast Repetition, Invulnerability and Quad
+// Damage (cases 0x25/0x28/0x40) omit it, so the default of 1 (a full meter) applies — each of
+// those cases also has an "already activated" guard the lenient ones skip.
 export const ABILITIES = {
-  2: { name: 'Nitro', research: 30, drain: 0x266, moving: true },
+  2: { name: 'Nitro', research: 30, drain: 0x266, moving: true, manualDivisor: 100 },
   3: { name: 'Domination', research: 37, drain: 0, targeted: true },
   4: { name: 'Fast Repetition', research: 39, drain: 0x266 },
-  26: { name: 'Camouflage', research: 108, drain: 0x265 },
+  26: { name: 'Camouflage', research: 108, drain: 0x265, manualDivisor: 100 },
   27: { name: 'Nova', research: 113, drain: 0, targeted: true },
   29: { name: 'Radioactive Cloud', research: 117, drain: 0, targeted: true },
   30: { name: 'Incinerator Beam', research: 119, drain: 0, targeted: true },
   32: { name: 'Teleport', research: 111, drain: 0, targeted: true },
-  5: { name: 'Napalm', research: 38, drain: 0x26b },
+  5: { name: 'Napalm', research: 38, drain: 0x26b, manualDivisor: 10 },
   7: { name: 'Invulnerability', research: 45, drain: 0x265 },
   9: { name: 'Incendiary Missile', research: 40, drain: 0, targeted: true },
-  10: { name: 'Stealth', research: 44, drain: 0x265 },
+  10: { name: 'Stealth', research: 44, drain: 0x265, manualDivisor: 100 },
   28: { name: 'Quad Damage', research: 115, drain: 0x265 },
   34: { name: 'Amplifier', research: 118, drain: 0x269, meter: true },
 };
@@ -90,18 +95,14 @@ export const abilities = {
   energyMax(e) {
     return ABILITIES[e.type]?.meter ? 100 : (this.type(e).ability?.max ?? 0);
   },
-  // A manual click (handleCommandButton case 0x21 → order 0x1c, 0x44eb80 / 0x4cf360) only needs
-  // 1% of the max charge, truncated to whole units — not a full meter. Automatic casting
-  // (0x4dc1d0's own per-type routines, e.g. 0x4e7f90 / 0x4e9240) still needs the full meter.
+  // A manual click (handleCommandButton 0x44db60) needs only floor(max / manualDivisor) charge —
+  // see ABILITIES above; most abilities default to a full meter like automatic casting
+  // (0x4dc1d0's own per-type routines, e.g. 0x4e7f90 / 0x4e9240) always requires.
   activate(e, auto = false) {
     const a = this.ability(e);
     if (!a || a.targeted || e.active) return false;
-    if (
-      auto
-        ? this.energy(e) < this.energyMax(e)
-        : Math.floor(this.energy(e)) < Math.floor(this.energyMax(e) / 100)
-    )
-      return false;
+    const divisor = auto ? 1 : (a.manualDivisor ?? 1);
+    if (Math.floor(this.energy(e)) < Math.floor(this.energyMax(e) / divisor)) return false;
     e.active = true;
     this.sound(ON_SOUND[e.type] ?? 72, e);
     return true;

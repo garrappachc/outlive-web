@@ -966,16 +966,11 @@ test('abilities charge to full, then drain while active; invulnerability blocks 
   s.initResearch(researchRecords);
   s.players[0].research.push(45);
   assert.equal(s.activate(tank), false, 'needs a full meter');
-  // A manual click only needs 1% of the max charge (handleCommandButton 0x44eb80 / 0x4cf360);
-  // the automatic caster (0x4e9240) still needs a full meter.
+  // Invulnerability has no manualDivisor (case 0x28, with an "already activated" guard), so a
+  // manual click needs a full meter too, same as automatic casting.
   tank.energy = Math.floor(t.ability.max / 100) * 65536;
-  assert.equal(s.activate(tank), true, 'a manual click only needs 1% of the max charge');
-  s.deactivate(tank);
-  tank.underFire = true;
-  s.slowTick();
-  assert.equal(tank.active, false, 'the automatic caster still needs a full meter');
+  assert.equal(s.activate(tank), false, 'a manual click still needs a full meter');
   tank.energy = 0;
-  tank.underFire = false;
   const ticksToFull = Math.ceil((t.ability.max * 65536) / t.ability.recharge);
   for (let i = 0; i < ticksToFull; i++) s.chargeAbility(tank);
   assert.equal(s.energy(tank), t.ability.max);
@@ -1004,6 +999,28 @@ test('invulnerability switches on automatically when hit, not while shooting (0x
   assert.equal(tank.active, true, 'activates on the slow tick after a hit');
   assert.ok(s.sounds.some(x => x.id === 78), 'CONST 0x478 when it switches on');
   assert.ok(!tank.underFire, 'the flag lasts one slow tick');
+});
+test('a manual click needs only 1% of the meter for Nitro, but a full one to auto-trigger (0x44db60 case 0x21 vs 0x4e7f90)', () => {
+  const s = duel(2, 6),
+    [explorer] = s.entities,
+    t = type(2);
+  s.initResearch(researchRecords);
+  s.players[0].research.push(30);
+  assert.equal(s.activate(explorer), false, 'no charge yet');
+  explorer.energy = Math.floor(t.ability.max / 100) * 65536;
+  assert.equal(s.activate(explorer), true, 'Nitro only needs 1% of its meter manually');
+  assert.equal(s.activate(explorer, true), false, 'auto-triggering still needs the full meter');
+});
+test('Napalm needs 10% of its meter manually, between Nitro\'s 1% and Invulnerability\'s full (case 0x27, 0x4ea600)', () => {
+  const s = duel(5, 6),
+    [thrower] = s.entities,
+    t = type(5);
+  s.initResearch(researchRecords);
+  s.players[0].research.push(38);
+  thrower.energy = Math.floor(t.ability.max / 100) * 65536; // 1%, as Nitro would need
+  assert.equal(s.activate(thrower), false, "1% isn't enough for Napalm");
+  thrower.energy = Math.floor(t.ability.max / 10) * 65536; // 10%
+  assert.equal(s.activate(thrower), true, 'Napalm only needs 10% of its meter manually');
 });
 test('transporters carry up to their weight capacity and unload one at a time', () => {
   const s = duel(8, 6),
