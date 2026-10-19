@@ -2,7 +2,7 @@
 import { BUILDINGS, BUILDERS, GATHERERS } from '../simulation.mjs';
 import { $, game } from './state.mjs';
 import { canvas } from './canvas.mjs';
-import { hitTestWorld } from './hit-test.mjs';
+import { pickWorld } from './hit-test.mjs';
 import { routeEndpoint, routePreview } from './route-controls.mjs';
 import { contextCommand, attackClickTarget } from './context-command.mjs';
 import {
@@ -27,10 +27,12 @@ import { regional, spyRefusal } from './spy-target.mjs';
 
 const MINE_BUILDINGS = [16, 17, 40, 41]; // must be placed on an ore mine
 
-function hitTest(x, y) {
+// { entity } or { record } (a remembered building destroyed out of sight) under a screen point.
+function pick(x, y) {
   const world = toWorld(x, y);
-  return hitTestWorld(game.sim, world.x, world.y, remembered());
+  return pickWorld(game.sim, world.x, world.y, remembered());
 }
+const hitTest = (x, y) => pick(x, y)?.entity ?? null;
 // A refused order shows why; an accepted one is answered (0x44b200): attack-type orders aimed
 // at a unit with the attack line, the rest with the order line.
 // `at`: what the order was aimed at, for the order feedback (0x42c210, view.mjs).
@@ -41,6 +43,60 @@ function answer(result, kind = 'order', at = null) {
     if (at) orderFeedback(at.target, at.world);
   }
 }
+// Orders aimed at a remembered building that is gone answer from its record alone, so nothing
+// reveals the loss: right-click 0x456a10 case 7, pending commands 0x447500 cases 2/3. Returns
+// false for the commands those treat as aimed at the ground.
+const RECORD_GROUND = new Set(['move', 'attackMove', 'patrol', 'harass', 'rally', 'unload',
+  'airstrike', 'icbm', 'radioactiveCloud', 'teleport', 'retreatPoint', 'landMine', 'freezeDevices']);
+const RECORD_REFUSAL = { escort: 368, dominate: 411, incubate: 415, load: 422, hologram: 380,
+  clone: 377, repairUnit: 383, recycle: 384, sell: 224 };
+function recordCommand(explicit, r, x, y, world, mods) {
+  const sim = game.sim,
+    first = sim.entity(game.selected[0]),
+    own = game.selected.map(id => sim.entity(id)).filter(e => e?.owner === sim.player),
+    tower = [18, 42, 43].includes(first?.type),
+    scenery = (r.type > 0x100 && r.type < 0x180),
+    refuse = i => {
+      deny(game.hud.string(i));
+      game.action = null;
+      return true;
+    },
+    // Command 2 to the cell; the feedback flashes the record when it was a target (kind 2).
+    moveThere = (units, flash) => {
+      if (!units.length) return true;
+      sim.issue(units.map(e => e.id), 'move', cellAt(x, y), sim.player, !!mods.alt, !!mods.shift);
+      orderFeedback(null, world, flash ? r : null);
+      voice('order');
+      game.action = null;
+      return true;
+    };
+  if (!explicit) {
+    if (game.selected.length === 1 && first && sim.type(first).kind !== 0) return true;
+    if (sim.relation(r.owner, sim.player) === 0 || (r.type > 0xdf && r.type < 0xff) || (r.type > 0x12a && r.type < 0x131)) {
+      if (tower) return refuse(366);
+      return moveThere(own, own.some(u => sim.weapons(u, r).length));
+    }
+    // Gatherers / Marauders on scraps: command 0xe gathers at the cell.
+    // ponytail: with the scraps gone, the trip ends as a move.
+    const haulers = own.filter(u => u.type === 1 || u.type === 31);
+    if (r.type === 256 && haulers.length) return moveThere(haulers, true);
+    return true;
+  }
+  if (RECORD_GROUND.has(explicit)) return explicit === 'attackMove' && tower ? refuse(366) : false;
+  if (explicit in RECORD_REFUSAL) return refuse(RECORD_REFUSAL[explicit]);
+  if (['incendiary', 'timeBomb', 'incineratorBeam'].includes(explicit)) return moveThere(own, true);
+  if (explicit === 'repair') {
+    if (r.owner === 8 || scenery) return refuse(398);
+    return sim.types.get(r.type).faction === 1 ? refuse(399) : moveThere(own, true);
+  }
+  if (explicit === 'energySteal') return r.owner !== 8 && !scenery ? moveThere(own, true) : refuse(430);
+  if (explicit === 'gather') {
+    const robot = game.actionHot === 101;
+    if (r.type === (robot ? 40 : 16)) return refuse(robot ? 407 : 405);
+    return r.type === 256 ? moveThere(own, true) : refuse(robot ? 406 : 404);
+  }
+  return refuse(440);
+}
 // `mods`: Alt sends a formation move, Shift queues the order (0x44d8d0).
 function command(x, y, explicit = null, mods = {}) {
   if (game.exploring) return;
@@ -48,7 +104,9 @@ function command(x, y, explicit = null, mods = {}) {
   const world = mods.minimap
       ? { x: Math.floor(mods.minimap.x) * 48 + 24, y: Math.floor(mods.minimap.y) * 24 + 12 }
       : toWorld(x, y),
-    aimed = target => ({ target, world });
+    aimed = target => ({ target, world }),
+    record = !explicit?.startsWith('spy:') && pick(x, y)?.record;
+  if (record && recordCommand(explicit, record, x, y, world, mods)) return updateUI();
   if (explicit === 'sell') return sellTo(hitTest(x, y));
   if (explicit === 'clone' || explicit === 'hologram') {
     const target = hitTest(x, y),
@@ -231,7 +289,9 @@ function spyAt(mission, x, y) {
     center = sim.entity(game.selected[0]),
     cell = cellAt(x, y),
     at = { x: Math.round(cell.x), y: Math.round(cell.y) },
-    target = regional(mission) ? null : hitTest(x, y),
+    // A remembered building that is gone still names its owner and race (0x483420).
+    hit = regional(mission) ? null : pick(x, y),
+    target = hit?.entity ?? (hit?.record && { owner: hit.record.owner, type: hit.record.type }),
     result =
       (center && spyRefusal(sim, center, mission, target, at)) ??
       sim.startMission(game.selected[0], mission, target?.owner ?? null, regional(mission) ? at : null);
@@ -572,10 +632,11 @@ export function initInput() {
         .map(e => e.id);
       game.selected = [...new Set([...(game.drag.shift ? game.selected : []), ...ids])];
     } else {
-      const hit = hitTest(game.pointer.x, game.pointer.y);
-      // 0x44d530 drops what the player can't see now (a building remembered under fog);
-      // an emptied click keeps the current selection.
-      if (hit && !visibleNow(hit)) {
+      const picked = pick(game.pointer.x, game.pointer.y),
+        hit = picked?.entity ?? null;
+      // 0x44d530 drops what the player can't see now (a building remembered under fog, alive or
+      // not); an emptied click keeps the current selection.
+      if (picked?.record || (hit && !visibleNow(hit))) {
         game.drag = null;
         return;
       }

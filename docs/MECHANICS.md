@@ -807,6 +807,15 @@ CONST 0x4a0 / 0x4a4 are the Transporter's load / unload sounds (54 / 56).
   One aimed at a unit (not the one selected unit) blinks its minimap dot and draws its selection
   ellipse in player-palette bank 8 → 0 → 8, a step per 60/18 ticks, three times (0x42d260); bank n
   is the colour at (8 − n)/8 (table +0x77ee1, built at 0x440d70), bank 8 already the next player's.
+- A building that dies out of sight after being seen keeps its remembered record (flag +0x93,
+  entity id cleared, 0x42a3b0) until its area is seen again. The pick (0x42b6e0 / 0x42b930)
+  returns the record (result 2): owner, type and cell. A left click keeps the selection; the
+  cursor uses regions 6 / 7; a right-click (0x456a10 case 7) moves the selection to the cell when
+  the owner is an enemy (or it is scenery; a selected tower says STRING 366) or sends Gatherers /
+  Marauders to scraps, else does nothing; pending commands follow the record table of 0x447500
+  cases 2/3 (ground-type commands as on the ground, some a move with feedback kind 2, the rest a
+  refusal such as STRING 440). Spy missions take the record's owner and race (0x483420). Order
+  feedback kind 2 flashes the record's ellipse (0x42d380) until the record changes or goes.
 - Espionage hint (0x4817f0 → 0x481d20, drawn by 0x4822d0 like a tooltip, placed by 0x482210):
   while a single intelligence building's target is chosen, a box 12 px above the cursor reads
   the refusal (STRING 229–235) or "Success probability: N%" (0x482410 kept within 0–100), over

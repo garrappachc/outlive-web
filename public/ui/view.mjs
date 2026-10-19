@@ -143,12 +143,18 @@ function startBlink(id, dim) {
 // palette at the clicked point (0x42d4c0), one frame per 60 / count ticks. One aimed at a unit
 // (not the one selected unit) blinks its minimap dot and draws its selection ellipse in palette
 // bank 8 → 0 → 8, a step per 60/18 ticks, three times (0x42d260); bank n is the owner's colour at
-// (8 − n)/8, bank 8 already the next player's. A repeated target keeps its running feedback.
+// (8 − n)/8, bank 8 already the next player's. One aimed at a remembered object whose entity is
+// gone (kind 2) flashes the record's ellipse the same way (0x42d380) until the record changes
+// or is forgotten. A repeated target keeps its running feedback.
 let feedback = [];
 const ticks = () => (performance.now() * 120) / 1000;
-export function orderFeedback(target, world) {
+export function orderFeedback(target, world, record = null) {
   if (feedback.length >= 32) return;
   const one = game.selected.length === 1 && game.sim.entity(game.selected[0]);
+  if (record) {
+    if (!feedback.some(f => f.id === record.id)) feedback.push({ id: record.id, record: true, at: ticks() });
+    return;
+  }
   if (target) {
     if (one?.id === target.id || feedback.some(f => f.id === target.id)) return;
     startBlink(target.id, true);
@@ -169,7 +175,8 @@ function feedbackStep(f, now) {
     return frame < n ? frame : null;
   }
   const cycle = Math.floor(t / 53); // 16 steps of 60/18 ticks
-  if (cycle >= 3 || !(game.sim.entity(f.id)?.hp > 0)) return null;
+  const live = game.sim.entity(f.id)?.hp > 0;
+  if (cycle >= 3 || (f.record ? live || !memory.has(f.id) : !live)) return null;
   let step = 0;
   while (step < 15 && Math.floor(((step + 1) * 60) / 18) <= t - cycle * 53) step++;
   return step <= 8 ? 8 - step : step - 8;
@@ -707,6 +714,7 @@ export function render() {
   }
   for (const e of sorted) {
     if (ghosts.includes(e)) {
+      if (flashes.has(e.id)) lists[1].push(() => drawMarker(e, flashes.get(e.id)));
       lists[2].push(() => drawObject(e, { state: e.anim, fog: true }));
       continue;
     }

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { Simulation, FACTORIES } from '../public/simulation.mjs';
 import { parseUnitMetadata, parseResearch } from '../tools/metadata.mjs';
 import { contextCommand, attackClickTarget } from '../public/ui/context-command.mjs';
-import { hitsEntity, hitTestWorld } from '../public/ui/hit-test.mjs';
+import { hitsEntity, hitTestWorld, pickWorld } from '../public/ui/hit-test.mjs';
 import {
   statSlots,
   researchNoticeText,
@@ -958,7 +958,8 @@ test('a building remembered under fog is hit at its remembered place, yielding t
   assert.equal(hitTestWorld(s, p.x, p.y), null, 'not visible');
   assert.equal(hitTestWorld(s, p.x, p.y, [ghost]), b, '0x42b6e0: the record yields the entity');
   b.hp = 0;
-  assert.equal(hitTestWorld(s, p.x, p.y, [ghost]), null, 'a destroyed one yields nothing');
+  assert.equal(hitTestWorld(s, p.x, p.y, [ghost]), null, 'no live entity');
+  assert.equal(pickWorld(s, p.x, p.y, [ghost]).record, ghost, 'a destroyed one yields its record (0x42b6e0 result 2)');
 });
 
 test('intelligence buildings show native levels, time left and progress (0x4bc730, 0x4b64b0)', () => {

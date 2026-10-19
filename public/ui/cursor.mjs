@@ -2,7 +2,7 @@
 // record that shows (0x444e80) and its animation (0x539340 / 0x5393b0).
 import { game } from './state.mjs';
 import { canvas } from './canvas.mjs';
-import { hitTestWorld } from './hit-test.mjs';
+import { pickWorld } from './hit-test.mjs';
 import { routeEndpoint } from './route-controls.mjs';
 import { toWorld, remembered, minimapCell } from './view.mjs';
 import { SCROLL, cursorFor, animateCursor, hostile } from './cursor-choice.mjs';
@@ -74,8 +74,12 @@ export function hover() {
   const world = toWorld(pointer.x, pointer.y),
     editing = game.hudMode === 'paths' ? game.routeSlot : -1;
   if (routeEndpoint(sim, world, { editing, action: game.action })) return { region: 8 };
-  const e = hitTestWorld(sim, world.x, world.y, remembered());
+  const hit = pickWorld(sim, world.x, world.y, remembered()),
+    e = hit?.entity,
+    r = hit?.record;
   if (e) return { region: hostile(sim, e) ? 5 : 4, entity: e };
+  // A remembered object whose entity is gone: regions 6 / 7 by its owner's relation (0x422870).
+  if (r) return { region: sim.relation(r.owner, sim.player) === 0 ? 7 : 6, owner: r.owner, type: r.type, record: r };
   return { region: 3 };
 }
 
