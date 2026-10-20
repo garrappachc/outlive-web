@@ -1158,10 +1158,15 @@ test('an Explorer plants a charged Time Bomb that blasts the 3×3 cells after it
   tank.y = bomb.y;
   tank.path = [];
   tank.order = { kind: 'hold' };
+  // Cargo boarded on the blast cells is off the map (0x4df770), out of 0x4127b0's reach.
+  const carrier = s.add(8, 1, bomb.x, bomb.y - 4),
+    cargo = s.add(2, 1, bomb.x, bomb.y);
+  s.storePassenger(carrier, cargo);
   const fuse = bomb.fuse, hpBeforeBlast = tank.hp;
   for (let i = 0; i < fuse; i++) s.bombTick(bomb);
   assert.equal(bomb.sold, true);
   assert.equal(hpBeforeBlast - tank.hp, Math.max(1, bomb.blast - type(6).armor));
+  assert.equal(cargo.hp, cargo.maxHp, 'carried units are not hit');
 });
 test('a Builder lays a hidden land mine that an enemy ground unit sets off', () => {
   const s = duel(0, 6),
@@ -2222,4 +2227,33 @@ test('a tower a Builder is demolishing (state 0x11 from 0x4e53a0) holds fire', (
   const last = tower.fired.tick;
   ticks(s, 30);
   assert.equal(tower.fired.tick, last);
+});
+test('Deathmatch (0x51f100): allied survivors win, a player with nothing left loses a pass later', () => {
+  const passes = (s, n) => {
+    for (let i = 0; i < n * 10 && !s.result; i++) s.slowTick();
+  };
+  let s = duel(2, 6);
+  passes(s, 3);
+  assert.equal(s.result, null, 'enemies still standing');
+  s.setStance(0, 1, 2, false);
+  passes(s, 1);
+  assert.equal(s.result, null, 'one-sided alliance');
+  s.setStance(1, 0, 2, false);
+  passes(s, 1);
+  assert.equal(s.result, 'Victory', 'every survivor allied (condition 0x18)');
+
+  s = duel(2, 6);
+  s.entities[1].hp = 0;
+  passes(s, 1);
+  assert.equal(s.players[1].defeated, true);
+  assert.equal(s.result, null, 'victory reads the previous pass');
+  passes(s, 1);
+  assert.equal(s.result, 'Victory');
+
+  s = duel(2, 6);
+  s.entities[1].hp = 0;
+  passes(s, 1);
+  s.entities[0].hp = 0;
+  passes(s, 1);
+  assert.equal(s.result, 'Victory', 'victory comes before defeat in the same pass');
 });

@@ -723,10 +723,14 @@ export class Simulation {
     this.economyAlert();
     if (this.marketInfo) this.marketTick();
     if (this.slowCount % 10 === 0) {
+      // Deathmatch triggers (0x51f100), both read the flags of the previous pass and victory
+      // comes first (0x51ae00/0x51dce0): every pair of survivors allied (condition 0x18) wins,
+      // owning no object of type < 52 (condition 3, category 0x37) loses.
+      const alive = this.players.filter(p => !p.defeated),
+        won = alive.every(a => alive.every(b => a === b || this.relation(a.id, b.id) === 2));
       for (const p of this.players) p.defeated = !this.owned(p.id).some(e => e.type < 52);
-      if (this.players[this.player].defeated) this.result = 'Defeat';
-      else if (this.players.filter(p => p.id !== this.player).every(p => p.defeated))
-        this.result = 'Victory';
+      if (won) this.result = 'Victory';
+      else if (this.players[this.player].defeated) this.result = 'Defeat';
     }
   }
 }

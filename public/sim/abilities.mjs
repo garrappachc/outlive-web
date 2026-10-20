@@ -243,7 +243,7 @@ export const abilities = {
       for (let dy = -1; dy <= 1; dy++)
         for (let dx = -1; dx <= 1; dx++)
           for (const v of this.entities)
-            if (v !== e && !hit.has(v) && v.hp > 0 && !this.airborne(v) && this.cells(v.type, v.x, v.y).some(c => c.x === Math.round(e.x) + dx && c.y === Math.round(e.y) + dy)) {
+            if (v !== e && !hit.has(v) && v.hp > 0 && !v.carriedBy && !this.airborne(v) && this.cells(v.type, v.x, v.y).some(c => c.x === Math.round(e.x) + dx && c.y === Math.round(e.y) + dy)) {
               hit.add(v);
               this.applyDamage(v, e.blast, e.owner);
             }

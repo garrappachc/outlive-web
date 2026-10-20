@@ -294,8 +294,10 @@ export const transport = {
         }
         continue;
       }
+      const u = this.entity(id);
+      if (!u) continue;
       const [dx, dy] = EJECT_CELLS[index++];
-      this.restoreUnit(this.entity(id), at.x + dx, at.y + dy);
+      this.restoreUnit(u, at.x + dx, at.y + dy);
     }
     c.passengers = [];
   },
