@@ -1,6 +1,6 @@
 // Headless computer-vs-computer games for the Trained difficulty (public/sim/ai-tuning.mjs).
 //   node tools/tune.mjs arena [--a '{"armyCap":20000}'] [--b '{}'] [--games 8] [--minutes 30]
-//   node tools/tune.mjs tune [--gens 20] [--pop 6] [--games 8] [--minutes 30]
+//   node tools/tune.mjs tune [--gens 20] [--pop 6] [--games 8] [--minutes 30] [--margin 0.05]
 // Options for both: --map duel (a two-player map), --workers N, --timeout 600 (seconds per
 // game). `{}` is native Hard.
 // A game scores +1 / −1 for a defeat, else (own − enemy) / (own + enemy) of the cost of
@@ -133,9 +133,11 @@ if (!isMainThread) {
       const seeds = seedsFrom(1000 + gen * games),
         cands = [best, ...Array.from({ length: Number(opt.pop ?? 6) }, () => mutate(best))],
         results = await Promise.all(cands.map(c => match(c, {}, seeds)));
-      const i = results.reduce((b, r, j) => (r.score > results[b].score ? j : b), 0);
-      best = cands[i];
-      console.log(`gen ${gen}: incumbent ${results[0].score.toFixed(3)}, best ${results[i].score.toFixed(3)} (${results[i].wins}W/${results[i].losses}L of ${results[i].n})`);
+      // A candidate must beat the incumbent by --margin, or noise picks the winner.
+      const i = results.reduce((b, r, j) => (r.score > results[b].score ? j : b), 0),
+        margin = Number(opt.margin ?? 0.05);
+      if (i && results[i].score > results[0].score + margin) best = cands[i];
+      console.log(`gen ${gen}: incumbent ${results[0].score.toFixed(3)}, best ${results[i].score.toFixed(3)} (${results[i].wins}W/${results[i].losses}L of ${results[i].n})${best === cands[i] && i ? ', accepted' : ''}`);
       console.log(JSON.stringify(best));
     }
   } else throw new Error(`unknown mode ${mode}`);
