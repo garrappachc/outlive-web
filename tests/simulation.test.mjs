@@ -752,6 +752,15 @@ test('the market draws researched vehicles, prices follow demand, sold vehicles 
   assert.equal(unit.sold, true);
   assert.equal(p.credits - before, quote);
   assert.equal(s.market.demand[type], 0);
+  // Order 4 (0x48ad40) runs the death handler: the cargo dies without Eject System (33).
+  const transporter = s.add(8, 0, mart.x + 3, mart.y + 3),
+    cargo = s.add(2, 0, mart.x + 3, mart.y + 5);
+  s.storePassenger(transporter, cargo);
+  assert.equal(s.sell(transporter.id, mart.id), true);
+  Object.assign(transporter, { x: transporter.order.x, y: transporter.order.y });
+  s.deliver(transporter);
+  assert.equal(cargo.hp, 0, 'the cargo goes with the sold Transporter');
+  assert.deepEqual(transporter.passengers, []);
 });
 const intelData = JSON.parse(
   fs.readFileSync(new URL('../public/assets/intelligence.json', import.meta.url)),
