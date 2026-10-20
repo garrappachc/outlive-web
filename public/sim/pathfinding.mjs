@@ -267,7 +267,9 @@ export const pathfinding = {
       const stop = k === 0 ? this.liveBlocked(layer, nx, ny) : this.staticBlocked(layer, x, y, d);
       x = nx;
       y = ny;
-      if ((!flat && this.pathCost(layer, x, y) > 1) || stop) return -1;
+      // A stale line can pass beside its target and leave the map; natively the unclamped
+      // cell reads then hit neighbouring memory and block it, so off the map is blocked.
+      if ((!flat && this.pathCost(layer, x, y) > 1) || stop || !this.inMap(x, y)) return -1;
       if (x === tx && y === ty) {
         L.err = err0 + (err0 < 0 ? L.incA : L.incB);
         return err0 < 0 ? L.a : L.b;

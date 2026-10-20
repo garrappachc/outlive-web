@@ -158,3 +158,15 @@ test('legacy staleAir saves migrate to the native directional mask', () => {
   copy.load(s.save());
   assert.deepEqual(copy.staticDirections, s.staticDirections);
 });
+
+// 0x4c99d0 keeps its line on the unit; a stale one (Challenge, a Chopper's attack-move) passes
+// beside the target. The gatherer search's spill (0x4ca414, byte 1) had cleared the edge's air
+// directions where it crosses, so the line leaves the map, which blocks it instead of looping.
+test('a stale straight line that misses its target stops off the map', () => {
+  const s = game(),
+    e = s.add(9, 0, 20, 20);
+  const c = s.cellOf(e);
+  s.staticDirections[1 * 256 + 6] = s.staticDirections[0 * 256 + 5] = 1;
+  Object.assign(e, { lineFresh: false, line: { a: 6, b: 7, err: 4, incB: -4, incA: 12 } });
+  assert.equal(s.traceClear(e, c.x - 3, c.y - 3), -1);
+});
