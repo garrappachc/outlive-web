@@ -1,7 +1,8 @@
 // Headless computer-vs-computer games for the Trained difficulty (public/sim/ai-tuning.mjs).
 //   node tools/tune.mjs arena [--a '{"armyCap":20000}'] [--b '{}'] [--games 8] [--minutes 30]
 //   node tools/tune.mjs tune [--gens 20] [--pop 6] [--games 8] [--minutes 30]
-// Options for both: --map duel (a two-player map), --workers N. `{}` is native Hard.
+// Options for both: --map duel (a two-player map), --workers N, --timeout 600 (seconds per
+// game). `{}` is native Hard.
 // A game scores +1 / −1 for a defeat, else (own − enemy) / (own + enemy) of the cost of
 // everything alive at the end; candidates play each side on the same seeds.
 import fs from 'node:fs';
@@ -42,24 +43,47 @@ if (!isMainThread) {
     map = opt.map ?? 'duel';
   if (json(`maps/${map}-map.json`).players.length !== 2) throw new Error(`${map} is not a two-player map`);
 
-  const workers = Array.from(
-      { length: Number(opt.workers ?? os.availableParallelism()) },
-      () => new Worker(new URL(import.meta.url), { workerData: { map } }),
-    ),
-    idle = [...workers],
+  // A game still running after --timeout seconds is logged to stderr and scored as a loss
+  // for the candidate; its worker is replaced.
+  const timeout = Number(opt.timeout ?? 600) * 1000,
+    workers = new Set(),
+    idle = [],
     queue = [],
     pending = new Map();
   let nextId = 0;
-  for (const w of workers)
+  const finish = (w, r) => {
+    clearTimeout(w.timer);
+    pending.get(r.id)?.(r);
+    pending.delete(r.id);
+  };
+  const spawn = () => {
+    const w = new Worker(new URL(import.meta.url), { workerData: { map } });
     w.on('message', r => {
-      pending.get(r.id)(r);
-      pending.delete(r.id);
+      finish(w, r);
       idle.push(w);
       pump();
     });
-  const pump = () => {
-    while (idle.length && queue.length) idle.pop().postMessage(queue.shift());
+    w.on('error', err => fail(w, `failed: ${err.stack}`));
+    workers.add(w);
+    idle.push(w);
   };
+  const fail = (w, why) => {
+    console.error(`game ${why}\n${JSON.stringify({ map, ...w.job })}`);
+    workers.delete(w);
+    w.terminate();
+    finish(w, { id: w.job.id, hung: true });
+    spawn();
+    pump();
+  };
+  const pump = () => {
+    while (idle.length && queue.length) {
+      const w = idle.pop();
+      w.job = queue.shift();
+      w.timer = setTimeout(() => fail(w, `timed out after ${timeout / 1000} s`), timeout);
+      w.postMessage(w.job);
+    }
+  };
+  for (let i = Number(opt.workers ?? os.availableParallelism()); i > 0; i--) spawn();
   const play = (seed, params) =>
     new Promise(resolve => {
       const id = nextId++;
@@ -75,6 +99,7 @@ if (!isMainThread) {
         [0, 1].map(async side => {
           const r = await play(seed, side ? [b, a] : [a, b]),
             o = 1 - side;
+          if (r.hung) return -1;
           if (r.defeated[side] !== r.defeated[o]) return r.defeated[o] ? 1 : -1;
           return (r.value[side] - r.value[o]) / (r.value[side] + r.value[o] || 1);
         }),
