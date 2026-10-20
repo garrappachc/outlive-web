@@ -1,6 +1,7 @@
 // Headless computer-vs-computer games for the Trained difficulty (public/sim/ai-tuning.mjs).
 //   node tools/tune.mjs arena [--a '{"armyCap":20000}'] [--b '{}'] [--games 8] [--minutes 30]
 //   node tools/tune.mjs tune [--gens 20] [--pop 6] [--games 8] [--minutes 30] [--margin 0.05]
+//     [--start '{...}'] [--seed 1000]
 // Options for both: --map duel (a two-player map), --workers N, --timeout 600 (seconds per
 // game). `{}` is native Hard.
 // A game scores +1 / −1 for a defeat, else (own − enemy) / (own + enemy) of the cost of
@@ -130,7 +131,7 @@ if (!isMainThread) {
     // ponytail: (1+λ) hill climb vs native Hard on fresh seeds each generation; CMA-ES if it stalls.
     let best = knobs(2, JSON.parse(opt.start ?? '{}'));
     for (let gen = 0; gen < Number(opt.gens ?? 20); gen++) {
-      const seeds = seedsFrom(1000 + gen * games),
+      const seeds = seedsFrom(Number(opt.seed ?? 1000) + gen * games),
         cands = [best, ...Array.from({ length: Number(opt.pop ?? 6) }, () => mutate(best))],
         results = await Promise.all(cands.map(c => match(c, {}, seeds)));
       // A candidate must beat the incumbent by --margin, or noise picks the winner.
