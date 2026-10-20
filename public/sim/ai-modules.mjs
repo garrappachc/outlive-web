@@ -1176,7 +1176,7 @@ export const aiModules = {
       k = this.know(p);
     let best = null,
       base = -1;
-    k.bases.forEach((b, i) => {
+    this.clusters(p).forEach((b, i) => {
       if (d.baseFree[i] > now || !b.nodes.length || d.work.some(x => x.base === i)) return;
       const s = this.basePower(i);
       if (!best ? s.ratio < 0x11a : s.ratio < best.ratio || (s.ratio === best.ratio && best.demand < s.demand)) {
@@ -1354,7 +1354,7 @@ export const aiModules = {
       k = this.know(p);
     let wind = 0,
       nuke = 0;
-    k.bases.forEach((b, i) => {
+    this.clusters(p).forEach((b, i) => {
       if (!b.nodes.length || d.work.some(w => w.base === i)) return;
       const s = this.basePower(i);
       if (s.ratio <= 0x13f || s.gridless) return;

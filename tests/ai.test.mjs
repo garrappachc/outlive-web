@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Simulation } from '../public/simulation.mjs';
 import { knobs } from '../public/sim/ai-tuning.mjs';
+import { qi } from '../public/sim/ai-knowledge.mjs';
 
 const asset = name =>
   JSON.parse(fs.readFileSync(new URL(`../public/assets/${name}`, import.meta.url)));
@@ -111,4 +112,19 @@ test('trained difficulty plays hard with per-player knob overrides', () => {
   assert.equal(s.tune(0).armyCap, 30000);
   assert.deepEqual(s.tune(1), knobs(2));
   assert.equal(knobs(1).troopShare, 0.4000000059604645);
+});
+
+// 0x420960 / 0x420ef0: a split leaves labels on cleared records; a merge then trims the count
+// below one of them, and that quad's next building still joins its record (natively a fixed array).
+test('a building joins a cluster labelled past the count', () => {
+  const s = aiDuel(),
+    at = (id, qx, qy) => ({ id, type: 13, owner: 0, x: qx * 8 + 4, y: qy * 8 + 4 });
+  [at(1, 0, 0), at(2, 2, 0), at(3, 1, 2), at(4, 1, 1)].forEach(e => s.baseAdd(e));
+  s.baseRemove(12, 12, 0);
+  assert.deepEqual([s.know(0).numBases, s.know(0).baseMap[qi(1, 2)]], [3, 2]);
+  s.baseAdd(at(5, 1, 0));
+  assert.equal(s.know(0).numBases, 1);
+  assert.doesNotThrow(() => s.baseAdd(at(6, 1, 2)));
+  assert.equal(s.know(0).bases[2].nodes.length, 1);
+  assert.equal(s.clusters(0).length, 1);
 });

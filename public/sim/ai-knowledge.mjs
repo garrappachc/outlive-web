@@ -61,12 +61,26 @@ export const knowledge = {
         explored: 0,
         seen: Array(8).fill(0),
         mines: [],
+        // Cluster records (a fixed array natively) and their count byte (player +0xdd35): a
+        // quad can stay labelled past the count, and its record still takes buildings.
         bases: [],
+        numBases: 0,
         baseMap: Array(1024).fill(-1),
         stats: { in: [0, 0, 0, 0, 0], out: [0, 0, 0, 0, 0] },
       };
     }
     return this.knowledge[p];
+  },
+  // The clusters readers see: records below the count (saves without one count them all).
+  clusters(p) {
+    const k = this.know(p);
+    return k.bases.slice(0, k.numBases ?? k.bases.length);
+  },
+  // A cluster record, zeroed if never written.
+  baseRecord(k, id) {
+    k.numBases ??= k.bases.length;
+    while (k.bases.length <= id) k.bases.push({ nodes: [], sx: 0, sy: 0, x: 0, y: 0 });
+    return k.bases[id];
   },
   // Native 0x426f70 / 0x427130 through 0x41e760: damage·15 / firing delay (Apocalypse ·75).
   // The delay is the slot's own; the damage is the shot actually fired (a Fighter without the
@@ -254,11 +268,12 @@ export const knowledge = {
       }
     let id;
     if (!ids.length) {
-      id = k.bases.findIndex(b => !b.nodes.length);
-      if (id < 0) id = k.bases.length;
-      k.bases[id] ??= { nodes: [], sx: 0, sy: 0, x: 0, y: 0 };
+      k.numBases ??= k.bases.length;
+      id = 0;
+      while (id < k.numBases && this.baseRecord(k, id).nodes.length) id++;
+      if (id === k.numBases) k.numBases++;
     } else id = Math.min(...ids);
-    const base = k.bases[id];
+    const base = this.baseRecord(k, id);
     base.nodes.unshift(node);
     base.sx += x;
     base.sy += y;
@@ -266,14 +281,14 @@ export const knowledge = {
     if (ids.length > 1) {
       for (const other of ids)
         if (other !== id) {
-          const o = k.bases[other];
+          const o = this.baseRecord(k, other);
           base.nodes.unshift(...o.nodes);
           base.sx += o.sx;
           base.sy += o.sy;
           k.bases[other] = { nodes: [], sx: 0, sy: 0, x: 0, y: 0 };
           k.baseMap = k.baseMap.map(v => (v === other ? id : v));
         }
-      while (k.bases.length && !k.bases.at(-1).nodes.length) k.bases.pop();
+      while (k.numBases && !this.baseRecord(k, k.numBases - 1).nodes.length) k.numBases--;
     }
     base.x = Math.trunc(base.sx / base.nodes.length) & 0xff;
     base.y = Math.trunc(base.sy / base.nodes.length) & 0xff;
@@ -284,9 +299,9 @@ export const knowledge = {
   baseRemove(x, y, p) {
     const k = this.know(p),
       qk = qi(x >> 3, y >> 3),
-      id = k.baseMap[qk],
-      base = k.bases[id];
-    if (id < 0 || !base) return;
+      id = k.baseMap[qk];
+    if (id < 0) return;
+    const base = this.baseRecord(k, id);
     let inQuad = 0;
     for (const n of [...base.nodes]) {
       if (n.x === x && n.y === y) {
@@ -298,7 +313,7 @@ export const knowledge = {
     if (!base.nodes.length) {
       k.bases[id] = { nodes: [], sx: 0, sy: 0, x: 0, y: 0 };
       k.baseMap[qk] = -1;
-      if (id === k.bases.length - 1) k.bases.pop();
+      if (id === k.numBases - 1) k.numBases--;
       return;
     }
     if (inQuad < 1) {
@@ -306,9 +321,10 @@ export const knowledge = {
       for (let i = 0; i < 1024; i++) if (k.baseMap[i] === id) k.baseMap[i] = -2;
       const last = this.relabelBases(k, id);
       if (last !== id) {
+        if (k.numBases <= last) k.numBases = last + 1;
         k.bases[id] = { nodes: [], sx: 0, sy: 0, x: 0, y: 0 };
-        while (k.bases.length <= last) k.bases.push({ nodes: [], sx: 0, sy: 0, x: 0, y: 0 });
-        for (const b of k.bases)
+        this.baseRecord(k, last);
+        for (const b of this.clusters(p))
           if (b.nodes.length) {
             b.x = Math.trunc(b.sx / b.nodes.length) & 0xff;
             b.y = Math.trunc(b.sy / b.nodes.length) & 0xff;

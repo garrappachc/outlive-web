@@ -1612,7 +1612,7 @@ export const ai = {
     let sum = 0;
     for (let o = 0; o < this.players.length; o++) {
       if (this.relation(p, o) !== 0 || !k.seen[o] || this.players[o].defeated) continue;
-      for (const b of this.know(o).bases)
+      for (const b of this.clusters(o))
         sum += (Math.abs(x - (quads ? b.x >> 3 : b.x)) + Math.abs(y - (quads ? b.y >> 3 : b.y))) * b.nodes.length;
     }
     return sum;
@@ -2173,7 +2173,7 @@ export const ai = {
       w = this.quadsW(),
       h = this.quadsH();
     let best = 0;
-    k.bases.forEach((b, i) => {
+    this.clusters(p).forEach((b, i) => {
       if (!b.nodes.length) return;
       let score = 0;
       for (const n of b.nodes)

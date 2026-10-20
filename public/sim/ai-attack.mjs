@@ -194,7 +194,7 @@ export const aiAttack = {
     d.pos = [];
     for (let o = 0; o < this.players.length; o++) {
       if (this.relation(p, o) !== 0 || !k.seen[o] || this.players[o].defeated) continue;
-      this.know(o).bases.forEach(b => this.splitCluster(b.nodes, 0, 0, this.map.width, this.map.height));
+      this.clusters(o).forEach(b => this.splitCluster(b.nodes, 0, 0, this.map.width, this.map.height));
     }
     for (const m of k.mines) {
       if (m.type === 0xff) continue;

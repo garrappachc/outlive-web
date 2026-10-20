@@ -356,7 +356,7 @@ export const aiDefence = {
       n = 0;
     for (let o = 0; o < this.players.length; o++) {
       if (this.relation(p, o) !== 0 || !k.seen[o] || this.players[o].defeated) continue;
-      for (const b of this.know(o).bases)
+      for (const b of this.clusters(o))
         if (b.nodes.length) {
           sum += Math.abs(qy - (b.y >> 3)) + Math.abs(qx - (b.x >> 3));
           n++;
@@ -686,7 +686,7 @@ export const aiDefence = {
         let best = 0x7fffffff,
           bx = 0,
           by = 0;
-        for (const b of k.bases)
+        for (const b of this.clusters(p))
           if (b.nodes.length) {
             const dd = Math.abs(ex - b.x) + Math.abs(ey - b.y);
             if (dd < best) {
