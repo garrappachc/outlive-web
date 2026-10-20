@@ -235,6 +235,7 @@ export const ai = {
     const id = s.free.pop(),
       mod = s.pl[p].mods[m];
     s.total++;
+    if (s.freed) delete s.freed[id];
     s.reqs[id] = newRec({
       ...rec,
       transp: [...(rec.transp ?? [])],
@@ -262,6 +263,9 @@ export const ai = {
       mod.numReq--;
       this.aiState.free.push(id);
       this.aiState.total--;
+      // Natively the record stays in its slot until reused: a work stack whose root status was
+      // overwritten after the removal (steal, 0x464810) still completes into it.
+      (this.aiState.freed ??= {})[id] = r;
       delete this.aiState.reqs[id];
     }
     if (r.kind === 0 && r.status === 2) P.commitCred -= r.credits;
@@ -347,7 +351,7 @@ export const ai = {
           if (this.workExecute(w, j) === 3) this.workFail(wi);
           return;
         }
-        const r = this.req(w[0].id);
+        const r = this.req(w[0].id) ?? this.aiState.freed?.[w[0].id] ?? newRec();
         r.status = 2;
         r.obj = w[0].obj;
         r.x = w[0].x;

@@ -128,3 +128,24 @@ test('a building joins a cluster labelled past the count', () => {
   assert.equal(s.know(0).bases[2].nodes.length, 1);
   assert.equal(s.clusters(0).length, 1);
 });
+
+// 0x464f10 leaves a kind-5 unit's mark on the removed request; a later steal (0x464810) then
+// overwrites the flagged root, and the stack completes into the freed record (The End of the
+// Minerals, seed 4, Normal: a recycle-module sale crashed the tick).
+test('a work stack revived by a steal completes into its freed request', () => {
+  const s = aiDuel();
+  s.tick();
+  const p = 1,
+    P = s.aiState.pl[p],
+    unit = s.entities.find(e => e.hp > 0 && e.owner === p && s.type(e).kind === 0);
+  s.aiCur = p;
+  const id = s.reqCreate(p, 10, { num: 2, kind: 5, transp: [unit.id], x: Math.round(unit.x), y: Math.round(unit.y), flag: 1 });
+  s.mark(unit.id).alloc = id;
+  P.work[0] = [{ ...s.req(id), id, transp: [unit.id] }];
+  s.aiSortWork();
+  s.reqRemove(p, 10, id);
+  assert.equal(P.work[0][0].status, 5);
+  s.steal(unit.id, id, 4, p);
+  assert.equal(P.work[0][0].status, 4);
+  assert.doesNotThrow(() => s.workAdvance(P.work[0], 0));
+});
