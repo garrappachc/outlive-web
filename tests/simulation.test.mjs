@@ -1176,6 +1176,8 @@ test('an Explorer plants a charged Time Bomb that blasts the 3×3 cells after it
   assert.equal(bomb.sold, true);
   assert.equal(hpBeforeBlast - tank.hp, Math.max(1, bomb.blast - type(6).armor));
   assert.equal(cargo.hp, cargo.maxHp, 'carried units are not hit');
+  // Nor are shells landing on the cell where the cargo boarded (victimsAt, same 0x4127b0).
+  assert.deepEqual(s.victimsAt(Math.round(cargo.x), Math.round(cargo.y), { owner: 0 }), []);
 });
 test('a Builder lays a hidden land mine that an enemy ground unit sets off', () => {
   const s = duel(0, 6),

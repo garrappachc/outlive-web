@@ -565,6 +565,7 @@ export const projectiles = {
     return this.entities.filter(
       v =>
         v.hp > 0 &&
+        !v.carriedBy &&
         this.airborne(v) === air &&
         (v === target || v.owner === 8 || v.owner !== p.owner) &&
         (this.type(v).kind === 1
