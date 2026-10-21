@@ -9,8 +9,59 @@
   </head>
   <body>
     <main id="menu" class="screen">
-      <!-- The original 640×480 menu screens (ui/menu.mjs), scaled to the window. -->
-      <canvas id="stage" width="640" height="480" aria-label="Outlive menu"></canvas>
+      <!-- The original 640×480 menu screens (ui/menu.mjs), scaled to the window. The canvas holds
+           the art (background, MENU_INFO frame, logo); every control is HTML. data-hot places an
+           element on its HOT_MENU record and skins it with the record's sprites; data-string
+           takes STRING_MENU text; data-box places a group box at its CONST_MENU position and
+           size offsets. Elements without these are positioned by their own style. -->
+      <div id="stage" data-screen="main">
+        <canvas id="menu-art" width="640" height="480"></canvas>
+        <section data-screen="main" aria-label="Main Menu">
+          <h2 class="menu-title"></h2>
+          <button data-hot="13" data-go="single"></button>
+          <button data-hot="14" disabled></button>
+          <button data-hot="15" disabled></button>
+          <button data-hot="16" disabled></button>
+          <button data-hot="17" disabled></button>
+          <button data-hot="18" disabled></button>
+        </section>
+        <section data-screen="single" aria-label="Single Player">
+          <h2 class="menu-title"></h2>
+          <button data-hot="19" disabled></button>
+          <button data-hot="20" disabled></button>
+          <button data-hot="21" disabled></button>
+          <button data-hot="22" data-go="custom"></button>
+          <button data-hot="23" id="load-game" disabled></button>
+          <button data-hot="24" data-go="main"></button>
+        </section>
+        <section data-screen="custom" aria-label="Custom Map">
+          <h2 class="menu-title"></h2>
+          <fieldset class="box" data-box="0x170 0x18c"><legend data-string="17"></legend></fieldset>
+          <fieldset class="box" data-box="0x174 0x190"></fieldset>
+          <fieldset class="box" data-box="0x178 0x194"></fieldset>
+          <fieldset class="box" data-box="0x17c 0x198"><legend data-string="18"></legend></fieldset>
+          <ul id="map-list" class="list" role="listbox" tabindex="0" data-hot="42" aria-label="Maps"></ul>
+          <button data-hot="40" class="list-up" aria-label="Scroll up" tabindex="-1"></button>
+          <button data-hot="41" class="list-down" aria-label="Scroll down" tabindex="-1"></button>
+          <div data-hot="43" class="track"><span class="thumb"></span></div>
+          <div id="custom-info" class="map-info"></div>
+          <button data-hot="51" id="custom-ok" disabled></button>
+          <button data-hot="52" data-go="single"></button>
+        </section>
+        <section data-screen="config" aria-label="Game Configuration">
+          <h2 class="menu-title"></h2>
+          <fieldset class="box" data-box="0x254 0x260"><legend data-string="49"></legend></fieldset>
+          <fieldset class="box" data-box="0x258 0x264"><legend data-string="18"></legend></fieldset>
+          <fieldset class="box" data-box="0x25c 0x268"><legend data-string="51"></legend></fieldset>
+          <div id="teams"></div>
+          <div id="config-info" class="map-info"></div>
+          <button data-hot="162" id="game-type" class="combo"></button>
+          <button data-hot="164" id="config-ok" disabled></button>
+          <button data-hot="165" data-go="custom"></button>
+        </section>
+        <span class="menu-version"></span>
+        <div id="menu-cursor" aria-hidden="true"></div>
+      </div>
       <nav class="menu-corner">
         <button id="explore" disabled>Explore map</button
         ><button id="settings-menu">Options</button

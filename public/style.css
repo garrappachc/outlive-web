@@ -73,10 +73,274 @@ input:focus-visible {
   position: absolute;
   left: 50%;
   top: 50%;
+  width: 640px;
+  height: 480px;
+  overflow: hidden;
   transform: translate(-50%, -50%) scale(var(--s, 1));
   image-rendering: pixelated;
-  /* The menu draws its own animated pointer (MOUSE_ANIM_MENU). */
+  /* FONT_MENU was drawn from Tahoma; these sizes match its advance widths (fonts 0–2). */
+  --font-0: 9px / 11px Tahoma, sans-serif;
+  --font-1: 11.75px / 13px Tahoma, sans-serif;
+  --font-2: 14.8px / 18px Tahoma, sans-serif;
+  /* The menu's RGB565 text colours. */
+  --grey: #e0e0e0; /* 0xe71c */
+  --cyan: #00a0a0; /* 0x514: button labels */
+  --cyan-lit: #00e0e0; /* 0x71c */
+  --cyan-mid: #00b8b8; /* 0x5d7: list row under the pointer */
+  --cyan-dim: #008480; /* 0x430: list rows */
+  --cyan-name: #00fcf8; /* 0x7ff: map name */
+  --cyan-text: #00c0c0; /* 0x618: map description */
+  --off: #808080; /* 0x8410: disabled labels */
+  --off-box: #909490; /* 0x94b2: disabled box text */
+  --atlas: url('/assets/interface/graph_menu-atlas.png');
+  font: var(--font-2);
+  color: var(--grey);
+  /* Lays glyphs out unhinted, so small sizes keep even spacing when the stage is scaled up. */
+  text-rendering: geometricPrecision;
+}
+/* The menu draws its own animated pointer (MOUSE_ANIM_MENU). */
+#stage,
+#stage * {
   cursor: none;
+}
+#menu-art,
+#stage > section {
+  position: absolute;
+  inset: 0;
+}
+#stage > section {
+  display: none;
+}
+#stage[data-screen='main'] > [data-screen='main'],
+#stage[data-screen='single'] > [data-screen='single'],
+#stage[data-screen='custom'] > [data-screen='custom'],
+#stage[data-screen='config'] > [data-screen='config'] {
+  display: block;
+}
+#stage [data-hot],
+#stage .box,
+.menu-title,
+.map-info > *,
+.team-label,
+.menu-version,
+#menu-cursor,
+.drop {
+  position: absolute;
+  margin: 0;
+}
+/* A record's sprite (ui/menu.mjs sets --p0…--p3, its states' atlas positions). */
+.skin,
+.sprite {
+  position: absolute;
+  left: 0;
+  top: 0;
+  background: var(--atlas) no-repeat;
+  pointer-events: none;
+}
+.skin {
+  background-position: var(--p0);
+  /* Buttons blend at level 2 (0x495ba0 → 0x5344d0): 6/8 sprite, 2/8 background. */
+  opacity: 0.75;
+}
+.menu-title {
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font: var(--font-2);
+  font-weight: normal;
+}
+/* HOT buttons (0x495ba0): label centred in font 2; states normal, under the pointer, pressed
+   (sprite 2, label shifted 2 px), disabled. */
+#stage button {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font: var(--font-2);
+  color: var(--cyan);
+  text-align: center;
+}
+#stage button .label {
+  position: relative;
+  white-space: nowrap;
+}
+#stage button .key {
+  color: var(--grey);
+}
+#stage button:hover:not(:disabled) {
+  color: var(--cyan-lit);
+}
+#stage button:hover:not(:disabled) .key,
+#stage button:active:not(:disabled) .key {
+  color: #fff;
+}
+#stage button:active:not(:disabled) {
+  color: var(--cyan-lit);
+}
+#stage button:hover:not(:disabled) > .skin {
+  background-position: var(--p1);
+}
+#stage button:active:not(:disabled) > .skin {
+  background-position: var(--p2);
+}
+#stage button:active:not(:disabled) > .label {
+  left: 2px;
+  top: 2px;
+}
+#stage button:disabled {
+  opacity: 1;
+  color: var(--off);
+}
+#stage button:disabled .key {
+  color: var(--off);
+}
+#stage button:disabled > .skin {
+  background-position: var(--p3);
+}
+#stage button:focus-visible {
+  outline: 1px dotted var(--cyan-lit);
+  outline-offset: -3px;
+}
+/* Group boxes (0x4908f0 / 0x490a60): a dark outline, a grey one 1 px lower right, the top edge
+   open under the title (font 2, 0xc618). */
+#stage .box {
+  border: 1px solid #282828;
+  padding: 0;
+  pointer-events: none;
+}
+#stage .box.shade {
+  border-color: #848484;
+}
+#stage .box legend {
+  margin: 0 auto;
+  padding: 0 1px;
+  line-height: 18px;
+  font: var(--font-2);
+  color: #c0c0c0;
+}
+#stage .box.shade legend {
+  visibility: hidden;
+}
+/* The Custom Map list (0x48e690 / 0x48d550): 13 px rows, icon then name in font 0. */
+.list {
+  padding: 0;
+  overflow: hidden scroll;
+  scrollbar-width: none;
+  list-style: none;
+  font: var(--font-0);
+  outline: none;
+}
+.list li {
+  position: relative;
+  height: 13px;
+  padding-left: var(--indent);
+  color: var(--cyan-dim);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.list li:hover {
+  color: var(--cyan-mid);
+}
+.list li[aria-selected='true'] {
+  color: var(--cyan-lit);
+}
+/* The selection bar (CONST 0x14) at level 2. */
+.list li[aria-selected='true']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--atlas) var(--bar) no-repeat;
+  opacity: 0.75;
+}
+.list li .label {
+  position: relative;
+  top: 1px;
+}
+.track .thumb {
+  position: absolute;
+  left: 0;
+  opacity: 0.75;
+}
+/* Map Description (0x4991a0 / 0x49a630). */
+.map-info .name {
+  transform: translateX(-50%);
+  font: var(--font-1);
+  color: var(--cyan-name);
+  white-space: nowrap;
+}
+.map-info .lines {
+  transform: translateX(-50%);
+  font: var(--font-0);
+  color: var(--cyan-text);
+  text-align: center;
+  white-space: pre;
+}
+.map-info dl {
+  display: grid;
+  grid-template-columns: 200px auto;
+  font: var(--font-1);
+  line-height: 15px;
+}
+.map-info dt {
+  text-align: right;
+}
+.map-info dd {
+  margin: 0 0 0 4px;
+  color: var(--cyan-lit);
+}
+/* Combo boxes (0x490360): the chosen item at x + 4 in font 0. */
+#stage button.combo {
+  font: var(--font-0);
+  color: var(--grey);
+  text-align: left;
+}
+#stage button.combo > .label {
+  left: 4px;
+  top: 1px;
+}
+#stage button.combo:active:not(:disabled) > .label {
+  left: 4px;
+  top: 1px;
+}
+#stage button.combo:disabled {
+  color: var(--off-box);
+}
+/* The open list (0x490460): top piece, a piece per row, bottom piece; the row under the pointer
+   on the highlight sprite in white. */
+.drop {
+  z-index: 2;
+  padding: 0;
+  list-style: none;
+  font: var(--font-0);
+}
+.drop li {
+  position: relative;
+  height: 13px;
+  color: var(--grey);
+}
+.drop li .label {
+  position: relative;
+  left: 4px;
+  top: 1px;
+}
+.drop li:hover {
+  color: #fff;
+}
+.drop li:not(:hover) > .lit {
+  display: none;
+}
+.team-label {
+  font: var(--font-2);
+  color: var(--cyan-lit);
+}
+.menu-version {
+  right: 2px;
+  top: 469px;
+  font: var(--font-0);
+  color: #fff;
+}
+#menu-cursor {
+  z-index: 3;
+  pointer-events: none;
 }
 /* Browser-only extras, outside the original screens. */
 .menu-corner {

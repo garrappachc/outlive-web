@@ -260,7 +260,7 @@ try {
   await game.hud.init();
   game.hud.setResolution(settings.resolution);
   menu = createMenu({
-    canvas: $('stage'),
+    root: $('stage'),
     manifest: game.manifest,
     actions: {
       canLoad: () => !!localStorage.getItem('outlive-save-v1'),
