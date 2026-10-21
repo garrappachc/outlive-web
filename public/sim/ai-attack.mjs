@@ -1490,8 +1490,39 @@ export const aiAttack = {
         }
       }
     if (most <= 5 || !best) return null;
-    const mines = (this.mines ?? []).filter(m => this.relation(m.owner, p) === 0 && m.x >> 3 === best.qx && m.y >> 3 === best.qy);
-    const m = mines[this.rand(mines.length)] ?? { x: best.qx * 8 + this.rand(8), y: best.qy * 8 + this.rand(8) };
-    return { ...best, x: m.x, y: m.y };
+    const at = this.strikeCell(best.qx, best.qy, best.ax, best.ay, most);
+    return at && { ...best, ...at };
+  },
+  // 0x4676d0 tail: on Hard the cell whose blast disc (radius 1, robots 2) covers the most mines,
+  // nearest the approach on ties; otherwise the quad's k-th mine cell for a random k < n.
+  strikeCell(qx, qy, ax, ay, n) {
+    const mine = (x, y) => (this.mines ?? []).some(m => m.x === x && m.y === y);
+    if (this.aiState.difficulty === 2) {
+      const disc = this.disc(this.race(this.aiCur) ? 2 : 1);
+      let most = 0,
+        near = 0,
+        at = null;
+      for (let x = qx * 8; x < qx * 8 + 8; x++)
+        for (let y = qy * 8; y < qy * 8 + 8; y++) {
+          let k = 0;
+          for (const [dx, dy] of disc) {
+            const cx = x + dx,
+              cy = y + dy;
+            if (cx > 0 && cy > 0 && cx <= this.map.width - 2 && cy <= this.map.height - 2 && mine(cx, cy)) k++;
+          }
+          const d = Math.abs(x - ax) + Math.abs(y - ay);
+          if (most < k || (k === most && d < near)) {
+            most = k;
+            near = d;
+            at = { x, y };
+          }
+        }
+      return at;
+    }
+    const at = { x: this.rand(8) + qx * 8, y: this.rand(8) + qy * 8 };
+    let k = this.rand(n);
+    for (let x = qx * 8; x < qx * 8 + 8; x++)
+      for (let y = qy * 8; y < qy * 8 + 8; y++) if (mine(x, y) && !k--) return { x, y };
+    return at;
   },
 };

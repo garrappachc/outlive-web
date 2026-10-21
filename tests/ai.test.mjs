@@ -202,6 +202,24 @@ test('robots sell idle units after the native idle age', () => {
   }
 });
 
+// 0x4676d0: on Hard the strike goes where its blast disc (radius 1, robots 2) covers the most
+// mines, nearest the approach; otherwise the k-th mine of the quad for k = rand(n) after two rand(8).
+test('a minefield strike aims at the native cell', () => {
+  const s = aiDuel();
+  s.tick();
+  s.aiCur = 1;
+  s.mines = [{ x: 20, y: 20, owner: 0 }];
+  s.aiState.difficulty = 2;
+  assert.deepEqual(s.strikeCell(2, 2, 20, 12, 6), { x: 20, y: 19 });
+  s.players[1].faction = 1;
+  assert.deepEqual(s.strikeCell(2, 2, 20, 12, 6), { x: 20, y: 18 });
+  s.aiState.difficulty = 1;
+  s.mines = [{ x: 21, y: 18, owner: 0 }, { x: 17, y: 17, owner: 0 }];
+  const draws = [3, 4, 1];
+  s.rand = () => draws.shift();
+  assert.deepEqual(s.strikeCell(2, 2, 20, 12, 2), { x: 21, y: 18 });
+});
+
 test('a freeze device field reserves the Morpher ability cost, as 0x47b560', () => {
   const s = aiDuel();
   assert.equal(s.mineCost(0), 100);
