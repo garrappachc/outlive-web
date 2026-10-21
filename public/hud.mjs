@@ -1994,7 +1994,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     ctx.restore();
   }
   function menuClick(p, state) {
-    if (minimized || (!menu.page && within(p, hot(173)))) {
+    if (minimized || within(p, hot(173))) {
       if (minimized && !within(p, hot(174))) return null;
       minimized = !minimized;
       return { menuSound: true };
@@ -2254,7 +2254,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       hotspots.push({ h, text: tipOf(h) });
     }
     // The Menu / Close tab (label at CONST 0x35c) rides on the menu panel; Minimize Interface
-    // (HOT 173, hidden while the menu is up) sits over it.
+    // (HOT 173) stays below it with the menu up, as 0x45bd80 also hides an open menu.
     const tab = menuTab(),
       overTab = pointer && within(pointer, tab);
     drawTile(ctx, tab.tiles[overTab ? 1 : 0], tab.x, tab.y);
@@ -2268,11 +2268,9 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       'center',
       TINTS[side][overTab ? 2 : 0],
     );
-    if (!menu.page) {
-      const h = hot(173);
-      drawTile(ctx, h.tiles[hoverHot === 173 ? 1 : 0], h.x, h.y);
-      hotspots.push({ h, text: tipOf(h) });
-    }
+    const h173 = hot(173);
+    drawTile(ctx, h173.tiles[hoverHot === 173 ? 1 : 0], h173.x, h173.y);
+    hotspots.push({ h: h173, text: tipOf(h173) });
     // Minimap window (0x426cc0): CONST +0 x, y, +4 width, +8 height (128×96 at 640×480).
     if (state.minimap) ctx.drawImage(state.minimap, L(0), L(2), L(4), L(8));
     // Mode buttons (HOT 13–16, F9–F12): tiles [none, hover, pressed, disabled]; F9 by default.
@@ -2369,7 +2367,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     if (inComm(p)) return true;
     if (minimized) return within(p, hot(174)) || inCredits;
     if (opaque(1, p.x - box.x, p.y - box.y) || within(p, menuTab())) return true;
-    if (!menu.page && within(p, hot(173))) return true;
+    if (within(p, hot(173))) return true;
     if (menu.top < L(0x2a) && p.y >= menu.top && p.x >= box.x && p.x < box.x + L(0x60)) return true;
     return inCredits;
   }
