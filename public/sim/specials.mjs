@@ -630,25 +630,84 @@ export const specials = {
       0
     );
   },
-  // Force Field (Avenger, Thunder, Apocalypse; research 136; order 0x4d, 0x4d98e0, 0x415270): with
-  // a full meter the shield (0x92 on the Apocalypse, 0x93 otherwise) takes damage from the unit's
-  // energy before its HP and drains Force Field's value per tick; it collapses when energy runs
-  // out. Down, the meter recharges by payload 0x234, or by Advanced Force Field's value.
-  // A manual click (order 0x4d, 0x4cf360) needs only 1% of the max charge, truncated; automatic
-  // casting needs the full meter instead.
-  toggleForceField(id, owner = this.player, auto = false) {
+  // Force Field (Avenger, Thunder, Apocalypse; research 136; order 0x4d, 0x4d98e0, 0x415270): the
+  // shield, effect 0x92 on the Apocalypse and 0x93 otherwise linked to the unit (+0x7c), takes
+  // damage from the unit's energy before its HP and drains Force Field's value per tick; it
+  // collapses when energy runs out. Down, the meter recharges by payload 0x234, or by Advanced
+  // Force Field's value. A manual click (order 0x4d, 0x4cf360) needs only 1% of the max charge,
+  // truncated.
+  toggleForceField(id, owner = this.player) {
     const e = this.entity(id);
     if (!e || e.owner !== owner || ![33, 34, 35].includes(e.type) || !this.researched(owner, 136))
       return 'Select a unit with Force Field.';
-    if (e.shield) {
-      e.shield = false;
-      return true;
+    if (!e.shield) {
+      const have = Math.floor((e.energy ?? 0) / FIXED), max = this.type(e).ability.max;
+      if (have < Math.floor(max / 100)) return 'Force Field is not charged.';
     }
-    const have = Math.floor((e.energy ?? 0) / FIXED), max = this.type(e).ability.max;
-    if (auto ? have < max : have < Math.floor(max / 100)) return 'Force Field is not charged.';
-    e.shield = true;
-    this.spawnEffect(e.type === 35 ? 0x92 : 0x93, e.x, e.y);
+    if (e.shield) this.dropShield(e);
+    else this.raiseShield(e);
+    e.shieldIdle = 0;
     return true;
+  },
+  // Automatic Force Field (0x4d99c0, 5 Hz): a unit hit since the last slow tick (flag 0x20000)
+  // raises the shield with whole energy · 16 ≥ max & 0xfff0. A shield raised so (flag 0x400000)
+  // drops after type byte 0x239 slow ticks without a hit (+0x7e, reset by 0x415270).
+  autoForceField(e) {
+    if (!this.researched(this.researchOwner(e), 136)) return;
+    if (e.shield) {
+      if (!e.shieldAuto) return;
+      e.shieldIdle = ((e.shieldIdle ?? 0) + 1) & 255;
+      if (e.shieldIdle < this.type(e).shieldTicks) return;
+      this.dropShield(e);
+      e.shieldAuto = false;
+      return;
+    }
+    e.shieldAuto = false;
+    const whole = Math.floor((e.energy ?? 0) / FIXED) & 0xffff;
+    if (whole * 16 < (this.type(e).ability.max & 0xfff0) || !e.underFire) return;
+    this.raiseShield(e);
+    e.shieldIdle = 0;
+    e.shieldAuto = true;
+  },
+  // 0x4f0ce0 links the shield effect (sound CONST 0x488); 0x4f0ec0 unlinks it (CONST 0x48c).
+  raiseShield(e) {
+    e.shield = true;
+    this.addShieldEffect(e);
+    this.sound(82, e);
+  },
+  addShieldEffect(e) {
+    this.effects.push({
+      type: e.type === 35 ? 0x92 : 0x93,
+      x: e.x,
+      y: e.y,
+      start: this.tickCount,
+      end: Infinity,
+      loop: true,
+      shieldOf: e.id,
+    });
+  },
+  dropShield(e) {
+    e.shield = false;
+    this.effects = this.effects.filter(fx => fx.shieldOf !== e.id);
+    this.sound(83, e);
+  },
+  // 0x4f0d70 (fast effect pass): the shield goes once its unit dies or has no energy left; a
+  // hit's animation 1 (0x4f0ea0) goes back to the idle loop once it holds.
+  shieldTick() {
+    for (const fx of this.effects.filter(f => f.shieldOf !== undefined)) {
+      const e = this.byId(fx.shieldOf);
+      if (!e || e.hp <= 0 || !e.energy) {
+        if (e?.shield) this.dropShield(e);
+        else this.effects = this.effects.filter(f => f !== fx);
+        continue;
+      }
+      if (fx.anim !== 1) continue;
+      const t = this.types.get(fx.type);
+      let length = 0;
+      while (t.animFrames[t.animStart[1] + length] < 0xfd) length++;
+      if (this.tickCount - fx.start >= length)
+        Object.assign(fx, { anim: 0, start: this.tickCount, loop: true });
+    }
   },
   forceFieldTick(e) {
     if (!this.researchInfo || !this.researched(e.owner, 136)) return;
@@ -658,9 +717,8 @@ export const specials = {
       const drain = info.get(136).value;
       if ((e.energy ?? 0) < drain) {
         e.energy = 0;
-        e.shield = false;
+        this.dropShield(e);
       } else e.energy -= drain;
-      if (this.slowCount % 6 === 0) this.spawnEffect(e.type === 35 ? 0x92 : 0x93, e.x, e.y);
       return;
     }
     if (this.locked(e)) return;
@@ -693,10 +751,12 @@ export const specials = {
       damage -= stored;
     }
     if (!e.shield) return damage;
+    // Every hit plays the shield's animation 1 (0x4f0ea0); an emptied one goes in 0x4f0d70.
+    const fx = this.effects.find(f => f.shieldOf === e.id);
+    if (fx) Object.assign(fx, { anim: 1, start: this.tickCount, loop: false });
     const stored = Math.floor((e.energy ?? 0) / FIXED);
     if (stored < damage) {
       e.energy = 0;
-      e.shield = false;
       return damage - stored;
     }
     e.energy -= damage * FIXED;

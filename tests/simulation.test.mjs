@@ -1395,12 +1395,12 @@ test('Force Field soaks damage from energy first and recharges faster with the a
     [avenger] = s.entities;
   s.initResearch(researchRecords);
   s.players[0].research.push(136);
-  // A manual click only needs 1% of the max charge; the automatic caster still needs a full
-  // meter (0x4cf360 case 0x4d vs 0x4dc1d0).
+  // A manual click only needs 1% of the max charge (0x4cf360 case 0x4d).
   avenger.energy = Math.floor(type(33).ability.max / 100) * 65536;
-  assert.equal(s.toggleForceField(avenger.id, 0, true), 'Force Field is not charged.');
   assert.equal(s.toggleForceField(avenger.id), true, 'a manual click only needs 1% of the max charge');
-  avenger.shield = false;
+  assert.equal(s.effects.filter(f => f.shieldOf === avenger.id).length, 1, 'the shield effect is linked');
+  s.toggleForceField(avenger.id);
+  assert.equal(s.effects.some(f => f.shieldOf === avenger.id), false);
   avenger.energy = type(33).ability.max * 65536;
   assert.equal(s.toggleForceField(avenger.id), true);
   const hp = avenger.hp,
@@ -1408,9 +1408,42 @@ test('Force Field soaks damage from energy first and recharges faster with the a
   s.applyDamage(avenger, 50, 1);
   assert.equal(avenger.hp, hp, 'absorbed');
   assert.equal(s.energy(avenger), type(33).ability.max - damage);
+  assert.equal(s.effects.find(f => f.shieldOf === avenger.id).anim, 1, 'a hit plays animation 1');
   s.applyDamage(avenger, 100000, 1);
-  assert.equal(avenger.shield, false, 'collapses when energy runs out');
   assert.ok(avenger.hp < hp);
+  s.shieldTick();
+  assert.equal(avenger.shield, false, 'collapses when energy runs out');
+});
+test('the automatic Force Field rises only when hit and drops after 15 quiet slow ticks', () => {
+  const s = duel(33, 6),
+    [avenger] = s.entities,
+    max = type(33).ability.max;
+  s.initResearch(researchRecords);
+  s.players[0].research.push(136);
+  // 0x4d99c0: whole energy · 16 ≥ max & 0xfff0, and flag 0x20000 (hit since the last slow tick).
+  avenger.energy = (Math.floor(max / 16) - 1) * 65536;
+  avenger.underFire = true;
+  s.autoForceField(avenger);
+  assert.equal(avenger.shield, undefined, 'not enough charge');
+  avenger.energy = Math.floor(max / 16) * 65536;
+  avenger.underFire = false;
+  s.autoForceField(avenger);
+  assert.equal(avenger.shield, undefined, 'not hit');
+  avenger.underFire = true;
+  s.autoForceField(avenger);
+  assert.equal(avenger.shield, true);
+  avenger.underFire = false;
+  for (let i = 0; i < 14; i++) s.autoForceField(avenger);
+  s.applyDamage(avenger, 1, 1);
+  for (let i = 0; i < 14; i++) s.autoForceField(avenger);
+  assert.equal(avenger.shield, true, 'a hit restarts the count');
+  s.autoForceField(avenger);
+  assert.equal(avenger.shield, false, 'type byte 0x239 slow ticks without a hit');
+  // A manually raised shield stays up.
+  avenger.energy = max * 65536;
+  s.toggleForceField(avenger.id);
+  for (let i = 0; i < 30; i++) s.autoForceField(avenger);
+  assert.equal(avenger.shield, true);
 });
 test('the Control Center clones real units and projects harmless holograms', () => {
   const map = fixture();

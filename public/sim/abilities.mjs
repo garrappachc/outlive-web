@@ -78,8 +78,7 @@ export const abilities = {
       const at = this.radioactiveCell(u);
       if (at) this.radioactiveCloud(u.id, at, owner);
     }
-    if ([33, 34, 35].includes(u.type) && !u.shield) this.toggleForceField(u.id, owner, true);
-    else this.activate(u, true);
+    this.activate(u, true);
   },
   // The targeted auto abilities (0x4e9920, 0x4e86b0, 0x4eb120, 0x4ec700) need state +0x45 1 (idle,
   // Stop, Hold, Move, attack-move), 0x1f (Patrol) or 0x49 / 0x4a (between Harass legs), and

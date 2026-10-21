@@ -194,6 +194,7 @@ export const save = {
       }
       e.pathStatus ??= e.mv > 0 ? 3 : 0;
       if (e.plugged) this.addLeechEffect(e);
+      if (e.shield) this.addShieldEffect(e);
       // Old Airstrike saves contain no departure cell or charge. Stop the
       // unsupported order rather than inventing the missing return destination.
       if (e.order?.kind === 'airstrike' && !e.order.phase) this.stopOrder(e);

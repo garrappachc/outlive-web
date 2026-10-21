@@ -467,6 +467,7 @@ export class Simulation {
     this.refreshUnitCells();
     if (this.tickCount % SLOW_EVERY === 0) this.slowTick();
     this.cloudFadeTick();
+    this.shieldTick();
     this.checkMines();
     // 0x4d1650 inserts at the head; 0x402730 walks newest entities first.
     for (let i = this.entities.length - 1; i >= 0; i--) {
@@ -714,9 +715,11 @@ export class Simulation {
       if (e.order?.kind === 'demolish') this.demolishTick(e, p);
       // The automatic special ability (0x4dc1d0) reacts to being hit since the last slow tick
       // for a Heavy Tank (0x4e9240's 0x20000 gate); Beam runs at its earlier native dispatch point.
-      if ((e.options?.auto ?? true) && e.type !== 30 && !e.hologram &&
-          (e.type === 7 ? e.underFire : e.autoTarget))
-        this.autoAbility(e);
+      // Force Field follows the Thunder's Amplifier in the same dispatch (0x4d99c0).
+      if ((e.options?.auto ?? true) && e.type !== 30 && !e.hologram) {
+        if (e.type === 7 ? e.underFire : e.autoTarget) this.autoAbility(e);
+        if (e.type >= 33 && e.type <= 35) this.autoForceField(e);
+      }
       e.underFire = false;
     }
     this.upkeep();

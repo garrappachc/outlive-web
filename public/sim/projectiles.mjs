@@ -122,6 +122,7 @@ export const projectiles = {
     // 0x415270 flags the victim early (0x20000, before any per-type no-damage branch): hit
     // since the last slow tick, which is what the automatic Invulnerability reacts to.
     target.underFire = true;
+    target.shieldIdle = 0;
     if (this.invulnerable(target)) {
       if (sourceType === GAS || sourceType === LEAK) this.fleeCloud(target);
       return;

@@ -696,8 +696,15 @@ export function render() {
   const lists = Array.from({ length: 10 }, () => []),
     seen = o => game.sim.seen({ owner: 8, x: o.x, y: o.y }),
     layer = type => game.sim.types.get(type)?.drawLayer ?? 9;
-  for (const fx of game.sim.effects)
+  for (let fx of game.sim.effects) {
+    // A shield sits on its unit's fire point plus its own draw offset (0x4f0dd0).
+    const u = fx.shieldOf !== undefined && game.sim.entity(fx.shieldOf);
+    if (u) {
+      const t = game.sim.type(u);
+      fx = { ...fx, x: u.x + (t.drawX + t.fireX) / 48 - 0.5, y: u.y + (t.drawY + t.fireY) / 24 - 0.5 };
+    }
     if (seen(fx)) lists[Math.min(9, layer(fx.type))].push(() => drawEffect(fx));
+  }
   for (const p of game.sim.projectiles)
     if (seen(p)) lists[Math.min(9, layer(p.type))].push(() => drawProjectile(p));
   // A beam is drawn while the player sees the target end (0x4d8ef0 on the beam entity there).

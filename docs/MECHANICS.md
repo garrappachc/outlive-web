@@ -403,7 +403,13 @@ or 0x60/0x61, smoke 0x62–0x64 on buildings.
   full meter the shield (0x92 Apocalypse, 0x93 others) takes damage from energy before HP and drains
   research 136's value (0.4/tick); it collapses when energy runs out. Down, the meter recharges by
   payload 0x234, or by Advanced Force Field's value (137) once researched (0x4db5e0). The
-  Thunder's Amplifier keeps its separate 0–100 meter.
+  Thunder's Amplifier keeps its separate 0–100 meter. The shield is an effect linked to the unit
+  (+0x7c, 0x4f0ce0, sound CONST 0x488; unlinked by 0x4f0ec0, CONST 0x48c) that sits on the unit's
+  fire point every tick (0x4f0dd0), plays animation 1 on each hit (0x4f0ea0) and goes once the
+  unit has no energy or dies (0x4f0d70). Automatic casting (0x4d99c0) raises it only when hit
+  since the last slow tick (0x20000) with whole energy · 16 ≥ max & 0xfff0, and drops a shield it
+  raised after type byte 0x239 (15) slow ticks without a hit (+0x7e, reset by 0x415270); a
+  manually raised shield stays.
 
 - Clone / Hologram (Control Center, research 106 / 105; orders 0x49 / 0x4a, 0x4ef0d0 / 0x4ef400):
   each use spends 100 of a charge (+0xcf / +0xd3) refilled by payload 0x37d / 0x381 (5461 / 7282,

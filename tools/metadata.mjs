@@ -145,6 +145,8 @@ export function parseUnitMetadata(buffer) {
       },
       // HP regeneration per 5 Hz tick, 16.16 at full maintenance (payload 0x261, 0x4de810).
       regen: buffer.readInt32LE(p + 4 + 0x261),
+      // Slow ticks an automatically raised Force Field lasts without a hit (byte 0x239, 0x4d99c0).
+      shieldTicks: buffer[p + 4 + 0x239],
       // Transport weight of a unit (payload 0x25f, native load check 0x40c550).
       weight: buffer.readUInt16LE(p + 4 + 0x25f),
       // Ability energy (native 0x4db5e0, 16.16 fixed point): maximum (payload 0x220), recharge
