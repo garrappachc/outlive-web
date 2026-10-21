@@ -220,6 +220,24 @@ test('a minefield strike aims at the native cell', () => {
   assert.deepEqual(s.strikeCell(2, 2, 20, 12, 2), { x: 21, y: 18 });
 });
 
+// 0x474230: a robot scout retreats at 75% to the Recycle Facility; 0x45d450 resets the options
+// (no retreat, help 100) when the unit leaves its request.
+test('a robot scout retreats to the Recycle Facility until released', () => {
+  const s = aiDuel();
+  s.tick();
+  const p = 1;
+  s.aiCur = p;
+  s.players[p].faction = 1;
+  const rf = s.add(45, p, 40, 30),
+    scout = s.add(32, p, 20, 20),
+    id = s.reqCreate(p, 3, { num: 1, kind: 4, tipo: 32 });
+  s.scoutOptions(scout.id);
+  assert.deepEqual([scout.options.retreat, scout.options.point], [75, { x: rf.x, y: rf.y }]);
+  s.mark(scout.id).alloc = id;
+  s.release(scout.id, id);
+  assert.deepEqual([scout.options.retreat, scout.options.help], [0, 100]);
+});
+
 test('a freeze device field reserves the Morpher ability cost, as 0x47b560', () => {
   const s = aiDuel();
   assert.equal(s.mineCost(0), 100);

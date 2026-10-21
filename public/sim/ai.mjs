@@ -297,7 +297,8 @@ export const ai = {
     r.status = 0;
     r.timeOut = 0;
   },
-  // Native 0x45d450: an entity stops serving a request.
+  // Native 0x45d450: an entity stops serving a request; one the planner ever touched gets the
+  // plain options back unless the request ended as a group.
   release(obj, id) {
     if (!obj) return;
     const m = this.mark(obj);
@@ -309,6 +310,13 @@ export const ai = {
       m.use = 0;
       m.lastUp = this.tickCount;
     }
+    if (m.lastUp !== -1 && this.req(id)?.status !== 4) this.aiOptions(obj, 0);
+  },
+  // Order 0x1a as the computer issues it (0x45d450, 0x474230): a retreat level, help range 100,
+  // automatic ability, and the given retreat point (else the current one).
+  aiOptions(id, retreat, point) {
+    const e = this.ent(id);
+    if (e) this.setAdvancedOptions([id], { retreat, help: 100, auto: true, point: point ?? e.options?.point ?? null }, e.owner);
   },
   // Native 0x462c50: a released unit joins the auxiliary defence queue, else stops.
   aiIdle(id) {

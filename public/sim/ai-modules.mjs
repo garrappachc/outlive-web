@@ -425,6 +425,7 @@ export const aiModules = {
         if (e && !e.hologram) d.freezeScout = this.now() + (mod.state === 9 ? 0x41a : 0x834);
         d.st = 2;
         d.scout = scout;
+        this.scoutOptions(scout);
       } else if (h.r.status >= 3 && h.r.status <= 4) {
         this.reqRemove(p, 3, h.id);
         d.st = 0;
@@ -451,6 +452,19 @@ export const aiModules = {
       y = this.rand(8) + q.y * 8,
       x = this.rand(8) + q.x * 8;
     this.aiMove(e.id, x, y);
+  },
+  // 0x474230: a robot scout retreats at 75% to the Recycle Facility (a Twister that can
+  // teleport at 25% to its point); other scouts get the plain options.
+  scoutOptions(id) {
+    const e = this.ent(id),
+      p = this.aiCur;
+    if (!e || e.hologram) return;
+    if (this.race(p)) {
+      const rf = this.ent(this.list(45)[0]);
+      if (rf) return this.aiOptions(id, 75, { x: Math.round(rf.x), y: Math.round(rf.y) });
+      if (this.aiState.difficulty && this.researched(p, 111) && e.type === 32) return this.aiOptions(id, 25);
+    }
+    this.aiOptions(id, 0);
   },
   // 0x473f50: an aircraft to copy as a hologram scout.
   hasScoutModel() {
