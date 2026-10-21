@@ -263,6 +263,24 @@ test('a builder on its way gives up a site that is no longer clear', () => {
   assert.equal(s.executeWorker({ kind: 4, tipo: 25, state: 1, obj: m.id, transp: [] }, parent, p), 3);
 });
 
+// 0x475e40: a failed depot moved onto a free depot of ours need not find its site clear (state 0).
+test('a failed depot request retries on a depot already there', () => {
+  const s = aiDuel();
+  s.tick();
+  const p = 1,
+    P = s.aiState.pl[p];
+  s.aiCur = p;
+  const depot = s.add(15, p, 30, 22),
+    ex = s.reqCreate(p, 4, { num: 3, kind: 1, tipo: 16, x: 30, y: 20 }),
+    dr = s.reqCreate(p, 4, { num: 4, kind: 1, tipo: 15, x: 30, y: 24, state: 1 });
+  s.req(dr).status = 3;
+  s.mineScore = () => 1;
+  s.know(p).mines.push({ x: 30, y: 20 });
+  P.d.mines = [{ reqs: [ex, dr, 0, 0, 0, 0, 0, 0, 0, 0], x: 30, y: 20, tipo: 16 }];
+  s.keepMine(0);
+  assert.deepEqual([s.req(dr).x, s.req(dr).y, s.req(dr).state], [depot.x, depot.y, 0]);
+});
+
 test('a freeze device field reserves the Morpher ability cost, as 0x47b560', () => {
   const s = aiDuel();
   assert.equal(s.mineCost(0), 100);

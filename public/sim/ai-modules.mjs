@@ -839,7 +839,7 @@ export const aiModules = {
       if (rescore() < 0) return true;
       wait = true;
       const at = this.depotSite(w.x, w.y, depotType) ?? { x: w.x, y: w.y };
-      Object.assign(depot, { x: at.x, y: at.y, state: this.unitAt(at.x, at.y) ? 0 : 1, status: 6, timeOut: 10 });
+      Object.assign(depot, { x: at.x, y: at.y, state: this.unitAt(at.x, at.y) || this.buildingAt(at.x, at.y) ? 0 : 1, status: 6, timeOut: 10 });
     }
     const extractor = this.ent(this.req(w.reqs[0]).obj);
     if (wait) {
