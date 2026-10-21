@@ -17,6 +17,8 @@ export function parseMap(buffer, filename = '') {
     const p = 3776 + id * 2188;
     return {
       id,
+      // +0: the slot is the computer's alone, never offered to a person (0x48c160).
+      computer: buffer.readUInt32LE(p) !== 0,
       faction: buffer.readUInt32LE(p + 4),
       color: buffer.readUInt32LE(p + 8),
       credits: buffer.readUInt32LE(p + 16),

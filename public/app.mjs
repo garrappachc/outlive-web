@@ -23,37 +23,12 @@ import {
 import { initInput } from './ui/input.mjs';
 import { updateReadouts, updateUI } from './ui/panel.mjs';
 import { initDialogs } from './ui/reference.mjs';
+import { createMenu } from './ui/menu.mjs';
 
 let raf = 0,
   last = 0,
-  uiTimer = 0;
-
-async function mapChanged() {
-  $('play').disabled = true;
-  $('explore').disabled = true;
-  try {
-    const id = $('map-select').value;
-    game.map = await getJSON(`/assets/maps/${id}.json`);
-    $('map-description').textContent = game.map.description
-      .replace(/^Players needed:\s*\d+\s*/i, '')
-      .trim();
-    $('map-details').textContent =
-      `${game.map.width} × ${game.map.height} · ${game.map.terrain === 'forest' ? 'Forest' : 'Urban'} · ${game.map.players.length} armies`;
-    $('army-select').replaceChildren(
-      ...game.map.players.map(
-        p =>
-          new Option(
-            `${p.name || `Army ${p.id + 1}`} · ${p.faction === 1 ? 'Robots' : 'Humans'}`,
-            p.id,
-          ),
-      ),
-    );
-    $('play').disabled = false;
-    $('explore').disabled = false;
-  } catch (error) {
-    $('loading-status').textContent = error.message;
-  }
-}
+  uiTimer = 0,
+  menu = null;
 
 // Everything a battle can show later (each army's buildable types in its colour, the fogged
 // variants, effect pages), fetched and decoded in the background so first draws don't pop in.
@@ -74,23 +49,25 @@ function warmUp() {
     loadImage(`/assets/sprites/${page}.png`).decode().catch(() => {});
 }
 
-async function enter(explore = false, saved = null) {
-  $('play').disabled = true;
+// setup: the Game Configuration's choice (ui/menu.mjs) — the map, the player's slot and the
+// slots left closed, whose armies are taken off the map — or just { mapId } with defaults.
+async function enter(explore = false, saved = null, setup = null) {
   $('loading-status').textContent = 'Preparing terrain and armies…';
   try {
-    if (saved) {
-      const data = JSON.parse(saved),
-        record = game.manifest.maps.find(m => m.id === data.mapId);
-      if (!record) throw new Error('Saved game.map not found');
-      game.map = await getJSON(`/assets/maps/${record.id}.json`);
-      $('map-select').value = record.id;
-    }
+    let id = setup?.map?.manifest.id ?? setup?.mapId ?? menu.current?.id ?? 'duel-map';
+    if (saved) id = JSON.parse(saved).mapId;
+    const record = game.manifest.maps.find(m => m.id === id);
+    if (!record) throw new Error('Saved map not found');
+    const map = setup?.map ?? (await getJSON(`/assets/maps/${record.id}.json`)),
+      closed = setup?.closed ?? [];
+    game.mapId = record.id;
+    game.map = { ...map, objects: map.objects.filter(o => !closed.includes(o.owner)) };
     game.exploring = explore;
     game.sim = new Simulation(game.map, game.types, {
-      player: Number($('army-select').value) || 0,
-      ai: explore ? false : $('ai-option').checked,
-      difficulty: Number($('difficulty-select').value),
-      fog: explore ? false : $('fog-option').checked,
+      player: setup?.player ?? 0,
+      ai: !explore,
+      difficulty: settings.difficulty,
+      fog: !explore,
       rangeMask: game.rangeMask,
       move: game.move,
       research: game.research,
@@ -131,6 +108,7 @@ async function enter(explore = false, saved = null) {
     centerBase();
     $('battle').classList.remove('menu-open');
     game.hudMenu = null;
+    menu.stop();
     $('menu').classList.add('hidden');
     $('battle').classList.remove('hidden');
     $('battle-title').textContent = game.map.name.toUpperCase();
@@ -147,19 +125,19 @@ async function enter(explore = false, saved = null) {
   } catch (error) {
     $('loading-status').textContent = `Could not launch: ${error.message}`;
     console.error(error);
-  } finally {
-    $('play').disabled = false;
   }
 }
-$('play').onclick = () => enter(false);
 $('explore').onclick = () => enter(true);
-$('map-select').onchange = mapChanged;
+// The battle menu's Load and Restart (ui/input.mjs).
+game.loadGame = () => resume();
+game.restart = () =>
+  enter(game.exploring, null, game.setup?.map.manifest.id === game.mapId ? game.setup : { mapId: game.mapId });
 $('back').onclick = () => {
   cancelAnimationFrame(raf);
   $('battle').classList.add('hidden');
   $('menu').classList.remove('hidden');
-  $('loading-status').textContent = 'Original assets loaded.';
-  $('resume').disabled = !localStorage.getItem('outlive-save-v1');
+  $('loading-status').textContent = '';
+  menu.start();
 };
 $('pause').onclick = () => {
   if (!game.sim || game.exploring) return;
@@ -178,7 +156,7 @@ $('save').onclick = async () => {
     return;
   }
   try {
-    const mapId = $('map-select').value,
+    const mapId = game.mapId,
       json = JSON.stringify({ mapId, state: JSON.parse(game.sim.save()), memory: savedMemory() }),
       gzip = new Uint8Array(await pipe(json, new CompressionStream('gzip')).arrayBuffer());
     localStorage.setItem('outlive-save-v1', JSON.stringify({ mapId, gzip: gzip.toBase64() }));
@@ -187,13 +165,13 @@ $('save').onclick = async () => {
     notify(`Could not save: ${e.message}`);
   }
 };
-$('resume').onclick = async () => {
+async function resume() {
   const saved = localStorage.getItem('outlive-save-v1');
   if (!saved) return;
   // Saves from before compression hold the state as plain JSON.
   const { gzip } = JSON.parse(saved);
   enter(false, gzip ? await pipe(Uint8Array.fromBase64(gzip), new DecompressionStream('gzip')).text() : saved);
-};
+}
 $('fullscreen').onclick = async () => {
   try {
     if (document.fullscreenElement) await document.exitFullscreen();
@@ -240,9 +218,6 @@ watchViewportSize();
 initInput();
 initDialogs();
 initSettings();
-// Menu screens (Main → Single Player → Custom Map) on the 640×480 stage.
-for (const b of document.querySelectorAll('[data-go]'))
-  b.onclick = () => ($('stage').dataset.screen = b.dataset.go);
 const fitStage = () =>
   $('stage').style.setProperty('--s', Math.min(innerWidth / 640, innerHeight / 480));
 addEventListener('resize', fitStage);
@@ -284,15 +259,19 @@ try {
   });
   await game.hud.init();
   game.hud.setResolution(settings.resolution);
-  $('map-select').replaceChildren(
-    ...game.manifest.maps.map(m => new Option(`${m.name} · ${m.players} armies`, m.id)),
-  );
-  $('map-select').value = 'duel-map';
-  $('map-select').disabled = false;
-  await mapChanged();
-  $('resume').disabled = !localStorage.getItem('outlive-save-v1');
-  $('loading-status').textContent =
-    `${game.manifest.maps.length} original maps · ${Object.keys(game.manifest.unitImages).length} composed object types`;
+  menu = createMenu({
+    canvas: $('stage'),
+    manifest: game.manifest,
+    actions: {
+      canLoad: () => !!localStorage.getItem('outlive-save-v1'),
+      load: resume,
+      play: setup => enter(false, null, (game.setup = setup)),
+    },
+  });
+  await menu.init();
+  menu.start();
+  $('explore').disabled = false;
+  $('loading-status').textContent = '';
 } catch (error) {
   $('loading-status').textContent =
     'Assets missing or unreadable. Run “npm run extract” in the project, then reload.';
@@ -316,6 +295,9 @@ window.outlive = {
   },
   get map() {
     return game.map;
+  },
+  get menu() {
+    return menu;
   },
   screenOf,
   select(ids) {

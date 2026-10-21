@@ -366,14 +366,14 @@ function runHud(r) {
     // In-game menu actions (0x459530) on the battle's DOM controls.
     click();
     if (r.menuGame === 'save') $('save').click();
-    else if (r.menuGame === 'load') $('resume').click();
+    else if (r.menuGame === 'load') game.loadGame();
     else if (r.menuGame === 'deleteSave')
       try {
         localStorage.removeItem('outlive-save-v1');
       } catch {
         // ponytail: storage unavailable; nothing to delete.
       }
-    else if (r.menuGame === 'restart') $('play').click();
+    else if (r.menuGame === 'restart') game.restart();
     else if (r.menuGame === 'surrender') game.sim.result = 'Defeat';
     else if (r.menuGame === 'exit') $('back').click();
     return;

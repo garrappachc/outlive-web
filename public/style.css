@@ -73,127 +73,29 @@ input:focus-visible {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 640px;
-  height: 480px;
   transform: translate(-50%, -50%) scale(var(--s, 1));
-  background: url('/assets/interface/graph_menu-1.png');
   image-rendering: pixelated;
-  font:
-    bold 13px Tahoma,
-    Arial,
-    sans-serif;
+  /* The menu draws its own animated pointer (MOUSE_ANIM_MENU). */
+  cursor: none;
 }
-/* ponytail: the original metal frame is an animated tile composition placed by code (not yet
-   decoded); a dark panel stands in for it. */
-.menu-panel {
-  position: absolute;
-  left: 200px;
-  top: 90px;
-  width: 280px;
-  height: 320px;
-  background: #1a120cd0;
-  border: 2px solid #5b4b36;
-  box-shadow:
-    inset 0 0 0 2px #2a2016,
-    0 0 30px #000a;
-}
-#stage[data-screen='custom'] .menu-panel {
-  left: 60px;
-  width: 520px;
-  height: 340px;
-}
-.menu-screen {
-  display: none;
-}
-#stage[data-screen='main'] [data-screen='main'],
-#stage[data-screen='single'] [data-screen='single'],
-#stage[data-screen='custom'] [data-screen='custom'] {
-  display: block;
-}
-.menu-title {
-  position: absolute;
-  top: 104px;
-  left: 0;
-  right: 0;
-  margin: 0;
-  text-align: center;
-  font:
-    22px Tahoma,
-    Arial,
-    sans-serif;
-  color: #e8e0cc;
-}
-/* Native HOT_MENU buttons: GRAPH_MENU sprites 2549/2550 (180×25) and 2547/2548 (100×25). */
-.menu-screen button {
-  position: absolute;
-  height: 25px;
-  padding: 0;
-  border: 0;
-  box-shadow: none;
-  color: #00a0a0;
-  font:
-    bold 13px Tahoma,
-    Arial,
-    sans-serif;
-  background: url('/assets/interface/graph_menu-sprite-2549.png');
-}
-.menu-screen button:hover:not(:disabled) {
-  color: #00e0e0;
-  border: 0;
-  background: url('/assets/interface/graph_menu-sprite-2550.png');
-}
-.menu-screen button:disabled {
-  color: #6a6a6a;
-  opacity: 1;
-}
-.menu-wide {
-  width: 180px;
-}
-.menu-screen .menu-small {
-  width: 100px;
-  background-image: url('/assets/interface/graph_menu-sprite-2547.png');
-}
-.menu-screen .menu-small:hover:not(:disabled) {
-  background-image: url('/assets/interface/graph_menu-sprite-2548.png');
-}
-.menu-form {
-  position: absolute;
-  left: 84px;
-  top: 140px;
-  width: 340px;
-  display: grid;
-  gap: 4px;
-  color: #00c0c0;
-  font-size: 12px;
-}
-.menu-form select {
-  padding: 3px 6px;
-  font-size: 12px;
-}
-#map-details {
-  color: #a0a0a0;
-}
-#map-description {
-  margin: 0;
-  max-height: 72px;
-  overflow: auto;
-  color: #c8c0a8;
-  font-weight: normal;
-}
+/* Browser-only extras, outside the original screens. */
 .menu-corner {
   position: absolute;
   right: 6px;
-  bottom: 6px;
+  top: 6px;
+  display: flex;
+  gap: 4px;
+  opacity: 0.75;
+}
+.menu-corner button {
   padding: 2px 6px;
   font-size: 10px;
 }
 #loading-status {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 30px;
+  left: 6px;
+  top: 6px;
   margin: 0;
-  text-align: center;
   font-size: 11px;
   color: #cddc9e;
 }

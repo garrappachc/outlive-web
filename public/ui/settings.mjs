@@ -1,5 +1,5 @@
-// Player options: game speed (native speed table, default Normal), scroll speed and volumes.
-// Kept in this browser only.
+// Player options: computer difficulty, game speed (native speed table, default Normal), scroll
+// speed and volumes. Kept in this browser only.
 import { $ } from './state.mjs';
 import { volume } from './audio.mjs';
 import { setMusicVolume } from './feedback.mjs';
@@ -7,10 +7,13 @@ import { setMusicVolume } from './feedback.mjs';
 // Native speed table [16, 12, 8, 6, 4] (period per tick; 8 = 15 ticks/s at Normal).
 const PERIODS = [16, 12, 8, 6, 4],
   SPEED_NAMES = ['Slowest', 'Slow', 'Normal', 'Fast', 'Fastest'],
+  // Native difficulty byte 0x593c33 (a profile setting) plus the port's trained knobs.
+  DIFFICULTY_NAMES = ['Easy', 'Normal', 'Hard', 'Trained'],
   KEY = 'outlive-options';
 // gamma / mouse: the in-game Options pages' Gamma Correction (0–8) and Mouse Speed (0–4).
 // resolution: the applied in-game resolution, 0–2 (profile +0x25a0, default 640×480).
 export const settings = {
+  difficulty: 1,
   speed: 2,
   scroll: 5,
   music: 25,
@@ -41,7 +44,14 @@ export function setSetting(name, value) {
     // ponytail: storage unavailable; the change lasts this session.
   }
 }
-const label = (name, v) => (name === 'speed' ? SPEED_NAMES[v] : name === 'scroll' ? v : `${v}%`);
+const label = (name, v) =>
+  name === 'speed'
+    ? SPEED_NAMES[v]
+    : name === 'difficulty'
+      ? DIFFICULTY_NAMES[v]
+      : name === 'scroll'
+        ? v
+        : `${v}%`;
 
 export function initSettings() {
   try {

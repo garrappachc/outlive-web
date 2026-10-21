@@ -20,7 +20,13 @@ import {
 } from './metadata.mjs';
 import { encodePNG } from './png.mjs';
 import { parseSubpalettes, composeAtlas, spriteSpans, teamColors } from './unit-images.mjs';
-import { extractInterfaces, parseHud, parseInterface, packAtlas } from './interface-images.mjs';
+import {
+  extractInterfaces,
+  parseHud,
+  parseMenu,
+  parseInterface,
+  packAtlas,
+} from './interface-images.mjs';
 
 const workspace = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = path.resolve(
@@ -122,6 +128,26 @@ for (const side of ['HUM', 'ROB'])
     );
     await json(`interface/hud-${side.toLowerCase()}-${res}.json`, { ...hud, atlas: packed.rects });
   }
+// The menu screens (public/ui/menu.mjs): GRAPH_MENU sprites in one atlas, with the HOT/FONT/
+// CONST/MOUSE_ANIM_MENU layouts and the MENU_INFO frames.
+{
+  const gm = parseInterface(byName.get('[GRAPH_MENU]')),
+    images = [];
+  for (const s of gm.sprites)
+    try {
+      images.push([s.id, s.width, s.height, decodeSprite(gm.data, s)]);
+    } catch {}
+  const packed = packAtlas(images);
+  await write('interface/graph_menu-atlas.png', encodePNG(packed.width, packed.height, packed.rgba));
+  const menu = parseMenu(
+    byName.get('[HOT_MENU]'),
+    byName.get('[FONT_MENU]'),
+    byName.get('[CONST_MENU]'),
+    byName.get('[MENU_INFO]'),
+    byName.get('[MOUSE_ANIM_MENU]'),
+  );
+  await json('interface/menu.json', { ...menu, atlas: packed.rects });
+}
 for (const u of units) {
   const colors = palettes.some(p => p.id === u.id) ? 8 : 1;
   for (let color = 0; color < colors; color++) {
@@ -258,11 +284,15 @@ for (const filename of mapFiles.filter(f => f.toLowerCase().endsWith('.map')).so
   await write(`original-maps/${filename}`, bytes);
   manifest.maps.push({
     id: slug,
+    // Path under Maps/: the Custom Map list shows folders and file names (0x48eb90).
+    file: filename,
     name: map.name,
     width: map.width,
     height: map.height,
     terrain: map.terrain,
     players: map.players.length,
+    // The Custom Map list's icon: slots a person may take (0x48c160 → header copy +0x1548).
+    humans: map.players.filter(p => !p.computer).length,
     description: map.description,
     sha256: sha256(bytes),
   });

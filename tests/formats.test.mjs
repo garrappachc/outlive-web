@@ -5,6 +5,7 @@ import { parseArchive, parseSprites, decodeSprite, parsePictures } from '../tool
 import { parseMap, parseTerrain } from '../tools/maps.mjs';
 import { parseStringTable, parseUnitMetadata } from '../tools/metadata.mjs';
 import { parseSubpalettes, composeAtlas, spriteSpans } from '../tools/unit-images.mjs';
+import { parseMenu } from '../tools/interface-images.mjs';
 const assets = new URL('../public/assets/', import.meta.url);
 const raw = name => fs.readFileSync(new URL(`raw/${name}.bin`, assets));
 const available = fs.existsSync(new URL('manifest.json', assets));
@@ -55,6 +56,21 @@ test('both terrain sets and all original maps remain consistent', { skip: !avail
       assert.ok(o.owner <= 8);
     }
   }
+});
+test('menu screens keep their MENU_INFO frames and the Custom Map list icons', { skip: !available }, () => {
+  const menu = parseMenu(raw('HOT_MENU'), raw('FONT_MENU'), raw('CONST_MENU'), raw('MENU_INFO'), raw('MOUSE_ANIM_MENU'));
+  const single = menu.screens[3],
+    config = menu.screens[6];
+  assert.equal(single.name, 'Single Player');
+  assert.deepEqual([single.background, ...single.title], [1, 265, 84]);
+  assert.equal(config.name, 'Game Configuration');
+  assert.equal(single.frame.filter(t => t >= 0).length + single.shade.filter(t => t >= 0).length, 179);
+  assert.deepEqual(menu.backgrounds[1], { tile: 300, level: 3 });
+  assert.equal(menu.hotspots[22].tip, 'Custom \x01Map');
+  assert.deepEqual(menu.hotspots[22].tiles, [2549, 2549, 2550, 2549]);
+  const manifest = JSON.parse(fs.readFileSync(new URL('manifest.json', assets)));
+  const humans = id => manifest.maps.find(m => m.id === id).humans;
+  assert.deepEqual(['help-request-map', '3-islands-map', 'radar-map'].map(humans), [2, 3, 8]);
 });
 test(
   'weapon slots, masks, ranges and movement layer match original records',

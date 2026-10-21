@@ -11,15 +11,23 @@ try {
     if (msg.type() === 'error') errors.push(msg.text());
   });
   await page.goto(process.env.BASE_URL || 'http://127.0.0.1:3030');
-  // Menu screens: Main → Single Player → Custom Map (buttons carry data-go).
-  const go = (from, to) => page.locator(`section[data-screen="${from}"] [data-go="${to}"]`).click();
-  await go('main', 'single');
-  await go('single', 'custom');
-  await page.locator('#play:not([disabled])').waitFor();
+  // Menu screens (ui/menu.mjs, a canvas): clicks land on HOT_MENU records by index.
+  await page.waitForFunction(() => window.outlive?.menu?.screen === 2);
+  const hot = async i => {
+    const p = await page.evaluate(i => outlive.menu.hotCentre(i), i);
+    await page.mouse.click(p.x, p.y);
+    await page.waitForTimeout(100);
+  };
+  const SINGLE = 13, CUSTOM = 22, LOAD = 23, BACK = 24, OK = 51, PREVIOUS = 52, START = 164, CONFIG_BACK = 165;
+  await hot(SINGLE);
+  await hot(CUSTOM);
+  assert.equal(await page.evaluate(() => outlive.menu.screen), 5);
   await fs.mkdir('artifacts', { recursive: true });
+  await page.evaluate(() => outlive.menu.select('duel-map'));
   await page.screenshot({ path: 'artifacts/menu.png' });
-  assert.equal(await page.locator('#map-select option').count(), 39);
-  await page.locator('#play').click();
+  await hot(OK);
+  await page.waitForFunction(() => outlive.menu.screen === 6);
+  await hot(START);
   await page.locator('#battle:not(.hidden)').waitFor();
   await page.waitForTimeout(1500);
   const coords = await page.evaluate(() => {
@@ -253,12 +261,13 @@ try {
   assert.equal(await page.evaluate(() => outlive.simulation.paused), true);
   await page.screenshot({ path: 'artifacts/battle.png' });
   await page.locator('#back').click();
-  await go('custom', 'single');
-  await page.locator('#resume').click();
+  await hot(CONFIG_BACK);
+  await hot(PREVIOUS);
+  await hot(LOAD);
   await page.locator('#battle:not(.hidden)').waitFor();
   await menu();
   await page.locator('#back').click();
-  await go('single', 'main');
+  await hot(BACK);
   await page.locator('#reference').click();
   assert.ok((await page.locator('.unit-card').count()) > 40);
   await page.locator('#unit-filter').fill('Rocket Launcher');
@@ -271,10 +280,9 @@ try {
   await page.locator('#unit-filter').fill('Chopper');
   assert.match(await page.locator('.weapon-detail').nth(1).textContent(), /requires research #41/);
   await page.locator('#reference-dialog [data-close]').click();
-  await go('main', 'single');
-  await go('single', 'custom');
-  await page.locator('#map-select').selectOption('forest-map');
-  await page.locator('#play:not([disabled])').waitFor();
+  await hot(SINGLE);
+  await hot(CUSTOM);
+  await page.evaluate(() => outlive.menu.select('forest-map'));
   await page.locator('#explore').click();
   await page.locator('#battle:not(.hidden)').waitFor();
   await page.waitForTimeout(600);

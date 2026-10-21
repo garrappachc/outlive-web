@@ -145,7 +145,7 @@ export function packAtlas(images, width = 2048) {
 //   the second is the communication display (0x4338e0), drawn at column·48, row·24.
 // MOUSE_ANIM (loader 0x5392a0): u32 count, count × 148-byte records {i32 hotX, hotY, frames,
 //   pingPong, delay (1/120 s ticks), i32 tiles[32]}; tiles are GRAPH_INT tile ids (group 0).
-export function parseHud(hot, simbolo, font, layout, mapaCel, mouse, spriteBase = 13121) {
+function parseHotspots(hot) {
   const n = hot.readUInt32LE(0),
     blobSize = hot.readUInt32LE(4),
     blob = hot.subarray(8 + n * 57, 8 + n * 57 + blobSize);
@@ -153,7 +153,7 @@ export function parseHud(hot, simbolo, font, layout, mapaCel, mouse, spriteBase 
     const end = blob.indexOf(0, o);
     return blob.toString('latin1', o, end < 0 ? blob.length : end);
   };
-  const hotspots = Array.from({ length: n }, (_, i) => {
+  return Array.from({ length: n }, (_, i) => {
     const r = hot.subarray(8 + i * 57, 8 + i * 57 + 57);
     const t = text(r.readInt32LE(13)),
       k = t.indexOf('\x01');
@@ -170,6 +170,35 @@ export function parseHud(hot, simbolo, font, layout, mapaCel, mouse, spriteBase 
       hotkey: k >= 0 ? t[k + 1] : null,
     };
   });
+}
+const parseFonts = (font, spriteBase) =>
+  Array.from({ length: font.readUInt32LE(0) }, (_, i) => {
+    const p = 4 + i * 244;
+    return {
+      first: font.readUInt32LE(p) - spriteBase,
+      height: font[p + 4],
+      line: font[p + 5],
+      spacing: font[p + 7],
+      widths: [...font.subarray(p + 20, p + 244)],
+    };
+  });
+const parseConsts = layout =>
+  Array.from({ length: layout.readUInt32LE(0) * 2 }, (_, i) => layout.readInt16LE(4 + i * 2));
+const parseCursors = mouse =>
+  Array.from({ length: mouse.readUInt32LE(0) }, (_, i) => {
+    const [hotX, hotY, frames, pingPong, delay] = Array.from({ length: 5 }, (_, k) =>
+      mouse.readInt32LE(4 + i * 148 + k * 4),
+    );
+    return {
+      hotX,
+      hotY,
+      pingPong: !!pingPong,
+      delay,
+      tiles: Array.from({ length: frames }, (_, k) => mouse.readInt32LE(4 + i * 148 + 20 + k * 4)),
+    };
+  });
+export function parseHud(hot, simbolo, font, layout, mapaCel, mouse, spriteBase = 13121) {
+  const hotspots = parseHotspots(hot);
   // stats: the selection panel's stat icons by record index (0x4b1ce0); small: a type's 20×20
   // icon in the same field of its record (group slots, 0x4b1de0); teamSmall: those drawn with the
   // type's team palette, the record's first byte being 0 (0x4b1d60 → 0x4b20f0).
@@ -190,35 +219,57 @@ export function parseHud(hot, simbolo, font, layout, mapaCel, mouse, spriteBase 
       if (!simbolo[p] && !symbols.teamSmall.includes(type)) symbols.teamSmall.push(type);
     }
   }
-  const fonts = Array.from({ length: font.readUInt32LE(0) }, (_, i) => {
-    const p = 4 + i * 244;
-    return {
-      first: font.readUInt32LE(p) - spriteBase,
-      height: font[p + 4],
-      line: font[p + 5],
-      spacing: font[p + 7],
-      widths: [...font.subarray(p + 20, p + 244)],
-    };
-  });
-  const consts = Array.from({ length: layout.readUInt32LE(0) * 2 }, (_, i) =>
-    layout.readInt16LE(4 + i * 2),
-  );
+  const fonts = parseFonts(font, spriteBase),
+    consts = parseConsts(layout);
   const commBox = Array.from({ length: 21 }, (_, c) =>
     Array.from({ length: 32 }, (_, r) => mapaCel.readInt16LE(4 + 0x540 + c * 64 + r * 2)),
   )
     .map(col => col.slice(0, col.indexOf(-1) < 0 ? 32 : col.indexOf(-1)))
     .filter(col => col.length);
-  const cursors = Array.from({ length: mouse.readUInt32LE(0) }, (_, i) => {
-    const [hotX, hotY, frames, pingPong, delay] = Array.from({ length: 5 }, (_, k) =>
-      mouse.readInt32LE(4 + i * 148 + k * 4),
-    );
-    return {
-      hotX,
-      hotY,
-      pingPong: !!pingPong,
-      delay,
-      tiles: Array.from({ length: frames }, (_, k) => mouse.readInt32LE(4 + i * 148 + 20 + k * 4)),
-    };
-  });
+  const cursors = parseCursors(mouse);
   return { hotspots, symbols, fonts, layout: consts, commBox, cursors, spriteBase };
+}
+
+// MENU_INFO (loader 0x4946c0): u32 animations, u32 screens, animations × 300 bytes, screens ×
+// 0x9cc bytes. An animation record names a looping PAF over a background; the first six are the
+// backgrounds GRAPH_MENU groups 0–5 show, with their first tile at +0x124 and the blend level of
+// the frame's shading tiles at +0x128 (0x495460). A screen record: its title at +0 (NUL-ended,
+// up to 0x60 bytes), two 20×15 column-major i32 tile layers at +0x60 (the frame, drawn opaque)
+// and +0x510 (shading, drawn through that level, 0x495460), then background, title centre x
+// and title y at +0x9c0 (set by 0x494ab0, drawn by 0x495460; x −1: no title).
+// Tile ids continue GRAPH_SPR numbering (GRAPH_MENU sprite = id − 13121).
+export function parseMenu(hot, font, layout, info, mouse, spriteBase = 13121) {
+  const animations = info.readUInt32LE(0),
+    screens = info.readUInt32LE(4),
+    base = 8 + animations * 300;
+  const backgrounds = Array.from({ length: Math.min(6, animations) }, (_, i) => ({
+    tile: info.readInt32LE(8 + i * 300 + 0x124),
+    level: info.readInt32LE(8 + i * 300 + 0x128),
+  }));
+  const layer = (p, o) =>
+    Array.from({ length: 300 }, (_, k) => {
+      const v = info.readInt32LE(p + o + k * 4);
+      return v < 0 ? -1 : v - spriteBase;
+    });
+  return {
+    hotspots: parseHotspots(hot).map(h => ({
+      ...h,
+      tiles: h.tiles.map(t => (t < 0 ? -1 : t - spriteBase)),
+    })),
+    fonts: parseFonts(font, spriteBase),
+    layout: parseConsts(layout),
+    cursors: parseCursors(mouse).map(c => ({ ...c, tiles: c.tiles.map(t => t - spriteBase) })),
+    backgrounds,
+    screens: Array.from({ length: screens }, (_, i) => {
+      const p = base + i * 0x9cc,
+        end = info.indexOf(0, p);
+      return {
+        name: info.toString('latin1', p, Math.min(end, p + 0x60)),
+        frame: layer(p, 0x60),
+        shade: layer(p, 0x510),
+        background: info.readInt32LE(p + 0x9c0),
+        title: [info.readInt32LE(p + 0x9c4), info.readInt32LE(p + 0x9c8)],
+      };
+    }),
+  };
 }

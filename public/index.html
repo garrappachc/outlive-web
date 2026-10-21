@@ -9,75 +9,16 @@
   </head>
   <body>
     <main id="menu" class="screen">
-      <!-- 640×480 stage on the original menu background; buttons sit at their HOT_MENU positions. -->
-      <div id="stage" data-screen="main">
-        <div class="menu-panel"></div>
-        <section class="menu-screen" data-screen="main">
-          <h2 class="menu-title">Outlive</h2>
-          <button class="menu-wide" data-go="single" style="left: 240px; top: 154px">
-            Single Player
-          </button>
-          <button class="menu-wide" disabled style="left: 240px; top: 189px">Multiplayer</button>
-          <button class="menu-wide" disabled style="left: 240px; top: 224px">
-            Campaign Editor
-          </button>
-          <button class="menu-wide" id="settings-menu" style="left: 240px; top: 259px">
-            Options
-          </button>
-          <button class="menu-wide" id="reference" style="left: 240px; top: 294px">
-            Unit Reference
-          </button>
-          <button class="menu-small" id="status-open" style="left: 358px; top: 363px">About</button>
-        </section>
-        <section class="menu-screen" data-screen="single">
-          <h2 class="menu-title">Single Player</h2>
-          <button class="menu-wide" disabled style="left: 240px; top: 154px">Human Campaign</button>
-          <button class="menu-wide" disabled style="left: 240px; top: 189px">Robot Campaign</button>
-          <button class="menu-wide" disabled style="left: 240px; top: 224px">
-            Cooperative Campaign
-          </button>
-          <button class="menu-wide" data-go="custom" style="left: 240px; top: 259px">
-            Custom Map
-          </button>
-          <button class="menu-wide" id="resume" disabled style="left: 240px; top: 294px">
-            Load Game
-          </button>
-          <button class="menu-small" data-go="main" style="left: 358px; top: 363px">
-            Previous
-          </button>
-        </section>
-        <section class="menu-screen" data-screen="custom">
-          <h2 class="menu-title">Custom Map</h2>
-          <div class="menu-form">
-            <label for="map-select">Maps</label
-            ><select id="map-select" disabled>
-              <option>Reading installation…</option>
-            </select>
-            <div id="map-details"></div>
-            <p id="map-description"></p>
-            <label for="army-select">Your army</label
-            ><select id="army-select"></select>
-            <label><input id="ai-option" type="checkbox" checked /> Computer opponents</label>
-            <label for="difficulty-select">Difficulty</label
-            ><select id="difficulty-select">
-              <option value="0">Easy</option>
-              <option value="1" selected>Normal</option>
-              <option value="2">Hard</option>
-              <option value="3">Trained</option>
-            </select>
-            <label><input id="fog-option" type="checkbox" checked /> Fog of war</label>
-          </div>
-          <button class="menu-small" id="explore" disabled style="left: 439px; top: 336px">
-            Explore
-          </button>
-          <button class="menu-small" id="play" disabled style="left: 439px; top: 365px">Ok</button>
-          <button class="menu-small" data-go="single" style="left: 439px; top: 394px">
-            Previous
-          </button>
-        </section>
-        <p id="loading-status" role="status">Loading recovered game data…</p>
-        <button id="music-menu" class="menu-corner">Music: off</button>
-      </div>
+      <!-- The original 640×480 menu screens (ui/menu.mjs), scaled to the window. -->
+      <canvas id="stage" width="640" height="480" aria-label="Outlive menu"></canvas>
+      <nav class="menu-corner">
+        <button id="explore" disabled>Explore map</button
+        ><button id="settings-menu">Options</button
+        ><button id="reference">Unit Reference</button
+        ><button id="status-open">About</button
+        ><button id="music-menu">Music: off</button>
+      </nav>
+      <p id="loading-status" role="status">Loading recovered game data…</p>
     </main>
     <main id="battle" class="screen hidden">
       <header class="toolbar">
@@ -109,6 +50,9 @@
         <button data-close>Close ×</button>
       </div>
       <form id="options-form" class="options-form" method="dialog">
+        <label
+          >Difficulty <input name="difficulty" type="range" min="0" max="3" step="1" /><output></output
+        ></label>
         <label
           >Game speed <input name="speed" type="range" min="0" max="4" step="1" /><output></output
         ></label>
