@@ -23,7 +23,9 @@ function savedGame() {
 
 // The minimap is drawn offscreen and copied into the HUD's minimap window (sized by fitMinimap).
 const minimap = document.createElement('canvas');
-const mini = minimap.getContext('2d');
+// The fog pass reads it back every refresh; CPU-backed contexts (here and the terrain image) keep
+// that from waiting on the GPU.
+const mini = minimap.getContext('2d', { willReadFrequently: true });
 
 export function toWorld(x, y) {
   return {
@@ -316,7 +318,7 @@ export async function makeMinimap() {
   game.minimapImage = document.createElement('canvas');
   game.minimapImage.width = W;
   game.minimapImage.height = H;
-  const c = game.minimapImage.getContext('2d');
+  const c = game.minimapImage.getContext('2d', { willReadFrequently: true });
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
       const tile = game.map.tiles[y * W + x] & 4095;
