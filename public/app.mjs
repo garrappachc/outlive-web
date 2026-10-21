@@ -168,28 +168,30 @@ $('pause').onclick = () => {
   uiSound(game.hud.constant(game.sim.paused ? 0x3f8 : 0x3fc));
   notify(game.sim.paused ? 'Simulation paused.' : 'Simulation resumed.');
 };
-$('save').onclick = () => {
+// The save is stored gzipped: a late game's JSON outgrows the ~5M-character localStorage quota.
+// mapId stays readable without unpacking (the menu shows the saved map's name).
+const pipe = (data, stream) => new Response(new Blob([data]).stream().pipeThrough(stream));
+$('save').onclick = async () => {
   if (game.exploring) {
     notify('Map exploration is not a saved game.');
     return;
   }
   try {
-    localStorage.setItem(
-      'outlive-save-v1',
-      JSON.stringify({
-        mapId: $('map-select').value,
-        state: JSON.parse(game.sim.save()),
-        memory: savedMemory(),
-      }),
-    );
+    const mapId = $('map-select').value,
+      json = JSON.stringify({ mapId, state: JSON.parse(game.sim.save()), memory: savedMemory() }),
+      gzip = new Uint8Array(await pipe(json, new CompressionStream('gzip')).arrayBuffer());
+    localStorage.setItem('outlive-save-v1', JSON.stringify({ mapId, gzip: gzip.toBase64() }));
     notify('Game saved in this browser.');
   } catch (e) {
     notify(`Could not save: ${e.message}`);
   }
 };
-$('resume').onclick = () => {
+$('resume').onclick = async () => {
   const saved = localStorage.getItem('outlive-save-v1');
-  if (saved) enter(false, saved);
+  if (!saved) return;
+  // Saves from before compression hold the state as plain JSON.
+  const { gzip } = JSON.parse(saved);
+  enter(false, gzip ? await pipe(Uint8Array.fromBase64(gzip), new DecompressionStream('gzip')).text() : saved);
 };
 $('fullscreen').onclick = async () => {
   try {

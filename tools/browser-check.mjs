@@ -248,7 +248,7 @@ try {
     page.evaluate(() => document.getElementById('battle').classList.add('menu-open'));
   await menu();
   await page.locator('#save').click();
-  assert.ok(await page.evaluate(() => localStorage.getItem('outlive-save-v1')));
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('outlive-save-v1'))?.gzip);
   await page.locator('#pause').click();
   assert.equal(await page.evaluate(() => outlive.simulation.paused), true);
   await page.screenshot({ path: 'artifacts/battle.png' });
