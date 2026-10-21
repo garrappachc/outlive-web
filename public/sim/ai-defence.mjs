@@ -338,9 +338,10 @@ export const aiDefence = {
     if (w.req2 && this.req(w.req2)) this.reqRemove(p, 6, w.req2);
     Object.assign(w, { req: 0, req2: 0, st: 1, tick });
   },
+  // 0x47b560 reserves the worker's ability data word for both races (Morpher: 250).
   mineCost(worker) {
     const d = this.types.get(worker).ability?.data ?? [0, 0];
-    return worker === 0 ? d[0] | (d[1] << 8) : 0;
+    return d[0] | (d[1] << 8);
   },
   // 0x47bba0: a quad without enemies, toward the enemy bases, not mined yet.
   mineQuad(qx, qy) {

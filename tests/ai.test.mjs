@@ -164,3 +164,9 @@ test('a unit request keeps the factory allocated to it', () => {
   assert.equal(s.factoryFor(0, 55), 13);
   assert.equal(s.factoryFor(25, 55), 37);
 });
+
+test('a freeze device field reserves the Morpher ability cost, as 0x47b560', () => {
+  const s = aiDuel();
+  assert.equal(s.mineCost(0), 100);
+  assert.equal(s.mineCost(25), 250);
+});
