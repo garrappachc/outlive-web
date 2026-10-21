@@ -2366,7 +2366,8 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
         (by === L(0x1d6) ? opaque(4, bx, y / scale) : opaque(3, bx, y / scale - by + L(0x1da)));
     if (inComm(p)) return true;
     if (minimized) return within(p, hot(174)) || inCredits;
-    if (opaque(1, p.x - box.x, p.y - box.y) || within(p, menuTab())) return true;
+    // The minimap window is a hole in the console art.
+    if (opaque(1, p.x - box.x, p.y - box.y) || inMinimap(p) || within(p, menuTab())) return true;
     if (within(p, hot(173))) return true;
     if (menu.top < L(0x2a) && p.y >= menu.top && p.x >= box.x && p.x < box.x + L(0x60)) return true;
     return inCredits;
