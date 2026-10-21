@@ -1026,10 +1026,8 @@ export const ai = {
           s.state = 2;
           return 2;
         }
-        if (!failed) {
-          if (parent.kind === 1 && !this.canPlace(parent.tipo, parent.x, parent.y, p, [w.id])) return 3;
-          if (parent.kind === 1 && parent.state === 1 && !this.siteClear(parent.x, parent.y, this.maskClass(parent.tipo) + 1)) return 3;
-        }
+        if (!failed && parent.kind === 1 && !this.canPlace(parent.tipo, parent.x, parent.y, p, [w.id])) return 3;
+        if (parent.kind === 1 && parent.state === 1 && !this.siteClear(parent.x, parent.y, this.maskClass(parent.tipo) + 1)) return 3;
         if (failed || w.type !== 25 || (Math.round(w.x) === w.order.x && Math.round(w.y) === w.order.y)) return 2;
         const there = this.unitAt(parent.x, parent.y);
         if (there && there.owner === p && there.type === 25) {

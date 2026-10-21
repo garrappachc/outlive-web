@@ -250,6 +250,19 @@ test('a demorph is not ordered again while the building demorphs', () => {
   assert.deepEqual([b.buildFixed, parent.status], [77, 0]);
 });
 
+// 0x45f4a0 case 4: a site that must be clear (state 1) fails the request even while the worker
+// is still on its way.
+test('a builder on its way gives up a site that is no longer clear', () => {
+  const s = aiDuel();
+  s.tick();
+  const p = 1;
+  s.aiCur = p;
+  const m = s.add(25, p, 20, 20, { order: { kind: 'construct', type: 47, x: 1, y: 1 }, path: [{ x: 19, y: 19 }] }),
+    parent = { kind: 1, state: 1, tipo: 47, x: 1, y: 1, status: 1 };
+  assert.equal(s.siteClear(1, 1, s.maskClass(47) + 1), false);
+  assert.equal(s.executeWorker({ kind: 4, tipo: 25, state: 1, obj: m.id, transp: [] }, parent, p), 3);
+});
+
 test('a freeze device field reserves the Morpher ability cost, as 0x47b560', () => {
   const s = aiDuel();
   assert.equal(s.mineCost(0), 100);
