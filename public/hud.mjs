@@ -820,6 +820,25 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     const im = img(side, '', id);
     if (im.complete && im.naturalWidth) ctx.drawImage(im, x, y);
   }
+  // Whether a group's bitmap is drawn at (x, y) relative to its corner: the art's transparent
+  // gaps (above the console's middle, beside the credits box) belong to the map.
+  const masks = new Map();
+  function opaque(id, x, y) {
+    const im = img(side, '', id);
+    x = Math.floor(x);
+    y = Math.floor(y);
+    if (!im.complete || x < 0 || y < 0 || x >= im.naturalWidth || y >= im.naturalHeight) return false;
+    let m = masks.get(im);
+    if (!m) {
+      const c = document.createElement('canvas');
+      c.width = im.naturalWidth;
+      c.height = im.naturalHeight;
+      const g = c.getContext('2d');
+      g.drawImage(im, 0, 0);
+      masks.set(im, (m = g.getImageData(0, 0, c.width, c.height).data));
+    }
+    return m[(y * im.naturalWidth + x) * 4 + 3] > 0;
+  }
   const tinted = new Map();
   function drawSprite(ctx, id, x, y, rgb) {
     const im = img(side, 'sprite-', id);
@@ -1903,15 +1922,19 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
   const menuHot = i => ({ ...hot(i), y: hot(i).y + menuShift() });
   const menuReady = () =>
     menu.page && menu.page === menu.next && menu.top === L(MENU_PAGES[menu.page].top);
+  // The Menu / Close tab (HOT 175 / 259) rides on the menu panel.
+  const menuTab = () => (menu.page ? menuHot(259) : hot(175));
   function stepMenu() {
     const now = performance.now() / 1000,
-      rest = L(0x2a);
+      rest = L(0x2a),
+      speed = 120 * L(0xb4);
     menu.top ??= rest;
     const target = menu.page && menu.page === menu.next ? L(MENU_PAGES[menu.page].top) : rest,
-      step = Math.round((now - menu.at) * 120 * L(0xb4));
-    if (menu.top !== target && step > 0) {
-      menu.top += Math.sign(target - menu.top) * Math.min(step, Math.abs(target - menu.top));
-      menu.at = now;
+      step = Math.min(Math.floor((now - menu.at) * speed), Math.abs(target - menu.top));
+    // The unspent fraction of a pixel carries to the next frame, so the slide keeps an even pace.
+    if (step > 0) {
+      menu.top += Math.sign(target - menu.top) * step;
+      menu.at += step / speed;
     } else if (menu.top === target) menu.at = now;
     if (menu.top === rest && menu.page !== menu.next) {
       menu.page = menu.next;
@@ -1927,8 +1950,14 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     stepMenu();
     if (menu.top >= L(0x2a)) return;
     const x0 = consoleBox().x;
-    drawTile(ctx, L(0x64), x0, menu.top);
-    for (let y = menu.top + L(0x62); y < L(0x5e); y += L(0x62)) drawTile(ctx, L(0x64) + 1, x0, y);
+    let y = menu.top;
+    drawTile(ctx, L(0x64), x0, y);
+    for (y += L(0x62); y < L(0x5e); y += L(0x62)) drawTile(ctx, L(0x64) + 1, x0, y);
+    // The page's buttons slide with the panel, cut off at its bottom edge.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x0, menu.top, L(0x60), y - menu.top);
+    ctx.clip();
     const page = MENU_PAGES[menu.page],
       off = menuShift();
     if (page.list) {
@@ -1941,10 +1970,9 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     }
     for (const [str, at] of page.titles ?? [])
       text(ctx, strings[str], L(at), L(at + 2) + off, 2, 'center', TINTS[side][0]);
-    if (!menuReady()) return;
     for (const i of page.hots) {
       const h = menuHot(i),
-        over = pointer && within(pointer, h),
+        over = menuReady() && pointer && within(pointer, h),
         // Resolutions page (0x458620 cases 0x31–0x33): the applied one draws pressed.
         st = i === 226 + res ? 2 : over ? 1 : 0;
       if (page.list && i >= page.list && i < page.list + 5) continue;
@@ -1963,16 +1991,15 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     for (const [name, steps, , bar] of MENU_BARS)
       if (page.hots.includes(bar))
         drawBar(ctx, menuHot(bar), toStep(name, state.settings[name], steps), steps);
+    ctx.restore();
   }
   function menuClick(p, state) {
-    const tab = hot(menu.page ? 259 : 175),
-      th = menu.page ? { ...tab, y: tab.y + menuShift() } : tab;
     if (minimized || (!menu.page && within(p, hot(173)))) {
       if (minimized && !within(p, hot(174))) return null;
       minimized = !minimized;
       return { menuSound: true };
     }
-    if (within(p, th)) {
+    if (within(p, menuTab())) {
       openPage(menu.page ? 0 : 1);
       return { menuSound: true };
     }
@@ -2012,7 +2039,11 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       if ('page' in run) openPage(run.page);
       return run.game ? { menuGame: run.game } : { menuSound: true };
     }
-    return within(p, { x: consoleBox().x, y: menu.top, w: L(0x60), h: FRAME_H }) ? {} : null;
+    const box = consoleBox();
+    return within(p, { x: box.x, y: menu.top, w: L(0x60), h: FRAME_H }) &&
+      !opaque(1, p.x - box.x, p.y - box.y)
+      ? {}
+      : null;
   }
   // Message lines (0x429910 / 0x429ae0): up to four, the newest at CONST 0x180, older ones
   // CONST 0x18a higher; each fades in over 7 steps of 4 ticks, stays 480 ticks (1/120 s) and fades
@@ -2200,28 +2231,9 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       return;
     }
     const box = consoleBox();
-    drawGroup(ctx, 1, box.x, box.y);
+    // The menu panel slides out from behind the console.
     drawMenu(ctx, state);
-    // Minimize Interface (HOT 173, hidden while the menu is up) and the Menu / Close tab (HOT 175 /
-    // 259, label at CONST 0x35c), which rides on the menu panel.
-    const tab = menu.page ? { ...hot(259), y: hot(259).y + menuShift() } : hot(175),
-      overTab = pointer && within(pointer, tab);
-    if (!menu.page) {
-      const h = hot(173);
-      drawTile(ctx, h.tiles[hoverHot === 173 ? 1 : 0], h.x, h.y);
-      hotspots.push({ h, text: tipOf(h) });
-    }
-    drawTile(ctx, tab.tiles[overTab ? 1 : 0], tab.x, tab.y);
-    hotspots.push({ h: tab, text: tipOf(tab) });
-    text(
-      ctx,
-      strings[menu.page ? 39 : 38],
-      tab.x + L(0x35c),
-      tab.y + L(0x35e),
-      0,
-      'center',
-      TINTS[side][overTab ? 2 : 0],
-    );
+    drawGroup(ctx, 1, box.x, box.y);
     // HOT 171 shows the game time, "Pause" while paused (0x526d50 case 0xab); Help "?" is HOT 172.
     for (const [i, label] of [
       [171, state.paused ? strings[75] : state.clock],
@@ -2239,6 +2251,26 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
         'center',
         TINTS[side][s ? 2 : 0],
       );
+      hotspots.push({ h, text: tipOf(h) });
+    }
+    // The Menu / Close tab (label at CONST 0x35c) rides on the menu panel; Minimize Interface
+    // (HOT 173, hidden while the menu is up) sits over it.
+    const tab = menuTab(),
+      overTab = pointer && within(pointer, tab);
+    drawTile(ctx, tab.tiles[overTab ? 1 : 0], tab.x, tab.y);
+    hotspots.push({ h: tab, text: tipOf(tab) });
+    text(
+      ctx,
+      strings[menu.page ? 39 : 38],
+      tab.x + L(0x35c),
+      tab.y + L(0x35e),
+      0,
+      'center',
+      TINTS[side][overTab ? 2 : 0],
+    );
+    if (!menu.page) {
+      const h = hot(173);
+      drawTile(ctx, h.tiles[hoverHot === 173 ? 1 : 0], h.x, h.y);
       hotspots.push({ h, text: tipOf(h) });
     }
     // Minimap window (0x426cc0): CONST +0 x, y, +4 width, +8 height (128×96 at 640×480).
@@ -2329,14 +2361,16 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
   function inside(x, y) {
     const p = toFrame(x, y),
       box = consoleBox(),
-      k = FRAME_W / 640,
-      inCredits = x / scale >= width / scale - boxWidth() && y / scale < (budget.y ?? L(0x1d6)) + 2;
+      bx = x / scale - (width / scale - boxWidth()),
+      by = budget.y ?? L(0x1d6),
+      inCredits =
+        within(corner(x, y), shifted(285)) ||
+        (by === L(0x1d6) ? opaque(4, bx, y / scale) : opaque(3, bx, y / scale - by + L(0x1da)));
     if (inComm(p)) return true;
     if (minimized) return within(p, hot(174)) || inCredits;
-    if (within(p, box)) return true;
-    if (p.y >= box.y - 16 * k && p.y < box.y && p.x >= box.x && p.x < box.x + 72 * k) return true;
-    if (menu.top !== null && p.y >= menu.top - 16 * k && p.x >= box.x && p.x < box.x + L(0x60))
-      return true;
+    if (opaque(1, p.x - box.x, p.y - box.y) || within(p, menuTab())) return true;
+    if (!menu.page && within(p, hot(173))) return true;
+    if (menu.top < L(0x2a) && p.y >= menu.top && p.x >= box.x && p.x < box.x + L(0x60)) return true;
     return inCredits;
   }
   const inMinimap = p => within(p, { x: L(0), y: L(2), w: L(4), h: L(8) });
