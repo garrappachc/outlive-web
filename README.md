@@ -30,7 +30,7 @@ The battle screen uses the original interface graphics and button layout (HOT/SI
 - M: move; A: attack-move; S: stop; H: hold; P: patrol; R: repair. Escape cancels placement or selection.
 - Arrow keys or middle-drag pan. Wheel changes zoom. Home returns to your starting base. Click the minimap to navigate.
 - Ctrl+1–9 assigns control groups; 1–9 recalls them. Space pauses.
-- Save stores one game in this browser's local storage. Load it from the menu. Saves from earlier builds (guessed timings) are rejected. Original `.SAV` files are not supported.
+- Menu → Save adds a saved game in this browser (IndexedDB), named after the map and game clock; Menu → Load and Single Player → Load list them newest first, with Delete. The single save of earlier builds moves into the list on first start; saves with guessed timings are still rejected. Typed save names and original `.SAV` files are not supported.
 - The music button enables an extracted original track. Weapons, impacts and explosions play their original positional sounds; units answer with their original voices.
 - Research at a Research Lab / Tech Center (category buttons, Auto-Research); combat units and upgrades need research as in the original. Intelligence centres run spy missions; the Market buys and sells vehicles.
 - Ability buttons appear once researched (Nitro, Invulnerability, Stealth, Domination, Time Bomb, Land Mine, Teleport, Camouflage, Nova, …). Transporters and Twisters load and unload units.

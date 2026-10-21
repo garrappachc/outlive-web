@@ -23,7 +23,7 @@ The [movement/combat audit](MOVEMENT-AUDIT.md) records the latest original-code 
 | Audio | 489 sound + 3 menu entries wrapped as PCM WAV; seven music buffers retained and wrapped | Seven-track PCM settings inferred; gameplay event/voice associations unresolved |
 | Videos | Original six PAF files preserved byte for byte | Decoder and playback not implemented |
 | Browser | Canvas renderer, unit reference, 39-map selector, pan/zoom/minimap, selections, control groups, fullscreen | Original interface graphics are retained raw, but UI is a new implementation |
-| Saves | One local browser save with simulation state, both weapon counters and fixed-step remainder; migrates the previous single-counter browser save | No original SAV interoperability; broader cross-version migration not implemented |
+| Saves | Any number of browser saves (IndexedDB) with simulation state, both weapon counters and fixed-step remainder; in-game Save/Load pages scroll past five rows and confirm Delete with Yes/No; Single Player → Load Game (MENU_INFO 4) lists them with the 0x499bc0 description; the earlier localStorage slot migrates once | Names are generated (map + clock), not typed (HOT 185); no overwrite by name; browser confirm box instead of the native message box; no thumb drag in the in-game list; no original SAV interoperability |
 
 ## Recovered from the gameplay executable
 
@@ -31,7 +31,7 @@ See [MECHANICS.md](MECHANICS.md) for addresses and formulas. Now implemented fro
 
 ## Still provisional
 
-Animations tied to unimplemented systems (espionage, power-transmission events, paralysis) stay idle. F9 Information is the selection panel; Paths (F10) supports route points and modes, with renderer differences documented in the movement audit. Not yet native: the Help "?" mode and F1 shortcut list, the mission-objectives list (no selection), save names (one browser save slot), the top-left status box, and the top communication panel's notices other than a completed research (and its Ctrl hotkeys).
+Animations tied to unimplemented systems (espionage, power-transmission events, paralysis) stay idle. F9 Information is the selection panel; Paths (F10) supports route points and modes, with renderer differences documented in the movement audit. Not yet native: the Help "?" mode and F1 shortcut list, the mission-objectives list (no selection), typed save names, the top-left status box, and the top communication panel's notices other than a completed research (and its Ctrl hotkeys).
 
 ## Not implemented
 

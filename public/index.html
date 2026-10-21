@@ -31,7 +31,7 @@
           <button data-hot="20" disabled></button>
           <button data-hot="21" disabled></button>
           <button data-hot="22" data-go="custom"></button>
-          <button data-hot="23" id="load-game" disabled></button>
+          <button data-hot="23" id="load-game" data-go="load" disabled></button>
           <button data-hot="24" data-go="main"></button>
         </section>
         <section data-screen="custom" aria-label="Custom Map">
@@ -46,6 +46,21 @@
           <div data-hot="43" class="track"><span class="thumb"></span></div>
           <div id="custom-info" class="map-info"></div>
           <button data-hot="51" id="custom-ok" disabled></button>
+          <button data-hot="52" data-go="single"></button>
+        </section>
+        <section data-screen="load" aria-label="Load Game">
+          <h2 class="menu-title"></h2>
+          <fieldset class="box" data-box="0x170 0x18c"><legend data-string="25"></legend></fieldset>
+          <fieldset class="box" data-box="0x174 0x190"></fieldset>
+          <fieldset class="box" data-box="0x178 0x194"></fieldset>
+          <fieldset class="box" data-box="0x17c 0x198"><legend data-string="18"></legend></fieldset>
+          <ul class="list" role="listbox" tabindex="0" data-hot="42" aria-label="Saved games"></ul>
+          <button data-hot="40" class="list-up" aria-label="Scroll up" tabindex="-1"></button>
+          <button data-hot="41" class="list-down" aria-label="Scroll down" tabindex="-1"></button>
+          <div data-hot="43" class="track"><span class="thumb"></span></div>
+          <div id="load-info" class="map-info"></div>
+          <button data-hot="50" id="load-delete" disabled></button>
+          <button data-hot="51" id="load-ok" disabled></button>
           <button data-hot="52" data-go="single"></button>
         </section>
         <section data-screen="config" aria-label="Game Configuration">

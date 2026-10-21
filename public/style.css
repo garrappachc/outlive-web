@@ -114,6 +114,7 @@ input:focus-visible {
 #stage[data-screen='main'] > [data-screen='main'],
 #stage[data-screen='single'] > [data-screen='single'],
 #stage[data-screen='custom'] > [data-screen='custom'],
+#stage[data-screen='load'] > [data-screen='load'],
 #stage[data-screen='config'] > [data-screen='config'] {
   display: block;
 }
@@ -266,6 +267,9 @@ input:focus-visible {
   font: var(--font-1);
   color: var(--cyan-name);
   white-space: nowrap;
+}
+.map-info .kind {
+  color: var(--cyan-lit);
 }
 .map-info .lines {
   transform: translateX(-50%);

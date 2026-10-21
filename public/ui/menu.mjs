@@ -9,9 +9,10 @@
 //   data-string="n"  — STRING_MENU text n
 // The menu's colours and fonts are CSS (style.css, #stage).
 import { loadImage, getJSON } from './assets.mjs';
+import { clock } from './saves.mjs';
 
 // MENU_INFO screen records by section.
-const SCREENS = { main: 2, single: 3, custom: 5, config: 6 };
+const SCREENS = { main: 2, single: 3, load: 4, custom: 5, config: 6 };
 // Player box items (0x4ab8a0): the player's name, Closed, Computer.
 const NAME = 0,
   CLOSED = 1,
@@ -137,58 +138,115 @@ export function createMenu({ root, manifest, actions }) {
     }
   }
 
-  // --- Custom Map list ------------------------------------------------------------------------
-  // 0x48dbf0 / 0x48eb90: folders first, then maps by the number of slots a person may take, then
-  // name; inside a folder its parent ".." leads. Rows are font 0's line + 2.
-  const list = { dir: '', items: [], sel: -1 },
-    ul = $('#map-list'),
-    track = $('.track'),
-    thumb = $('.thumb');
+  // --- Lists --------------------------------------------------------------------------------
+  // The list of Custom Map and Load Game (0x48dbf0 / 0x48e690) in a section: rows of font 0's
+  // line + 2, arrows HOT 40 / 41 scrolling a row, the thumb (CONST 0) along track HOT 43
+  // (0x48e260).
+  // row(item) gives a row's contents; onSelect(item) follows the selection, onChoose the double
+  // click / Enter.
   const ROW = () => ui.fonts[0].line + 2;
-  function fill(dir) {
+  function listbox(section, { row, onSelect, onChoose }) {
+    const ul = section.querySelector('.list'),
+      track = section.querySelector('.track'),
+      thumb = track.querySelector('.thumb'),
+      box = { items: [], sel: -1 };
+    box.fill = items => {
+      box.items = items;
+      ul.replaceChildren(
+        ...items.map((it, n) => {
+          const li = el('li');
+          li.role = 'option';
+          li.append(...row(it));
+          li.onpointerdown = () => box.select(n);
+          li.ondblclick = onChoose;
+          return li;
+        }),
+      );
+      ul.scrollTop = 0;
+      box.select(items.length ? 0 : -1);
+    };
+    box.select = n => {
+      box.sel = n;
+      ul.querySelectorAll('li').forEach((li, k) => (li.ariaSelected = String(k === n)));
+      const li = ul.children[n];
+      if (li) {
+        const rh = ROW();
+        if (li.offsetTop < ul.scrollTop) ul.scrollTop = li.offsetTop;
+        if (li.offsetTop + rh > ul.scrollTop + ul.clientHeight)
+          ul.scrollTop = li.offsetTop + rh - Math.floor(ul.clientHeight / rh) * rh;
+      }
+      onSelect(box.items[n]);
+      refresh();
+    };
+    const scrollBy = rows => (ul.scrollTop = Math.round(ul.scrollTop / ROW() + rows) * ROW());
+    // The selection bar (CONST 0x14) and text indent (CONST 0x434) from CONST_MENU.
+    ul.style.setProperty('--bar', at(spriteAt(0x14)));
+    ul.style.setProperty('--indent', `${L(0x434)}px`);
+    thumb.append(sprite(spriteAt(0)));
+    ul.onscroll = () => {
+      const max = ul.scrollHeight - ul.clientHeight;
+      thumb.hidden = max <= 0;
+      place(thumb, 0, Math.round(((hot(43).h - L(0xfa)) * ul.scrollTop) / (max || 1)));
+    };
+    ul.addEventListener('wheel', e => {
+      e.preventDefault();
+      scrollBy(Math.sign(e.deltaY));
+    });
+    ul.onkeydown = e => {
+      const k = { ArrowUp: -1, ArrowDown: 1, PageUp: -15, PageDown: 15 }[e.key];
+      if (k) box.select(Math.max(0, Math.min(box.items.length - 1, box.sel + k)));
+      if (e.key === 'Enter') onChoose();
+      if (k || e.key === 'Enter') e.preventDefault();
+    };
+    section.querySelector('.list-up').onclick = () => scrollBy(-1);
+    section.querySelector('.list-down').onclick = () => scrollBy(1);
+    track.onpointerdown = e => {
+      if (e.target !== track) return;
+      const page = Math.floor(ul.clientHeight / ROW());
+      scrollBy((e.clientY < thumb.getBoundingClientRect().top ? -1 : 1) * page);
+    };
+    thumb.onpointerdown = e => {
+      e.stopPropagation();
+      const scale = root.getBoundingClientRect().height / 480,
+        from = e.clientY,
+        start = ul.scrollTop,
+        span = hot(43).h - L(0xfa),
+        max = ul.scrollHeight - ul.clientHeight;
+      const drag = m => (ul.scrollTop = start + ((m.clientY - from) / scale) * (max / span));
+      addEventListener('pointermove', drag);
+      addEventListener('pointerup', () => removeEventListener('pointermove', drag), { once: true });
+    };
+    return box;
+  }
+
+  // --- Custom Map -------------------------------------------------------------------------------
+  // 0x48dbf0 / 0x48eb90: folders first, then maps by the number of slots a person may take, then
+  // name; inside a folder its parent ".." leads. Each row: its icon (CONST 0x428 + value) and name
+  // (callback 0x48d550).
+  let maps = null,
+    dir = '';
+  function fill(where) {
     const items = [],
       folders = new Set();
     for (const m of manifest.maps) {
       const parts = m.file.split('/'),
-        where = parts.slice(0, -1).join('/');
-      if (where === dir)
+        at = parts.slice(0, -1).join('/');
+      if (at === where)
         items.push({ label: parts.at(-1).replace(/\.map$/i, ''), value: m.humans, map: m });
-      else if (!dir && parts.length > 1) folders.add(parts[0]);
+      else if (!where && parts.length > 1) folders.add(parts[0]);
     }
     for (const f of folders) items.push({ label: f, value: 0, folder: f });
     items.sort((a, b) => a.value - b.value || a.label.localeCompare(b.label));
-    if (dir) items.unshift({ label: '..', value: 0, folder: '' });
-    Object.assign(list, { dir, items });
-    // Each row: its icon (CONST 0x428 + value) and name (callback 0x48d550).
-    ul.replaceChildren(
-      ...items.map((it, n) => {
-        const li = el('li');
-        li.role = 'option';
-        li.append(sprite(spriteAt(0x428) + it.value), el('span', 'label', it.label));
-        li.onpointerdown = () => select(n);
-        li.ondblclick = choose;
-        return li;
-      }),
-    );
-    ul.scrollTop = 0;
-    select(items.length ? 0 : -1);
+    if (where) items.unshift({ label: '..', value: 0, folder: '' });
+    dir = where;
+    maps.fill(items);
   }
-  function select(n) {
-    list.sel = n;
-    ul.querySelectorAll('li').forEach((li, k) => (li.ariaSelected = String(k === n)));
-    const li = ul.children[n];
-    if (li) {
-      const rh = ROW();
-      if (li.offsetTop < ul.scrollTop) ul.scrollTop = li.offsetTop;
-      if (li.offsetTop + rh > ul.scrollTop + ul.clientHeight)
-        ul.scrollTop = li.offsetTop + rh - Math.floor(ul.clientHeight / rh) * rh;
-    }
-    const m = list.items[n]?.map;
-    // 0x4991a0: the selected map's description; centred on the panel, facts from y0 down.
+  // 0x4991a0: the selected map's description; centred on the panel, facts from y0 down.
+  function describeMap(it) {
     const cx = L(0x1b0) + (L(0x1b4) >> 1),
       y = L(0x1b2) + 0x1d,
       y0 = y + (ui.fonts[0].line + 1) * 6;
-    describe($('#custom-info'), m, {
+    describe($('#custom-info'), it?.map, {
       limit: L(0x1b4),
       cx,
       nameY: L(0x1b2) + 8,
@@ -196,18 +254,9 @@ export function createMenu({ root, manifest, actions }) {
       labelX: cx + 6,
       factsY: y0,
     });
-    refresh();
-  }
-  const scrollBy = rows => (ul.scrollTop = Math.round(ul.scrollTop / ROW() + rows) * ROW());
-  // The thumb (CONST 0) runs along the track while the list scrolls (0x48e260).
-  function thumbTo() {
-    const max = ul.scrollHeight - ul.clientHeight,
-      t = hot(43);
-    thumb.hidden = max <= 0;
-    place(thumb, 0, Math.round(((t.h - L(0xfa)) * ul.scrollTop) / (max || 1)));
   }
   async function choose() {
-    const it = list.items[list.sel];
+    const it = maps.items[maps.sel];
     if (!it) return;
     if (it.folder !== undefined) return fill(it.folder);
     const map = await getJSON(`/assets/maps/${it.map.id}.json`);
@@ -215,6 +264,47 @@ export function createMenu({ root, manifest, actions }) {
     configure(map);
     go('config');
   }
+
+  // --- Load Game --------------------------------------------------------------------------------
+  // 0x49dec0 / 0x49e410: the saved games newest first, by name. ponytail: rows show the name
+  // only; the original's row callback isn't traced.
+  let games = null;
+  // thunk 0x499bc0: the map's name in font 1 centred 10 px into the panel; Tileset, Size, Max
+  // Teams and Game Time right-aligned at the centre + 12, values from + 16, a row every font 1
+  // line + 2 from 0x16 + line down; 12 px lower, the game's kind (STRING 115 + 0x593c1f) and
+  // mode (119 + 0x593c1e) centred. A custom map battle is Custom Map, Single Player (0x498ea0).
+  function describeSave(save) {
+    const target = $('#load-info'),
+      m = save && manifest.maps.find(m => m.id === save.mapId);
+    if (!m) return target.replaceChildren();
+    const line = ui.fonts[1].line,
+      cx = L(0x1b0) + (L(0x1b4) >> 1),
+      y = L(0x1b2) + 0x16 + line,
+      facts = el('dl');
+    for (const [k, v] of [
+      [21, strings[m.terrain === 'forest' ? 20 : 19]],
+      [22, `${m.width}x${m.height}`],
+      [23, `${m.players}`],
+      [121, clock(save.time)],
+    ])
+      facts.append(el('dt', '', strings[k]), el('dd', '', v));
+    const kind = y + 3 * (line + 2) + 12 + line;
+    target.replaceChildren(
+      place(el('p', 'name', m.name), cx, L(0x1b2) + 10),
+      place(facts, cx + 12 - 200, y),
+      place(el('p', 'name kind', strings[115]), cx, kind),
+      place(el('p', 'name kind', strings[120]), cx, kind + line + 2),
+    );
+  }
+  // Delete asks first (STRING 122); the list then refills, or Delete and Ok grey out when empty.
+  // ponytail: the browser's confirm box stands in for the original's message box (0x4961f0).
+  async function remove() {
+    const save = games.items[games.sel];
+    if (!save || !confirm(strings[122].replace('%s', save.name))) return;
+    await actions.remove(save.id);
+    games.fill(actions.saves());
+  }
+  const load = () => games.items[games.sel] && actions.load(games.items[games.sel].id);
 
   // 0x4abe00: \n breaks; a line breaks at its last space once font 0's glyph advances reach
   // `limit` (mid-word when it has none); at most six lines.
@@ -360,8 +450,9 @@ export function createMenu({ root, manifest, actions }) {
 
   // Enabled states and box texts after any change.
   function refresh() {
-    $('#load-game').disabled = !actions.canLoad();
-    $('#custom-ok').disabled = list.sel < 0;
+    $('#load-game').disabled = !actions.saves().length;
+    $('#custom-ok').disabled = maps.sel < 0;
+    $('#load-ok').disabled = $('#load-delete').disabled = games.sel < 0;
     if (!config.map) return;
     $('#config-ok').disabled = !canStart();
     const boxes = $('#teams').querySelectorAll('.combo');
@@ -380,7 +471,8 @@ export function createMenu({ root, manifest, actions }) {
     close();
     root.dataset.screen = name;
     paint(name);
-    if (name === 'custom' && !list.items.length) fill('');
+    if (name === 'custom' && !maps.items.length) fill('');
+    if (name === 'load') games.fill(actions.saves());
     refresh();
   }
   // MOUSE_ANIM_MENU: eight frames, 8/120 s each, hot spot (8, 8); drawn over everything.
@@ -417,8 +509,19 @@ export function createMenu({ root, manifest, actions }) {
     // ponytail: the version's draw call isn't located; placed as the original shows it.
     $('.menu-version').textContent = `v${strings[111]}`;
     for (const b of root.querySelectorAll('[data-go]')) b.onclick = () => go(b.dataset.go);
-    $('#load-game').onclick = () => actions.load();
+    maps = listbox($('section[data-screen="custom"]'), {
+      row: it => [sprite(spriteAt(0x428) + it.value), el('span', 'label', it.label)],
+      onSelect: describeMap,
+      onChoose: choose,
+    });
+    games = listbox($('section[data-screen="load"]'), {
+      row: save => [el('span', 'label', save.name)],
+      onSelect: describeSave,
+      onChoose: load,
+    });
     $('#custom-ok').onclick = choose;
+    $('#load-ok').onclick = load;
+    $('#load-delete').onclick = remove;
     $('#config-ok').onclick = () =>
       actions.play({
         map: config.map,
@@ -427,39 +530,6 @@ export function createMenu({ root, manifest, actions }) {
         // chosen but not applied to battles.
         closed: config.slots.filter(s => s.who === CLOSED).map(s => s.id),
       });
-    // The list: the selection bar (CONST 0x14) and text indent (CONST 0x434) from CONST_MENU.
-    ul.style.setProperty('--bar', at(spriteAt(0x14)));
-    ul.style.setProperty('--indent', `${L(0x434)}px`);
-    thumb.append(sprite(spriteAt(0)));
-    ul.onscroll = thumbTo;
-    ul.addEventListener('wheel', e => {
-      e.preventDefault();
-      scrollBy(Math.sign(e.deltaY));
-    });
-    ul.onkeydown = e => {
-      const k = { ArrowUp: -1, ArrowDown: 1, PageUp: -15, PageDown: 15 }[e.key];
-      if (k) select(Math.max(0, Math.min(list.items.length - 1, list.sel + k)));
-      if (e.key === 'Enter') choose();
-      if (k || e.key === 'Enter') e.preventDefault();
-    };
-    $('.list-up').onclick = () => scrollBy(-1);
-    $('.list-down').onclick = () => scrollBy(1);
-    track.onpointerdown = e => {
-      if (e.target !== track) return;
-      const page = Math.floor(ul.clientHeight / ROW());
-      scrollBy((e.clientY < thumb.getBoundingClientRect().top ? -1 : 1) * page);
-    };
-    thumb.onpointerdown = e => {
-      e.stopPropagation();
-      const scale = root.getBoundingClientRect().height / 480,
-        from = e.clientY,
-        start = ul.scrollTop,
-        span = hot(43).h - L(0xfa),
-        max = ul.scrollHeight - ul.clientHeight;
-      const drag = m => (ul.scrollTop = start + ((m.clientY - from) / scale) * (max / span));
-      addEventListener('pointermove', drag);
-      addEventListener('pointerup', () => removeEventListener('pointermove', drag), { once: true });
-    };
     const c = ui.cursors[0];
     place(cursor, 0, 0, 32, 32);
     cursor.style.background = `var(--atlas) ${at(c.tiles[0])} no-repeat`;
@@ -498,13 +568,13 @@ export function createMenu({ root, manifest, actions }) {
     },
     select(id) {
       const m = manifest.maps.find(m => m.id === id),
-        dir = m.file.split('/').slice(0, -1).join('/');
-      if (dir !== list.dir || !list.items.length) fill(dir);
-      select(list.items.findIndex(it => it.map === m));
+        at = m.file.split('/').slice(0, -1).join('/');
+      if (at !== dir || !maps.items.length) fill(at);
+      maps.select(maps.items.findIndex(it => it.map === m));
     },
     go,
     get current() {
-      return list.items[list.sel]?.map ?? null;
+      return maps.items[maps.sel]?.map ?? null;
     },
   };
 }

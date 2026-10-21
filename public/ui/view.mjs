@@ -9,17 +9,8 @@ import { routeEndpoint, routePreview } from './route-controls.mjs';
 import { settings } from './settings.mjs';
 import { currentCursor, showCursor } from './cursor.mjs';
 import { spyHint } from './spy-target.mjs';
+import { saves, clock } from './saves.mjs';
 import { inSight as entityInSight, visibleNow as entityVisibleNow, pruneSelection } from './visibility.mjs';
-
-// The browser save slot's map name, or null.
-function savedGame() {
-  try {
-    const id = JSON.parse(localStorage.getItem('outlive-save-v1') ?? 'null')?.mapId;
-    return id ? (game.manifest.maps.find(m => m.id === id)?.name ?? id) : null;
-  } catch {
-    return null;
-  }
-}
 
 // The minimap is drawn offscreen and copied into the HUD's minimap window (sized by fitMinimap).
 const minimap = document.createElement('canvas');
@@ -905,9 +896,8 @@ export function hudState() {
     paused: game.sim.paused,
     messages: game.messages,
     settings,
-    // ponytail: one browser save slot, listed by its map name.
-    saves: savedGame() ? [savedGame()] : [],
-    clock: `${String(Math.floor(game.sim.time / 3600)).padStart(2, '0')}:${String(Math.floor(game.sim.time / 60) % 60).padStart(2, '0')}:${String(Math.floor(game.sim.time % 60)).padStart(2, '0')}`,
+    saves: saves.map(s => s.name),
+    clock: clock(game.sim.time),
     minimap,
     pointer: cursor && game.pointer,
     cursor,

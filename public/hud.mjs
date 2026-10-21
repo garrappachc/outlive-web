@@ -590,8 +590,19 @@ const TIP_DELAY = 0.5,
 // STRING indices, titles [STRING, CONST position].
 const MENU_PAGES = {
   1: { top: 0x2e, hots: [176, 177, 178, 179, 180] },
-  2: { top: 0x32, hots: [186, 187, 188, 189, 190, 191, 192, 200], list: 188 },
-  3: { top: 0x36, hots: [202, 203, 204, 205, 206, 207, 208, 214], list: 204 },
+  // confirm: Delete, and the Yes / No pair that stands in for it until one is clicked.
+  2: {
+    top: 0x32,
+    hots: [186, 187, 188, 189, 190, 191, 192, 200],
+    list: 188,
+    confirm: [187, 196, 197],
+  },
+  3: {
+    top: 0x36,
+    hots: [202, 203, 204, 205, 206, 207, 208, 214],
+    list: 204,
+    confirm: [203, 212, 213],
+  },
   4: { top: 0x3a, hots: [215, 216, 217, 218, 219] },
   5: { top: 0x3e, hots: [181, 182, 183, 184] },
   6: { top: 0x42, hots: [246, 247, 248], titles: [[68, 0x94]] },
@@ -685,8 +696,6 @@ const MENU_RUN = {
   229: { page: 0 },
   186: { game: 'save', page: 0 },
   202: { game: 'load', page: 0 },
-  187: { game: 'deleteSave' },
-  203: { game: 'deleteSave' },
   246: { game: 'restart', page: 0 },
   220: { game: 'surrender', page: 0 },
   223: { game: 'exit', page: 0 },
@@ -735,7 +744,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     hotspots = [],
     tip = { hot: null, since: 0, shown: false, left: 0 },
     budget = { open: false, y: null, at: 0 },
-    menu = { page: 0, next: 0, top: null, at: 0, row: 0 },
+    menu = { page: 0, next: 0, top: null, at: 0, row: 0, first: 0, confirm: false },
     comm = { sim: null, queue: [], state: 0, y: 0, at: 0, shownAt: 0 },
     // The open research list (0x5070b0): ids, first row, thumb offset, held arrow / thumb.
     listing = { base: LAB_LIST, menu: null, done: -1, ids: [], first: 0, thumb: 0, held: null },
@@ -758,7 +767,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     res = k;
     [FRAME_W, FRAME_H] = RESOLUTIONS[k];
     sides = all[k];
-    menu = { page: 0, next: 0, top: null, at: 0, row: 0 };
+    menu = { page: 0, next: 0, top: null, at: 0, row: 0, first: 0, confirm: false };
     budget.y = null;
     comm.state = 0;
     for (const n of comm.queue) delete n.lines;
@@ -1949,7 +1958,8 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     } else if (menu.top === target) menu.at = now;
     if (menu.top === rest && menu.page !== menu.next) {
       menu.page = menu.next;
-      menu.row = 0;
+      menu.row = menu.first = 0;
+      menu.confirm = false;
     }
   }
   function openPage(page) {
@@ -1957,6 +1967,10 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     if (!menu.page) menu.page = page;
     menu.at = performance.now() / 1000;
   }
+  const pageHots = page =>
+    menu.confirm
+      ? page.hots.flatMap(i => (i === page.confirm[0] ? page.confirm.slice(1) : [i]))
+      : page.hots;
   function drawMenu(ctx, state) {
     stepMenu();
     if (menu.top >= L(0x2a)) return;
@@ -1973,15 +1987,25 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       off = menuShift();
     if (page.list) {
       for (let k = 0; k < 3; k++) drawTile(ctx, L(0x6c) + k, L(0x68), L(0x6a) + off + k * L(0x62));
-      state.saves.forEach((name, k) => {
+      state.saves.slice(menu.first, menu.first + LIST_ROWS).forEach((name, k) => {
         const h = menuHot(page.list + k);
         if (k === menu.row) drawTile(ctx, remap(430), h.x, h.y);
         text(ctx, name, h.x + 2, h.y + 3, 0, 'left', k === menu.row ? TINTS[side][2] : WHITE);
       });
+      // Past five saves, the arrows (list + 5 / + 6) and the thumb on its track (list + 7), as
+      // the laboratory lists draw them. ponytail: no thumb drag or held-arrow repeat here.
+      if (state.saves.length > LIST_ROWS) {
+        for (const i of [page.list + 5, page.list + 6]) {
+          const h = menuHot(i);
+          drawTile(ctx, h.tiles[menuReady() && pointer && within(pointer, h) ? 1 : 0], h.x, h.y);
+        }
+        const t = menuHot(page.list + 7);
+        drawTile(ctx, L(0x270), t.x, t.y + thumbAt(menu.first, state.saves.length, t.h, L(0x276)));
+      }
     }
     for (const [str, at] of page.titles ?? [])
       text(ctx, strings[str], L(at), L(at + 2) + off, 2, 'center', TINTS[side][0]);
-    for (const i of page.hots) {
+    for (const i of pageHots(page)) {
       const h = menuHot(i),
         over = menuReady() && pointer && within(pointer, h),
         // Resolutions page (0x458620 cases 0x31–0x33): the applied one draws pressed.
@@ -2015,13 +2039,27 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       return { menuSound: true };
     }
     if (!menuReady()) return null;
-    const page = MENU_PAGES[menu.page];
-    for (const i of page.hots) {
+    const page = MENU_PAGES[menu.page],
+      count = state.saves.length;
+    if (page.list && count > LIST_ROWS)
+      for (const [i, dir] of [[page.list + 5, -1], [page.list + 6, 1]])
+        if (within(p, menuHot(i))) {
+          menu.first = Math.max(0, Math.min(count - LIST_ROWS, menu.first + dir));
+          return { menuSound: true };
+        }
+    for (const i of pageHots(page)) {
       const h = menuHot(i);
       if (!within(p, h)) continue;
       if (page.list && i >= page.list && i < page.list + 5) {
-        if (i - page.list < state.saves.length) menu.row = i - page.list;
+        if (menu.first + i - page.list < count) menu.row = i - page.list;
         return { menuSound: true };
+      }
+      if (page.confirm?.includes(i)) {
+        menu.confirm = i === page.confirm[0];
+        if (i !== page.confirm[1]) return { menuSound: true };
+        const save = menu.first + menu.row;
+        menu.row = menu.first = 0;
+        return { menuGame: 'deleteSave', save };
       }
       for (const [name, steps, minus, bar, plus] of MENU_BARS) {
         const k = toStep(name, state.settings[name], steps);
@@ -2048,7 +2086,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       const run = MENU_RUN[i];
       if (!run) return { menuSound: true };
       if ('page' in run) openPage(run.page);
-      return run.game ? { menuGame: run.game } : { menuSound: true };
+      return run.game ? { menuGame: run.game, save: menu.first + menu.row } : { menuSound: true };
     }
     const box = consoleBox();
     return within(p, { x: box.x, y: menu.top, w: L(0x60), h: FRAME_H }) &&

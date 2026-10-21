@@ -18,7 +18,7 @@ try {
     await page.mouse.click(p.x, p.y);
     await page.waitForTimeout(100);
   };
-  const SINGLE = 13, CUSTOM = 22, LOAD = 23, BACK = 24, OK = 51, PREVIOUS = 52, START = 164, CONFIG_BACK = 165;
+  const SINGLE = 13, CUSTOM = 22, LOAD = 23, DELETE = 50, OK = 51, PREVIOUS = 52, START = 164, CONFIG_BACK = 165;
   await hot(SINGLE);
   await hot(CUSTOM);
   assert.equal(await page.evaluate(() => outlive.menu.screen), 5);
@@ -255,19 +255,49 @@ try {
   const menu = () =>
     page.evaluate(() => document.getElementById('battle').classList.add('menu-open'));
   await menu();
+  // Two saves list newest first (ui/saves.mjs, IndexedDB).
+  const savesNow = () => page.evaluate(async () => (await import('/ui/saves.mjs')).saves.map(s => s.name));
+  const before = (await savesNow()).length;
   await page.locator('#save').click();
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('outlive-save-v1'))?.gzip);
+  await page.waitForFunction(async n => (await import('/ui/saves.mjs')).saves.length === n, before + 1);
+  await page.waitForTimeout(1100);
+  await page.locator('#save').click();
+  await page.waitForFunction(async n => (await import('/ui/saves.mjs')).saves.length === n, before + 2);
+  const named = await savesNow();
+  assert.match(named[0], /\d\d:\d\d:\d\d$/);
+  assert.notEqual(named[0], named[1]);
   await page.locator('#pause').click();
   assert.equal(await page.evaluate(() => outlive.simulation.paused), true);
   await page.screenshot({ path: 'artifacts/battle.png' });
   await page.locator('#back').click();
   await hot(CONFIG_BACK);
   await hot(PREVIOUS);
+  // Load Game (MENU_INFO 4): the saves newest first; Ok loads the selected one, Delete asks.
   await hot(LOAD);
+  assert.equal(await page.evaluate(() => outlive.menu.screen), 4);
+  assert.deepEqual(
+    await page.locator('section[data-screen="load"] .list li').allTextContents(),
+    await savesNow(),
+  );
+  await page.screenshot({ path: 'artifacts/load-game.png' });
+  page.once('dialog', d => d.accept());
+  await hot(DELETE);
+  await page.waitForFunction(async n => (await import('/ui/saves.mjs')).saves.length === n, before + 1);
+  assert.deepEqual(await savesNow(), named.slice(1));
+  await hot(OK);
   await page.locator('#battle:not(.hidden)').waitFor();
   await menu();
   await page.locator('#back').click();
-  await hot(BACK);
+  // The earlier builds' localStorage slot moves into the store on the next start.
+  await page.evaluate(async () => {
+    const { saves, readSave, zip } = await import('/ui/saves.mjs'),
+      json = await readSave(saves[0].id);
+    localStorage.setItem('outlive-save-v1', JSON.stringify({ mapId: JSON.parse(json).mapId, gzip: (await zip(json)).toBase64() }));
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.outlive?.menu?.screen === 2);
+  assert.equal((await savesNow()).length, before + 2);
+  assert.equal(await page.evaluate(() => localStorage.getItem('outlive-save-v1')), null);
   await page.locator('#reference').click();
   assert.ok((await page.locator('.unit-card').count()) > 40);
   await page.locator('#unit-filter').fill('Rocket Launcher');

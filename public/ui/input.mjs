@@ -20,6 +20,7 @@ import {
   onMineSite,
 } from './view.mjs';
 import { setSetting } from './settings.mjs';
+import { saves, deleteSave } from './saves.mjs';
 import { notify, deny } from './feedback.mjs';
 import { click, voice, uiSound } from './audio.mjs';
 import { updateUI } from './panel.mjs';
@@ -365,14 +366,11 @@ function runHud(r) {
   if (r.menuGame) {
     // In-game menu actions (0x459530) on the battle's DOM controls.
     click();
+    // r.save: the chosen row of the Save / Load list, an index into saves.
     if (r.menuGame === 'save') $('save').click();
-    else if (r.menuGame === 'load') game.loadGame();
-    else if (r.menuGame === 'deleteSave')
-      try {
-        localStorage.removeItem('outlive-save-v1');
-      } catch {
-        // ponytail: storage unavailable; nothing to delete.
-      }
+    else if (r.menuGame === 'load') game.loadGame(saves[r.save]?.id);
+    else if (r.menuGame === 'deleteSave' && saves[r.save])
+      deleteSave(saves[r.save].id).catch(e => notify(`Could not delete: ${e.message}`));
     else if (r.menuGame === 'restart') game.restart();
     else if (r.menuGame === 'surrender') game.sim.result = 'Defeat';
     else if (r.menuGame === 'exit') $('back').click();

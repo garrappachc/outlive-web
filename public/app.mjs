@@ -24,6 +24,7 @@ import { initInput } from './ui/input.mjs';
 import { updateReadouts, updateUI } from './ui/panel.mjs';
 import { initDialogs } from './ui/reference.mjs';
 import { createMenu } from './ui/menu.mjs';
+import { saves, clock, zip, initSaves, putSave, readSave, deleteSave } from './ui/saves.mjs';
 
 let raf = 0,
   last = 0,
@@ -129,7 +130,7 @@ async function enter(explore = false, saved = null, setup = null) {
 }
 $('explore').onclick = () => enter(true);
 // The battle menu's Load and Restart (ui/input.mjs).
-game.loadGame = () => resume();
+game.loadGame = resume;
 game.restart = () =>
   enter(game.exploring, null, game.setup?.map.manifest.id === game.mapId ? game.setup : { mapId: game.mapId });
 $('back').onclick = () => {
@@ -147,9 +148,8 @@ $('pause').onclick = () => {
   uiSound(game.hud.constant(game.sim.paused ? 0x3f8 : 0x3fc));
   notify(game.sim.paused ? 'Simulation paused.' : 'Simulation resumed.');
 };
-// The save is stored gzipped: a late game's JSON outgrows the ~5M-character localStorage quota.
-// mapId stays readable without unpacking (the menu shows the saved map's name).
-const pipe = (data, stream) => new Response(new Blob([data]).stream().pipeThrough(stream));
+// Save adds a new browser save (ui/saves.mjs), named after the map and the game clock.
+// ponytail: the original's typed save names (HOT 185) and overwrite-by-name aren't here.
 $('save').onclick = async () => {
   if (game.exploring) {
     notify('Map exploration is not a saved game.');
@@ -157,20 +157,29 @@ $('save').onclick = async () => {
   }
   try {
     const mapId = game.mapId,
-      json = JSON.stringify({ mapId, state: JSON.parse(game.sim.save()), memory: savedMemory() }),
-      gzip = new Uint8Array(await pipe(json, new CompressionStream('gzip')).arrayBuffer());
-    localStorage.setItem('outlive-save-v1', JSON.stringify({ mapId, gzip: gzip.toBase64() }));
+      time = game.sim.time,
+      json = JSON.stringify({ mapId, state: JSON.parse(game.sim.save()), memory: savedMemory() });
+    await putSave({
+      name: `${game.map.name} ${clock(time)}`,
+      mapId,
+      time,
+      savedAt: Date.now(),
+      gzip: await zip(json),
+    });
     notify('Game saved in this browser.');
   } catch (e) {
     notify(`Could not save: ${e.message}`);
   }
 };
-async function resume() {
-  const saved = localStorage.getItem('outlive-save-v1');
-  if (!saved) return;
-  // Saves from before compression hold the state as plain JSON.
-  const { gzip } = JSON.parse(saved);
-  enter(false, gzip ? await pipe(Uint8Array.fromBase64(gzip), new DecompressionStream('gzip')).text() : saved);
+async function resume(id) {
+  if (id === undefined) return;
+  try {
+    enter(false, await readSave(id));
+  } catch (e) {
+    // From the battle menu or the Load Game screen, whichever is showing.
+    notify(`Could not load: ${e.message}`);
+    $('loading-status').textContent = `Could not load: ${e.message}`;
+  }
 }
 $('fullscreen').onclick = async () => {
   try {
@@ -258,13 +267,17 @@ try {
     sound: uiSound,
   });
   await game.hud.init();
+  await initSaves(id => game.manifest.maps.find(m => m.id === id)?.name ?? id).catch(e =>
+    console.warn('Browser saves are unavailable:', e),
+  );
   game.hud.setResolution(settings.resolution);
   menu = createMenu({
     root: $('stage'),
     manifest: game.manifest,
     actions: {
-      canLoad: () => !!localStorage.getItem('outlive-save-v1'),
+      saves: () => saves,
       load: resume,
+      remove: deleteSave,
       play: setup => enter(false, null, (game.setup = setup)),
     },
   });

@@ -721,7 +721,14 @@ CONST 0x4a0 / 0x4a4 are the Transporter's load / unload sounds (54 / 56).
   Restart, Surrender, Exit Game, Previous), 6–8 Yes / No / Previous confirmations titled "Restart
   Game?" / "Surrender?" / "Exit Game?", 9 Resolutions, 10 Gamma (9 steps), 11 Speeds (game 5,
   mouse 5, scroll 6 steps), 12 Sounds (narration, SFX, music, 17 steps). Titles are STRING 60–70 at
-  CONST 0x84–0x96. ESC / Alt+M toggle it.
+  CONST 0x84–0x96. ESC / Alt+M toggle it. Save/Load lists (0x50b8b0 / 0x50b8f0): names of up to
+  0x46 bytes, saved as `Players\<player>\<name>.SAV`; saving under a listed name overwrites it,
+  otherwise the name is inserted. Rows scroll with arrows 193 / 194 and track 195 (209–211 on
+  the Load page); HOT 185 / 201 is the name box; Yes / No 196 / 197 (also 198 / 199) and
+  212 / 213 share Delete's row. Single Player → Load (0x49dec0 / 0x49e410, MENU_INFO 4) lists
+  the player's single-player saves in the Custom Map list (Delete 50 asks STRING 122, Ok 51,
+  Previous 52); 0x499bc0 describes the selection: map name, Tileset, Size, Max Teams, Game
+  Time, then the kind (STRING 115 + 0x593c1f) and mode (119 + 0x593c1e).
 - Messages (0x429760 queue of 8, 0x429910 timing, 0x429ae0 draw): a repeat of the last message is
   dropped; up to four lines in font 0, the newest at CONST 0x180 (186, 315), older ones 0x18a (15)
   higher; each fades in through 7 white shade ramps every 4 ticks, holds 480 ticks and fades out.
