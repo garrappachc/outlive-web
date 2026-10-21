@@ -255,6 +255,8 @@ test('a destroyed or demolished robot building leaves its Morpher (0x403c50)', (
   assert.equal(m.type, 25);
   assert.equal(m.owner, 0);
   assert.equal(m.hp, 100, 'with the HP it morphed with');
+  s.targetingSweep();
+  assert.equal(s.slots()[m.slotKeys[0]], m.id, 'the building leaving its cells keeps the Morpher acquirable');
   assert.equal(m.ordersEnabled, false, 'state 0x52 holds orders for payload 0x26b ticks');
   slowTicks(s, type(25).ability.data[6] + 1);
   assert.equal(m.ordersEnabled, true);
