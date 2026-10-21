@@ -273,7 +273,9 @@ export class Simulation {
     let accepted = 0;
     selected.forEach(e => {
       if (e.order?.kind === 'sell') this.cancelSale(e);
-      if (kind === 'attack' && (!this.canAttack(e, target, true) || !this.canSee(owner, target))) return;
+      // No sight test: 0x407860 case 3 takes any target, so a building remembered under fog
+      // (picked by 0x444090 → 0x42b6e0) can be attacked.
+      if (kind === 'attack' && !this.canAttack(e, target, true)) return;
       // A move is command 2: every unit gets the same goal, which each moves off occupied cells
       // (0x4c9380). Only with Alt held (0x44d8d0) it is command 5, which keeps each unit's offset
       // from the centre of the selection's bounding box, clamped inside the map edge (0x4ce680).

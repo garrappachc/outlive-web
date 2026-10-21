@@ -559,7 +559,7 @@ test('firing delay counts 15 Hz ticks and range uses the GUARD_MSK disc', () => 
   assert.equal(s.inRange(tank, { x: 10 + r, y: 10 }, r), true);
   assert.equal(s.inRange(tank, { x: 10 + r, y: 10 + r }, r), false);
 });
-test('auto-targeting ignores incompatible closer enemies and does not reveal unseen targets', () => {
+test('auto-targeting ignores incompatible closer enemies; an explicit attack reaches into fog (0x407860)', () => {
   const s = duel(6, 9),
     [tank, chopper] = s.entities,
     ground = s.add(12, 1, 13, 10);
@@ -568,8 +568,9 @@ test('auto-targeting ignores incompatible closer enemies and does not reveal uns
   assert.equal(chopper.hp, chopper.maxHp);
   assert.ok(ground.hp < ground.maxHp);
   const hidden = s.add(12, 1, 25, 25);
-  assert.equal(s.issue([tank.id], 'attack', hidden), 0);
   assert.equal(s.canSee(0, hidden), false);
+  assert.equal(s.issue([tank.id], 'attack', hidden), 1);
+  assert.equal(tank.order.targetId, hidden.id);
 });
 test('simulation is identical at 30, 60 and 144 display frames per second', () => {
   const snapshots = [];
