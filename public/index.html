@@ -8,7 +8,17 @@
     <link rel="icon" href="/assets/interface/graph_menu-sprite-2551.png" />
   </head>
   <body>
-    <main id="menu" class="screen">
+    <!-- Loading screens (ui/loading.mjs): a PICT picture, its message plate and a progress bar.
+         Starts with the startup picture so it shows before any script runs. -->
+    <div id="loading" class="screen">
+      <div class="loading-stage">
+        <img id="loading-picture" src="/assets/pictures/pict_init-0.png" alt="" />
+        <img id="loading-plate" src="/assets/pictures/pict_init-1.png" alt="Loading…" />
+        <div class="loading-track"><span id="loading-bar"></span></div>
+        <p id="loading-message" role="status"></p>
+      </div>
+    </div>
+    <main id="menu" class="screen hidden">
       <!-- The original 640×480 menu screens (ui/menu.mjs), scaled to the window. The canvas holds
            the art (background, MENU_INFO frame, logo); every control is HTML. data-hot places an
            element on its HOT_MENU record and skins it with the record's sprites; data-string

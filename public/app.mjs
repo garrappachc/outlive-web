@@ -4,7 +4,7 @@ import { Simulation, clamp } from './simulation.mjs';
 import { createHud } from './hud.mjs';
 import { $, game } from './ui/state.mjs';
 import { canvas } from './ui/canvas.mjs';
-import { loadImage, readyImage, getJSON, atlas } from './ui/assets.mjs';
+import { loadImage, readyImage, getJSON, atlas, track } from './ui/assets.mjs';
 import { notify, updateNotice, clearNotice, toggleMusic } from './ui/feedback.mjs';
 import { playQueued, uiSound } from './ui/audio.mjs';
 import { edgeScroll } from './ui/cursor.mjs';
@@ -24,6 +24,7 @@ import { initInput } from './ui/input.mjs';
 import { updateReadouts, updateUI } from './ui/panel.mjs';
 import { initDialogs } from './ui/reference.mjs';
 import { createMenu } from './ui/menu.mjs';
+import { showLoading, hideLoading, PLATE } from './ui/loading.mjs';
 import { saves, clock, zip, initSaves, putSave, readSave, deleteSave } from './ui/saves.mjs';
 
 let raf = 0,
@@ -52,8 +53,9 @@ function warmUp() {
 
 // setup: the Game Configuration's choice (ui/menu.mjs) — the map, the player's slot and the
 // slots left closed, whose armies are taken off the map — or just { mapId } with defaults.
+// Each stage shows its loading plate over the player's side's picture (0x501580).
 async function enter(explore = false, saved = null, setup = null) {
-  $('loading-status').textContent = 'Preparing terrain and armies…';
+  showLoading('main', PLATE.map);
   try {
     let id = setup?.map?.manifest.id ?? setup?.mapId ?? menu.current?.id ?? 'duel-map';
     if (saved) id = JSON.parse(saved).mapId;
@@ -77,6 +79,8 @@ async function enter(explore = false, saved = null, setup = null) {
       seed: (Math.random() * 2 ** 32) >>> 0,
     });
     if (saved) game.sim.load(JSON.parse(saved).state);
+    const side = game.sim.players[game.sim.player].faction === 1 ? 'robot' : 'human';
+    showLoading(side, PLATE.terrainImages);
     game.selected = [];
     game.routeSlot = 0;
     game.hudMode = null;
@@ -85,6 +89,7 @@ async function enter(explore = false, saved = null, setup = null) {
     game.placement = null;
     clearNotice();
     game.terrainImage = await readyImage(`/assets/terrain/${game.map.terrain}.png`);
+    showLoading(side, PLATE.unitImages);
     const unique = new Set(
       game.sim.entities.map(e => `${e.type}:${game.sim.players[e.owner]?.color ?? 0}`),
     );
@@ -102,9 +107,12 @@ async function enter(explore = false, saved = null, setup = null) {
         if (im && !im.complete) await im.decode().catch(() => {});
       }),
     );
-    warmUp();
+    showLoading(side, PLATE.interfaceImages);
     await game.hud.preload(game.sim.players[game.sim.player].faction);
+    showLoading(side, PLATE.dataStructures);
     await makeMinimap();
+    hideLoading();
+    warmUp();
     if (saved) restoreMemory(JSON.parse(saved).memory);
     centerBase();
     $('battle').classList.remove('menu-open');
@@ -124,6 +132,7 @@ async function enter(explore = false, saved = null, setup = null) {
     canvas.focus();
     if (!explore) notify('Select your units. Right-click to move, gather, repair, or attack.');
   } catch (error) {
+    hideLoading();
     $('loading-status').textContent = `Could not launch: ${error.message}`;
     console.error(error);
   }
@@ -228,12 +237,13 @@ initInput();
 initDialogs();
 initSettings();
 const fitStage = () =>
-  $('stage').style.setProperty('--s', Math.min(innerWidth / 640, innerHeight / 480));
+  document.documentElement.style.setProperty('--s', Math.min(innerWidth / 640, innerHeight / 480));
 addEventListener('resize', fitStage);
 fitStage();
 $('music-menu').onclick = toggleMusic;
 $('music-battle').onclick = toggleMusic;
 
+showLoading('init', PLATE.loading);
 try {
   [
     game.manifest,
@@ -253,10 +263,10 @@ try {
     getJSON('/assets/intelligence.json'),
     getJSON('/assets/help.json'),
     getJSON('/assets/research_button.json'),
-    fetch('/assets/raw/GUARD_MSK.bin')
+    track(fetch('/assets/raw/GUARD_MSK.bin'))
       .then(r => r.arrayBuffer())
       .then(b => new Uint8Array(b, 0, 16384)),
-    fetch('/assets/raw/MOVE.bin')
+    track(fetch('/assets/raw/MOVE.bin'))
       .then(r => r.arrayBuffer())
       .then(b => new Uint8Array(b)),
   ]);
@@ -285,8 +295,10 @@ try {
   menu.start();
   $('explore').disabled = false;
   $('loading-status').textContent = '';
+  hideLoading();
+  $('menu').classList.remove('hidden');
 } catch (error) {
-  $('loading-status').textContent =
+  $('loading-message').textContent =
     'Assets missing or unreadable. Run “npm run extract” in the project, then reload.';
   console.error(error);
 }

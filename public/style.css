@@ -69,14 +69,59 @@ input:focus-visible {
   overflow: hidden;
   background: #000;
 }
+#loading {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: #000;
+}
+/* The 640×480 screens scale to fit the window (--s, set by app.mjs). */
+.loading-stage,
 #stage {
   position: absolute;
   left: 50%;
   top: 50%;
+  transform: translate(-50%, -50%) scale(var(--s, 1));
+}
+.loading-stage {
+  width: 640px;
+  height: 480px;
+}
+.loading-stage > * {
+  position: absolute;
+  margin: 0;
+}
+#loading-plate {
+  left: 168px;
+  top: 419px;
+}
+/* The bar runs under the plate, as wide as its inner panel. */
+.loading-track {
+  left: 172px;
+  top: 456px;
+  width: 296px;
+  height: 3px;
+  background: #0008;
+}
+#loading-bar {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: #00c0c0;
+  transition: width 0.15s linear;
+}
+#loading-message {
+  left: 0;
+  right: 0;
+  top: 462px;
+  text-align: center;
+  font-size: 11px;
+  color: #e0e0e0;
+}
+#stage {
   width: 640px;
   height: 480px;
   overflow: hidden;
-  transform: translate(-50%, -50%) scale(var(--s, 1));
   image-rendering: pixelated;
   /* FONT_MENU was drawn from Tahoma; these sizes match its advance widths (fonts 0–2). */
   --font-0: 9px / 11px Tahoma, sans-serif;
@@ -129,19 +174,30 @@ input:focus-visible {
   position: absolute;
   margin: 0;
 }
-/* A record's sprite (ui/menu.mjs sets --p0…--p3, its states' atlas positions). */
+/* An atlas sprite (ui/menu.mjs sets its size and position inline). */
 .skin,
 .sprite {
   position: absolute;
   left: 0;
   top: 0;
-  background: var(--atlas) no-repeat;
+  background-image: var(--atlas);
+  background-repeat: no-repeat;
   pointer-events: none;
 }
+/* A button's skin holds one sprite per state (s0 normal, s1 under the pointer, s2 pressed,
+   s3 disabled); buttons blend at level 2 (0x495ba0 → 0x5344d0): 6/8 sprite, 2/8 background. */
 .skin {
-  background-position: var(--p0);
-  /* Buttons blend at level 2 (0x495ba0 → 0x5344d0): 6/8 sprite, 2/8 background. */
+  background: none;
   opacity: 0.75;
+}
+.skin > .sprite {
+  display: none;
+}
+#stage button:not(:hover, :disabled) > .skin > .s0,
+#stage button:hover:not(:active, :disabled) > .skin > .s1,
+#stage button:active:not(:disabled) > .skin > .s2,
+#stage button:disabled > .skin > .s3 {
+  display: block;
 }
 .menu-title {
   transform: translateX(-50%);
@@ -177,12 +233,6 @@ input:focus-visible {
 #stage button:active:not(:disabled) {
   color: var(--cyan-lit);
 }
-#stage button:hover:not(:disabled) > .skin {
-  background-position: var(--p1);
-}
-#stage button:active:not(:disabled) > .skin {
-  background-position: var(--p2);
-}
 #stage button:active:not(:disabled) > .label {
   left: 2px;
   top: 2px;
@@ -193,9 +243,6 @@ input:focus-visible {
 }
 #stage button:disabled .key {
   color: var(--off);
-}
-#stage button:disabled > .skin {
-  background-position: var(--p3);
 }
 #stage button:focus-visible {
   outline: 1px dotted var(--cyan-lit);
@@ -243,14 +290,6 @@ input:focus-visible {
 }
 .list li[aria-selected='true'] {
   color: var(--cyan-lit);
-}
-/* The selection bar (CONST 0x14) at level 2. */
-.list li[aria-selected='true']::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: var(--atlas) var(--bar) no-repeat;
-  opacity: 0.75;
 }
 .list li .label {
   position: relative;

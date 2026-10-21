@@ -2,7 +2,7 @@
 import { BUILDINGS, BUILD_LIST, FACTORIES, GATHERERS, MINE, clamp } from '../simulation.mjs';
 import { $, game } from './state.mjs';
 import { canvas, ctx } from './canvas.mjs';
-import { teamColor, loadImage } from './assets.mjs';
+import { teamColor, loadImage, track } from './assets.mjs';
 import { drawBeam, drawEffect, drawObject, drawProjectile } from './sprites.mjs';
 import { anims } from './animation.mjs';
 import { routeEndpoint, routePreview } from './route-controls.mjs';
@@ -304,7 +304,7 @@ export async function makeMinimap() {
   memory.clear();
   pings = [];
   const raw = new DataView(
-    await (await fetch(`/assets/raw/TERRAIN_${game.map.terrain.toUpperCase()}.bin`)).arrayBuffer(),
+    await (await track(fetch(`/assets/raw/TERRAIN_${game.map.terrain.toUpperCase()}.bin`))).arrayBuffer(),
   );
   game.minimapImage = document.createElement('canvas');
   game.minimapImage.width = W;

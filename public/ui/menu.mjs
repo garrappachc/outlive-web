@@ -71,10 +71,9 @@ export function createMenu({ root, manifest, actions }) {
     const h = hot(i);
     place(e, h.x, h.y, h.w, h.h);
     if (e.tagName !== 'BUTTON') return e;
+    // One sprite per state; CSS shows the one matching the button's.
     const skin = el('i', 'skin');
-    const r = ui.atlas[h.tiles[0]];
-    if (r) Object.assign(skin.style, { width: `${r[2]}px`, height: `${r[3]}px` });
-    h.tiles.forEach((t, k) => skin.style.setProperty(`--p${k}`, at(t)));
+    skin.append(...h.tiles.map((t, k) => Object.assign(sprite(t), { className: `sprite s${k}` })));
     e.prepend(skin);
     const text = h.tip.split('\x02')[0];
     if (!e.querySelector('.label')) e.append(label(e.classList.contains('combo') ? '' : text));
@@ -168,6 +167,11 @@ export function createMenu({ root, manifest, actions }) {
     box.select = n => {
       box.sel = n;
       ul.querySelectorAll('li').forEach((li, k) => (li.ariaSelected = String(k === n)));
+      // The selection bar (CONST 0x14) at level 2, under the row's icon and name.
+      ul.querySelector('.bar')?.remove();
+      ul.children[n]?.prepend(
+        Object.assign(sprite(spriteAt(0x14), 0, 0, share(2)), { className: 'sprite bar' }),
+      );
       const li = ul.children[n];
       if (li) {
         const rh = ROW();
@@ -180,7 +184,6 @@ export function createMenu({ root, manifest, actions }) {
     };
     const scrollBy = rows => (ul.scrollTop = Math.round(ul.scrollTop / ROW() + rows) * ROW());
     // The selection bar (CONST 0x14) and text indent (CONST 0x434) from CONST_MENU.
-    ul.style.setProperty('--bar', at(spriteAt(0x14)));
     ul.style.setProperty('--indent', `${L(0x434)}px`);
     thumb.append(sprite(spriteAt(0)));
     ul.onscroll = () => {
@@ -532,7 +535,8 @@ export function createMenu({ root, manifest, actions }) {
       });
     const c = ui.cursors[0];
     place(cursor, 0, 0, 32, 32);
-    cursor.style.background = `var(--atlas) ${at(c.tiles[0])} no-repeat`;
+    cursor.className = 'sprite';
+    cursor.style.backgroundPosition = at(c.tiles[0]);
     cursor.hidden = true;
     root.addEventListener('pointermove', point);
     root.addEventListener('pointerleave', () => (cursor.hidden = true));
