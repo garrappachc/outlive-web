@@ -153,10 +153,20 @@ export const research = {
     (p.researchPaid ??= {})[r.id] = next;
     if (next < r.cost) return;
     p.research.push(r.id);
+    if (r.id === 26) this.icbmResearched(e.owner);
     e.researching = null;
+    // "Research Completed: <name>" always goes to the Messages history; it is also a message line
+    // when the lab carries on (next prerequisite or Auto-Research), and otherwise the
+    // communication display (0x431d00) shows instead.
+    const mine = e.owner === this.player,
+      done = `Research Completed: ${r.name}`;
     const prerequisite = goal && this.nextResearchFor(e.owner, goal);
     if (prerequisite) {
       e.researching = { id: prerequisite, goal };
+      if (mine) {
+        this.notify(done, undefined, true);
+        this.sound(this.type(e).faction ? 420 : 419); // CONST 0x3bc
+      }
       return;
     }
     // Auto-Research takes the next one; otherwise, or when nothing is left, it switches off and
@@ -164,8 +174,9 @@ export const research = {
     const following = e.autoResearch ? this.suggestResearch(e) : 0;
     if (following) this.startResearchGoal(e.id, following, e.owner);
     else e.autoResearch = false;
-    if (e.owner === this.player) {
-      this.notify(`Research Completed: ${r.name}`);
+    if (mine) {
+      if (following) this.notify(done, undefined, true);
+      else this.notify(null, undefined, done);
       this.sound(this.type(e).faction ? 420 : 419); // CONST 0x3bc
       if (!following)
         (this.notices ??= []).push({ lab: e.id, research: r.id, suggest: this.suggestResearch(e) });

@@ -686,6 +686,9 @@ test('research gates production and pays its cost over its time at a laboratory'
   const [notice] = s.notices.splice(0);
   assert.deepEqual(notice, { lab: lab.id, research: 18, suggest: s.suggestResearch(lab) });
   assert.ok(notice.suggest && !lab.researching);
+  // 0x4ef6c0: the history always gets the line; the message line only when the lab carries on.
+  const done = name => `Research Completed: ${name}`;
+  assert.deepEqual(s.events.filter(e => e.chat).map(e => [e.text, e.chat]), [[null, done(dominator.name)]]);
   // With it the lab moves on and no notice is shown; Stop Research turns Auto-Research off.
   lab.autoResearch = true;
   s.startResearch(lab.id, notice.suggest);
@@ -693,9 +696,17 @@ test('research gates production and pays its cost over its time at a laboratory'
   ticks(s, SLOW_EVERY);
   assert.equal(s.notices.length, 0);
   assert.ok(lab.researching);
+  const auto = done(researchRecords.find(r => r.id === notice.suggest).name);
+  assert.deepEqual(s.events.at(-1), { ...s.events.at(-1), text: auto, chat: auto });
   s.stopResearch(lab.id);
   assert.equal(lab.researching, null);
   assert.equal(lab.autoResearch, false);
+
+  // 0x507ba0 case 0x1a: completing the ICBM fills the Headquarters (STRING 454, history).
+  const hq = s.add(12, 0, 4, 20);
+  s.chooseStolen(Object.assign(s.add(31, 0, 4, 26), { stolen: [26], stolenFrom: 1 }).id, 26);
+  assert.equal(hq.icbmCharge, 100 * 65536);
+  assert.ok(s.events.some(e => e.text === 'ICBM available' && e.chat === 'ICBM available'));
 
   // Light Plating adds its value to the listed types' armor; Cannon Improvement multiplies damage.
   p.research.push(53, 57);
@@ -2314,6 +2325,13 @@ test('Deathmatch (0x51f100): allied survivors win, a player with nothing left lo
   assert.equal(s.result, null, 'victory reads the previous pass');
   passes(s, 1);
   assert.equal(s.result, 'Victory');
+
+  // 0x51dce0: while nobody has won, the loser is announced (not for slots empty from the start).
+  s = duel(2, 6);
+  passes(s, 1);
+  s.entities[1].hp = 0;
+  passes(s, 1);
+  assert.deepEqual(s.events.filter(e => e.chat).map(e => e.chat), ['Enemy was eliminated!']);
 
   s = duel(2, 6);
   s.entities[1].hp = 0;

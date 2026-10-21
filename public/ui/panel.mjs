@@ -20,7 +20,7 @@ export function updateReadouts() {
     if (event.shown) continue;
     event.shown = true;
     if (event.text) notify(event.text);
-    if (event.chat) game.hud.log(event.text, hudState().clock);
+    if (event.chat) game.hud.log(event.chat, hudState().clock, sim);
     if (event.sound !== undefined) uiSound(game.hud.constant(event.sound));
   }
 }

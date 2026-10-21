@@ -217,6 +217,7 @@ export const intelligence = {
     const p = this.players[owner],
       target = c.stolenFrom;
     p.research.push(id);
+    if (id === 26) this.icbmResearched(owner);
     (p.researchPaid ??= {})[id] = this.researchInfo.get(id).cost;
     if (target === this.player) this.spiedOn(owner, 2, p.faction === 1, true, true, true);
     if (this.relation(owner, target) !== 2) {

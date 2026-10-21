@@ -249,9 +249,9 @@ export class Simulation {
   }
   // A message line (none when null); `sound` is a CONST offset the client plays with it
   // (queueMessage 0x429760, playVoice 0x502200); `chat` also logs it in the Messages history
-  // (0x429da0).
+  // (0x429da0), or is a history line of its own when `text` is null.
   notify(text, sound, chat = false) {
-    this.events.push({ text, time: this.time, sound, chat });
+    this.events.push({ text, time: this.time, sound, chat: chat === true ? text : chat || null });
     if (this.events.length > 30) this.events.shift();
   }
   // Minimap ping (0x4288b0) for the player: red marks an attacked unit, green good news at a
@@ -726,7 +726,13 @@ export class Simulation {
       // owning no object of type < 52 (condition 3, category 0x37) loses.
       const alive = this.players.filter(p => !p.defeated),
         won = alive.every(a => alive.every(b => a === b || this.relation(a.id, b.id) === 2));
-      for (const p of this.players) p.defeated = !this.owned(p.id).some(e => e.type < 52);
+      for (const p of this.players) {
+        const was = p.defeated;
+        p.defeated = !this.owned(p.id).some(e => e.type < 52);
+        // 0x51dce0: while nobody has won, everyone is told "<name> was eliminated!" (CONST 0x3ac,
+        // chat history). ponytail: not on the first pass, where map slots without units drop out.
+        if (p.defeated && !was && !won && this.slowCount > 10) this.notify(`${this.playerName(p.id)} was eliminated!`, 0x3ac, true);
+      }
       if (won) this.result = 'Victory';
       else if (this.players[this.player].defeated) this.result = 'Defeat';
     }

@@ -1160,15 +1160,12 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     return chat;
   }
   const playerName = (sim, id) => sim.players[id]?.name || `Player ${id + 1}`;
-  // 0x429da0: a line is stamped with the game time; the view follows it when at the end.
+  // 0x429da0: a line is stamped with the game time, the oldest dropped past 32 (0x52bc60), and
+  // the view always jumps to the newest (+0x28 = count − 5).
   function chatAdd(line, clock) {
-    const atEnd = chat.first + CHAT_ROWS >= chat.history.length;
     chat.history.push(`${[...clock].map(ch => `\x01${ch}`).join('')} ${line}`);
-    if (atEnd) chat.first++;
-    if (chat.history.length > CHAT_KEEP) {
-      chat.history.shift();
-      chat.first--;
-    }
+    if (chat.history.length > CHAT_KEEP) chat.history.shift();
+    chat.first = chat.history.length - CHAT_ROWS;
   }
   function chatThumb() {
     const h = hot(265),
@@ -2473,7 +2470,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     release,
     key,
     type,
-    log: chatAdd,
+    log: (line, clock, sim) => (chatOf(sim), chatAdd(line, clock)),
     toggleMenu,
     minimize,
     minimapAt,

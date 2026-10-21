@@ -783,7 +783,7 @@ export const specials = {
           Math.floor(after / (100 * FIXED)) <= Math.floor(before / (100 * FIXED))
         )
           return;
-        this.notify(text);
+        this.notify(text, undefined, true);
         this.sound(sound);
         this.ping(e.x, e.y, true, e.id, true);
       };
@@ -848,10 +848,20 @@ export const specials = {
     );
     // STRING 454 with sound 429 (CONST 0x3d0) and a green ping at the HQ (0x4eeca0).
     if (e.icbmCharge >= 100 * FIXED && e.owner === this.player) {
-      this.notify('ICBM available');
+      this.notify('ICBM available', undefined, true);
       this.sound(429);
       this.ping(e.x, e.y, true, e.id, true);
     }
+  },
+  // 0x507ba0 case 0x1a: completing the ICBM research fills the Headquarters at once — STRING
+  // 454 (no sound, chat history) and a green ping for its owner.
+  icbmResearched(owner) {
+    const hq = this.owned(owner).find(e => e.type === 12 && !this.isConstructionSite(e) && !e.icbmInFlight);
+    if (!hq) return;
+    hq.icbmCharge = 100 * FIXED;
+    if (owner !== this.player) return;
+    this.notify('ICBM available', undefined, true);
+    this.ping(hq.x, hq.y, true, hq.id, true);
   },
   launchIcbm(hqId, at, owner = this.player) {
     const e = this.entity(hqId);
@@ -873,7 +883,8 @@ export const specials = {
       radius: raw.icbmRadius,
       redirected: false,
     });
-    this.notify(owner === this.player ? 'ICBM launched.' : 'Enemy ICBM launched!');
+    // 0x4d7fe0: everyone reads "ICBM launched by <name>" (STRING 375, chat history).
+    this.notify(`ICBM launched by ${this.playerName(owner)}`, undefined, true);
     this.sound(91);
     // Every player is told (0x45ca60 event 0x10).
     for (const p of this.players) if (p.id !== owner) this.aiEvent(p.id, 0x10, id);
