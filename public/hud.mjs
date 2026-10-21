@@ -763,12 +763,27 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     comm.state = 0;
     for (const n of comm.queue) delete n.lines;
     listing.menu = null;
+    preload();
     resize(width, height);
   }
   // CONST_<side>_<width> values by the byte offset the native code reads them at.
   const L = o => sides[side].layout[o / 2];
   const sprite = o => L(o) - sides[side].spriteBase;
-  const img = (s, kind, id) => load(`/assets/interface/graph_int_${s}_${FRAME_W}-${kind}${id}.png`);
+  const img = (s, id) => load(`/assets/interface/graph_int_${s}_${FRAME_W}-${id}.png`);
+  // A sprite (by id) or miniature ('mini-<type>-<color>') in the set's atlas: { im, r: [x, y, w, h] },
+  // null until the atlas has loaded.
+  function piece(key) {
+    const im = img(side, 'atlas'),
+      r = sides[side].atlas[key];
+    return r && im.complete && im.naturalWidth ? { im, r } : null;
+  }
+  const blit = (ctx, { im, r }, x, y) => ctx.drawImage(im, ...r, x, y, r[2], r[3]);
+  // Decodes a side's bitmaps in the current set before they are first drawn.
+  function preload(faction = side === 'rob' ? 1 : 0) {
+    const s = faction === 1 ? 'rob' : 'hum',
+      urls = [...groupsOf(s).map(g => g.id), 'atlas'];
+    return Promise.all(urls.map(id => img(s, id).decode().catch(() => {})));
+  }
   // The console (bitmap group 1) sits on the screen's bottom edge, centred: x 8 / 16 / 8.
   const consoleBox = () => {
     const g = groupsOf(side)[1];
@@ -802,7 +817,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
   function drawTile(ctx, id, x, y) {
     const t = id >= 0 && tile(id);
     if (!t) return;
-    const im = img(side, '', t.g.id);
+    const im = img(side, t.g.id);
     if (im.complete && im.naturalWidth)
       ctx.drawImage(
         im,
@@ -817,14 +832,14 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       );
   }
   function drawGroup(ctx, id, x, y) {
-    const im = img(side, '', id);
+    const im = img(side, id);
     if (im.complete && im.naturalWidth) ctx.drawImage(im, x, y);
   }
   // Whether a group's bitmap is drawn at (x, y) relative to its corner: the art's transparent
   // gaps (above the console's middle, beside the credits box) belong to the map.
   const masks = new Map();
   function opaque(id, x, y) {
-    const im = img(side, '', id);
+    const im = img(side, id);
     x = Math.floor(x);
     y = Math.floor(y);
     if (!im.complete || x < 0 || y < 0 || x >= im.naturalWidth || y >= im.naturalHeight) return false;
@@ -841,29 +856,29 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
   }
   const tinted = new Map();
   function drawSprite(ctx, id, x, y, rgb) {
-    const im = img(side, 'sprite-', id);
-    if (!im.complete || !im.naturalWidth) return null;
+    const p = piece(id);
+    if (!p) return null;
     if (!rgb || rgb === WHITE) {
-      ctx.drawImage(im, x, y);
-      return im;
+      blit(ctx, p, x, y);
+      return p;
     }
     const key = `${side}${FRAME_W}:${id}:${rgb}`;
     let c = tinted.get(key);
     if (!c) {
       c = document.createElement('canvas');
-      c.width = im.width;
-      c.height = im.height;
+      c.width = p.r[2];
+      c.height = p.r[3];
       const g = c.getContext('2d');
-      g.drawImage(im, 0, 0);
+      blit(g, p, 0, 0);
       g.globalCompositeOperation = 'multiply';
       g.fillStyle = `rgb(${rgb})`;
       g.fillRect(0, 0, c.width, c.height);
       g.globalCompositeOperation = 'destination-in';
-      g.drawImage(im, 0, 0);
+      blit(g, p, 0, 0);
       tinted.set(key, c);
     }
     ctx.drawImage(c, x, y);
-    return im;
+    return p;
   }
   const glyph = (f, ch) => (f.widths[ch.charCodeAt(0) - 32] ?? 4) + f.spacing;
   // FONT text; \x01 draws the next character in the highlight colour, \x03 is dropped.
@@ -1329,12 +1344,12 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     drawSprite(ctx, sprite(0x2d4), L(0x2d8), theirY);
     frameRect(ctx, nameEnd, L(0x2fe), L(0x2fc) - nameEnd, 2);
     frameRect(ctx, L(0x2fc), L(0x2fe), 2, theirY - L(0x2fe) + 5);
-    const im = img(side, 'sprite-', sprite(0x2d4));
-    if (im.complete && im.naturalWidth) {
+    const arrow = piece(sprite(0x2d4));
+    if (arrow) {
       ctx.save();
-      ctx.translate(L(0x2dc) + im.width, mineY);
+      ctx.translate(L(0x2dc) + arrow.r[2], mineY);
       ctx.scale(-1, 1);
-      ctx.drawImage(im, 0, 0);
+      blit(ctx, arrow, 0, 0);
       ctx.restore();
     }
     text(ctx, strings[293], L(0x2e8), L(0x2ea) + (2 - mine) * L(0x2e0), 0, 'left', WHITE);
@@ -1412,8 +1427,8 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
   function drawSmall(ctx, unit, color, x, y) {
     if (!sides[side].symbols.teamSmall?.includes(unit.type))
       return drawSprite(ctx, sides[side].symbols.small[unit.type], x, y);
-    const im = load(`/assets/interface/small-${side}-${FRAME_W}-${unit.type}-${color}.png`);
-    if (im.complete && im.naturalWidth) ctx.drawImage(im, x, y);
+    const p = piece(`small-${unit.type}-${color}`);
+    if (p) blit(ctx, p, x, y);
   }
   // A building's line (0x4b4df0 / 0x4b4f10 / 0x4b5190, drawn by 0x4be6e0): "Built" while under
   // construction, "Blocked" while paralysed, else "Capacity" — the grid share of its demand (25
@@ -1541,14 +1556,13 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     listing.held = null;
   }
   function miniature(ctx, e, state) {
-    const mini = load(
-      `/assets/interface/mini-${side}-${FRAME_W}-${e.type}-${state.colorOf(e)}.png`,
-    );
-    if (mini.complete && mini.naturalWidth)
-      ctx.drawImage(
+    const mini = piece(`mini-${e.type}-${state.colorOf(e)}`);
+    if (mini)
+      blit(
+        ctx,
         mini,
-        L(0xc0) + Math.round((L(0xc4) - mini.width) / 2),
-        L(0xc2) + Math.round((L(0xc6) - mini.height) / 2),
+        L(0xc0) + Math.round((L(0xc4) - mini.r[2]) / 2),
+        L(0xc2) + Math.round((L(0xc6) - mini.r[3]) / 2),
       );
   }
   // Information mode (F9): the selection panel (0x4b46f0 title, 0x4bc730 slots, 0x4be6e0 draw).
@@ -1706,7 +1720,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     const size = Math.min(128, Math.round(t.g.tileWidth * scale)),
       key = `${side}${FRAME_W}:${id}:${frame}:${size}:${dpr}`;
     if (cursorValues.has(key)) return cursorValues.get(key);
-    const im = img(side, '', t.g.id);
+    const im = img(side, t.g.id);
     if (!im.complete || !im.naturalWidth) return null;
     const url = n => {
         const c = document.createElement('canvas');
@@ -2450,6 +2464,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
   const minimapSize = () => ({ w: L(4), h: L(8) });
   return {
     init,
+    preload,
     draw,
     resize,
     inside,

@@ -125,6 +125,7 @@ async function enter(explore = false, saved = null) {
       }),
     );
     warmUp();
+    await game.hud.preload(game.sim.players[game.sim.player].faction);
     await makeMinimap();
     if (saved) restoreMemory(JSON.parse(saved).memory);
     centerBase();

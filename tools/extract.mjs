@@ -20,7 +20,7 @@ import {
 } from './metadata.mjs';
 import { encodePNG } from './png.mjs';
 import { parseSubpalettes, composeAtlas, spriteSpans, teamColors } from './unit-images.mjs';
-import { extractInterfaces, parseHud, parseInterface } from './interface-images.mjs';
+import { extractInterfaces, parseHud, parseInterface, packAtlas } from './interface-images.mjs';
 
 const workspace = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = path.resolve(
@@ -69,9 +69,6 @@ const hudOf = (side, res) =>
     byName.get(`[MAPA_CEL_${side}_${res}]`),
     byName.get(`[MOUSE_ANIM_${side}_${res}]`),
   );
-for (const side of ['HUM', 'ROB'])
-  for (const res of RESOLUTIONS)
-    await json(`interface/hud-${side.toLowerCase()}-${res}.json`, hudOf(side, res));
 
 const units = parseUnitMetadata(byName.get('[INFOTIPO]'));
 await json('units.json', units);
@@ -87,11 +84,18 @@ const palettes = parseSubpalettes(byName.get('[SUBPALETA]'));
 manifest.unitImages = {};
 manifest.teamColors = teamColors(palettes);
 const span = spriteSpans(units, sprites.length);
-// Selection-panel miniatures: SIMBOLO type icons drawn with the unit's team palette.
+// One atlas per interface set: its sprites by id, plus the selection-panel miniatures
+// ('mini-<type>-<color>': SIMBOLO type icons drawn with the unit's team palette).
 for (const side of ['HUM', 'ROB'])
   for (const res of RESOLUTIONS) {
     const hud = hudOf(side, res),
-      gi = parseInterface(byName.get(`[GRAPH_INT_${side}_${res}]`));
+      gi = parseInterface(byName.get(`[GRAPH_INT_${side}_${res}]`)),
+      images = [];
+    // ponytail: some interface sprites use a non-RLE encoding (not yet recovered); skip them.
+    for (const s of gi.sprites)
+      try {
+        images.push([s.id, s.width, s.height, decodeSprite(gi.data, s)]);
+      } catch {}
     // Small icons (queue, cargo, group slots) take the same team palette (0x4b1d60 / 0x4b1de0).
     const icons = [
       ...Object.entries(hud.symbols.types).map(([type, icon]) => ['mini', type, icon]),
@@ -108,12 +112,15 @@ for (const side of ['HUM', 'ROB'])
               (color % pal.colors) * pal.variants * 512 + 512,
             )
           : null;
-        await write(
-          `interface/${kind}-${side.toLowerCase()}-${res}-${type}-${color}.png`,
-          encodePNG(s.width, s.height, decodeSprite(gi.data, s, 0, bank)),
-        );
+        images.push([`${kind}-${type}-${color}`, s.width, s.height, decodeSprite(gi.data, s, 0, bank)]);
       }
     }
+    const packed = packAtlas(images);
+    await write(
+      `interface/graph_int_${side.toLowerCase()}_${res}-atlas.png`,
+      encodePNG(packed.width, packed.height, packed.rgba),
+    );
+    await json(`interface/hud-${side.toLowerCase()}-${res}.json`, { ...hud, atlas: packed.rects });
   }
 for (const u of units) {
   const colors = palettes.some(p => p.id === u.id) ? 8 : 1;

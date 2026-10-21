@@ -88,6 +88,8 @@ export async function extractInterfaces(byName, write) {
       await write(url, encodePNG(g.width, g.height, rgba));
       result[key].groups.push({ ...g, url });
     }
+    // GRAPH_INT sprites ship packed per set (extract.mjs → packAtlas), not one file each.
+    if (key.startsWith('GRAPH_INT')) continue;
     // ponytail: some interface sprites use a non-RLE encoding (not yet recovered); skip them.
     for (const s of sprites) {
       let pixels;
@@ -103,6 +105,31 @@ export async function extractInterfaces(byName, write) {
     }
   }
   return result;
+}
+
+// Shelf-packs [key, width, height, rgba] images, tallest first with a 1px gap, onto one
+// 2048-wide page: { width, height, rgba, rects: { key: [x, y, w, h] } }.
+// ponytail: one page; split into pages if a set ever outgrows 2048×8192.
+export function packAtlas(images, width = 2048) {
+  const rects = {};
+  let x = 0,
+    y = 0,
+    row = 0;
+  for (const [key, w, h] of [...images].sort((a, b) => b[2] - a[2])) {
+    if (x + w > width) [x, y, row] = [0, y + row, 0];
+    rects[key] = [x, y, w, h];
+    x += w + 1;
+    row = Math.max(row, h + 1);
+  }
+  const height = y + row;
+  if (height > 8192) throw new Error('Interface atlas too tall');
+  const rgba = new Uint8Array(width * height * 4);
+  for (const [key, w, h, pixels] of images) {
+    const [ax, ay] = rects[key];
+    for (let dy = 0; dy < h; dy++)
+      rgba.set(pixels.subarray(dy * w * 4, (dy + 1) * w * 4), ((ay + dy) * width + ax) * 4);
+  }
+  return { width, height, rgba, rects };
 }
 
 // Original HUD layout (decoded from the loaders in Outlive.exe):
