@@ -1358,7 +1358,7 @@ export const ai = {
       for (const u of this.list(alt)) {
         const a = this.mark(u).alloc,
           e = this.ent(u);
-        if (a === id) return alt + extra;
+        if (a === id) return alt;
         if (!a) free = true;
         if (a >= 0x8000 && e?.queue?.[0]?.type === type) free = true;
       }

@@ -150,3 +150,17 @@ test('a work stack revived by a steal completes into its freed request', () => {
   assert.equal(P.work[0][0].status, 4);
   assert.doesNotThrow(() => s.workAdvance(P.work[0], 0));
 });
+
+// 0x462090: a factory already allocated to the request is the one to use (Robots asked an
+// Advanced Factory for a Morpher, which needs a Morpher to build, and never got power).
+test('a unit request keeps the factory allocated to it', () => {
+  const s = aiDuel();
+  s.tick();
+  s.aiCur = 0;
+  for (const [type, id] of [[13, 901], [37, 902]]) {
+    s.list(type).push(id);
+    s.mark(id).alloc = 55;
+  }
+  assert.equal(s.factoryFor(0, 55), 13);
+  assert.equal(s.factoryFor(25, 55), 37);
+});
