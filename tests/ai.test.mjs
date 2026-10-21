@@ -165,6 +165,24 @@ test('a unit request keeps the factory allocated to it', () => {
   assert.equal(s.factoryFor(25, 55), 37);
 });
 
+// 0x478aa0 / 0x479200 take only Solar Collectors in the wireless grid (grid byte 0xf0 + player),
+// so one still under construction is neither upgraded nor demolished.
+test('robots upgrade or demolish only Solar Collectors in their grid', () => {
+  const s = aiDuel();
+  s.tick();
+  const p = 1;
+  s.aiCur = p;
+  s.players[p].faction = 1;
+  s.researched = () => true;
+  s.robotPower = () => ({ ratio: 0x200, supply: 0, demand: 0 });
+  const site = s.add(47, p, 30, 20);
+  assert.equal(s.upgradeable(0xf0 + p), 0);
+  assert.equal(s.surplusPlant(), 0);
+  site.grid = 0xf0 + p;
+  assert.equal(s.upgradeable(0xf0 + p), site.id);
+  assert.equal(s.surplusPlant(), site.id);
+});
+
 test('a freeze device field reserves the Morpher ability cost, as 0x47b560', () => {
   const s = aiDuel();
   assert.equal(s.mineCost(0), 100);

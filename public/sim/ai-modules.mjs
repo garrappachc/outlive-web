@@ -1237,7 +1237,7 @@ export const aiModules = {
       id = 0;
     for (const u of this.list(type)) {
       const e = this.ent(u);
-      if (!e || (robot ? 0xf0 + p : e.grid) !== grid) continue;
+      if (!e || e.grid !== grid) continue;
       const v = this.plantScore(Math.round(e.x), Math.round(e.y), 0, type);
       if (best < v) {
         best = v;
@@ -1347,7 +1347,7 @@ export const aiModules = {
     if (this.race(p)) {
       const s = this.robotPower();
       if (s.ratio < 0x140) return 0;
-      const keeps = e => !s.demand || Math.trunc(((s.supply - this.plantSupply(e)) * 256) / s.demand) > 0x13f;
+      const keeps = e => e.grid !== undefined && (!s.demand || Math.trunc(((s.supply - this.plantSupply(e)) * 256) / s.demand) > 0x13f);
       return worst([47], keeps) || worst([48], keeps);
     }
     const d = this.P().d.energy,
