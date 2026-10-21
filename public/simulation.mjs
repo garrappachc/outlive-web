@@ -402,20 +402,13 @@ export class Simulation {
           for (let x = Math.max(0, cx - r); x <= Math.min(this.map.width - 1, cx + r); x++)
             if (this.inRange(e, { x, y }, r)) this.visible[y * this.map.width + x] = 1;
       }
-    if (this.fog && this.intelInfo)
+    // Every vision source uses the GUARD_MSK discs (0x4f3400 → 0x4f34e0).
+    if (this.fog)
       for (const c of this.intelVision(this.player))
-        for (
-          let y = Math.max(0, Math.round(c.y - c.r));
-          y <= Math.min(this.map.height - 1, c.y + c.r);
-          y++
-        )
-          for (
-            let x = Math.max(0, Math.round(c.x - c.r));
-            x <= Math.min(this.map.width - 1, c.x + c.r);
-            x++
-          )
-            if ((x - c.x) ** 2 + (y - c.y) ** 2 <= c.r * c.r)
-              this.visible[y * this.map.width + x] = 1;
+        for (const [dx, dy] of this.discOffsets(c.r)) {
+          const x = Math.round(c.x) + dx, y = Math.round(c.y) + dy;
+          if (this.inMap(x, y)) this.visible[y * this.map.width + x] = 1;
+        }
     for (let i = 0; i < this.visible.length; i++) if (this.visible[i]) this.explored[i] = 1;
   }
   seen(e) {

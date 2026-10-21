@@ -518,6 +518,12 @@ export const specials = {
   // down (0x4e7860); a Vampire with Corrosive Gas (36) leaves gas 0x5d of payload 0x265 attack
   // for payload 0x267 pulses.
   onDeath(e, sourceType = null) {
+    // 0x403c50 leaves effect 0x54 with the object's sight disc, which 0x4f1510 then closes.
+    if (e.owner !== 8)
+      (this.reveals ??= []).push({
+        owner: e.owner, x: Math.round(e.x), y: Math.round(e.y), r: this.type(e).sightRange ?? 0,
+        ticks: this.types.get(84).projectile.effectDelay,
+      });
     if (e.fire === 5 || e.fire === 6) {
       this.changePathCost(1, Math.round(e.x), Math.round(e.y), 1, -10);
       e.fire = 0;

@@ -932,6 +932,13 @@ CONST 0x4a0 / 0x4a4 are the Transporter's load / unload sounds (54 / 56).
 
 Special abilities, research tree effects (RESEARCH section), market, intelligence, animation timing, sound event mapping.
 
+### Vision after death
+
+- The death handler 0x403c50 removes the object's sight and spawns effect 0x54 on its cell with
+  that sight radius; 0x4f1510 shrinks it by one every type 84 payload 0x169 slow ticks until it
+  is gone, so the area closes ring by ring. Every vision source draws GUARD_MSK discs
+  (0x4f3400 → 0x4f34e0), and allies' 0x54/0x88 effects are shared like their units (0x4f3830).
+
 ### Fog palette rendering
 
 - Renderer 0x525460 shifts a fogged sprite's palette by 0x200 bytes when payload 0x1e4 is 2,

@@ -2302,3 +2302,22 @@ test('Deathmatch (0x51f100): allied survivors win, a player with nothing left lo
   passes(s, 1);
   assert.equal(s.result, 'Victory', 'victory comes before defeat in the same pass');
 });
+test('a dead unit leaves its sight disc, which closes one cell per effect 0x54 delay (0x403c50, 0x4f1510)', () => {
+  const s = game(),
+    tank = s.add(6, 0, 16, 16),
+    r = type(6).sightRange,
+    delay = type(84).projectile.effectDelay,
+    seen = d => !!s.visible[16 * s.map.width + 16 + d];
+  s.refreshFog();
+  assert.ok(seen(r) && !seen(r + 1));
+  tank.hp = 0;
+  s.onDeath(tank);
+  s.refreshFog();
+  assert.ok(seen(r), 'still open right after death');
+  for (let i = 0; i < delay; i++) s.tickFadingReveals();
+  s.refreshFog();
+  assert.ok(seen(r - 1) && !seen(r), 'one cell closed');
+  for (let i = 0; i < delay * (r + 1); i++) s.tickFadingReveals();
+  s.refreshFog();
+  assert.ok(!seen(0), 'closed');
+});

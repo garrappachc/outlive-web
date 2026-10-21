@@ -350,7 +350,8 @@ export const intelligence = {
   intelVision(owner) {
     const cells = [];
     this.reveals = (this.reveals ?? []).filter(r => r.ticks !== undefined || r.until > this.tickCount);
-    for (const r of this.reveals) if (r.owner === owner) cells.push(r);
+    // Allies' effects count too (0x4f3830 adds types 0x54/0x88).
+    for (const r of this.reveals) if (this.relation(r.owner, owner) === 2) cells.push(r);
     // Mine radar starts at zero and is updated by 0x4f24e0 each fast tick.
     // Old saves lack the stored radius; recover it from their research state.
     if (this.researchInfo)
