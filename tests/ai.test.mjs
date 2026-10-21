@@ -238,6 +238,18 @@ test('a robot scout retreats to the Recycle Facility until released', () => {
   assert.deepEqual([scout.options.retreat, scout.options.help], [0, 100]);
 });
 
+// 0x45f4a0 case 4 state 3: a robot building already demorphing (state 0x11) is left alone.
+test('a demorph is not ordered again while the building demorphs', () => {
+  const s = aiDuel();
+  s.tick();
+  const p = 1;
+  s.aiCur = p;
+  const b = s.add(47, p, 40, 30, { demolishing: true, buildFixed: 77 }),
+    parent = { kind: 8, tipo: 0, transp: [b.id], status: 0 };
+  s.executeWorker({ kind: 4, tipo: 25, state: 3, transp: [b.id], obj: 0 }, parent, p);
+  assert.deepEqual([b.buildFixed, parent.status], [77, 0]);
+});
+
 test('a freeze device field reserves the Morpher ability cost, as 0x47b560', () => {
   const s = aiDuel();
   assert.equal(s.mineCost(0), 100);

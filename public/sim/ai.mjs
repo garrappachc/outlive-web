@@ -1005,6 +1005,7 @@ export const ai = {
           this.aiOrder(u, 0xc, Math.round(target.x), Math.round(target.y), target.id);
           return 2;
         }
+        if (target.demolishing) return 2;
         this.aiOrder(target, 0x3f);
         parent.status = 1;
         return 2;
