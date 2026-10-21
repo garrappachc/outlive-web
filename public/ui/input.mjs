@@ -148,14 +148,16 @@ function command(x, y, explicit = null, mods = {}) {
     game.action = null;
     return updateUI();
   }
-  if (explicit === 'freezeDevices') {
-    const result = game.sim.freezeDevices(game.selected[0], cellAt(x, y), game.sim.player, !!mods.shift);
-    answer(result, 'order', aimed(null));
-    game.action = null;
-    return updateUI();
-  }
-  if (explicit === 'landMine') {
-    const result = game.sim.layMine(game.selected[0], cellAt(x, y), game.sim.player, !!mods.shift);
+  if (explicit === 'freezeDevices' || explicit === 'landMine') {
+    // 0x436740 types 0xcd / 0x4f: a refused site keeps the mode (0x456030).
+    const c = cellAt(x, y),
+      at = { x: Math.round(c.x), y: Math.round(c.y) };
+    if (!game.sim.mineSiteCells(explicit === 'freezeDevices', at.x, at.y, game.sim.player, game.selected).ok)
+      return uiSound(game.hud.constant(0x3a0));
+    const result =
+      explicit === 'freezeDevices'
+        ? game.sim.freezeDevices(game.selected[0], at, game.sim.player, !!mods.shift)
+        : game.sim.layMine(game.selected[0], at, game.sim.player, !!mods.shift);
     answer(result, 'order', aimed(null));
     game.action = null;
     return updateUI();

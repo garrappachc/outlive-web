@@ -261,6 +261,42 @@ export const abilities = {
     this.issue([e.id], 'layMine', at, owner, false, queued);
     return true;
   },
+  // Native 0x436740 types 0x4f / 0xcd: the cells under the Land Mine (2x2 from the cursor) or
+  // Freeze Device (cross around it) cursor, each { x, y, ok }. Unexplored or off-map cells refuse
+  // the whole site, as does a blocked Freeze centre; otherwise one usable cell is enough. In
+  // sight, a mine cell must be empty or hold an `ignore`d (selected) unit; a device cell only
+  // must not hold a building. Under fog only terrain and buildings count.
+  mineSiteCells(freeze, x, y, owner = this.player, ignore = []) {
+    const fog = this.fog && owner === this.player,
+      cells = [];
+    let ok = true;
+    for (const [dx, dy] of freeze ? [[0, -1], [-1, 0], [0, 0], [1, 0], [0, 1]] : [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      const cx = x + dx,
+        cy = y + dy,
+        centre = freeze && !dx && !dy;
+      if (!this.inMap(cx, cy)) {
+        cells.push({ x: cx, y: cy, ok: (ok = false) });
+        continue;
+      }
+      const k = cy * this.map.width + cx,
+        rough = this.rough(cx, cy),
+        excluded = !!this.constructionExclusions[k],
+        occupant = this.entityAt(cx, cy),
+        id = occupant?.id ?? 0;
+      let good;
+      if (fog && !this.explored[k]) good = ok = false;
+      else if (fog && !this.visible[k]) {
+        good = !rough && !this.obstacles[k] && !excluded;
+        if (centre && (rough || this.obstacles[k])) good = ok = false;
+      } else if (freeze) {
+        good = !rough && !excluded && !(occupant && this.type(occupant).kind === 1);
+        if (centre && ((id && !ignore.includes(id)) || rough)) good = ok = false;
+      } else
+        good = id && ignore.includes(id) ? !excluded : !id && !this.unitCells?.has(k) && !rough && !excluded;
+      cells.push({ x: cx, y: cy, ok: !!good });
+    }
+    return { cells, ok: ok && cells.some(c => c.ok) };
+  },
   mineDuration(e) {
     const steps = byte(this.type(e), 0x267) | (byte(this.type(e), 0x268) << 8);
     // Unlike movement upgrades, 0x4e5bf0 and cleanup use the current owner.

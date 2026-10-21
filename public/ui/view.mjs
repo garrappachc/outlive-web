@@ -808,6 +808,18 @@ export function render() {
         });
     }
   }
+  // Land Mine / Freeze Device targeting reuses the ghost (0x435f60 types 0x4f / 0xcd): the
+  // device on every site cell, then each cell's own mark, all red when the site is refused.
+  if (game.action === 'landMine' || game.action === 'freezeDevices') {
+    const p = cellAt(game.pointer.x, game.pointer.y),
+      type = game.action === 'landMine' ? 79 : 205,
+      site = game.sim.mineSiteCells(type === 205, Math.round(p.x), Math.round(p.y), game.sim.player, game.selected);
+    for (const c of site.cells) {
+      drawObject({ x: c.x, y: c.y, type, owner: game.sim.player, progress: 1, hp: 1, maxHp: 1, id: 0 });
+      ctx.fillStyle = c.ok && site.ok ? '#94c75566' : '#f06b5566';
+      ctx.fillRect(c.x * 48, c.y * 24, 48, 24);
+    }
+  }
   ctx.restore();
   if (game.drag?.button === 0 && game.drag.moved && !game.placement) {
     const x = Math.min(game.drag.x, game.pointer.x),

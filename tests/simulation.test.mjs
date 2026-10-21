@@ -1498,6 +1498,26 @@ test('a Morpher turns into five Freeze Devices that paralyse an enemy unit', () 
   assert.equal(tank.hp, hp, 'no damage');
   assert.ok(s.locked(tank), 'paralysed');
 });
+test('Land Mine and Freeze Device cursors mark their site cells as 0x436740 does', () => {
+  const s = duel(0, 6),
+    [builder, tank] = s.entities,
+    marks = site => site.cells.map(c => `${c.x},${c.y}:${+c.ok}`).join(' ');
+  s.tick();
+  // A mine cell holding a unit is refused unless that unit is selected; one usable cell is enough.
+  let site = s.mineSiteCells(false, 11, 10, 0, [builder.id]);
+  assert.equal(marks(site), '11,10:1 12,10:0 11,11:1 12,11:1');
+  assert.equal(site.ok, true);
+  assert.equal(marks(s.mineSiteCells(false, 9, 9, 0, [builder.id])), '9,9:1 10,9:1 9,10:1 10,10:1');
+  assert.equal(s.mineSiteCells(false, 9, 9, 0, []).cells[3].ok, false);
+  // Freeze Devices may go under units, but not a centre held by an unselected one.
+  site = s.mineSiteCells(true, 11, 10, 0, [builder.id]);
+  assert.equal(marks(site), '11,9:1 10,10:1 11,10:1 12,10:1 11,11:1');
+  site = s.mineSiteCells(true, tank.x, tank.y, 0, [builder.id]);
+  assert.equal(site.ok, false);
+  assert.equal(site.cells[2].ok, false);
+  // Unexplored ground refuses the whole site.
+  assert.equal(s.mineSiteCells(false, 40, 40, 0, []).ok, false);
+});
 test('Eject System sets cargo down; a Vampire with Corrosive Gas leaves a damaging cloud', () => {
   const s = duel(8, 6),
     [carrier, tank] = s.entities;
