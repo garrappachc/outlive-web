@@ -92,7 +92,7 @@ export const ai = {
         sorted: [],
         lists: {},
         d: {},
-        tune: knobs(this.difficulty ?? 1, this.aiParams?.[p]),
+        tune: knobs(this.difficulty ?? 1, this.aiParams?.[p], this.race(p)),
       };
       s.pl[p].mods[0].state = 1;
     }

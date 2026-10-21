@@ -1,6 +1,7 @@
 // Computer-player knobs: the native per-difficulty tables, one set per computer player.
 // Difficulty 3 ("Trained", not in the original) plays Hard with TRAINED overrides found by
-// tools/tune.mjs; difficulties 0–2 use exactly the native values.
+// tools/tune.mjs, one set per race (0 Human, 1 Robot); difficulties 0–2 use exactly the native
+// values.
 export const KNOBS = {
   armyCap: [2500, 7500, 15000],
   weak: [0.33, 0.5, 0.66],
@@ -26,22 +27,26 @@ export const BOUNDS = {
   mineIncome: [0, 8000, true],
 };
 // ponytail: hand-pasted from tools/tune.mjs output; regenerate after changing the AI.
-// 16 rounds of 24 90-minute Duel games vs Hard; on unused seeds it scores +0.42 vs Hard on
-// Duel (7W/1L of 24), but only +0.05 on Two Bases and −0.09 on Urban Chaos: tune on more maps.
-export const TRAINED = {
-  turretIncome: [0, 440, 800],
-  mineIncome: [8000, 5819, 3915],
-  armyCap: 4331,
-  weak: 0.7789357768177744,
-  retry: 675,
-  towerSpacing: 4,
-  abominable: 400,
-  troopShare: 0.9306193969592611,
-};
+// Human: 16 rounds of 24 90-minute Duel games vs Hard; on unused seeds it scores +0.42 vs Hard
+// on Duel (7W/1L of 24), but only +0.05 on Two Bases and −0.09 on Urban Chaos.
+export const TRAINED = [
+  {
+    turretIncome: [0, 440, 800],
+    mineIncome: [8000, 5819, 3915],
+    armyCap: 4331,
+    weak: 0.7789357768177744,
+    retry: 675,
+    towerSpacing: 4,
+    abominable: 400,
+    troopShare: 0.9306193969592611,
+  },
+  // Robot: not tuned yet, plays Hard.
+  {},
+];
 
-export const knobs = (difficulty, overrides) => {
+export const knobs = (difficulty, overrides, race = 0) => {
   const d = Math.min(difficulty, 2),
     k = structuredClone(SLOT_KNOBS);
   for (const [name, v] of Object.entries(KNOBS)) k[name] = v[d];
-  return Object.assign(k, structuredClone(overrides ?? (difficulty === 3 ? TRAINED : {})));
+  return Object.assign(k, structuredClone(overrides ?? (difficulty === 3 ? TRAINED[race] : {})));
 };

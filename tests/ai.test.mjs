@@ -111,7 +111,8 @@ test('trained difficulty plays hard with per-player knob overrides', () => {
   assert.equal(s.aiState.difficulty, 2);
   assert.equal(s.tune(0).armyCap, 30000);
   assert.deepEqual(s.tune(1), knobs(2));
-  assert.equal(knobs(3).armyCap, TRAINED.armyCap);
+  assert.equal(knobs(3).armyCap, TRAINED[0].armyCap);
+  assert.deepEqual(knobs(3, undefined, 1), knobs(2, TRAINED[1]));
   assert.equal(knobs(1).troopShare, 0.4000000059604645);
 });
 

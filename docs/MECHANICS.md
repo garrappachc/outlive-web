@@ -463,7 +463,8 @@ code in `public/sim/ai.mjs` (planner), `ai-knowledge.mjs` (engine-side knowledge
   after a failed attack (0x55d448: 1200/600/0 ticks), troop shares (0x55dc3c) and which attack
   strategies are allowed.
   The port adds difficulty 3, Trained: Hard with each computer player's copy of these tables
-  (public/sim/ai-tuning.mjs) overridden by values found by `node tools/tune.mjs tune`.
+  (public/sim/ai-tuning.mjs) overridden by values found by `node tools/tune.mjs tune`, one set
+  per race.
 - **Requests.** Modules post requests (kind 0 credit reservation, 1 build at x,y, 2 obtain unit,
   3 obtain building, 4 worker, 5 use entity, 6 group, 7 transport, 8 replace, 9 repair; status
   0 wait, 1 admitted, 2 done, 3 failed, 4 group done, 5 cancelled, 6 retry). The planner expands
