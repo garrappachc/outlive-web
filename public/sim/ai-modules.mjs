@@ -1828,4 +1828,4 @@ const DEPOT_RING = [
 ];
 // Idle ages before selling a unit type (0x55dd30 humans, 0x55dcf8 robots).
 const AGE_HUMAN = [0, 0, 50, 40, 10, 20, 5, 0, 0, 10, 0];
-const AGE_ROBOT = { 26: 0, 27: 40, 28: 30, 29: 10, 30: 10, 31: 0, 32: 0, 33: 0, 34: 10, 35: 0 };
+const AGE_ROBOT = { 26: 40, 27: 30, 28: 10, 29: 10, 30: 0, 31: 0, 32: 0, 33: 10, 34: 0, 35: 0 };

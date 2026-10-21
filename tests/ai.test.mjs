@@ -183,6 +183,25 @@ test('robots upgrade or demolish only Solar Collectors in their grid', () => {
   assert.equal(s.surplusPlant(), site.id);
 });
 
+// 0x47fa40 reads the robot idle ages as ints at 0x55dcf8 + type * 4: Raider 40, Electro 30.
+test('robots sell idle units after the native idle age', () => {
+  const s = aiDuel();
+  s.tick();
+  const p = 1,
+    P = s.aiState.pl[p];
+  s.aiCur = p;
+  s.players[p].faction = 1;
+  s.netIncome = () => 500;
+  const market = s.reqCreate(p, 10, { num: 1, kind: 3, tipo: 45 });
+  s.req(market).status = 2;
+  P.d.recycle = { tick: 0, req: market, constr: [], veic: [] };
+  for (const [type, age] of [[26, 40], [27, 30], [34, 0]]) {
+    const u = s.add(type, p, 30, 20);
+    s.mark(u.id).lastUp = s.now() - 1000;
+    assert.equal(s.sellValue(u), 1000 - (600 - 20 - age), `type ${type}`);
+  }
+});
+
 test('a freeze device field reserves the Morpher ability cost, as 0x47b560', () => {
   const s = aiDuel();
   assert.equal(s.mineCost(0), 100);
