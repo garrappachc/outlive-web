@@ -26,7 +26,18 @@ export const BOUNDS = {
   mineIncome: [0, 8000, true],
 };
 // ponytail: hand-pasted from tools/tune.mjs output; regenerate after changing the AI.
-export const TRAINED = {};
+// 16 rounds of 24 90-minute Duel games vs Hard; on unused seeds it scores +0.42 vs Hard on
+// Duel (7W/1L of 24), but only +0.05 on Two Bases and −0.09 on Urban Chaos: tune on more maps.
+export const TRAINED = {
+  turretIncome: [0, 440, 800],
+  mineIncome: [8000, 5819, 3915],
+  armyCap: 4331,
+  weak: 0.7789357768177744,
+  retry: 675,
+  towerSpacing: 4,
+  abominable: 400,
+  troopShare: 0.9306193969592611,
+};
 
 export const knobs = (difficulty, overrides) => {
   const d = Math.min(difficulty, 2),

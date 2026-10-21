@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Simulation } from '../public/simulation.mjs';
-import { knobs } from '../public/sim/ai-tuning.mjs';
+import { TRAINED, knobs } from '../public/sim/ai-tuning.mjs';
 import { qi } from '../public/sim/ai-knowledge.mjs';
 
 const asset = name =>
@@ -111,6 +111,7 @@ test('trained difficulty plays hard with per-player knob overrides', () => {
   assert.equal(s.aiState.difficulty, 2);
   assert.equal(s.tune(0).armyCap, 30000);
   assert.deepEqual(s.tune(1), knobs(2));
+  assert.equal(knobs(3).armyCap, TRAINED.armyCap);
   assert.equal(knobs(1).troopShare, 0.4000000059604645);
 });
 
