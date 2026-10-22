@@ -1,4 +1,4 @@
-// The unit reference dialog and the status dialog on the main menu.
+// The unit reference dialog on the main menu.
 import { SECONDARY_RESEARCH, targetDescription, weaponEnabled } from '../sim/weapons.mjs';
 import { $, game } from './state.mjs';
 import { thumbnail } from './sprites.mjs';
@@ -7,7 +7,6 @@ export function initDialogs() {
   document
     .querySelectorAll('[data-close]')
     .forEach(b => (b.onclick = () => b.closest('dialog').close()));
-  $('status-open').onclick = () => $('status-dialog').showModal();
   $('reference').onclick = () => {
     if (!game.types) return;
     populateReference();

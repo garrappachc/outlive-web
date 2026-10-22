@@ -34,10 +34,15 @@ function apply() {
   // ponytail: gamma as a CSS brightness ramp over the battlefield canvas.
   document.getElementById('world').style.filter = `brightness(${0.6 + settings.gamma * 0.1})`;
 }
-// Changes one option from the in-game menu (hud.mjs) and keeps it.
+// Changes one option from the in-game menu (hud.mjs) or the menu screens and keeps it.
 export function setSetting(name, value) {
   settings[name] = value;
   apply();
+  const input = $('options-form').elements[name];
+  if (input) {
+    input.value = value;
+    input.nextElementSibling.value = label(name, value);
+  }
   try {
     localStorage.setItem(KEY, JSON.stringify(settings));
   } catch {
@@ -76,5 +81,6 @@ export function initSettings() {
     };
   }
   // Maintenance and research budgets live in the HUD's credits display (hud.mjs).
-  for (const id of ['settings-menu', 'options-battle']) $(id).onclick = () => $('options-dialog').showModal();
+  for (const id of ['settings-menu', 'options-battle'])
+    $(id).onclick = () => $('options-dialog').showModal();
 }

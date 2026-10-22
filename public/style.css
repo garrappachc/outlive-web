@@ -156,6 +156,7 @@ input:focus-visible {
 #stage > section {
   display: none;
 }
+#stage[data-screen='player'] > [data-screen='player'],
 #stage[data-screen='main'] > [data-screen='main'],
 #stage[data-screen='single'] > [data-screen='single'],
 #stage[data-screen='custom'] > [data-screen='custom'],
@@ -299,6 +300,31 @@ input:focus-visible {
   position: absolute;
   left: 0;
   opacity: 0.75;
+}
+/* The welcome screen's text, where Player ID lists profiles: rows of 13 px like the lists'. */
+.about {
+  box-sizing: border-box;
+  padding: 0 4px;
+  overflow: hidden scroll;
+  scrollbar-width: none;
+  font: var(--font-0);
+  line-height: 13px;
+  color: var(--cyan-text);
+  outline: none;
+}
+/* Player ID outlines its list and scroll track 1 px outside their records. */
+.about,
+[data-screen='player'] .track {
+  outline: 1px solid #9c9c9c;
+}
+.about h3 {
+  margin: 0;
+  font: var(--font-1);
+  line-height: 13px;
+  color: var(--cyan-name);
+}
+.about p {
+  margin: 0 0 13px;
 }
 /* Map Description (0x4991a0 / 0x49a630). */
 .map-info .name {

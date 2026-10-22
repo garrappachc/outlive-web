@@ -1,4 +1,4 @@
-// The menu screens before a battle — Main Menu, Single Player, Custom Map and Game Configuration —
+// The menu screens before a battle — the welcome screen (on Player ID), Main Menu, Single Player, Custom Map and Game Configuration —
 // as HTML over the original art. The canvas holds what the native menu loop paints first
 // (0x495460: background, MENU_INFO frame and shading tiles, and the logo of 0x498630); the
 // controls are the elements in index.html, placed and skinned from interface/menu.json
@@ -10,9 +10,10 @@
 // The menu's colours and fonts are CSS (style.css, #stage).
 import { loadImage, getJSON } from './assets.mjs';
 import { clock } from './saves.mjs';
+import { settings, setSetting } from './settings.mjs';
 
 // MENU_INFO screen records by section.
-const SCREENS = { main: 2, single: 3, load: 4, custom: 5, config: 6 };
+const SCREENS = { player: 1, main: 2, single: 3, load: 4, custom: 5, config: 6 };
 // Player box items (0x4ab8a0): the player's name, Closed, Computer.
 const NAME = 0,
   CLOSED = 1,
@@ -131,23 +132,58 @@ export function createMenu({ root, manifest, actions }) {
       }
     art.globalAlpha = 1;
     // 0x498630: the Continuum logo and the copyright lines (bitmap tiles CONST 0x344 / 0x348).
-    if (name === 'main' || name === 'single') {
+    if (name === 'player' || name === 'main' || name === 'single') {
       drawTile(L(0x344), L(0x34c), L(0x34e));
       drawTile(L(0x348), L(0x350), L(0x352));
     }
   }
 
   // --- Lists --------------------------------------------------------------------------------
-  // The list of Custom Map and Load Game (0x48dbf0 / 0x48e690) in a section: rows of font 0's
-  // line + 2, arrows HOT 40 / 41 scrolling a row, the thumb (CONST 0) along track HOT 43
-  // (0x48e260).
-  // row(item) gives a row's contents; onSelect(item) follows the selection, onChoose the double
-  // click / Enter.
+  // A scrolling view (.scroll) in a section: arrows .list-up / .list-down scroll a row, the
+  // thumb (CONST 0) runs along the .track record (0x48e260), the wheel scrolls a row. Rows are
+  // font 0's line + 2.
   const ROW = () => ui.fonts[0].line + 2;
-  function listbox(section, { row, onSelect, onChoose }) {
-    const ul = section.querySelector('.list'),
+  function scroller(section) {
+    const view = section.querySelector('.scroll'),
       track = section.querySelector('.track'),
       thumb = track.querySelector('.thumb'),
+      span = () => hot(Number(track.dataset.hot)).h - L(0xfa);
+    const scrollBy = rows => (view.scrollTop = Math.round(view.scrollTop / ROW() + rows) * ROW());
+    thumb.append(sprite(spriteAt(0)));
+    view.onscroll = () => {
+      const max = view.scrollHeight - view.clientHeight;
+      thumb.hidden = max <= 0;
+      place(thumb, 0, Math.round((span() * view.scrollTop) / (max || 1)));
+    };
+    // Shown sections measure only once visible.
+    new ResizeObserver(() => view.onscroll()).observe(view);
+    view.addEventListener('wheel', e => {
+      e.preventDefault();
+      scrollBy(Math.sign(e.deltaY));
+    });
+    section.querySelector('.list-up').onclick = () => scrollBy(-1);
+    section.querySelector('.list-down').onclick = () => scrollBy(1);
+    track.onpointerdown = e => {
+      if (e.target !== track) return;
+      const page = Math.floor(view.clientHeight / ROW());
+      scrollBy((e.clientY < thumb.getBoundingClientRect().top ? -1 : 1) * page);
+    };
+    thumb.onpointerdown = e => {
+      e.stopPropagation();
+      const scale = root.getBoundingClientRect().height / 480,
+        from = e.clientY,
+        start = view.scrollTop,
+        max = view.scrollHeight - view.clientHeight;
+      const drag = m => (view.scrollTop = start + ((m.clientY - from) / scale) * (max / span()));
+      addEventListener('pointermove', drag);
+      addEventListener('pointerup', () => removeEventListener('pointermove', drag), { once: true });
+    };
+  }
+  // The list of Custom Map and Load Game (0x48dbf0 / 0x48e690) in a section, on its scroller.
+  // row(item) gives a row's contents; onSelect(item) follows the selection, onChoose the double
+  // click / Enter.
+  function listbox(section, { row, onSelect, onChoose }) {
+    const ul = section.querySelector('.list'),
       box = { items: [], sel: -1 };
     box.fill = items => {
       box.items = items;
@@ -182,42 +218,14 @@ export function createMenu({ root, manifest, actions }) {
       onSelect(box.items[n]);
       refresh();
     };
-    const scrollBy = rows => (ul.scrollTop = Math.round(ul.scrollTop / ROW() + rows) * ROW());
-    // The selection bar (CONST 0x14) and text indent (CONST 0x434) from CONST_MENU.
+    // The text indent (CONST 0x434) from CONST_MENU.
     ul.style.setProperty('--indent', `${L(0x434)}px`);
-    thumb.append(sprite(spriteAt(0)));
-    ul.onscroll = () => {
-      const max = ul.scrollHeight - ul.clientHeight;
-      thumb.hidden = max <= 0;
-      place(thumb, 0, Math.round(((hot(43).h - L(0xfa)) * ul.scrollTop) / (max || 1)));
-    };
-    ul.addEventListener('wheel', e => {
-      e.preventDefault();
-      scrollBy(Math.sign(e.deltaY));
-    });
+    scroller(section);
     ul.onkeydown = e => {
       const k = { ArrowUp: -1, ArrowDown: 1, PageUp: -15, PageDown: 15 }[e.key];
       if (k) box.select(Math.max(0, Math.min(box.items.length - 1, box.sel + k)));
       if (e.key === 'Enter') onChoose();
       if (k || e.key === 'Enter') e.preventDefault();
-    };
-    section.querySelector('.list-up').onclick = () => scrollBy(-1);
-    section.querySelector('.list-down').onclick = () => scrollBy(1);
-    track.onpointerdown = e => {
-      if (e.target !== track) return;
-      const page = Math.floor(ul.clientHeight / ROW());
-      scrollBy((e.clientY < thumb.getBoundingClientRect().top ? -1 : 1) * page);
-    };
-    thumb.onpointerdown = e => {
-      e.stopPropagation();
-      const scale = root.getBoundingClientRect().height / 480,
-        from = e.clientY,
-        start = ul.scrollTop,
-        span = hot(43).h - L(0xfa),
-        max = ul.scrollHeight - ul.clientHeight;
-      const drag = m => (ul.scrollTop = start + ((m.clientY - from) / scale) * (max / span));
-      addEventListener('pointermove', drag);
-      addEventListener('pointerup', () => removeEventListener('pointermove', drag), { once: true });
     };
     return box;
   }
@@ -391,6 +399,18 @@ export function createMenu({ root, manifest, actions }) {
   }
   addEventListener('pointerdown', e => drop && !drop.contains(e.target) && close(), true);
 
+  // --- Welcome ----------------------------------------------------------------------------------
+  // Player ID's difficulty box (HOT 8, its list HOT 9): Easy, Normal, Hard (STRING 103–105) and
+  // the port's Trained, kept with the other options (settings.mjs).
+  const DIFFICULTIES = () => [strings[103], strings[104], strings[105], 'Trained'];
+  $('#difficulty').onclick = e =>
+    open(e.currentTarget, DIFFICULTIES(), settings.difficulty, v => {
+      setSetting('difficulty', v);
+      refresh();
+    });
+  // The Options dialog's Difficulty changes it too.
+  document.getElementById('options-dialog').addEventListener('close', () => refresh());
+
   // --- Game Configuration -----------------------------------------------------------------------
   // 0x49a0a0: one row per slot a person may take — race box 130 + 2i, player box 146 + 2i (each
   // record followed by its list's). Map defaults keeps the map's races (boxes disabled); the
@@ -456,6 +476,7 @@ export function createMenu({ root, manifest, actions }) {
     $('#load-game').disabled = !actions.saves().length;
     $('#custom-ok').disabled = maps.sel < 0;
     $('#load-ok').disabled = $('#load-delete').disabled = games.sel < 0;
+    $('#difficulty .label').textContent = DIFFICULTIES()[settings.difficulty];
     if (!config.map) return;
     $('#config-ok').disabled = !canStart();
     const boxes = $('#teams').querySelectorAll('.combo');
@@ -476,6 +497,7 @@ export function createMenu({ root, manifest, actions }) {
     paint(name);
     if (name === 'custom' && !maps.items.length) fill('');
     if (name === 'load') games.fill(actions.saves());
+    root.querySelector(`section[data-screen="${name}"] .scroll`)?.onscroll();
     refresh();
   }
   // MOUSE_ANIM_MENU: eight frames, 8/120 s each, hot spot (8, 8); drawn over everything.
@@ -506,7 +528,7 @@ export function createMenu({ root, manifest, actions }) {
     for (const [name, id] of Object.entries(SCREENS)) {
       const s = ui.screens[id],
         title = root.querySelector(`section[data-screen="${name}"] .menu-title`);
-      title.textContent = s.name;
+      title.textContent ||= s.name;
       place(title, s.title[0], s.title[1]);
     }
     // ponytail: the version's draw call isn't located; placed as the original shows it.
@@ -522,6 +544,7 @@ export function createMenu({ root, manifest, actions }) {
       onSelect: describeSave,
       onChoose: load,
     });
+    scroller($('section[data-screen="player"]'));
     $('#custom-ok').onclick = choose;
     $('#load-ok').onclick = load;
     $('#load-delete').onclick = remove;
@@ -540,7 +563,7 @@ export function createMenu({ root, manifest, actions }) {
     cursor.hidden = true;
     root.addEventListener('pointermove', point);
     root.addEventListener('pointerleave', () => (cursor.hidden = true));
-    go('main');
+    go('player');
   }
   return {
     init,

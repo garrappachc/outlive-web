@@ -12,17 +12,27 @@ try {
   });
   await page.goto(process.env.BASE_URL || 'http://127.0.0.1:3030');
   // Menu screens (ui/menu.mjs, a canvas): clicks land on HOT_MENU records by index.
-  await page.waitForFunction(() => window.outlive?.menu?.screen === 2);
+  await page.waitForFunction(() => window.outlive?.menu?.screen === 1);
   const hot = async i => {
     const p = await page.evaluate(i => outlive.menu.hotCentre(i), i);
     await page.mouse.click(p.x, p.y);
     await page.waitForTimeout(100);
   };
-  const SINGLE = 13, CUSTOM = 22, LOAD = 23, DELETE = 50, OK = 51, PREVIOUS = 52, START = 164, CONFIG_BACK = 165;
+  const WELCOME_OK = 12, SINGLE = 13, CUSTOM = 22, LOAD = 23, DELETE = 50, OK = 51, PREVIOUS = 52, START = 164, CONFIG_BACK = 165;
+  // The welcome screen (Player ID): its difficulty box keeps the option, Ok leads to Main Menu.
+  await fs.mkdir('artifacts', { recursive: true });
+  await page.locator('#difficulty').click();
+  await page.locator('.drop li').nth(2).click();
+  assert.equal(await page.locator('#difficulty .label').textContent(), 'Hard');
+  assert.equal(await page.evaluate(async () => (await import('/ui/settings.mjs')).settings.difficulty), 2);
+  await page.screenshot({ path: 'artifacts/menu-welcome.png' });
+  await page.locator('#difficulty').click();
+  await page.locator('.drop li').nth(1).click();
+  await hot(WELCOME_OK);
+  assert.equal(await page.evaluate(() => outlive.menu.screen), 2);
   await hot(SINGLE);
   await hot(CUSTOM);
   assert.equal(await page.evaluate(() => outlive.menu.screen), 5);
-  await fs.mkdir('artifacts', { recursive: true });
   await page.evaluate(() => outlive.menu.select('duel-map'));
   await page.screenshot({ path: 'artifacts/menu.png' });
   await hot(OK);
@@ -295,7 +305,7 @@ try {
     localStorage.setItem('outlive-save-v1', JSON.stringify({ mapId: JSON.parse(json).mapId, gzip: (await zip(json)).toBase64() }));
   });
   await page.reload();
-  await page.waitForFunction(() => window.outlive?.menu?.screen === 2);
+  await page.waitForFunction(() => window.outlive?.menu?.screen === 1);
   assert.equal((await savesNow()).length, before + 2);
   assert.equal(await page.evaluate(() => localStorage.getItem('outlive-save-v1')), null);
   await page.locator('#reference').click();

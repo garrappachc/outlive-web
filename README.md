@@ -17,7 +17,7 @@ The extractor reads the installation without modifying it, writes generated asse
 
 ## Playing this milestone
 
-Single Player → Custom Map lists the 39 installed maps as the original does; Ok opens Game Configuration, where each team is Computer or Closed and taking your name in another team's box moves you there. Races and the game type can be chosen but are not yet applied to battles. Starting units, positions, terrain, and credits come from that map. Scenario objectives and triggers do **not** execute; this build uses a provisional elimination skirmish. “Explore map” (top right of the menu) lets you inspect the recovered terrain and objects without a running simulation.
+The game opens on a welcome screen built on the original Player ID screen: the reconstruction's status where the profiles were listed, and the computer difficulty in its box (profiles themselves aren't kept); Ok, or Main Menu → Change Player to return, leads on. Single Player → Custom Map lists the 39 installed maps as the original does; Ok opens Game Configuration, where each team is Computer or Closed and taking your name in another team's box moves you there. Races and the game type can be chosen but are not yet applied to battles. Starting units, positions, terrain, and credits come from that map. Scenario objectives and triggers do **not** execute; this build uses a provisional elimination skirmish. “Explore map” (top right of the menu) lets you inspect the recovered terrain and objects without a running simulation.
 
 Campaigns are deferred. Core rules come from the decompiled game ([MECHANICS.md](docs/MECHANICS.md)): 15 simulation ticks/s with a 5 Hz economy tick, original movement speeds, ranges, firing delays, damage/armor, construction and production times, power grids, mining/refining rates and unit upkeep. Terrain passability and the core pathfinding routines follow the original code; the [movement audit](docs/MOVEMENT-AUDIT.md) records direct comparisons and remaining gaps. Buildings are paid in full when construction starts: a human Builder must stay on site, while a robot Morpher turns into the building, which then completes itself. Human power travels through connected buildings; robot power is wireless. Unpowered buildings work at 25%.
 
@@ -35,7 +35,7 @@ The battle screen uses the original interface graphics and button layout (HOT/SI
 - Research at a Research Lab / Tech Center (category buttons, Auto-Research); combat units and upgrades need research as in the original. Intelligence centres run spy missions; the Market buys and sells vehicles.
 - Ability buttons appear once researched (Nitro, Invulnerability, Stealth, Domination, Time Bomb, Land Mine, Teleport, Camouflage, Nova, …). Transporters and Twisters load and unload units.
 - F10 edits paths A–L (up to 99 steps): click the map to add points and use the original panel buttons to remove points or change the path mode. Leave the editor, then order units onto the first or last marker to follow it forward or backward. Paths also work as rally and retreat destinations.
-- F9–F12 switch the console between Information, Paths, Messages and Diplomacy. Options (computer difficulty, game speed, scroll speed, volumes) are at the top right of the menu and in the battle Menu.
+- F9–F12 switch the console between Information, Paths, Messages and Diplomacy. Options (computer difficulty, also on the welcome screen, game speed, scroll speed, volumes) are at the top right of the menu and in the battle Menu.
 
 Desktop mouse and keyboard are the primary supported controls.
 
