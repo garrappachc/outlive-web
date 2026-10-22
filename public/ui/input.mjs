@@ -430,7 +430,7 @@ function runHud(r) {
     // (commands 0x6c / 0x6d, the latter with Auto-Research); Zoom selects the laboratory.
     const lab = game.sim.entity(r.lab);
     if (lab?.owner === game.sim.player && ['accept', 'always'].includes(r.notice)) {
-      if (!lab.researching) game.sim.startResearchGoal(lab.id, r.research);
+      if (!lab.researching) game.sim.startResearchGoal(lab.id, r.suggest);
       if (r.notice === 'always') lab.autoResearch = true;
     }
     if (lab?.owner === game.sim.player && r.notice === 'zoom') {

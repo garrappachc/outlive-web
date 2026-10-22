@@ -2274,7 +2274,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     return {
       notice: { 353: 'accept', 354: 'always', 355: 'zoom', 356: 'close' }[i],
       lab: n.lab,
-      research: n.suggest,
+      suggest: n.suggest,
     };
   }
   function drawFrameUnits(ctx, state) {
