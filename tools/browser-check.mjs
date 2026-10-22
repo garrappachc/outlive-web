@@ -320,10 +320,13 @@ try {
   await page.locator('#unit-filter').fill('Chopper');
   assert.match(await page.locator('.weapon-detail').nth(1).textContent(), /requires research #41/);
   await page.locator('#reference-dialog [data-close]').click();
+  await hot(WELCOME_OK);
   await hot(SINGLE);
   await hot(CUSTOM);
   await page.evaluate(() => outlive.menu.select('forest-map'));
-  await page.locator('#explore').click();
+  await hot(OK);
+  await page.waitForFunction(() => outlive.menu.screen === 6);
+  await page.locator('#config-explore').click();
   await page.locator('#battle:not(.hidden)').waitFor();
   await page.waitForTimeout(600);
   await page.screenshot({ path: 'artifacts/forest.png' });
