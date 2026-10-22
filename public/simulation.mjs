@@ -712,7 +712,8 @@ export class Simulation {
       // for a Heavy Tank (0x4e9240's 0x20000 gate); Beam runs at its earlier native dispatch point.
       // Force Field follows the Thunder's Amplifier in the same dispatch (0x4d99c0).
       if ((e.options?.auto ?? true) && e.type !== 30 && !e.hologram) {
-        if (e.type === 7 ? e.underFire : e.autoTarget) this.autoAbility(e);
+        if (e.type === 10) this.autoStealth(e);
+        else if (e.type === 7 ? e.underFire : e.autoTarget) this.autoAbility(e);
         if (e.type >= 33 && e.type <= 35) this.autoForceField(e);
       }
       e.underFire = false;

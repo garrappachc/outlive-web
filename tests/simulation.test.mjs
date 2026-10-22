@@ -1023,6 +1023,30 @@ test('invulnerability switches on automatically when hit, not while shooting (0x
   assert.ok(s.sounds.some(x => x.id === 78), 'CONST 0x478 when it switches on');
   assert.ok(!tank.underFire, 'the flag lasts one slow tick');
 });
+test('a Fighter cloaks automatically when hit while withdrawing, and uncloaks once no enemy is in sight (0x4e9540)', () => {
+  const s = duel(10, 9),
+    [fighter, enemy] = s.entities;
+  s.initResearch(researchRecords);
+  s.players[0].research.push(44);
+  fighter.energy = type(10).ability.max * 65536;
+  fighter.autoTarget = enemy; // a target alone must not trigger it
+  s.applyDamage(fighter, 1);
+  s.slowTick();
+  assert.ok(!fighter.active, 'hit, but not exploring, retreating or withdrawing');
+  fighter.order = { kind: 'harass', phase: 'withdraw' };
+  s.slowTick();
+  assert.ok(!fighter.active, 'needs a hit since the last slow tick');
+  s.applyDamage(fighter, 1);
+  s.slowTick();
+  assert.equal(fighter.active, true);
+  assert.equal(fighter.autoTarget, null);
+  assert.ok(s.sounds.some(x => x.id === 76), 'CONST 0x470 when it switches on');
+  s.slowTick();
+  assert.equal(fighter.active, true, 'stays on while an enemy is in sight');
+  enemy.hp = 0;
+  s.slowTick();
+  assert.equal(fighter.active, false, 'switches off with nothing in sight');
+});
 test('a manual click needs only 1% of the meter for Nitro, but a full one to auto-trigger (0x44db60 case 0x21 vs 0x4e7f90)', () => {
   const s = duel(2, 6),
     [explorer] = s.entities,

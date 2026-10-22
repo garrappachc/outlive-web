@@ -111,6 +111,48 @@ export const abilities = {
     e.active = false;
     this.sound(OFF_SOUND[e.type] ?? 73, e);
   },
+  // Automatic Stealth (0x4e9540): a Fighter hit since the last slow tick (0x20000) with a full
+  // meter cloaks while exploring (order 0x17), retreating in transit (state 0x19, +0x59 3) or
+  // withdrawing from a Harass leg (state 0x2a). It drops its target (+0x6d), holds fire and
+  // plays CONST 0x470. Only an automatic cloak (flag 0x400000) switches itself off, once no enemy
+  // it could attack stands on its sight disc (0x4fc1c0); a manual one stays on.
+  autoStealth(e) {
+    if (!this.ability(e)) return;
+    if (e.active) {
+      if (e.autoStealth && !this.enemyInSight(e)) {
+        this.deactivate(e);
+        this.holdFire(e);
+      }
+      return;
+    }
+    e.autoStealth = false;
+    const o = e.order;
+    if (Math.floor(this.energy(e)) * 16 < (this.energyMax(e) & 0xfff0) || !e.underFire) return;
+    if (o?.kind !== 'explore' && !(o?.kind === 'retreat' && e.pathStatus === 3) &&
+        !(o?.kind === 'harass' && o.phase === 'withdraw')) return;
+    e.active = e.autoStealth = true;
+    e.autoTarget = null;
+    this.holdFire(e);
+    this.sound(76, e);
+  },
+  // Cloaking and uncloaking set both weapon cooldowns to payload byte 0x269 (0x4e9540, 0x4da650).
+  holdFire(e) {
+    e.cooldowns[0] = e.cooldowns[1] = byte(this.type(e), 0x269);
+  },
+  // 0x4fc1c0: an enemy the unit could attack in a cell of its sight disc, air then ground.
+  // ponytail: eligible() stands in for its target masks and 0x4d9880's Abominable/Raider rule.
+  enemyInSight(e) {
+    const g = this.slots(),
+      w = this.map.width,
+      h = this.map.height,
+      at = this.cellOf(e);
+    return this.discOffsets(this.type(e).sightRange ?? 0).some(([dx, dy]) => {
+      const x = at.x + dx,
+        y = at.y + dy;
+      return x > 0 && y > 0 && x < w - 1 && y < h - 1 &&
+        [g[w * h + y * w + x], g[y * w + x]].some(id => id && this.eligible(e, this.byId(id)));
+    });
+  },
   // 5 Hz: recharge by payload 0x234 · maintenance% (or the Amplifier meter by payload 0x265),
   // drain the active ability; it switches off when the meter runs out.
   chargeAbility(e) {

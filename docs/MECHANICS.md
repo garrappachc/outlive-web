@@ -340,9 +340,13 @@ auto flag on (Advanced Options 348; createEntity starts it on): it needs a full 
 routine adds its own gate. The Invulnerability toggle (0x4e9240) requires flag 0x20000 — the
 unit was damaged since the last 5 Hz pass (set by 0x415270 before the per-type branches,
 cleared at the end of each entity's 5 Hz iteration); acquiring or shooting at a target does not
-trigger it. Nitro (0x4e7f90) and Stealth (0x4e9540) also need 0x20000 plus a movement order
-(0x17/0x1d/0x19 or Explore in transit, Stealth also state 0x2a); Teleport (0x4e7350) needs it
-too. Fast Repetition (0x4e8420), Napalm (0x4ea600), Quad Damage (0x4eaa30), Amplifier
+trigger it. Nitro (0x4e7f90) also needs 0x20000 plus a movement order (0x17/0x1d/0x19 or
+Explore in transit); Teleport (0x4e7350) needs it too. Stealth (0x4e9540) needs 0x20000 while
+exploring (order 0x17), retreating in transit (state 0x19, +0x59 3) or withdrawing from a Harass
+leg (state 0x2a); it drops its target, sets both weapon cooldowns to payload byte 0x269 and plays
+CONST 0x470. An automatic cloak (flag 0x400000) switches off once no enemy the Fighter could attack
+stands on its sight disc (0x4fc1c0); a manual one does not. A stealthed Fighter's shot (0x4da650)
+only uncloaks it, with the same cooldowns. Fast Repetition (0x4e8420), Napalm (0x4ea600), Quad Damage (0x4eaa30), Amplifier
 (0x4ecaf0) and the targeted casts use their own conditions without 0x20000. Domination,
 Incubation, Incendiary Missile,
 Radioactive Cloud and Incinerator Beam cast only in state +0x45 1 (idle, Stop, Hold, Move,

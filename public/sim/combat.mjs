@@ -368,6 +368,11 @@ export const combat = {
   // Defense Tower and both cannons wait delay · 256 / efficiency, so damage or a power shortage
   // slows them down to a quarter of their rate (stored as a byte).
   shoot(e, target, weapon) {
+    // A stealthed Fighter's shot only uncloaks it.
+    if (e.type === 10 && e.active) {
+      this.deactivate(e);
+      return this.holdFire(e);
+    }
     if (e.cooldowns[weapon.slot] > 0) return;
     if (e.type === 26 && e.active) this.deactivate(e);
     if (e.type === 50) this.provoke(e);
