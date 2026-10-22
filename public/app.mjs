@@ -32,6 +32,12 @@ let raf = 0,
   uiTimer = 0,
   menu = null;
 
+// Umami events (index.html); a no-op when the tracker is blocked or the host isn't listed.
+const report = (name, data) => window.umami?.track(name, data);
+const minutes = () => Math.round(game.sim.time / 60);
+addEventListener('error', e => report('js-error', { message: e.message, at: `${e.filename}:${e.lineno}` }));
+addEventListener('unhandledrejection', e => report('js-error', { message: String(e.reason) }));
+
 // Everything a battle can show later (each army's buildable types in its colour, the fogged
 // variants, effect pages), fetched and decoded in the background so first draws don't pop in.
 // ponytail: skips masks, translucent and hologram atlases; add them if those still pop.
@@ -131,8 +137,14 @@ async function enter(explore = false, saved = null, setup = null) {
     raf = requestAnimationFrame(frame);
     canvas.focus();
     if (!explore) notify('Select your units. Right-click to move, gather, repair, or attack.');
+    report('battle-start', {
+      map: game.mapId,
+      difficulty: settings.difficulty,
+      mode: explore ? 'explore' : saved ? 'load' : 'new',
+    });
   } catch (error) {
     hideLoading();
+    report('launch-failed', { error: error.message });
     $('loading-status').textContent = `Could not launch: ${error.message}`;
     console.error(error);
   }
@@ -143,6 +155,7 @@ game.loadGame = resume;
 game.restart = () =>
   enter(game.exploring, null, game.setup?.map.manifest.id === game.mapId ? game.setup : { mapId: game.mapId });
 $('back').onclick = () => {
+  if (!game.exploring && !game.sim.result) report('battle-quit', { map: game.mapId, minutes: minutes() });
   cancelAnimationFrame(raf);
   $('battle').classList.add('hidden');
   $('menu').classList.remove('hidden');
@@ -176,6 +189,7 @@ $('save').onclick = async () => {
       gzip: await zip(json),
     });
     notify('Game saved in this browser.');
+    report('game-saved');
   } catch (e) {
     notify(`Could not save: ${e.message}`);
   }
@@ -225,7 +239,9 @@ function frame(now) {
     drawMinimap();
   }
   updateNotice(dt);
-  if (game.sim.result) {
+  // The hidden #result doubles as the once-per-battle guard.
+  if (game.sim.result && $('result').classList.contains('hidden')) {
+    report('battle-end', { map: game.mapId, result: game.sim.result, minutes: minutes() });
     $('result').textContent = game.sim.result;
     $('result').classList.remove('hidden');
   }
