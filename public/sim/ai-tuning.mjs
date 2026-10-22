@@ -40,8 +40,19 @@ export const TRAINED = [
     abominable: 400,
     troopShare: 0.9306193969592611,
   },
-  // Robot: not tuned yet, plays Hard.
-  {},
+  // Robot: 16 rounds of 24 90-minute games vs Hard on Attack, Lake, The End of the Minerals,
+  // Urban Chaos and Forest; on unused seeds it scores −0.07 (2W/3L of 36) where Hard Robots
+  // score −0.32 (1W/10L).
+  {
+    turretIncome: [0, 1138, 0],
+    mineIncome: [7304, 5463, 4551],
+    armyCap: 14902,
+    weak: 0.1456369091212012,
+    retry: 0,
+    towerSpacing: 4,
+    abominable: 20,
+    troopShare: 0.7608371188920844,
+  },
 ];
 
 export const knobs = (difficulty, overrides, race = 0) => {
