@@ -200,9 +200,10 @@ export const research = {
   // Native 0x420210: mine knowledge keeps its last observed owner, including mines
   // replaced by extraction buildings. 0x420540 counts known neutral mines.
   rememberMines(owner) {
-    const known = this.players[owner].knownMines ??= {};
+    const known = this.players[owner].knownMines ??= {},
+      own = this.owned(owner);
     for (const m of this.entities)
-      if (m.hp > 0 && [16, 17, 40, 41, 255].includes(m.type) && this.canSee(owner, m))
+      if (m.hp > 0 && [16, 17, 40, 41, 255].includes(m.type) && this.canSee(owner, m, own))
         known[`${Math.round(m.x)},${Math.round(m.y)}`] = { owner: m.owner };
   },
   autoResearch(e) {

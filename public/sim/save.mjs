@@ -233,6 +233,7 @@ export const save = {
     // Occupancy slots and watchers are rebuilt from the entities' own records.
     this.slotGrid = null;
     this.idMapSize = -1;
+    this.buildingCache = null;
     this.unitCells = this.occupants = this.stillCells = this.unitCellRecords = null;
     this.staticDirections = this.staticRecords = null;
     this.constructionExclusions = new Uint8Array(this.map.width * this.map.height);

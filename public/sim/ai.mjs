@@ -135,7 +135,7 @@ export const ai = {
     return this.aiState.reqs[id];
   },
   ent(id) {
-    return id ? this.entities.find(e => e.id === id && e.hp > 0) : null;
+    return id ? this.entity(id) : null;
   },
   cell(e) {
     return { x: Math.round(e.x), y: Math.round(e.y) };
@@ -1503,7 +1503,7 @@ export const ai = {
   },
   // Buildings, neutral objects and mines centred within 4 + r cells of (x, y), in entity order,
   // so repeated buildingAt calls around one spot skip the full entity scan.
-  buildingsNear(x, y, r = 0, pool = this.entities) {
+  buildingsNear(x, y, r = 0, pool = this.buildingPool()) {
     return pool.filter(
       e =>
         e.hp > 0 &&
@@ -1511,6 +1511,15 @@ export const ai = {
         Math.abs(Math.round(e.x) - x) <= 4 + r &&
         Math.abs(Math.round(e.y) - y) <= 4 + r,
     );
+  },
+  // Entities buildingsNear can return, in entity order: rebuilt each tick and whenever one is
+  // added; the full test still runs per call, so deaths and moves within the tick are seen.
+  buildingPool() {
+    const c = this.buildingCache;
+    if (c?.tick === this.tickCount && c.size === this.entities.length) return c.pool;
+    const pool = this.entities.filter(e => e.hp > 0 && (BUILDINGS.has(e.type) || e.owner === 8 || e.type === MINE));
+    this.buildingCache = { tick: this.tickCount, size: this.entities.length, pool };
+    return pool;
   },
   buildingAt(x, y, near = this.buildingsNear(x, y)) {
     for (const e of near) {

@@ -140,12 +140,13 @@ export class Simulation {
   airborne(e) {
     return this.type(e).ground === false;
   }
-  canSee(owner, target) {
+  // `own` lets a caller checking many targets pass owned(owner) once.
+  canSee(owner, target, own = null) {
     if (this.hidden(target, owner)) return false;
     return (
       !this.fog ||
       target.owner === owner ||
-      this.owned(owner).some(e => this.inRange(e, target, this.type(e).sightRange ?? 0))
+      (own ?? this.owned(owner)).some(e => this.inRange(e, target, this.type(e).sightRange ?? 0))
     );
   }
   add(type, owner, x, y, extra = {}) {
