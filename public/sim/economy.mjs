@@ -211,7 +211,7 @@ export const economy = {
     // Computer player events 2 (Builder) / 6 (Morpher) hand the request on to the building.
     this.aiEvent(builder.owner, robot ? 6 : 2, building.id, builder.id);
     if (!robot) {
-      builder.order = { kind: 'build', targetId: building.id, working: true, constructing: true };
+      builder.order = { kind: 'build', type, targetId: building.id, working: true, constructing: true };
       builder.craneAnim = [3, 2, 3, 2][q];
       builder.workTick = this.tickCount;
       builder.path = [];

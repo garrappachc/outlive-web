@@ -175,6 +175,7 @@ const ORDER_HOT = {
   harass: 25,
   explore: 26,
   repair: 29,
+  build: 29,
   demolish: 30,
   layMine: 33,
   gather: 47,
@@ -186,9 +187,16 @@ const ORDER_HOT = {
   freezeDevices: 156,
 };
 const ROBOT_HOT = { 47: 101, 48: 102, 59: 103, 60: 104 };
+// Orders 0x0a / 0x3e keep the building type until the Builder leaves the site; a repair-resumed
+// site (0x0b) lights Repair instead.
+const buildType = u =>
+  u.order?.kind === 'construct' || u.order?.kind === 'build' ? u.order.type : undefined;
 function currentOrder(sim, own) {
   const of = u => {
       if (!u.order) return u.path?.length ? 17 : 18;
+      // Page 0 lights the menu holding the building (Basic / Resource Buildings, robots 77 / 78).
+      const b = buildType(u);
+      if (b !== undefined) return (BUILDING_GROUPS.basic.includes(b) ? 31 : 32) + (b >= 36 ? 46 : 0);
       const h = u.order.returning ? 48 : ORDER_HOT[u.order.kind];
       return h === undefined ? null : sim.type(u).faction === 1 ? ROBOT_HOT[h] ?? h : h;
     },
@@ -1009,7 +1017,10 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       return list;
     }
     if (menu === 'basic' || menu === 'resource') {
-      // Build pages 2 and 3 of the Builder / Morpher.
+      // Build pages 2 and 3 of the Builder / Morpher; the building the whole selection is
+      // constructing draws with the active palette (0x4b2260 with page +0x88 non-zero).
+      const building = buildType(e),
+        current = own.every(u => buildType(u) === building) ? building : undefined;
       for (const id of t.buttons?.[menu === 'basic' ? 2 : 3] ?? []) {
         if (id === 158) {
           add(hot(id), { menu: null });
@@ -1018,7 +1029,11 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
         const g = gate(id),
           type = [...sim.types.values()].find(k => k.name === hot(id).text)?.id;
         if (g && type !== undefined)
-          add(hot(id), { build: type }, undefined, { ...g, cost: sim.types.get(type).cost });
+          add(hot(id), { build: type }, undefined, {
+            ...g,
+            cost: sim.types.get(type).cost,
+            current: type === current,
+          });
       }
       return list;
     }

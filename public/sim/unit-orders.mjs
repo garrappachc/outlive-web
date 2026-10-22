@@ -227,7 +227,7 @@ export const unitOrders = {
       this.occupiedCell(started).x === x &&
       this.occupiedCell(started).y === y
     ) {
-      e.order = { kind: 'build', targetId: started.id, workSite: { x, y } };
+      e.order = { kind: 'build', type, targetId: started.id, workSite: { x, y } };
       this.pathTo(e, { x, y });
       return ORDER_WAIT;
     }
