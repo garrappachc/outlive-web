@@ -27,30 +27,74 @@ export function clearNotice() {
 // Music (0x5024b0, next track 0x502700): the menus loop track 0; a battle plays its race's
 // three tracks in turn, humans 1→2→3, robots 4→5→6. Leaving the menus and the battle's end stop
 // it (0x48be00, 0x433290); music volume 0 stops it and raising it resumes (0x5025a0).
-const soundtrack = new Audio();
-let track = null,
+// The stream runs straight from one track into the next, so each is decoded and scheduled to
+// start where the last ends; a 22050 Hz context keeps a decoded track near its PCM size.
+let context = null,
+  output = null,
+  sources = [],
+  session = 0,
   musicVolume = 0;
 const next = t => (t > 3 ? (t % 3) + 4 : (t % 3) + 1);
-soundtrack.onended = () => track && playMusic(next(track));
-// Browsers hold audio until the first gesture; the pending track starts then.
-function resume() {
-  if (track === null || !musicVolume) return;
-  soundtrack.play().catch(() => addEventListener('pointerdown', resume, { once: true }));
+function music() {
+  if (!context) {
+    context = new AudioContext({ sampleRate: 22050 });
+    output = context.createGain();
+    output.gain.value = level(musicVolume);
+    output.connect(context.destination);
+  }
+  return context;
 }
-export function playMusic(t) {
-  track = t;
-  soundtrack.loop = t === 0;
-  soundtrack.src = `/assets/music/${t}.wav`;
-  resume();
+const decode = t =>
+  fetch(`/assets/music/${t}.wav`)
+    .then(r => r.arrayBuffer())
+    .then(b => music().decodeAudioData(b));
+// Browsers hold audio until the first gesture; the context starts then.
+function resume() {
+  if (!context || !sources.length || !musicVolume || context.state === 'running') return;
+  context.resume();
+  // A browser still holding audio lets a later gesture start it.
+  addEventListener('pointerdown', resume, { once: true });
+}
+async function queue(t, buffer, when, id) {
+  if (id !== session) return;
+  const source = context.createBufferSource();
+  source.buffer = buffer;
+  source.loop = t === 0;
+  source.connect(output);
+  source.start(when);
+  const previous = sources.at(-1);
+  sources = [...sources.slice(-1), source];
+  if (musicVolume) resume();
+  else context.suspend();
+  if (t === 0) return;
+  // One track ahead: the one after this is fetched once this one is playing.
+  if (previous) await new Promise(ended => (previous.onended = ended));
+  if (id !== session) return;
+  const following = await decode(next(t)).catch(() => null);
+  if (following) queue(next(t), following, when + buffer.duration, id);
+}
+export async function playMusic(t) {
+  stopMusic();
+  const id = session,
+    buffer = await decode(t).catch(() => null);
+  if (!buffer || id !== session) return;
+  await queue(t, buffer, music().currentTime, id);
 }
 export function stopMusic() {
-  track = null;
-  soundtrack.pause();
+  session++;
+  for (const source of sources)
+    try {
+      source.stop();
+    } catch {
+      // not started
+    }
+  sources = [];
 }
 // The music buffer goes through the same percent → dB table (0x5415d0) as effects.
 export function setMusicVolume(v) {
   musicVolume = v;
-  soundtrack.volume = level(v);
+  if (!context) return;
+  output.gain.value = level(v);
   if (v) resume();
-  else soundtrack.pause();
+  else context.suspend();
 }

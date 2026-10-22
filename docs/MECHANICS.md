@@ -543,8 +543,10 @@ Own entities remain selectable, and removed/contained entities are also pruned.
 - Music (streamed by 0x502b30, started by 0x5024b0): the next track (0x502700) follows the program
   state `DAT_00593210` — menus (1) loop track 0; a battle (2) starts at track 1 for humans or 4
   for robots (player setup +4; 0x50e0f0 / 0x43cdc0, not for a defeated player) and cycles
-  1→2→3→1 or 4→5→6→4; quitting (3) ends after the track. Closing the menus (0x48be00) and the
-  battle's end (0x433290) stop it; music volume 0 stops it and a non-zero volume resumes (0x5025a0).
+  1→2→3→1 or 4→5→6→4 without a gap; quitting (3) ends after the track. Closing the menus
+  (0x48be00) stops it; so does the battle's end (0x433290), which then plays CONST 0x4a8 (sound 7)
+  for Victory or 0x4ac (sound 8) for Defeat, STRING 303 / 304. Music volume 0 stops it and a
+  non-zero volume resumes (0x5025a0).
 
 Not mapped yet: the event sounds at CONST 0x44c–0x49c (used by ability code at 0x4e6bf0–0x4f2940);
 CONST 0x4a0 / 0x4a4 are the Transporter's load / unload sounds (54 / 56).

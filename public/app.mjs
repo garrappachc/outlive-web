@@ -281,7 +281,9 @@ function frame(now) {
   // The hidden #result doubles as the once-per-battle guard.
   if (game.sim.result && $('result').classList.contains('hidden')) {
     report('battle-end', { map: game.mapId, result: game.sim.result, minutes: minutes() });
+    // The end of the battle stops the music for its result's sound, CONST 0x4a8 / 0x4ac (0x433290).
     stopMusic();
+    uiSound(game.hud.constant(game.sim.result === 'Victory' ? 0x4a8 : 0x4ac));
     $('result').textContent = game.sim.result;
     $('result').classList.remove('hidden');
   }
