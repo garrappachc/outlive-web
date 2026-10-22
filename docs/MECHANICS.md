@@ -324,6 +324,9 @@ moves one MOVE step slower. Cargo is lost with its carrier.
 
 Building actions: robot buildings' own Demolish button (HOT 111) and Self-Repair both run
 unattended at the repair rate (0x4db5e0 → 0x4e20d0, flag 0x2000000; Demolish needs no Builder).
+Self-Repair (0x4e20d0) adds `maxHP × gridRatio / (buildTicks × 8)` (ratio 64–256) to an 8-bit HP
+fraction per 5 Hz tick — an eighth of the construction rate — charging the difference of cumulative
+HP prices and stalling without funds. At full HP it clears flag 0x2000000: the toggle switches off.
 Demolish Buildings (Builder, HOT 30) is a separate mechanism: the Builder docks at the site like a
 repair and stays — leaving stalls it — taking HP down at the construction rate in reverse (Builder
 state 0x10, 0x4e5810: the same maxHP/buildTicks-per-tick formula as 0x4e38c0, several Builders

@@ -2834,3 +2834,23 @@ test('0x4195f0: a lost depot restarts depot search and keeps the original source
   assert.equal(e.order.unloading, false);
   assert.equal(e.order.sourceId, source.id);
 });
+
+test('0x4e20d0: Self-Repair at an eighth of build rate, cumulative price, switches off at full HP', () => {
+  const s = game(),
+    b = s.add(47, 0, 15, 15),
+    t = s.type(b),
+    p = s.players[0];
+  b.hp = 1;
+  b.power = 256;
+  b.selfRepair = true;
+  p.credits = 1e6;
+  const step = Math.trunc((b.maxHp * 256) / (s.buildTicks(b) << 3)),
+    hp = Math.min(b.maxHp, 1 + (step >> 8));
+  s.selfRepairTick(b, p);
+  assert.equal(b.hp, hp);
+  assert.equal(b.repairCarry, step & 0xff);
+  assert.equal(p.credits, 1e6 - (Math.trunc((t.cost * hp) / b.maxHp) - Math.trunc(t.cost / b.maxHp)));
+  b.hp = b.maxHp;
+  s.selfRepairTick(b, p);
+  assert.equal(b.selfRepair, false);
+});

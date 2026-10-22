@@ -642,7 +642,7 @@ export class Simulation {
         if (e.type === 6) this.platingTick(e);
         if (e.type === 2) this.chargeBombs(e);
         if (e.type === 8) this.chargeAirstrike(e);
-        if (BUILDINGS.has(e.type) && e.selfRepair && e.hp < e.maxHp) this.restore(e, p);
+        if (BUILDINGS.has(e.type) && e.selfRepair) this.selfRepairTick(e, p);
       }
       this.paralysisTick(e);
       if (BUILDINGS.has(e.type)) this.updateLeechDemand(e);
@@ -689,7 +689,7 @@ export class Simulation {
         e.autoTarget = this.listTarget(e);
         if (e.autoTarget) this.callForHelp(e, e.autoTarget);
       }
-      if (BUILDINGS.has(e.type)) this.serviceBuilding(e, p, false);
+      if (BUILDINGS.has(e.type)) this.serviceBuilding(e, p);
       if (['escort', 'harass', 'explore'].includes(e.order?.kind)) this.followOrder(e);
       if (e.queue.length) this.manufacture(e, t, p);
       if (e.researching && this.researchInfo) this.advanceResearch(e, p);

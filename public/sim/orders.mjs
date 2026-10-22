@@ -29,9 +29,6 @@ export const orders = {
     if (prepend) (u.pending ??= []).unshift(command);
     else (u.pending ??= []).push(command);
   },
-  hpStep(e) {
-    return Math.max(1, Math.floor(e.maxHp / this.buildTicks(e)));
-  },
   // Demolish: the building loses HP at the repair rate and returns its cost in proportion.
   demolish(id, owner = this.player) {
     const b = this.entity(id);
@@ -47,13 +44,12 @@ export const orders = {
     b.selfRepair = !b.selfRepair;
   },
   // 5 Hz building upkeep for the actions above.
-  serviceBuilding(b, p, maintenance = true) {
+  serviceBuilding(b, p) {
     if (b.demolishing) {
       if (b.workerDemolition && this.type(b).faction === 0) return;
       if (!b.paralysis) this.demolishBuildingStep(b, p);
       return;
     }
-    if (maintenance && b.selfRepair && b.hp < b.maxHp) this.restore(b, p);
     if (b.type === RECYCLE_FACILITY) this.serviceVisitors(b, p);
   },
   // Credits for lost HP, keeping the fraction for the next tick.
@@ -63,13 +59,23 @@ export const orders = {
     p.credits += whole;
     e.refundCarry = total - whole;
   },
-  // Restores HP at the repair rate for credits ∝ HP (stalls without credits).
-  restore(e, p, speed = 1, price = 1) {
-    const gain = Math.min(e.maxHp - e.hp, Math.floor(this.hpStep(e) * speed)),
-      cost = Math.floor((this.type(e).cost * gain * price) / e.maxHp);
+  // 0x4e20d0: an eighth of the construction rate, scaled by the grid ratio (64–256), with an
+  // 8-bit HP fraction. Pays the difference of cumulative HP prices and stalls without funds.
+  // At full HP it clears its own flag 0x2000000, so Self-Repair switches itself off.
+  selfRepairTick(b, p) {
+    if (b.hp >= b.maxHp) {
+      b.selfRepair = false;
+      return;
+    }
+    const t = this.type(b),
+      step = Math.trunc((b.maxHp * Math.min(256, b.power ?? 256)) / (this.buildTicks(b) << 3)),
+      fixed = (b.repairCarry ?? 0) + step,
+      hp = Math.min(b.maxHp, b.hp + (fixed >> 8)),
+      cost = Math.trunc((t.cost * hp) / b.maxHp) - Math.trunc((t.cost * b.hp) / b.maxHp);
     if (cost > p.credits) return;
+    b.repairCarry = fixed & 0xff;
+    b.hp = hp;
     p.credits -= cost;
-    e.hp += gain;
   },
   // Units sent to a Recycle Facility are repaired (robots) or recycled for credits.
   sendToFacility(unitIds, facilityId, kind, owner = this.player) {
