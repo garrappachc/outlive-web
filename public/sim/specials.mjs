@@ -842,9 +842,11 @@ export const specials = {
   // in flight (+0xd3) the HQ charges by payload 0x37d · efficiency / 256 per 5 Hz tick to 100.
   // Launched (every player told, CONST 0x498), the missile counts down payload 0x383 (150) 5 Hz
   // ticks (state 0x8b, 0x401000), then falls (state 0x81, projectile 0x6e) onto the target and hits
-  // everything in a radius payload 0x385 disc for payload 0x381 (10000). The falling missile gives
-  // its owner (and allies) sight of that disc; on impact the sight passes to an effect 0x54 that
-  // holds it 25 slow ticks before closing it like a death's (0x4127b0 case 0x6e → 0x4f1510).
+  // the ground in a radius payload 0x385 (2) disc for payload 0x381 (10000); within radius 0x38a
+  // (7) aircraft take the same and the ground burns for payload 0x386 (5) a tick, 0x388 (100)
+  // ticks. The falling missile gives its owner (and allies) sight of the radius-7 disc; on impact
+  // it passes to an effect 0x54 that holds it 25 slow ticks before closing it like a death's
+  // (0x4127b0 case 0x6e → 0x4f1510).
   icbmCharge(e) {
     if (e.icbmInFlight || !this.researched(e.owner, 26) || (e.icbmCharge ?? 0) >= 100 * FIXED)
       return;
@@ -896,12 +898,15 @@ export const specials = {
     for (const p of this.players) if (p.id !== owner) this.aiEvent(p.id, 0x10, id);
     return true;
   },
-  // Missiles a player's spies can act on: not their own, not already redirected (0x484800 case 5).
+  // Missiles a player's spies can act on: not their own or an ally's (0x5000c0), not already
+  // redirected (0x484800 case 5).
   enemyIcbm(owner) {
-    return (this.icbms ?? []).find(m => m.owner !== owner && !m.redirected);
+    return (this.icbms ?? []).find(m => this.relation(owner, m.owner) !== 2 && !m.redirected);
   },
+  // The battle list (+0x142) fills a hole with its last entry.
   removeIcbm(m) {
-    this.icbms.splice(this.icbms.indexOf(m), 1);
+    this.icbms[this.icbms.indexOf(m)] = this.icbms.at(-1);
+    this.icbms.pop();
     const hq = this.entity(m.hqId);
     if (hq) hq.icbmInFlight = false;
   },
@@ -909,12 +914,13 @@ export const specials = {
   // scattered by up to the ICBM radius.
   redirectIcbm(m, owner, at) {
     const r = m.radius;
-    Object.assign(m, {
-      owner,
-      redirected: true,
-      x: Math.max(1, Math.min(this.map.width - 2, Math.round(at.x) + this.random(2 * r + 1) - r)),
-      y: Math.max(1, Math.min(this.map.height - 2, Math.round(at.y) + this.random(2 * r + 1) - r)),
-    });
+    let x, y;
+    // 0x484800 case 0xb rolls both again until the cell is inside the map's border.
+    do {
+      x = Math.round(at.x) + this.random(2 * r + 1) - r;
+      y = Math.round(at.y) + this.random(2 * r + 1) - r;
+    } while (x < 1 || y < 1 || x > this.map.width - 2 || y > this.map.height - 2);
+    Object.assign(m, { owner, redirected: true, x, y });
   },
   icbmTick() {
     if (!this.icbms?.length) return;
@@ -922,7 +928,9 @@ export const specials = {
       if (--m.ticks > 0) continue;
       this.removeIcbm(m);
       // 0x401000 state 0x8b → 0x81: 0x4f34e0 opens the disc while the missile falls.
-      (this.reveals ??= []).push({ owner: m.owner, x: m.x, y: m.y, r: m.radius, ticks: 25, icbm: m.id });
+      (this.reveals ??= []).push({
+        owner: m.owner, x: m.x, y: m.y, r: this.types.get(12).copies.icbmFireRadius, ticks: 25, icbm: m.id,
+      });
       const kind = this.types.get(0x6e).projectile;
       this.projectiles.push({
         type: 0x6e,
@@ -951,11 +959,44 @@ export const specials = {
       for (let dy = -1; dy <= 1; dy++)
         if (this.inMap(p.tx + dx, p.ty + dy) && this.rough(p.tx + dx, p.ty + dy)) crater = false;
     if (crater) this.spawnEffect(0x86, p.tx, p.ty);
+    const { icbmFire, icbmFireTime, icbmFireRadius } = this.types.get(12).copies,
+      g = this.slots(),
+      w = this.map.width,
+      n = w * this.map.height,
+      inner = (x, y) => x > 0 && y > 0 && x < w - 1 && y < this.map.height - 1,
+      live = id => {
+        const v = id && this.byId(id);
+        return v?.hp > 0 ? v : null;
+      },
+      hit = new Set();
+    // Ground occupants of the blast disc, each once.
+    for (const [dx, dy] of this.discOffsets(p.icbm.radius)) {
+      const x = p.tx + dx,
+        y = p.ty + dy,
+        v = inner(x, y) && live(g[y * w + x]);
+      if (!v || hit.has(v.id)) continue;
+      hit.add(v.id);
+      this.applyDamage(v, p.attack, p.owner);
+    }
+    // The fire disc: aircraft take the blast, ground occupants catch fire (a fire already burning
+    // only lasts longer) and empty mined cells reveal their mine.
+    for (const [dx, dy] of this.discOffsets(icbmFireRadius)) {
+      const x = p.tx + dx,
+        y = p.ty + dy;
+      if (!inner(x, y)) continue;
+      const air = live(g[n + y * w + x]);
+      if (air) this.applyDamage(air, p.attack, p.owner);
+      const v = live(g[y * w + x]);
+      if (!v) {
+        for (const m of this.mines ?? []) if (m.x === x && m.y === y) m.revealed = true;
+        continue;
+      }
+      if (v.burn) v.burn.ticks = Math.max(v.burn.ticks, icbmFireTime);
+      // Native states 0x4b/0x4c belong to flags and civilian units.
+      else if (!(v.type >= 54 && v.type <= 62)) v.burn = { damage: icbmFire, ticks: icbmFireTime, owner: p.owner };
+    }
+    if (p.owner !== 8) this.refreshAround(p.tx, p.ty, p.owner);
     this.aiEvent(p.owner, 0x14, p.icbm.id, p.tx, p.ty);
-    const centre = { x: p.tx, y: p.ty };
-    for (const v of this.entities)
-      if (v.hp > 0 && !v.carriedBy && this.inRange(centre, v, p.icbm.radius))
-        this.applyDamage(v, p.attack, p.owner);
   },
   // Incubation (Dominator, research 35; 0x4ea220): payload 0x267 energy plants a parasite (0x5b) in
   // an Abominable; after the Abominable's payload 0x265 ticks (0x4ed1e0) it bursts and a Vampire

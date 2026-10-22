@@ -351,7 +351,11 @@ export const intelligence = {
     if (mission === 5) {
       const icbm = this.enemyIcbm(c.owner);
       if (icbm && this.players[c.owner].faction === 1) this.redirectIcbm(icbm, c.owner, at);
-      else if (icbm) this.removeIcbm(icbm);
+      else if (icbm) {
+        // The launcher's AI learns its strike failed (event 0x14 off the target).
+        this.aiEvent(icbm.owner, 0x14, icbm.id, 0, 0);
+        this.removeIcbm(icbm);
+      }
     }
     if (mine) {
       if (mission !== 0 && mission !== 2) this.notify('Espionage Completed');

@@ -1810,7 +1810,7 @@ export const ai = {
       case 0xa1:
         return this.startResearchGoal(e.id, arg, p);
       case 0x37:
-        return this.startMission(e.id, 5, p, null, p);
+        return this.cancelMission(e);
       case 0x38:
         return this.createVirus(e.id, p);
       case 0x3a:
@@ -2144,9 +2144,11 @@ export const ai = {
     }
     this.chooseStolen(center.id, pick, this.aiCur);
   },
-  // 0x4668c0: an enemy ICBM is flying at us; the intelligence centre tries to redirect it.
+  // 0x4668c0: a player's ICBM was launched. Unless it is a friend's, a human centre calls off a
+  // mission not yet far along (order 0x37), freeing it for the Disarm ICBM mission.
   evIcbm(icbm) {
-    if (this.race(this.aiCur) === 1) return;
+    const m = this.icbms?.find(m => m.id === icbm);
+    if (!m || this.relation(this.aiCur, m.owner) === 2 || this.race(this.aiCur) === 1) return;
     const r = this.req(this.P().mods[2].list[0]);
     if (r?.status === 2) {
       const c = this.ent(r.obj);

@@ -192,7 +192,7 @@ export const aiModules = {
       mod = P.mods[2],
       robot = this.race(p);
     if (this.aiState.difficulty) {
-      const icbm = (this.icbms ?? []).find(m => m.owner !== p && !m.intercepted && this.relation(p, m.owner) !== 2);
+      const icbm = this.enemyIcbm(p);
       if (icbm) {
         if (mod.intelTipo === 0xc) {
           const at = this.icbmTarget();

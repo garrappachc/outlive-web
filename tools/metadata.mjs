@@ -104,10 +104,15 @@ export function parseUnitMetadata(buffer) {
         hologramRate: buffer.readInt32LE(p + 4 + 0x381),
         clones: buffer[p + 4 + 0x385],
         holograms: buffer[p + 4 + 0x386],
-        // On the Headquarters the same block holds the ICBM (0x4d7fe0): damage, flight, radius.
+        // On the Headquarters the same block holds the ICBM (0x4d7fe0): damage, flight, radius;
+        // then the fire it sets (damage per tick, ticks) and the radius of that fire and of the
+        // sight it leaves (0x4127b0 case 0x6e).
         icbmDamage: buffer.readUInt16LE(p + 4 + 0x381),
         icbmTime: buffer.readUInt16LE(p + 4 + 0x383),
         icbmRadius: buffer[p + 4 + 0x385],
+        icbmFire: buffer.readUInt16LE(p + 4 + 0x386),
+        icbmFireTime: buffer.readUInt16LE(p + 4 + 0x388),
+        icbmFireRadius: buffer[p + 4 + 0x38a],
       },
       // Command panel pages (0x43a000): HOT button ids, 12 per page at payload 0x168 + 24·page,
       // counts at 0x1c8 + page. Page 0 is the main panel, 1 target selection, 2–3 build menus.

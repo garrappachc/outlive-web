@@ -132,10 +132,11 @@ export const aiAttack = {
     switch (s) {
       case 0:
         return true;
+      // The charge's fraction (low 16 bits) is masked off.
       case 1:
-        return this.researched(p, 26) && !!hq && (hq.icbmCharge ?? 0) > 0x5f0000;
+        return this.researched(p, 26) && !!hq && ((hq.icbmCharge ?? 0) & ~0xffff) > 0x5f0000;
       case 2:
-        return diff > 0 && this.researched(p, 26) && !!hq && (hq.icbmCharge ?? 0) > 0x500000;
+        return diff > 0 && this.researched(p, 26) && !!hq && ((hq.icbmCharge ?? 0) & ~0xffff) > 0x500000;
       case 3:
         return diff === 2 && this.credits() > 30000 && this.netIncome(p) > 500;
       case 4:
@@ -1074,18 +1075,30 @@ export const aiAttack = {
   },
 
   // ---- strategy 1/2: ICBM (0x46e280, 0x46e760, 0x46ea20) ------------------------------------------
+  // Value of the buildings an ICBM at the cell would hit: the blast disc counts what it and the
+  // fire would take, the fire disc beyond only the fire (fire damage · ticks).
   icbmDamage(x, y) {
     const t = this.types.get(12).copies,
+      fire = t.icbmFire * t.icbmFireTime,
+      g = this.slots(),
+      w = this.map.width,
       seen = new Set();
     let v = 0;
-    for (const e of this.live()) {
-      if (this.type(e).kind !== 1 || seen.has(e.id) || !this.inRange({ x, y }, e, t.icbmRadius)) continue;
-      seen.add(e.id);
-      v += Math.trunc((this.type(e).cost * Math.min(t.icbmDamage, e.hp)) / e.maxHp);
-    }
+    for (const [r, most] of [[t.icbmRadius, t.icbmDamage + fire], [t.icbmFireRadius, fire]])
+      for (const [dx, dy] of this.discOffsets(r)) {
+        const cx = x + dx,
+          cy = y + dy;
+        if (cx < 1 || cy < 1 || cx > w - 2 || cy > this.map.height - 2) continue;
+        const e = this.byId(g[cy * w + cx]);
+        if (!e || this.type(e).kind !== 1 || seen.has(e.id)) continue;
+        seen.add(e.id);
+        v += Math.trunc((this.type(e).cost * Math.min(most, e.hp)) / e.maxHp);
+      }
     return v;
   },
-  // 0x46e280: the best of the four points around an enemy mining building.
+  // 0x46e280: the best of the four points around an enemy mining building, scored with the mine
+  // (4500 for an extractor, else 3500, ±32 per ore value from 25) and half the damage, up to 1500,
+  // scaled by the owner's player factor.
   scoreIcbm(m, plan, best, choose) {
     let top = -1,
       at = null;
@@ -1099,7 +1112,8 @@ export const aiAttack = {
         at = { x, y };
       }
     }
-    const score = Math.trunc(top + oreValue(m.rich, m.ore) * 20);
+    const base = (m.type === 16 || m.type === 40 ? 4500 : 3500) + (oreValue(m.rich, m.ore) - 25) * 32,
+      score = Math.trunc(this.P().d.attack.plFactor[m.owner] * (Math.min(1500, Math.trunc(top / 2)) + base));
     if (!best || best.v < score) {
       if (choose) Object.assign(plan, newPlan());
       plan.icbm = at;

@@ -1618,6 +1618,38 @@ test('an ICBM leaves its crater only away from water and cliffs (0x4127b0 case 0
   s.icbmImpact({ tx: 30, ty: 20, attack: 10000, owner: 0, icbm: { radius: 2, id: 2 } });
   assert.equal(craters(), 1, 'no crater next to water or a cliff');
 });
+test('an ICBM blasts the ground within radius 2 and, within 7, aircraft and sets the ground on fire (0x4127b0 case 0x6e)', () => {
+  const s = game(),
+    centre = s.add(6, 1, 20, 20),
+    ring = s.add(6, 1, 24, 20),
+    chopper = s.add(9, 1, 20, 24),
+    far = s.add(6, 1, 30, 20);
+  s.icbmImpact({ tx: 20, ty: 20, attack: 10000, owner: 0, icbm: { radius: 2, id: 1 } });
+  assert.ok(centre.hp <= 0, 'blast');
+  assert.equal(ring.hp, ring.maxHp, 'no blast beyond radius 2 on the ground');
+  assert.deepEqual(ring.burn, { damage: 5, ticks: 100, owner: 0 }, 'payload 0x386 fire for 0x388 ticks');
+  assert.ok(chopper.hp <= 0, 'aircraft within radius 7 take the blast');
+  assert.equal(far.burn, undefined, 'nothing beyond radius 7');
+});
+test('AI ICBM: allied missiles are no target for spies, and order 0x37 calls a mission off (0x5000c0, 0x484790)', () => {
+  const map = fixture();
+  map.objects = [
+    { type: 21, owner: 0, x: 8, y: 8 },
+    { type: 23, owner: 1, x: 22, y: 22 },
+  ];
+  const s = new Simulation(map, types, { ai: false, move, rangeMask, research: researchRecords, intelligence: intelData }),
+    center = s.entities[0];
+  s.icbms = [{ id: 1, owner: 1, hqId: 0, x: 8, y: 8, ticks: 150, damage: 10000, radius: 2, redirected: false }];
+  assert.equal(s.enemyIcbm(0)?.id, 1);
+  s.setStance(0, 1, 2, false);
+  s.setStance(1, 0, 2, false);
+  assert.equal(s.enemyIcbm(0), undefined, "an ally's missile");
+  const credits = s.players[0].credits;
+  assert.equal(s.startMission(center.id, 0, 1), true);
+  s.aiOrder(center, 0x37);
+  assert.equal(center.spy, null);
+  assert.equal(s.players[0].credits, credits, 'refunded');
+});
 test('research effects: Builder Improvement, Extra Plating, Create Abominable, Radar for the Mines', () => {
   const s = duel(6, 12),
     [tank] = s.entities;
