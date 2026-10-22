@@ -27,9 +27,11 @@ function load(id) {
 // Every effect and voice, fetched and decoded behind a battle's loading screen (app.mjs); kept
 // for later battles.
 export const preloadSounds = () => Promise.all(game.manifest.audio.map(a => track(load(a.id))));
-// Each sound id owns one buffer in the original (0x542140), so replaying an id restarts it
-// instead of layering another copy.
-const playing = new Map();
+// Mixer slots (0x5427d0) refuse a sound while one of its voice group (record +0x18, one per unit
+// type; 0 none) plays, and while its id has record +4 copies playing. The same id again within
+// SOUND header word 4 (12) ticks of the 120 Hz timer replaces that copy only if louder.
+const playing = new Set(),
+  REPEAT = 12 / 120;
 // Volumes are percents (0–100) per channel. The native table (0x5415d0) turns a percent into
 // −1000·log2(100 / v) hundredths of a dB (−100 dB at 0), so each halving is −10 dB.
 export const level = v => (v > 0 ? 10 ** (-Math.log2(100 / Math.min(100, v)) / 2) : 0);
@@ -37,13 +39,22 @@ async function play(id, left, right = left) {
   if (id < 0 || (left <= 0 && right <= 0)) return;
   const buffer = await load(id);
   if (!buffer) return;
-  try {
-    playing.get(id)?.stop();
-  } catch {
-    // already ended
-  }
   const ac = audio(),
-    source = ac.createBufferSource(),
+    record = game.manifest?.audio[id]?.raw ?? [],
+    group = s => game.manifest?.audio[s.id]?.raw[6];
+  if (record[6] && [...playing].some(s => group(s) === record[6])) return;
+  const same = [...playing].filter(s => s.id === id),
+    recent = same.find(s => ac.currentTime - s.at < REPEAT);
+  if (recent) {
+    if (recent.sum >= left + right) return;
+    playing.delete(recent);
+    try {
+      recent.source.stop();
+    } catch {
+      // already ended
+    }
+  } else if (same.length >= (record[1] || 1)) return;
+  const source = ac.createBufferSource(),
     merger = ac.createChannelMerger(2);
   source.buffer = buffer;
   // DirectSound volume is the louder channel, pan the difference (0x542140): each channel
@@ -54,8 +65,9 @@ async function play(id, left, right = left) {
     source.connect(g).connect(merger, 0, channel);
   });
   merger.connect(ac.destination);
-  source.onended = () => playing.get(id) === source && playing.delete(id);
-  playing.set(id, source);
+  const slot = { id, source, at: ac.currentTime, sum: left + right };
+  source.onended = () => playing.delete(slot);
+  playing.add(slot);
   source.start();
 }
 
@@ -116,7 +128,5 @@ export function voice(kind) {
   turns.set(`${e.type}:${kind}`, i + 1);
   play(v.base + lines[i], volume.voices);
 }
-// HUD buttons click with CONST 0x3a4 (native command handler 0x44db60).
-export const click = () => play(0, volume.voices);
 // Interface sounds the HUD plays by CONST id (playVoice 0x501f40).
 export const uiSound = id => play(id, volume.voices);

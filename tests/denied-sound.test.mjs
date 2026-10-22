@@ -15,8 +15,10 @@ test('denied feedback uses the original voice sound, including repeated refusals
     return { arrayBuffer: async () => new ArrayBuffer(0) };
   };
   const node = () => ({ connect() { return this; } });
+  let now = 0;
   globalThis.AudioContext = class {
     state = 'running';
+    get currentTime() { return now; }
     decodeAudioData() { return {}; }
     createBufferSource() {
       const source = { ...node(), start() { this.started = true; }, stop() { this.stopped = true; } };
@@ -30,7 +32,9 @@ test('denied feedback uses the original voice sound, including repeated refusals
       return gain;
     }
   };
-  const previousHud = game.hud, previousMessages = game.messages;
+  const previousHud = game.hud, previousMessages = game.messages, previousManifest = game.manifest;
+  // SOUND record 1: two copies (+4), no voice group (+0x18).
+  game.manifest = { audio: [{ raw: [0, 1] }, { raw: [0, 2, 0, -1, 0, 0, 0, 10] }] };
   try {
     const { deny, notify } = await import('../public/ui/feedback.mjs');
     for (const side of ['hum', 'rob']) {
@@ -40,20 +44,46 @@ test('denied feedback uses the original voice sound, including repeated refusals
       const before = sources.length;
       notify('Choose a building site.');
       assert.equal(sources.length, before, 'ordinary messages are silent');
-      for (let i = 0; i < 2; i++) {
+      const refuse = async () => {
         deny('Insufficient credits');
         await new Promise(resolve => setImmediate(resolve));
-      }
+      };
+      await refuse();
+      now += 0.05;
+      await refuse();
       assert.equal(game.messages.length, 2, 'repeated text is suppressed');
-      assert.equal(sources.length, before + 2, 'each refused attempt plays a sound');
-      assert.equal(sources.at(-2).stopped, true, 'replay restarts the same sound');
-      assert.equal(sources.at(-1).started, true);
+      assert.equal(sources.length, before + 1, 'a repeat within 12 ticks at the same volume is dropped (0x5427d0)');
+      now += 0.1;
+      await refuse();
+      assert.equal(sources.length, before + 2, 'later, a second copy plays alongside');
+      assert.equal(sources.at(-2).stopped, undefined);
+      now += 0.1;
+      await refuse();
+      assert.equal(sources.length, before + 2, 'record +4 caps the copies');
+      for (const source of sources) source.onended?.();
     }
     assert.deepEqual(fetched, ['/assets/audio/sound-1.wav']);
     assert.ok(gains.every(g => g.gain.value === level(volume.voices)));
+
+    // Sounds 94 and 95 share the Tank's voice group (1): a line is dropped while another plays.
+    game.manifest.audio[94] = game.manifest.audio[95] = { raw: [0, 1, 0, -1, 0, 0, 1] };
+    const { uiSound } = await import('../public/ui/audio.mjs'),
+      settle = () => new Promise(resolve => setImmediate(resolve)),
+      before = sources.length;
+    uiSound(94);
+    await settle();
+    uiSound(95);
+    await settle();
+    assert.equal(sources.length, before + 1, 'the second line is dropped');
+    sources.at(-1).onended();
+    uiSound(95);
+    await settle();
+    assert.equal(sources.length, before + 2, 'once the first ends, the next line plays');
   } finally {
     Object.assign(globalThis, originals);
     game.hud = previousHud;
     game.messages = previousMessages;
+    game.manifest = previousManifest;
   }
 });
+

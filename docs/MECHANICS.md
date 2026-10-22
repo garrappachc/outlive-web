@@ -514,8 +514,13 @@ Own entities remain selectable, and removed/contained entities are also pruned.
 
 ## Sounds
 
-- Effects are mono 22050 Hz 16-bit buffers, one per id (0x541860); playing an id again restarts its
-  buffer (0x542140). At most 16 sounds are queued per frame, lower record priority (+0x1c) yielding.
+- Effects are mono 22050 Hz 16-bit buffers (0x541860). At most 16 sounds are queued per frame,
+  lower record priority (+0x1c) yielding.
+- Mixer slot choice (0x5427d0): a sound is refused while another of its voice group (record +0x18:
+  1–36, one per unit type's voices; 0 none) plays, so repeated orders don't talk over the
+  current line (the sequence still advances). The same id again within SOUND header word 4
+  (12 ticks of the 120 Hz timer, 100 ms) restarts that copy only if louder, else is dropped;
+  otherwise at most record +4 copies of an id play at once.
 - Positional player 0x501f40 (cell coordinates): distance `d = max(|dx|, |dy|)` from the screen
   centre; volume full for `d < 4`, `(3170 − 90d) / 2900` up to 32, a tenth beyond. The channel
   away from the sound gets `(10 − |dx|)·100/700` for `3 < |dx| < 11`, silence beyond. A sound
@@ -533,7 +538,7 @@ Own entities remain selectable, and removed/contained entities are also pruned.
   (0x4e1210, 0x4e38c0), own player only.
 - The CONST_{HUM,ROB}_{640,800,1024} sections are `u32 count` + u32 values read as
   `*(DAT_00596ed0) + offset`; 0x390–0x3c4 and 0x448–0x4ac hold UI and event sound ids
-  (0x3a4 = HUD click, sound 0); 0x3c8–0x444 are interface graphics.
+  (0x3a4 = sound 0, played only when a building site is accepted, 0x44db60; HUD buttons are silent); 0x3c8–0x444 are interface graphics.
 
 Not mapped yet: the event sounds at CONST 0x44c–0x49c (used by ability code at 0x4e6bf0–0x4f2940);
 CONST 0x4a0 / 0x4a4 are the Transporter's load / unload sounds (54 / 56).

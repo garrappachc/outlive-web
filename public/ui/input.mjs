@@ -22,7 +22,7 @@ import {
 import { setSetting } from './settings.mjs';
 import { saves, deleteSave } from './saves.mjs';
 import { notify, deny } from './feedback.mjs';
-import { click, voice, uiSound } from './audio.mjs';
+import { voice, uiSound } from './audio.mjs';
 import { updateUI } from './panel.mjs';
 import { regional, spyRefusal } from './spy-target.mjs';
 
@@ -344,28 +344,21 @@ function runHud(r) {
         p = game.sim.players[game.sim.player];
       p[key] = Math.max(0, Math.min(100, set ?? (p[key] ?? 100) + step));
     }
-    click();
     return;
   }
-  if (r.menuSound) {
-    click();
-    return;
-  }
+  if (r.menuSound) return;
   if (r.setting) {
     setSetting(...r.setting);
-    click();
     return;
   }
   if ('resolution' in r) {
     setSetting('resolution', r.resolution);
     game.hud.setResolution(r.resolution);
     fitMinimap();
-    click();
     return;
   }
   if (r.menuGame) {
     // In-game menu actions (0x459530) on the battle's DOM controls.
-    click();
     // r.save: the chosen row of the Save / Load list, an index into saves.
     if (r.menuGame === 'save') $('save').click();
     else if (r.menuGame === 'load') game.loadGame(saves[r.save]?.id);
@@ -503,7 +496,6 @@ function runHud(r) {
     const result = game.sim.produce(e.id, r.produce);
     if (result !== true) deny(result);
   }
-  click();
   updateUI();
 }
 
@@ -611,7 +603,9 @@ export function initInput() {
         );
       if (typeof result === 'string') deny(result);
       else {
+        // An accepted site clicks with CONST 0x3a4 before the order line (0x44db60).
         game.placement = null;
+        uiSound(game.hud.constant(0x3a4));
         voice('order');
       }
     } else if (game.action)
