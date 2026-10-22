@@ -298,8 +298,10 @@ Stealth and Camouflage need only `floor(max / 100)` whole units (1%); Force Fiel
 the same. Napalm (case 0x27) needs `floor(max / 10)` (10%). Fast Repetition, Invulnerability and
 Quad Damage (cases 0x25/0x28/0x40) need the full meter — each of those three also has its own
 "already activated" guard (STRINGs 419/472/428) that the lenient cases skip. Automatic casting
-(0x4dc1d0, each ability's own routine — 0x4e7f90 Nitro, 0x4e9240 Invulnerability, 0x4e9540
-Stealth, …) always requires the full meter, regardless of the manual floor.
+(0x4dc1d0, each ability's own routine) has its own floor: Invulnerability (0x4e9240), Fast
+Repetition (0x4e8420) and Quad Damage (0x4eaa30) need `energy >> 16 == max`, the full meter; Nitro
+(0x4e7f90) and Stealth (0x4e9540) only `whole · 16 ≥ (max & 0xfff0)`, i.e. `floor(max / 16)`
+whole units (18 of the Fighter's 300).
 
 | Type | Ability (research) | Drain (payload) | Effect |
 | --- | --- | --- | --- |
@@ -341,7 +343,7 @@ routine adds its own gate. The Invulnerability toggle (0x4e9240) requires flag 0
 unit was damaged since the last 5 Hz pass (set by 0x415270 before the per-type branches,
 cleared at the end of each entity's 5 Hz iteration); acquiring or shooting at a target does not
 trigger it. Nitro (0x4e7f90) also needs 0x20000 plus a movement order (0x17/0x1d/0x19 or
-Explore in transit); Teleport (0x4e7350) needs it too. Stealth (0x4e9540) needs 0x20000 while
+Explore in transit); Teleport (0x4e7350) needs it too. Stealth (0x4e9540) needs a sixteenth of its meter and 0x20000 while
 exploring (order 0x17), retreating in transit (state 0x19, +0x59 3) or withdrawing from a Harass
 leg (state 0x2a); it drops its target, sets both weapon cooldowns to payload byte 0x269 and plays
 CONST 0x470. An automatic cloak (flag 0x400000) switches off once no enemy the Fighter could attack

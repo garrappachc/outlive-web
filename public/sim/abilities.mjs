@@ -111,8 +111,8 @@ export const abilities = {
     e.active = false;
     this.sound(OFF_SOUND[e.type] ?? 73, e);
   },
-  // Automatic Stealth (0x4e9540): a Fighter hit since the last slow tick (0x20000) with a full
-  // meter cloaks while exploring (order 0x17), retreating in transit (state 0x19, +0x59 3) or
+  // Automatic Stealth (0x4e9540): a Fighter hit since the last slow tick (0x20000) with
+  // floor(max / 16) whole units (whole · 16 ≥ max & 0xfff0, not a full meter) cloaks while exploring (order 0x17), retreating in transit (state 0x19, +0x59 3) or
   // withdrawing from a Harass leg (state 0x2a). It drops its target (+0x6d), holds fire and
   // plays CONST 0x470. Only an automatic cloak (flag 0x400000) switches itself off, once no enemy
   // it could attack stands on its sight disc (0x4fc1c0); a manual one stays on.

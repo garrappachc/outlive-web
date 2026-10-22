@@ -1028,7 +1028,7 @@ test('a Fighter cloaks automatically when hit while withdrawing, and uncloaks on
     [fighter, enemy] = s.entities;
   s.initResearch(researchRecords);
   s.players[0].research.push(44);
-  fighter.energy = type(10).ability.max * 65536;
+  fighter.energy = (Math.floor(type(10).ability.max / 16) - 1) * 65536; // 17 of 300
   fighter.autoTarget = enemy; // a target alone must not trigger it
   s.applyDamage(fighter, 1);
   s.slowTick();
@@ -1036,6 +1036,10 @@ test('a Fighter cloaks automatically when hit while withdrawing, and uncloaks on
   fighter.order = { kind: 'harass', phase: 'withdraw' };
   s.slowTick();
   assert.ok(!fighter.active, 'needs a hit since the last slow tick');
+  s.applyDamage(fighter, 1);
+  s.slowTick();
+  assert.ok(!fighter.active, 'below a sixteenth of the meter');
+  fighter.energy = Math.floor(type(10).ability.max / 16) * 65536; // 18 of 300, not full
   s.applyDamage(fighter, 1);
   s.slowTick();
   assert.equal(fighter.active, true);
