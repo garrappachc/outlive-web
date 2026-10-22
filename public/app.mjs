@@ -5,7 +5,7 @@ import { createHud } from './hud.mjs';
 import { $, game } from './ui/state.mjs';
 import { canvas } from './ui/canvas.mjs';
 import { loadImage, readyImage, getJSON, atlas, track } from './ui/assets.mjs';
-import { notify, updateNotice, clearNotice, toggleMusic } from './ui/feedback.mjs';
+import { notify, updateNotice, clearNotice, playMusic, stopMusic } from './ui/feedback.mjs';
 import { playQueued, uiSound, preloadSounds } from './ui/audio.mjs';
 import { edgeScroll } from './ui/cursor.mjs';
 import { initSettings, settings, speedFactor, scrollFactor } from './ui/settings.mjs';
@@ -96,6 +96,7 @@ const decoded = images => Promise.all(images.map(im => im.decode().catch(() => {
 // slots left closed, whose armies are taken off the map — or just { mapId } with defaults.
 // Each stage shows its loading plate over the player's side's picture (0x501580).
 async function enter(explore = false, saved = null, setup = null) {
+  stopMusic();
   showLoading('main', PLATE.map);
   try {
     let id = setup?.map?.manifest.id ?? setup?.mapId ?? menu.current?.id ?? 'duel-map';
@@ -153,6 +154,8 @@ async function enter(explore = false, saved = null, setup = null) {
     showLoading(side, PLATE.dataStructures);
     await Promise.all([makeMinimap(), warmUp(), preloadSounds(), saved && warmUpEffects()]);
     hideLoading();
+    const me = game.sim.players[game.sim.player];
+    if (!me.defeated) playMusic(me.faction === 1 ? 4 : 1);
     if (!saved) warmUpEffects();
     if (saved) restoreMemory(JSON.parse(saved).memory);
     centerBase();
@@ -196,6 +199,7 @@ $('back').onclick = () => {
   $('menu').classList.remove('hidden');
   $('loading-status').textContent = '';
   menu.start();
+  playMusic(0);
 };
 $('pause').onclick = () => {
   if (!game.sim || game.exploring) return;
@@ -277,6 +281,7 @@ function frame(now) {
   // The hidden #result doubles as the once-per-battle guard.
   if (game.sim.result && $('result').classList.contains('hidden')) {
     report('battle-end', { map: game.mapId, result: game.sim.result, minutes: minutes() });
+    stopMusic();
     $('result').textContent = game.sim.result;
     $('result').classList.remove('hidden');
   }
@@ -291,8 +296,6 @@ const fitStage = () =>
   document.documentElement.style.setProperty('--s', Math.min(innerWidth / 640, innerHeight / 480));
 addEventListener('resize', fitStage);
 fitStage();
-$('music-menu').onclick = toggleMusic;
-$('music-battle').onclick = toggleMusic;
 
 showLoading('init', PLATE.loading);
 try {
@@ -344,6 +347,7 @@ try {
   });
   await menu.init();
   menu.start();
+  playMusic(0);
   $('explore').disabled = false;
   $('loading-status').textContent = '';
   hideLoading();

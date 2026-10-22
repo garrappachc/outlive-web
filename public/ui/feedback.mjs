@@ -1,4 +1,4 @@
-// Player feedback: on-screen notices, menu click sound and the music toggle.
+// Player feedback: on-screen notices, refusal sound and music.
 import { $, game } from './state.mjs';
 import { level, uiSound } from './audio.mjs';
 
@@ -24,30 +24,33 @@ export function clearNotice() {
   game.messages.length = 0;
 }
 
+// Music (0x5024b0, next track 0x502700): the menus loop track 0; a battle plays its race's
+// three tracks in turn, humans 1→2→3, robots 4→5→6. Leaving the menus and the battle's end stop
+// it (0x48be00, 0x433290); music volume 0 stops it and raising it resumes (0x5025a0).
 const soundtrack = new Audio();
-soundtrack.loop = true;
-// The music buffer goes through the same percent → dB table (0x5415d0) as effects.
-export const setMusicVolume = v => (soundtrack.volume = level(v));
-let musicOn = false;
-
-export async function toggleMusic() {
-  musicOn = !musicOn;
-  if (musicOn) {
-    if (!soundtrack.src) soundtrack.src = '/assets/music/0.wav';
-    try {
-      await soundtrack.play();
-    } catch {
-      musicOn = false;
-    }
-  } else soundtrack.pause();
-  $('music-menu').textContent = `Music: ${musicOn ? 'on' : 'off'}`;
-  $('music-battle').textContent = musicOn ? '♫ on' : '♫ off';
+let track = null,
+  musicVolume = 0;
+const next = t => (t > 3 ? (t % 3) + 4 : (t % 3) + 1);
+soundtrack.onended = () => track && playMusic(next(track));
+// Browsers hold audio until the first gesture; the pending track starts then.
+function resume() {
+  if (track === null || !musicVolume) return;
+  soundtrack.play().catch(() => addEventListener('pointerdown', resume, { once: true }));
 }
-
-// Menu effects have known scope; gameplay voice/weapon assignments remain unknown.
-export function clickSound() {
-  if (!musicOn) return;
-  const audio = new Audio('/assets/audio/sound_menu-0.wav');
-  audio.volume = 0.2;
-  audio.play().catch(() => {});
+export function playMusic(t) {
+  track = t;
+  soundtrack.loop = t === 0;
+  soundtrack.src = `/assets/music/${t}.wav`;
+  resume();
+}
+export function stopMusic() {
+  track = null;
+  soundtrack.pause();
+}
+// The music buffer goes through the same percent → dB table (0x5415d0) as effects.
+export function setMusicVolume(v) {
+  musicVolume = v;
+  soundtrack.volume = level(v);
+  if (v) resume();
+  else soundtrack.pause();
 }
