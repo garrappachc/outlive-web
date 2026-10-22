@@ -1609,6 +1609,15 @@ test('an ICBM on an extractor restores the mine beneath, which no blast can dest
   s.applyDamage(restored[0], 10000, 0);
   assert.equal(restored[0].hp, type(255).hp, 'direct fire leaves the mine at full HP');
 });
+test('an ICBM leaves its crater only away from water and cliffs (0x4127b0 case 0x6e)', () => {
+  const s = game(),
+    craters = () => s.effects.filter(fx => fx.type === 0x86).length;
+  s.icbmImpact({ tx: 20, ty: 20, attack: 10000, owner: 0, icbm: { radius: 2, id: 1 } });
+  assert.equal(craters(), 1, 'open ground');
+  s.terrain[21 * s.map.width + 31] |= 1; // water/cliff diagonal to the target
+  s.icbmImpact({ tx: 30, ty: 20, attack: 10000, owner: 0, icbm: { radius: 2, id: 2 } });
+  assert.equal(craters(), 1, 'no crater next to water or a cliff');
+});
 test('research effects: Builder Improvement, Extra Plating, Create Abominable, Radar for the Mines', () => {
   const s = duel(6, 12),
     [tank] = s.entities;

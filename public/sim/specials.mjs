@@ -945,7 +945,12 @@ export const specials = {
   icbmImpact(p) {
     const sight = this.reveals?.find(r => r.icbm === p.icbm.id);
     if (sight) delete sight.icbm;
-    this.spawnEffect(0x86, p.tx, p.ty);
+    // The crater (0x86) is left only when no cell of the 3×3 around the target is water or cliff.
+    let crater = true;
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dy = -1; dy <= 1; dy++)
+        if (this.inMap(p.tx + dx, p.ty + dy) && this.rough(p.tx + dx, p.ty + dy)) crater = false;
+    if (crater) this.spawnEffect(0x86, p.tx, p.ty);
     this.aiEvent(p.owner, 0x14, p.icbm.id, p.tx, p.ty);
     const centre = { x: p.tx, y: p.ty };
     for (const v of this.entities)
