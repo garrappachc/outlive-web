@@ -939,12 +939,16 @@ CONST 0x4a0 / 0x4a4 are the Transporter's load / unload sounds (54 / 56).
   STRING 310/311 (human FAILED, escaped/captured) or 324 (robot virus FAILED) on failure, else per
   mission STRING 312/313 (Steal Information, success/captured; Open Sight 314 always, it never
   fails), 319/320 (Steal Research, found/no useful research), 315/316 (Monitor Player), 317/318
-  (Lock Buildings), 321/322 (ICBM Disarm/Redirect) — robots 325/326/329–330/327/328/331–332. Steal
-  Information's body also carries the target's credits/units/buildings count after the colon
-  these strings end success lines with. Zoom selects the Intelligence/Information Center, as for a
-  lab notice; Accept/Always Accept stay disabled (no suggestion). Not reproduced: the per-kind
-  notice icon (0x4338e0 kind·0x35) and stealing research from an ally (STRING 334; no alliance
-  mechanic exists in this skirmish port).
+  (Lock Buildings), 321/322 (ICBM Disarm/Redirect) — robots 325/326/329–330/327/328/331–332. The
+  text wraps to CONST 0x218; the icon is CONST 0x228 + 2 (robots + 0x13); the only buttons are
+  Zoom into Espionage Building (357, selects the Intelligence/Information Center) and Close (356).
+  A successful Steal Information adds the report (0x431d00 kind 5, drawn by 0x434020) 1½ lines
+  under the text's top, in columns at the text's left and 9/16 of its width: "Name: <target>",
+  "Credits: $<n>"; "Air/Ground Units: <0x35>/<0x34>", "Buildings/Towers: <0x36 − towers>/
+  <Defense Towers + Defense + Anti-Aircraft Cannons>"; "Allies/Neutrals:" then each other
+  non-defeated player the target isn't at war with as its Diplomacy "on" tile (CONST 0x198) at
+  HOT 360 + k, tooltip "<name>\x02STRING 344/345" — or STRING 341 "no alliance" when none.
+  Native sends no chat line for it. Not reproduced: stealing research from an ally (STRING 334).
 
 ## Still open
 

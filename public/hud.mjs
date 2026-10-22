@@ -24,13 +24,13 @@ export function researchNoticeText(strings, research, notice) {
 }
 // Native 0x431280 cases 5–10: the Espionage Completed drop-down, by mission/success/capture/
 // faction. Open Sight always succeeds (base chance 100%); stealing research reports whether
-// anything useful was found instead of capture. `detail` (Steal Information's credits/units/
-// buildings line) is appended after the colon the native text already ends success lines with.
+// anything useful was found instead of capture. Steal Information's report is drawn under it
+// (0x434020).
 export function espionageNoticeText(strings, n) {
   // 0x4efed0 → 0x431d00 kind 4: the target was eliminated, the mission called off.
   // ponytail: shown under the espionage title; kind 4's own title isn't mapped.
   if (n.aborted) return strings[342];
-  const { mission, success, captured, robot, found, detail } = n,
+  const { mission, success, captured, robot, found } = n,
     id =
       mission === 1
         ? robot ? 326 : 314
@@ -45,7 +45,7 @@ export function espionageNoticeText(strings, n) {
                 : mission === 3
                   ? robot ? 327 : captured ? 316 : 315
                   : robot ? 328 : captured ? 318 : 317; // mission === 4, Lock Buildings
-  return detail ? `${strings[id]} ${detail}` : strings[id];
+  return strings[id];
 }
 // Command buttons by HOT id (the ids INFOTIPO lists per type, payload 0x168). Production
 // buttons are matched to the factory's types by name instead.
@@ -2144,8 +2144,8 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
   // Communication display (queue 0x431d00, slide 0x434420, draw 0x4338e0, clicks 0x434ea0): up to
   // 16 notices, shown one at a time in the MAPA_CEL box that drops from the top of the screen
   // by CONST 0xb4 px per 1/120 s to CONST 0x1fa, with sounds CONST 0x3b4 / 0x3b0. Shown, it
-  // closes itself after 150 slow ticks (0x433770). Only research notices exist so far: the
-  // icon, title STRING 299 and the scientist's suggestion with HOT 353–356.
+  // closes itself after 150 slow ticks (0x433770). Research/building notices (STRING 299/300,
+  // HOT 353–356) and Espionage Completed (STRING 302, HOT 357/356).
   const commShift = () => comm.y - L(0x1f6) - top;
   const commHot = i => ({ ...hot(i), y: hot(i).y + commShift() });
   function closeComm() {
@@ -2186,6 +2186,11 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       }
     }
   }
+  // Text width (0x1800): CONST 0x214 for research/building notices, 0x218 for espionage ones.
+  const commWidth = n => L(n.kind === 'espionage' ? 0x218 : 0x214);
+  // Buttons (0x1804): Accept, Always Accept, Zoom into Research Building, Close; espionage
+  // notices only Zoom into Espionage Building (357) and Close.
+  const commButtons = n => (n.kind === 'espionage' ? [357, 356] : [353, 354, 355, 356]);
   // "The research \x03Name\x03 has been completed. I suggest that you research \x03Next\x03. The…"
   // (0x431280), wrapped into at most five lines of CONST 0x214 px (0x431a70); \x03 highlights.
   function commLines(sim, n) {
@@ -2198,7 +2203,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       lines = [];
     for (const word of lit.split(/[ \n\t\r]+/).filter(Boolean)) {
       const line = lines.at(-1);
-      if (line !== undefined && textWidth(line) + textWidth(' ') + textWidth(word) < L(0x214))
+      if (line !== undefined && textWidth(line) + textWidth(' ') + textWidth(word) < commWidth(n))
         lines[lines.length - 1] = `${line} ${word}`;
       else if (lines.length < 5) lines.push(word);
       else break;
@@ -2207,10 +2212,10 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
   }
   // Every line but the last is justified (0x536710): the spare width is spread over the gaps,
   // carrying the fractions.
-  function justify(ctx, line, x, y) {
+  function justify(ctx, line, x, y, width) {
     const words = line.split(' '),
       gap =
-        (L(0x214) + 1 - words.reduce((w, s) => w + textWidth(s), 0)) /
+        (width + 1 - words.reduce((w, s) => w + textWidth(s), 0)) /
         Math.max(1, words.length - 1);
     let acc = 0;
     for (const word of words) {
@@ -2219,6 +2224,26 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       x += textWidth(word) + Math.trunc(acc);
       acc -= Math.trunc(acc);
     }
+  }
+  // Steal Information's report (0x434020), from 1½ lines under the text's first line: two
+  // columns, the second at 9/16 of the text width. Each ally or neutral player is its Diplomacy
+  // toggle tile (CONST 0x198, "on") at HOT 360 + k, with its name and status as the tooltip.
+  function drawReport(ctx, r, lh, w, d) {
+    const x0 = L(0x210),
+      x1 = x0 + (w >> 1) + (w >> 4);
+    let y = L(0x212) + d + lh + (lh >> 1);
+    text(ctx, `${strings[336]} ${r.name}`, x0, y);
+    text(ctx, `${strings[337]}${r.credits}`, x1, y);
+    y += lh;
+    text(ctx, `${strings[338]} ${r.air}/${r.ground}`, x0, y);
+    text(ctx, `${strings[339]} ${r.buildings}/${r.towers}`, x1, y);
+    y += lh;
+    text(ctx, r.allies.length ? strings[340] : `${strings[340]} ${strings[341]}`, x0, y);
+    r.allies.forEach((a, k) => {
+      const h = commHot(360 + k);
+      drawTile(ctx, L(0x198) + (a.color % 8) + (1 + a.faction * 2) * 8, h.x, h.y);
+      if (comm.state === 3) hotspots.push({ h, text: `${a.name}\x02${strings[a.ally ? 344 : 345]}` });
+    });
   }
   function drawComm(ctx, state) {
     stepComm(state.sim);
@@ -2230,10 +2255,9 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     sides[side].commBox.forEach((col, c) =>
       col.forEach((id, r) => drawTile(ctx, id, c * 48, comm.y - L(0x1fe) - top + r * 24)),
     );
-    // Notice icon: CONST 0x228 − 0x34 + kind 0x35, robots 0x13 further (0x4338e0).
-    // ponytail: the per-kind icon offset (0x35 per notice kind) isn't reproduced; every kind
-    // still shows the research/building icon. Add when the espionage icon frames are mapped.
-    drawTile(ctx, L(0x228) + 1 + (robot ? 0x13 : 0), L(0x220), L(0x222) + d);
+    // Notice icon: CONST 0x228 − 0x34 + 0x35 (research/building) or 0x36 (espionage), robots
+    // 0x13 further (0x4338e0).
+    drawTile(ctx, L(0x228) + (n.kind === 'espionage' ? 2 : 1) + (robot ? 0x13 : 0), L(0x220), L(0x222) + d);
     text(
       ctx,
       strings[n.kind === 'espionage' ? 302 : n.kind === 'building' ? 300 : 299],
@@ -2246,16 +2270,17 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       lh = sides[side].fonts[0].line;
     lines.forEach((line, k) =>
       k < lines.length - 1
-        ? justify(ctx, line, L(0x210), L(0x212) + d + k * lh)
+        ? justify(ctx, line, L(0x210), L(0x212) + d + k * lh, commWidth(n))
         : text(ctx, line, L(0x210), L(0x212) + d + k * lh),
     );
-    for (const i of [353, 354, 355, 356]) {
+    if (n.report) drawReport(ctx, n.report, lh, commWidth(n), d);
+    for (const i of commButtons(n)) {
       const h = commHot(i),
         off = i < 355 && !n.suggest,
         st = off ? 3 : comm.state === 3 && pointer && within(pointer, h) ? 1 : 0;
       drawTile(ctx, h.tiles[st], h.x, h.y);
       // Accept / Always Accept take the laboratory's race variant of their icon.
-      const icon = sides[side].symbols.commands[i] + (robot && (i === 354 || i === 355) ? 1 : 0);
+      const icon = sides[side].symbols.commands[i] + (robot && (i === 354 || i === 355 || i === 357) ? 1 : 0);
       drawSprite(ctx, icon, h.x + 1, h.y + 1, tint(st));
       if (comm.state === 3) hotspots.push({ h, text: tipOf(h) });
     }
@@ -2268,11 +2293,11 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     if (!inComm(p)) return null;
     if (comm.state !== 3) return {};
     const n = comm.queue[0],
-      i = [353, 354, 355, 356].find(k => within(p, commHot(k)));
+      i = commButtons(n).find(k => within(p, commHot(k)));
     if (!i || (i < 355 && !n.suggest)) return i ? null : {};
     closeComm();
     return {
-      notice: { 353: 'accept', 354: 'always', 355: 'zoom', 356: 'close' }[i],
+      notice: { 353: 'accept', 354: 'always', 355: 'zoom', 356: 'close', 357: 'zoom' }[i],
       lab: n.lab,
       suggest: n.suggest,
     };

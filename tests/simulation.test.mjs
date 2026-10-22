@@ -926,10 +926,6 @@ test('espionage notice text matches native STRING 310-333 for every mission/outc
   assert.equal(espionageNoticeText(strings, n({ mission: 5 })), strings[321]);
   assert.equal(espionageNoticeText(strings, n({ mission: 5, success: false })), strings[322]);
   assert.equal(espionageNoticeText(strings, n({ mission: 5, robot: true })), strings[331]);
-  assert.equal(
-    espionageNoticeText(strings, n({ detail: 'Enemy: 500 credits, 3 units, 2 buildings.' })),
-    `${strings[312]} Enemy: 500 credits, 3 units, 2 buildings.`,
-  );
 });
 test('resolving a mission queues the Espionage Completed drop-down (0x431d00/0x431280)', () => {
   const map = fixture();
@@ -962,8 +958,12 @@ test('resolving a mission queues the Espionage Completed drop-down (0x431d00/0x4
     center.id,
     'Zoom selects the Intelligence Center, matching a lab notice',
   );
-  assert.ok(notice.detail.startsWith('Enemy:'), 'carries the credits/units/buildings report');
-  assert.equal(espionageNoticeText(strings, notice), `${strings[312]} ${notice.detail}`);
+  assert.deepEqual(
+    notice.report,
+    { name: 'Enemy', credits: 10000, air: 0, ground: 1, buildings: 0, towers: 0, allies: [] },
+    'carries the 0x434020 report: credits, air/ground units, buildings/towers, allies/neutrals',
+  );
+  assert.equal(espionageNoticeText(strings, notice), strings[312]);
 });
 test('Information Centers produce six queued viruses for 250 credits each', () => {
   const map = fixture();

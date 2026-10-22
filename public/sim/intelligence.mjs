@@ -296,16 +296,30 @@ export const intelligence = {
       return;
     }
     const until = ticks => this.tickCount + ticks * 3;
-    let detail,
+    let report,
       found,
       stolen = -1;
+    // Native 0x431d00 kind 5: the target's name, credits, aircraft/ground units, buildings less
+    // towers/towers (Defense Tower, Defense and Anti-Aircraft Cannon), and the players other than
+    // it still in the game that it isn't at war with.
     if (mission === 0 && mine) {
-      const p = this.players[target],
-        own = this.owned(target);
-      detail =
-        `${p.name ?? `Player ${target + 1}`}: ${Math.floor(p.credits)} credits, ` +
-        `${own.filter(e => !BUILDINGS.has(e.type)).length} units, ${own.filter(e => BUILDINGS.has(e.type)).length} buildings.`;
-      this.notify(detail);
+      const towers = this.typeCount(0x12, target) + this.typeCount(0x2a, target) + this.typeCount(0x2b, target);
+      report = {
+        name: this.playerName(target),
+        credits: Math.floor(this.players[target].credits),
+        air: this.typeCount(0x35, target),
+        ground: this.typeCount(0x34, target),
+        buildings: this.typeCount(0x36, target) - towers,
+        towers,
+        allies: this.players
+          .filter(q => q.id !== target && !q.defeated && this.relation(target, q.id) !== 0)
+          .map(q => ({
+            name: this.playerName(q.id),
+            color: q.color ?? q.id,
+            faction: q.faction ?? 0,
+            ally: this.relation(target, q.id) === 2,
+          })),
+      };
     }
     if (mission === 1)
       // ponytail: the radar effect's lifetime (0x54, 50 ticks) is used as the reveal time.
@@ -341,7 +355,7 @@ export const intelligence = {
     }
     if (mine) {
       if (mission !== 0 && mission !== 2) this.notify('Espionage Completed');
-      (this.notices ??= []).push({ kind: 'espionage', lab: c.id, mission, success, captured, robot, found, detail });
+      (this.notices ??= []).push({ kind: 'espionage', lab: c.id, mission, success, captured, robot, found, report });
     }
     this.aiEvent(c.owner, 0xe, 1, stolen, c.id);
     // A completed mission aimed at a place gets a green ping there (0x484800).
