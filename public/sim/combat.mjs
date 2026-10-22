@@ -92,10 +92,6 @@ export const combat = {
     return cache[r];
   },
   byId(id) {
-    if (this.idMapSize !== this.entities.length) {
-      this.idMap = new Map(this.entities.map(e => [e.id, e]));
-      this.idMapSize = this.entities.length;
-    }
     return this.idMap.get(id);
   },
   // Occupancy slots (cell bits 0xfff ground, 0xfff000 air): ground units and blocking footprint

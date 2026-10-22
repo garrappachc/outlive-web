@@ -89,7 +89,10 @@ export class Simulation {
       maintenance: 100,
       upkeep: 0,
     }));
+    // `entities` holds the live ones, and the recently dead (see pruneDead); `idMap` keeps every
+    // entity ever added, by id, for byId and the save.
     this.entities = [];
+    this.idMap = new Map();
     this.nextId = 1;
     this.time = 0;
     this.tickCount = 0;
@@ -199,6 +202,7 @@ export class Simulation {
       e.aggro = 0;
     }
     this.entities.push(e);
+    this.idMap.set(e.id, e);
     if (type === 187) this.excludeConstruction(x, y);
     this.syncUnitCells(e);
     // createEntity (0x4d1870) registers it and enters it in the lists around it.
@@ -206,19 +210,9 @@ export class Simulation {
     if (owner < 8) this.aiEvent(owner, 0x13, e.id);
     return e;
   }
-  // Entities are append-only in id order (add, save/load), so a binary search finds one.
   entity(id) {
-    const a = this.entities;
-    if (!Number.isInteger(id)) return undefined;
-    let lo = 0,
-      hi = a.length - 1;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
-      if (a[mid].id < id) lo = mid + 1;
-      else if (a[mid].id > id) hi = mid - 1;
-      else return a[mid].hp > 0 ? a[mid] : undefined;
-    }
-    return undefined;
+    const e = this.idMap.get(id);
+    return e?.hp > 0 ? e : undefined;
   }
   owned(owner = this.player) {
     return this.entities.filter(e => e.owner === owner && e.hp > 0);
@@ -602,6 +596,16 @@ export class Simulation {
       this.freezeAnimationTick(e);
     }
     this.targetingSweep();
+    this.pruneDead();
+  }
+  // Like the native slot release (0x401000 state 3 → 0x4d16f0), the dead leave the active list
+  // after a delay: the next tick's AI and knowledge passes and one slow tick still see them.
+  // They stay in idMap, so byId and the save keep them.
+  pruneDead() {
+    let dead = false;
+    for (const e of this.entities)
+      if (e.hp <= 0 && this.tickCount - (e.deadAt ??= this.tickCount) >= SLOW_EVERY) dead = true;
+    if (dead) this.entities = this.entities.filter(e => e.hp > 0 || this.tickCount - e.deadAt < SLOW_EVERY);
   }
   // 5 Hz update (native 0x401000).
   slowTick() {

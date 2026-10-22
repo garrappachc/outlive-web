@@ -1695,7 +1695,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     // Production queue (HOT 159–164, a click cancels that slot, 0x4bfa90) or cargo (HOT 165–170).
     const items = queue
       ? queue.map(q => ({ type: q.type, owner: e.owner }))
-      : (own ? e.passengers ?? [] : []).map(id => sim.entities.find(c => c.id === id)).filter(Boolean);
+      : (own ? e.passengers ?? [] : []).map(id => sim.byId(id)).filter(Boolean);
     items.slice(0, 6).forEach((unit, k) => {
       const h = hot((queue ? 159 : 165) + k),
         name = sim.types.get(unit.type)?.name ?? '';

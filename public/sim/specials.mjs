@@ -549,7 +549,7 @@ export const specials = {
       const eject = e.type === 8 && this.researched(e.owner, 33);
       if (eject) this.ejectPassengers(e);
       else for (const id of [...e.passengers]) {
-        const u = this.entities.find(c => c.id === id);
+        const u = this.byId(id);
         if (!u) continue;
         u.hp = 0;
         this.aiRemoved(u);

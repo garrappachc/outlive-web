@@ -132,7 +132,7 @@ export const orders = {
   // 0x4ee8f0 calls 0x4dfc40 even for ground exits. A restored aircraft takes
   // off before consuming the facility's queued rally command.
   releaseRepair(f, id) {
-    const u = this.entities.find(e => e.id === id), t = this.type(f),
+    const u = this.byId(id), t = this.type(f),
       x = Math.round(f.x) + t.spawnX, y = Math.round(f.y) + t.spawnY;
     f.repairSlots.splice(f.repairSlots.indexOf(id), 1);
     if (!u || u.hp <= 0) return;

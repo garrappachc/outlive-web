@@ -9,7 +9,7 @@ export const save = {
       map: this.map.source.filename,
       player: this.player,
       players: this.players,
-      entities: this.entities.map(({ autoTarget, ...e }) => ({
+      entities: [...this.idMap.values()].map(({ autoTarget, ...e }) => ({
         ...e,
         autoTargetId: autoTarget?.id,
       })),
@@ -136,7 +136,8 @@ export const save = {
       throw new Error('Invalid save path costs');
     this.player = s.player;
     this.players = s.players;
-    this.entities = s.entities;
+    this.idMap = new Map(s.entities.map(e => [e.id, e]));
+    this.entities = s.entities; // the next tick's pruneDead drops the long dead
     this.routes = s.routes ?? [];
     this.projectiles = shots;
     if (
@@ -222,17 +223,16 @@ export const save = {
       e.ordersEnabled ??= !e.carriedBy && !e.hatch && e.teleportTicks === undefined && !e.takingOff && !loading;
       // ponytail: saves without per-type ore keep it as ore type 0.
       e.ores ??= [(e.cargo || 0) + (e.stock || 0), 0, 0];
-      e.autoTarget = this.entities.find(o => o.id === e.autoTargetId) ?? null;
+      e.autoTarget = this.byId(e.autoTargetId) ?? null;
       delete e.autoTargetId;
     }
     for (const c of this.entities)
       if (c.order?.kind === 'pickup' && c.order.phase === 'lower') {
-        const u = this.entities.find(u => u.id === c.order.targetId);
+        const u = this.byId(c.order.targetId);
         if (u) u.ordersEnabled = false;
       }
     // Occupancy slots and watchers are rebuilt from the entities' own records.
     this.slotGrid = null;
-    this.idMapSize = -1;
     this.buildingCache = null;
     this.unitCells = this.occupants = this.stillCells = this.unitCellRecords = null;
     this.staticDirections = this.staticRecords = null;

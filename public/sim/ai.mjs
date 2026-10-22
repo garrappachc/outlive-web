@@ -116,7 +116,7 @@ export const ai = {
   },
   // Object list insert at the head (0x45c8f0 / 0x4663f0).
   aiListAdd(p, id, alloc = 0) {
-    const e = this.entities.find(n => n.id === id),
+    const e = this.byId(id),
       m = this.mark(id);
     m.use = alloc;
     m.alloc = alloc;
@@ -1516,9 +1516,9 @@ export const ai = {
   // added; the full test still runs per call, so deaths and moves within the tick are seen.
   buildingPool() {
     const c = this.buildingCache;
-    if (c?.tick === this.tickCount && c.size === this.entities.length) return c.pool;
+    if (c?.tick === this.tickCount && c.size === this.nextId) return c.pool;
     const pool = this.entities.filter(e => e.hp > 0 && (BUILDINGS.has(e.type) || e.owner === 8 || e.type === MINE));
-    this.buildingCache = { tick: this.tickCount, size: this.entities.length, pool };
+    this.buildingCache = { tick: this.tickCount, size: this.nextId, pool };
     return pool;
   },
   buildingAt(x, y, near = this.buildingsNear(x, y)) {
