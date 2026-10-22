@@ -15,6 +15,18 @@ Open <http://127.0.0.1:3030>. Extraction is already complete in this workspace; 
 
 The extractor reads the installation without modifying it, writes generated assets under `public/assets`, and retains every archive section and original map/video. Generated assets are ignored by Git. Do not publish the extracted game assets as part of the source repository.
 
+## Docker
+
+CI pushes `ghcr.io/garrappachc/outlive-web` (nginx, game code only) on every push to `main`. The extracted assets are never in the image; mount them:
+
+```sh
+docker run -d --restart unless-stopped -p 8080:80 \
+  -v /path/to/public/assets:/usr/share/nginx/html/assets:ro \
+  ghcr.io/garrappachc/outlive-web
+```
+
+Serve it at a domain root: asset URLs are absolute (`/assets/...`).
+
 ## Playing this milestone
 
 The game opens on a welcome screen built on the original Player ID screen: the reconstruction's status where the profiles were listed, and the computer difficulty in its box (profiles themselves aren't kept); Ok, or Main Menu → Change Player to return, leads on. Single Player → Custom Map lists the 39 installed maps as the original does; Ok opens Game Configuration, where each team is Computer or Closed and taking your name in another team's box moves you there. Races and the game type can be chosen but are not yet applied to battles. Starting units, positions, terrain, and credits come from that map. Scenario objectives and triggers do **not** execute; this build uses a provisional elimination skirmish. “Explore map” (top right of Game Configuration) lets you inspect the recovered terrain and objects without a running simulation.
