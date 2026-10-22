@@ -6,7 +6,7 @@ import { $, game } from './ui/state.mjs';
 import { canvas } from './ui/canvas.mjs';
 import { loadImage, readyImage, getJSON, atlas, track } from './ui/assets.mjs';
 import { notify, updateNotice, clearNotice, toggleMusic } from './ui/feedback.mjs';
-import { playQueued, uiSound } from './ui/audio.mjs';
+import { playQueued, uiSound, preloadSounds } from './ui/audio.mjs';
 import { edgeScroll } from './ui/cursor.mjs';
 import { initSettings, settings, speedFactor, scrollFactor } from './ui/settings.mjs';
 import {
@@ -40,9 +40,9 @@ addEventListener('unhandledrejection', e => report('js-error', { message: String
 
 // Everything a battle can show later (each army's buildable types in its colour, the fogged
 // variants, effect pages, the bars' and route point's palettes), fetched and decoded before the
-// loading screen closes so first draws don't pop in.
-// ponytail: skips masks, translucent and hologram atlases; add them if those still pop.
-function warmUp() {
+// loading screen closes so first draws don't pop in. A saved game may already show effects, so
+// `special` adds the effect masks, cloud transparency levels and hologram banks (sprites.mjs).
+function warmUp(special) {
   const { sim, manifest } = game,
     pending = [];
   for (const p of sim.players)
@@ -53,7 +53,21 @@ function warmUp() {
         sheets = [...(building ? [''] : []), ...(info.parts?.length ? ['-p'] : [])];
       // Only buildings stay drawn under fog (sprites.mjs: '-fog' / '-p-fog').
       if (building && sim.fog && t.paletteVariants) sheets.push(...sheets.map(s => `${s}-fog`));
-      for (const s of sheets) pending.push(atlas(type, p.color, s));
+      // A hologram's part at level ((flags >> 2) & 7) + 4 below 8 uses that level's bank, or
+      // bank 1 for two-bank palettes (drawParts).
+      if (special && !building && t.paletteVariants >= 2)
+        for (const part of info.parts ?? []) {
+          const level = (((t.graphics[part.slot].flags & 0xff) >> 2) & 7) + 4;
+          if (!part.shadow && level < 8) sheets.push(`-p-b${t.paletteVariants === 2 ? 1 : level}`);
+        }
+      for (const s of new Set(sheets)) pending.push(atlas(type, p.color, s));
+    }
+  if (special)
+    for (const [type, t] of sim.types) {
+      if (!manifest.unitImages[type]) continue;
+      if ([2, 3, 4].includes(t.renderMode)) pending.push(atlas(type, 0, '-mask'));
+      if ([93, 162, 171].includes(type))
+        for (let level = 1; level <= 7; level++) pending.push(atlas(type, 0, `-p${level}`));
     }
   for (const page of new Set(Object.values(manifest.sprites).map(s => s.page)))
     pending.push(loadImage(`/assets/sprites/${page}.png`));
@@ -124,7 +138,7 @@ async function enter(explore = false, saved = null, setup = null) {
     showLoading(side, PLATE.interfaceImages);
     await game.hud.preload(game.sim.players[game.sim.player].faction);
     showLoading(side, PLATE.dataStructures);
-    await Promise.all([makeMinimap(), warmUp()]);
+    await Promise.all([makeMinimap(), warmUp(!!saved), preloadSounds()]);
     hideLoading();
     if (saved) restoreMemory(JSON.parse(saved).memory);
     centerBase();

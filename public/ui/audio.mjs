@@ -1,5 +1,6 @@
 // Sound effects and voices from the SOUND bank, mixed like the native player (0x501f40, 0x502200).
 import { game } from './state.mjs';
+import { track } from './assets.mjs';
 
 // Percent, like the native options (profile +0x2580 effects, +0x257c voices).
 export const volume = { effects: 60, voices: 80 };
@@ -23,6 +24,9 @@ function load(id) {
     );
   return buffers.get(id);
 }
+// Every effect and voice, fetched and decoded behind a battle's loading screen (app.mjs); kept
+// for later battles.
+export const preloadSounds = () => Promise.all(game.manifest.audio.map(a => track(load(a.id))));
 // Each sound id owns one buffer in the original (0x542140), so replaying an id restarts it
 // instead of layering another copy.
 const playing = new Map();
