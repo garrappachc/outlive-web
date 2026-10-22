@@ -8,6 +8,7 @@ import {
   parsePictures,
   wav,
   sha256,
+  exeIcon,
 } from './archive.mjs';
 import { parseMap, parseTerrain } from './maps.mjs';
 import {
@@ -377,6 +378,14 @@ for (let id = 0; id < musicCount; id++) {
 await write('raw/Music.dat', musicBytes);
 for (const file of await fs.readdir(path.join(source, 'Video')))
   await write(`video/${file}`, await fs.readFile(path.join(source, 'Video', file)));
+// The favicon: the game's icon. A patched install keeps the original executable as
+// OUTLIVE.BAK.EXE; its Outlive.exe then carries a generic CD icon.
+for (const file of ['OUTLIVE.BAK.EXE', 'Outlive.exe']) {
+  const icon = exeIcon(await fs.readFile(path.join(source, file)).catch(() => Buffer.alloc(0)));
+  if (!icon) continue;
+  await write('favicon.ico', icon);
+  break;
+}
 await json('manifest.json', manifest);
 console.log(
   `Extracted ${manifest.audio.length} effects and ${manifest.music.length} music tracks. Assets: ${dest}`,

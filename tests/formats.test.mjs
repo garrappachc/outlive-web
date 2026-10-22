@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { parseArchive, parseSprites, decodeSprite, parsePictures } from '../tools/archive.mjs';
+import {
+  parseArchive,
+  parseSprites,
+  decodeSprite,
+  parsePictures,
+  exeIcon,
+} from '../tools/archive.mjs';
 import { parseMap, parseTerrain } from '../tools/maps.mjs';
 import { parseStringTable, parseUnitMetadata } from '../tools/metadata.mjs';
 import { parseSubpalettes, composeAtlas, spriteSpans } from '../tools/unit-images.mjs';
@@ -195,4 +201,15 @@ test('fog atlases use native dim palettes for team buildings and neutral scenery
         ((part.top + y) * fog.parts.width + sprite.width) * 4),
       expected.slice(y * sprite.width * 4, (y + 1) * sprite.width * 4));
   }
+});
+test('the favicon is the executable icon group; non-PE files have none', () => {
+  assert.equal(exeIcon(Buffer.alloc(0)), null);
+  assert.equal(exeIcon(Buffer.from('MZ' + '\0'.repeat(100))), null);
+  const ico = new URL('favicon.ico', assets);
+  if (!fs.existsSync(ico)) return;
+  const b = fs.readFileSync(ico);
+  // One 32×32 16-colour image, its bitmap right after the 22-byte header.
+  assert.deepEqual([b.readUInt16LE(2), b.readUInt16LE(4), b[6], b[7], b.readUInt16LE(12)], [1, 1, 32, 32, 4]);
+  assert.equal(b.readUInt32LE(18), 22);
+  assert.equal(b.length, 22 + b.readUInt32LE(14));
 });
