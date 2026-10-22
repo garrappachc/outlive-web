@@ -22,7 +22,7 @@ export const EXTRA_KNOBS = {
   prior: Array(12).fill(1),
   assault: [2000, 10000],
 };
-// Search bounds for tools/tune.mjs: [min, max, integer].
+// Search bounds for tools/tune.mjs: [min, max, integer or 'log' (stepped as a ratio)].
 export const BOUNDS = {
   armyCap: [2000, 40000, true],
   weak: [0.1, 1, false],
@@ -32,7 +32,7 @@ export const BOUNDS = {
   troopShare: [0.1, 1, false],
   turretIncome: [0, 6000, true],
   mineIncome: [0, 8000, true],
-  prior: [0.25, 4, false],
+  prior: [0.25, 4, 'log'],
   assault: [500, 40000, true],
 };
 // ponytail: hand-pasted from tools/tune.mjs output; regenerate after changing the AI.
