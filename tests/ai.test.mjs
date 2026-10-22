@@ -287,3 +287,33 @@ test('a freeze device field reserves the Morpher ability cost, as 0x47b560', () 
   assert.equal(s.mineCost(0), 100);
   assert.equal(s.mineCost(25), 250);
 });
+
+test('0x46f3d0 locks the first tower quad on a copied route, testing both army types', () => {
+  const s = aiDuel();
+  s.tick();
+  s.aiCur = 0;
+  s.players[1].faction = 1;
+  const a = s.add(43, 1, 27, 28),
+    b = s.add(43, 1, 30, 28),
+    plan = {
+      pos: { x: 44, y: 28 }, entry: { qx: 1, qy: 3 },
+      stage: { x: 0, y: 0 }, target: { x: 0, y: 0 },
+      typeA: 6, typeB: 10, countA: 4, countB: 0,
+      mask: Array(1024).fill(0),
+    };
+  for (let x = 2; x <= 5; x++) plan.mask[qi(x, 3)] = 1;
+  s.know(0).quads[qi(3, 3)].nET = 2;
+  s.refreshObstacles();
+  const original = structuredClone(plan);
+  // Even with zero B units, anti-air towers threaten the second army type.
+  assert.deepEqual(s.lockTarget(plan), { x: 27, y: 27, pl: 2 });
+  assert.deepEqual(plan, original, 'route stepping must not consume the assault mask');
+  plan.typeB = 6;
+  assert.equal(s.lockTarget(plan), null, 'anti-air towers do not threaten ground units');
+  plan.typeB = 10;
+  b.demolishing = true;
+  assert.equal(s.lockTarget(plan), null, '256 + 1 is below the 512 threshold');
+  b.demolishing = false;
+  a.progress = 0.5;
+  assert.equal(s.lockTarget(plan), null, 'building sites do not threaten the army');
+});

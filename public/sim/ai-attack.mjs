@@ -1335,29 +1335,45 @@ export const aiAttack = {
     }
     return 6;
   },
-  // 0x46f3d0: the cell whose lock radius covers the most enemy buildings that can hit the army.
+  // 0x46f3d0: walk a private copy of the assault route to its first tower quad,
+  // then score lock discs in x-major order. pl is the union of owners, not an id.
   lockTarget(plan) {
-    const p = this.aiCur,
-      radius = this.intelInfo?.lockRadius ?? 3,
-      x0 = plan.pos.x & 0xf8,
-      y0 = plan.pos.y & 0xf8;
+    const route = copyPlan(plan),
+      k = this.know(this.aiCur),
+      disc = this.disc(this.intelInfo?.lockRadius ?? 3),
+      targetMask = [plan.typeA, plan.typeB].reduce((mask, id) => {
+        const t = this.types.get(id);
+        return mask | (t.kind === 1 ? 4 : t.ground === false ? 2 : 1);
+      }, 0);
+    route.stage = { x: plan.entry.qx * 8 + 4, y: plan.entry.qy * 8 + 4 };
+    route.target = { ...route.stage };
+    while ((route.target.x >> 3) !== (plan.pos.x >> 3) || (route.target.y >> 3) !== (plan.pos.y >> 3)) {
+      this.advance(route, route.countA, route.countB, false);
+      if (k.quads[qi(route.target.x >> 3, route.target.y >> 3)].nET) break;
+      route.mask[qi(route.stage.x >> 3, route.stage.y >> 3)] = 0;
+      route.stage = { ...route.target };
+    }
+    const x0 = route.target.x & 0xf8,
+      y0 = route.target.y & 0xf8;
     let best = 0,
       at = null;
     for (let x = x0; x <= (x0 | 7); x++)
       for (let y = y0; y <= (y0 | 7); y++) {
-        let hit = 0,
-          other = 0,
-          pl = 8;
-        for (const e of this.live()) {
-          if (this.type(e).kind !== 1 || !this.isEnemy(p, e) || this.inRange({ x, y }, e, radius) === false) continue;
-          if (Math.max(Math.abs(Math.round(e.x) - x), Math.abs(Math.round(e.y) - y)) > radius) continue;
-          if ([18, 42, 43].includes(e.type) && !this.isConstructionSite(e)) hit++;
-          else other++;
-          pl = e.owner;
+        const seen = new Set();
+        let score = 0,
+          pl = 0;
+        for (const [dx, dy] of disc) {
+          const cx = x + dx,
+            cy = y + dy;
+          if (cx <= 0 || cy <= 0 || cx > this.map.width - 2 || cy > this.map.height - 2) continue;
+          const e = this.entityAt(cx, cy);
+          if (!e || this.type(e).kind !== 1 || !this.isEnemy(this.aiCur, e) || seen.has(e.id)) continue;
+          seen.add(e.id);
+          score += ((this.weaponMask(e, 0) | this.weaponMask(e, 1)) & targetMask) ? 256 : 1;
+          pl |= 1 << e.owner;
         }
-        const v = other + hit * 256;
-        if (best < v) {
-          best = v;
+        if (best < score) {
+          best = score;
           at = { x, y, pl };
         }
       }
