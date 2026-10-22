@@ -111,6 +111,27 @@ export const abilities = {
     e.active = false;
     this.sound(OFF_SOUND[e.type] ?? 73, e);
   },
+  // Automatic Nitro (0x4e7f90), with Stealth's floor(max / 16): on while retreating in transit
+  // (state 0x19, +0x59 3), or once hit since the last slow tick (0x20000) while exploring (order
+  // 0x17), planting a Time Bomb (0x1d) or harassing (0x19). Out of transit, an automatic one
+  // (flag 0x400000) switches off when idle (order 1), retreating (0x10) or harassing.
+  autoNitro(e) {
+    if (!this.ability(e)) return;
+    const kind = e.order?.kind;
+    if (e.active) {
+      if (e.autoOn && e.pathStatus !== 3 && [undefined, 'retreat', 'harass'].includes(kind)) {
+        e.autoOn = false;
+        this.deactivate(e);
+      }
+      return;
+    }
+    e.autoOn = false;
+    if (Math.floor(this.energy(e)) * 16 < (this.energyMax(e) & 0xfff0)) return;
+    if (!(kind === 'retreat' && e.pathStatus === 3) &&
+        !(e.underFire && ['explore', 'plantBomb', 'harass'].includes(kind))) return;
+    e.active = e.autoOn = true;
+    this.sound(72, e);
+  },
   // Automatic Stealth (0x4e9540): a Fighter hit since the last slow tick (0x20000) with
   // floor(max / 16) whole units (whole · 16 ≥ max & 0xfff0, not a full meter) cloaks while exploring (order 0x17), retreating in transit (state 0x19, +0x59 3) or
   // withdrawing from a Harass leg (state 0x2a). It drops its target (+0x6d), holds fire and
@@ -119,18 +140,19 @@ export const abilities = {
   autoStealth(e) {
     if (!this.ability(e)) return;
     if (e.active) {
-      if (e.autoStealth && !this.enemyInSight(e)) {
+      if (e.autoOn && !this.enemyInSight(e)) {
+        e.autoOn = false;
         this.deactivate(e);
         this.holdFire(e);
       }
       return;
     }
-    e.autoStealth = false;
+    e.autoOn = false;
     const o = e.order;
     if (Math.floor(this.energy(e)) * 16 < (this.energyMax(e) & 0xfff0) || !e.underFire) return;
     if (o?.kind !== 'explore' && !(o?.kind === 'retreat' && e.pathStatus === 3) &&
         !(o?.kind === 'harass' && o.phase === 'withdraw')) return;
-    e.active = e.autoStealth = true;
+    e.active = e.autoOn = true;
     e.autoTarget = null;
     this.holdFire(e);
     this.sound(76, e);

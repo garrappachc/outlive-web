@@ -1051,7 +1051,7 @@ test('a Fighter cloaks automatically when hit while withdrawing, and uncloaks on
   s.slowTick();
   assert.equal(fighter.active, false, 'switches off with nothing in sight');
 });
-test('a manual click needs only 1% of the meter for Nitro, but a full one to auto-trigger (0x44db60 case 0x21 vs 0x4e7f90)', () => {
+test('a manual click needs only 1% of the meter for Nitro (0x44db60 case 0x21)', () => {
   const s = duel(2, 6),
     [explorer] = s.entities,
     t = type(2);
@@ -1060,7 +1060,40 @@ test('a manual click needs only 1% of the meter for Nitro, but a full one to aut
   assert.equal(s.activate(explorer), false, 'no charge yet');
   explorer.energy = Math.floor(t.ability.max / 100) * 65536;
   assert.equal(s.activate(explorer), true, 'Nitro only needs 1% of its meter manually');
-  assert.equal(s.activate(explorer, true), false, 'auto-triggering still needs the full meter');
+});
+test('automatic Nitro: retreating in transit, or hit while exploring; off once idle (0x4e7f90)', () => {
+  const s = duel(2, 6),
+    [explorer] = s.entities,
+    floor = Math.floor(type(2).ability.max / 16);
+  s.initResearch(researchRecords);
+  s.players[0].research.push(30);
+  explorer.order = { kind: 'retreat' };
+  explorer.pathStatus = 3;
+  explorer.energy = (floor - 1) * 65536;
+  s.slowTick();
+  assert.ok(!explorer.active, 'below a sixteenth of the meter');
+  explorer.energy = floor * 65536;
+  s.slowTick();
+  assert.equal(explorer.active, true, 'a retreat in transit needs no hit');
+  assert.ok(s.sounds.some(x => x.id === 72), 'CONST 0x460');
+  explorer.pathStatus = 0;
+  s.slowTick();
+  assert.equal(explorer.active, false, 'off once the retreat is out of transit');
+  explorer.order = { kind: 'explore' };
+  s.slowTick();
+  assert.ok(!explorer.active, 'exploring needs a hit');
+  s.applyDamage(explorer, 1);
+  s.slowTick();
+  assert.equal(explorer.active, true);
+  s.slowTick();
+  assert.equal(explorer.active, true, 'exploring keeps it on');
+  explorer.order = null;
+  s.slowTick();
+  assert.equal(explorer.active, false, 'off when idle');
+  explorer.energy = floor * 65536;
+  assert.equal(s.activate(explorer), true);
+  s.slowTick();
+  assert.equal(explorer.active, true, 'a manual Nitro stays on');
 });
 test('Napalm needs 10% of its meter manually, between Nitro\'s 1% and Invulnerability\'s full (case 0x27, 0x4ea600)', () => {
   const s = duel(5, 6),

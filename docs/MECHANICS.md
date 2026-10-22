@@ -342,8 +342,10 @@ auto flag on (Advanced Options 348; createEntity starts it on): it needs a full 
 routine adds its own gate. The Invulnerability toggle (0x4e9240) requires flag 0x20000 — the
 unit was damaged since the last 5 Hz pass (set by 0x415270 before the per-type branches,
 cleared at the end of each entity's 5 Hz iteration); acquiring or shooting at a target does not
-trigger it. Nitro (0x4e7f90) also needs 0x20000 plus a movement order (0x17/0x1d/0x19 or
-Explore in transit); Teleport (0x4e7350) needs it too. Stealth (0x4e9540) needs a sixteenth of its meter and 0x20000 while
+trigger it. Nitro (0x4e7f90) switches on while retreating in transit (state 0x19, +0x59 3), or
+with 0x20000 while exploring (order 0x17), planting a Time Bomb (0x1d) or harassing (0x19); out of
+transit an automatic Nitro (flag 0x400000) switches off when idle (order 1), retreating (0x10) or
+harassing. Teleport (0x4e7350) needs it too. Stealth (0x4e9540) needs a sixteenth of its meter and 0x20000 while
 exploring (order 0x17), retreating in transit (state 0x19, +0x59 3) or withdrawing from a Harass
 leg (state 0x2a); it drops its target, sets both weapon cooldowns to payload byte 0x269 and plays
 CONST 0x470. An automatic cloak (flag 0x400000) switches off once no enemy the Fighter could attack
