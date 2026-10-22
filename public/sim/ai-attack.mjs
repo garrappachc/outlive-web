@@ -1278,7 +1278,9 @@ export const aiAttack = {
       range = this.types.get(18).attackRange;
     for (let o = 0; o < this.players.length; o++) {
       if (!(s.owners & (1 << o)) || this.relation(o, p) !== 0) continue;
-      counter = Math.max(counter, this.counterLevel(o));
+      // 0x507e70 counts levels only while the faction's center is active.
+      const center = this.intelCenter(o);
+      if (center && !center.demolishing && !this.locked(center)) counter = Math.max(counter, this.counterLevel(o));
       range = Math.max(range, this.types.get(18).attackRange + (this.researched(o, 46) ? this.researchInfo?.get(46)?.value ?? 0 : 0),
         this.types.get(42).attackRange + (this.researched(o, 124) ? this.researchInfo?.get(124)?.value ?? 0 : 0));
     }

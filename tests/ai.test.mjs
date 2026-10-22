@@ -317,3 +317,18 @@ test('0x46f3d0 locks the first tower quad on a copied route, testing both army t
   a.progress = 0.5;
   assert.equal(s.lockTarget(plan), null, 'building sites do not threaten the army');
 });
+
+test('0x46ece0 ignores counter-intelligence without an active center', () => {
+  const s = aiDuel();
+  s.tick();
+  s.aiCur = 0;
+  s.players[1].faction = 1;
+  s.players[1].research.push(147);
+  Object.assign(s.know(0).quads[qi(3, 3)], { owners: 2, eTDpsG: 100 });
+  const score = () => s.scoreLock({ x: 28, y: 28 }, {}, { typeA: 6, typeB: 6, mult: 1 }, false);
+  assert.equal(score(), 200, 'no center: researched counter level is inactive');
+  const center = s.add(46, 1, 28, 28);
+  assert.equal(score(), 0, 'active counter level exceeds our intelligence');
+  s.setParalysis(center, 30);
+  assert.equal(score(), 200, 'locked center cannot counter the mission');
+});
