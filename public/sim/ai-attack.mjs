@@ -450,7 +450,8 @@ export const aiAttack = {
       mult = 1;
       A = B = race ? 26 : 2;
       const credits = Math.trunc((this.credits() + this.netIncome(p) * 10) / 2),
-        budget = credits < 2000 ? 2000 : credits > 10000 ? 10000 : credits;
+        [lo, hi] = this.tune().assault,
+        budget = credits < lo ? lo : credits > hi ? hi : credits;
       for (let i = 0; i < 9; i++) {
         const a = list[i];
         if (!this.unlocked(p, a) || !open(a)) continue;

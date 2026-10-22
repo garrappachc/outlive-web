@@ -100,7 +100,9 @@ export const ai = {
   },
   // Saves from before per-player knobs get their difficulty's native ones.
   tune(p = this.aiCur) {
-    return (this.P(p).tune ??= knobs(this.aiState.difficulty));
+    const P = this.P(p);
+    if (!P.tune?.prior) P.tune = knobs(this.aiState.difficulty, P.tune);
+    return P.tune;
   },
   P(p = this.aiCur) {
     return this.aiState.pl[p];
@@ -533,8 +535,11 @@ export const ai = {
   // its cheapest admissible request among the first waiting ones; a module scores
   // prior/Σprior + hist, the best affordable one (or the best free one) wins, every candidate's
   // hist grows by its share and the winner's drops by one. Modules of priority ≥ 100 go alone.
+  // Shares use the priority scaled by the Trained knob (×1 natively).
   aiAdmit() {
-    const P = this.P();
+    const P = this.P(),
+      scale = this.tune().prior,
+      share = m => P.mods[m].prior * scale[m];
     const slot = P.work.findIndex(w => !w);
     if (slot < 0) return;
     const cand = [];
@@ -565,14 +570,14 @@ export const ai = {
       }
       if (best) {
         cand[m] = { id: best, cost };
-        sum += mod.prior;
+        sum += share(m);
         if (mod.prior > 99) urgent = true;
       }
     }
     if (urgent)
       for (let m = 0; m < MODULES; m++)
         if (cand[m] && P.mods[m].prior < 100) {
-          sum -= P.mods[m].prior;
+          sum -= share(m);
           cand[m] = undefined;
         }
     if (!cand.some(Boolean)) return;
@@ -583,7 +588,7 @@ export const ai = {
     for (let m = 0; m < MODULES; m++) {
       if (!cand[m]) continue;
       const mod = P.mods[m],
-        f = Math.fround(mod.prior / sum) + mod.hist;
+        f = Math.fround(share(m) / sum) + mod.hist;
       if (Math.abs(f - best) >= 1e-10 ? best < f : mod.prior > (P.mods[pick]?.prior ?? 0)) {
         best = f;
         pick = m;
@@ -598,7 +603,7 @@ export const ai = {
       pick = free;
     }
     for (let m = 0; m < MODULES; m++)
-      if (cand[m]) P.mods[m].hist = Math.fround(Math.fround(P.mods[m].prior / sum) + P.mods[m].hist);
+      if (cand[m]) P.mods[m].hist = Math.fround(Math.fround(share(m) / sum) + P.mods[m].hist);
     P.mods[pick].hist = Math.fround(P.mods[pick].hist - 1);
     const { id, cost } = cand[pick],
       r = this.req(id);

@@ -114,6 +114,9 @@ test('trained difficulty plays hard with per-player knob overrides', () => {
   assert.equal(knobs(3).armyCap, TRAINED[0].armyCap);
   assert.deepEqual(knobs(3, undefined, 1), knobs(2, TRAINED[1]));
   assert.equal(knobs(1).troopShare, 0.4000000059604645);
+  // A save from before the extra knobs keeps its own and gets the native rest.
+  s.P(1).tune = { armyCap: 1234 };
+  assert.deepEqual(s.tune(1), { ...knobs(2), armyCap: 1234 });
 });
 
 // 0x420960 / 0x420ef0: a split leaves labels on cleared records; a merge then trims the count

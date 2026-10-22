@@ -15,6 +15,13 @@ export const SLOT_KNOBS = {
   turretIncome: [1500, 2250, 3000],
   mineIncome: [2500, 4000, 0],
 };
+// Not in the native tables: 1 / its native constant at every difficulty. `prior` scales each
+// module's priority when requests are admitted (0x460bb0; modules 0 master … 11 diplomacy);
+// `assault` is the credit range an assault plan is sized for (0x46a240: 2000–10000).
+export const EXTRA_KNOBS = {
+  prior: Array(12).fill(1),
+  assault: [2000, 10000],
+};
 // Search bounds for tools/tune.mjs: [min, max, integer].
 export const BOUNDS = {
   armyCap: [2000, 40000, true],
@@ -25,6 +32,8 @@ export const BOUNDS = {
   troopShare: [0.1, 1, false],
   turretIncome: [0, 6000, true],
   mineIncome: [0, 8000, true],
+  prior: [0.25, 4, false],
+  assault: [500, 40000, true],
 };
 // ponytail: hand-pasted from tools/tune.mjs output; regenerate after changing the AI.
 // Human: 16 rounds of 24 90-minute Duel games vs Hard; on unused seeds it scores +0.42 vs Hard
@@ -57,7 +66,7 @@ export const TRAINED = [
 
 export const knobs = (difficulty, overrides, race = 0) => {
   const d = Math.min(difficulty, 2),
-    k = structuredClone(SLOT_KNOBS);
+    k = structuredClone({ ...SLOT_KNOBS, ...EXTRA_KNOBS });
   for (const [name, v] of Object.entries(KNOBS)) k[name] = v[d];
   return Object.assign(k, structuredClone(overrides ?? (difficulty === 3 ? TRAINED[race] : {})));
 };
