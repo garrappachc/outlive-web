@@ -11,7 +11,8 @@ const PERIODS = [16, 12, 8, 6, 4],
   DIFFICULTY_NAMES = ['Easy', 'Normal', 'Hard', 'Trained'],
   KEY = 'outlive-options';
 // gamma / mouse: the in-game Options pages' Gamma Correction (0–8) and Mouse Speed (0–4).
-// resolution: the applied in-game resolution, 0–2 (profile +0x25a0, default 640×480).
+// resolution: the applied in-game resolution, 0–2 (profile +0x25a0; the original defaults to
+// 640×480, this port to 1024×768).
 export const settings = {
   difficulty: 1,
   speed: 2,
@@ -21,7 +22,7 @@ export const settings = {
   voices: 80,
   gamma: 4,
   mouse: 2,
-  resolution: 0,
+  resolution: 2,
 };
 
 export const speedFactor = () => 8 / PERIODS[settings.speed];
