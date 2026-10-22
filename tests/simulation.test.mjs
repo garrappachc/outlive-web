@@ -1581,9 +1581,18 @@ test('an ICBM charges, flies its native time and devastates a radius-2 disc; spi
   assert.equal(s.launchIcbm(hq.id, factory), 'The ICBM is not ready.', 'one missile in flight');
   for (let i = 0; i < 150; i++) s.icbmTick();
   assert.equal(s.icbms.length, 0, 'countdown over: the missile falls');
+  const sight = () => s.intelVision(0).find(c => c.x === Math.round(factory.x) && c.y === Math.round(factory.y));
+  const radius = sight()?.r;
+  assert.ok(radius > 0, 'the target is revealed while the missile falls');
+  for (let i = 0; i < 30; i++) s.tickFadingReveals();
+  assert.equal(sight().r, radius, 'held until impact');
   for (let i = 0; i < 600 && s.projectiles.length; i++) s.moveProjectiles();
   assert.ok(factory.hp <= 0, 'destroyed');
   assert.equal(hq.icbmInFlight, false);
+  for (let i = 0; i < 24; i++) s.tickFadingReveals();
+  assert.equal(sight().r, radius, 'still open 24 slow ticks after impact');
+  s.tickFadingReveals();
+  assert.equal(sight().r, radius - 1, 'then it closes like a death');
 });
 test('an ICBM on an extractor restores the mine beneath, which no blast can destroy (0x415270)', () => {
   const s = game(),

@@ -842,7 +842,9 @@ export const specials = {
   // in flight (+0xd3) the HQ charges by payload 0x37d · efficiency / 256 per 5 Hz tick to 100.
   // Launched (every player told, CONST 0x498), the missile counts down payload 0x383 (150) 5 Hz
   // ticks (state 0x8b, 0x401000), then falls (state 0x81, projectile 0x6e) onto the target and hits
-  // everything in a radius payload 0x385 disc for payload 0x381 (10000).
+  // everything in a radius payload 0x385 disc for payload 0x381 (10000). The falling missile gives
+  // its owner (and allies) sight of that disc; on impact the sight passes to an effect 0x54 that
+  // holds it 25 slow ticks before closing it like a death's (0x4127b0 case 0x6e → 0x4f1510).
   icbmCharge(e) {
     if (e.icbmInFlight || !this.researched(e.owner, 26) || (e.icbmCharge ?? 0) >= 100 * FIXED)
       return;
@@ -919,6 +921,8 @@ export const specials = {
     for (const m of [...this.icbms]) {
       if (--m.ticks > 0) continue;
       this.removeIcbm(m);
+      // 0x401000 state 0x8b → 0x81: 0x4f34e0 opens the disc while the missile falls.
+      (this.reveals ??= []).push({ owner: m.owner, x: m.x, y: m.y, r: m.radius, ticks: 25, icbm: m.id });
       const kind = this.types.get(0x6e).projectile;
       this.projectiles.push({
         type: 0x6e,
@@ -939,6 +943,8 @@ export const specials = {
   },
   // Impact of the falling missile (0x4127b0 case 0x6e): everything in the disc, each once.
   icbmImpact(p) {
+    const sight = this.reveals?.find(r => r.icbm === p.icbm.id);
+    if (sight) delete sight.icbm;
     this.spawnEffect(0x86, p.tx, p.ty);
     this.aiEvent(p.owner, 0x14, p.icbm.id, p.tx, p.ty);
     const centre = { x: p.tx, y: p.ty };

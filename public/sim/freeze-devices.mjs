@@ -161,10 +161,11 @@ export const freezeDevices = {
     (this.reveals ??= []).push({ owner: m.owner, x: m.x, y: m.y, r: radius, ticks: duration });
   },
   // 0x4f1510: effect 0x54 shrinks its sight disc by one every payload
-  // 0x169 slow ticks; radius zero (or 255) is removed on its next expiry.
+  // 0x169 slow ticks; radius zero (or 255) is removed on its next expiry. A falling ICBM's disc
+  // holds until impact.
   tickFadingReveals() {
     this.reveals = (this.reveals ?? []).filter(r => {
-      if (r.ticks === undefined || --r.ticks > 0) return true;
+      if (r.ticks === undefined || r.icbm !== undefined || --r.ticks > 0) return true;
       r.ticks = this.types.get(84).projectile.effectDelay;
       if (r.r === 0 || r.r === 255) return false;
       r.r--;
