@@ -420,6 +420,10 @@ input:focus-visible {
   gap: 4px;
   opacity: 0.75;
 }
+/* Explore map shows only on Game Configuration, once a map is chosen. */
+#stage:not([data-screen='config']) ~ .menu-corner #explore {
+  display: none;
+}
 .menu-corner button {
   padding: 2px 6px;
   font-size: 10px;
