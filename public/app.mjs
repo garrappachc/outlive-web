@@ -137,6 +137,7 @@ async function enter(explore = false, saved = null, setup = null) {
     console.error(error);
   }
 }
+$('explore').onclick = () => enter(true);
 // The battle menu's Load and Restart (ui/input.mjs).
 game.loadGame = resume;
 game.restart = () =>
@@ -288,11 +289,11 @@ try {
       load: resume,
       remove: deleteSave,
       play: setup => enter(false, null, (game.setup = setup)),
-      explore: setup => enter(true, null, setup),
     },
   });
   await menu.init();
   menu.start();
+  $('explore').disabled = false;
   $('loading-status').textContent = '';
   hideLoading();
   $('menu').classList.remove('hidden');

@@ -548,17 +548,14 @@ export function createMenu({ root, manifest, actions }) {
     $('#custom-ok').onclick = choose;
     $('#load-ok').onclick = load;
     $('#load-delete').onclick = remove;
-    // Closed slots' armies leave the map. ponytail: races and the game type are shown and chosen
-    // but not applied to battles.
-    const chosen = () => ({
-      map: config.map,
-      player: config.slots[config.player].id,
-      closed: config.slots.filter(s => s.who === CLOSED).map(s => s.id),
-    });
-    $('#config-ok').onclick = () => actions.play(chosen());
-    // The map without fog or opponents, as configured; Ok's skin a row (Ok → Previous) above it.
-    $('#config-explore').onclick = () => actions.explore(chosen());
-    place($('#config-explore'), hot(164).x, 2 * hot(164).y - hot(165).y);
+    $('#config-ok').onclick = () =>
+      actions.play({
+        map: config.map,
+        player: config.slots[config.player].id,
+        // Closed slots' armies leave the map. ponytail: races and the game type are shown and
+        // chosen but not applied to battles.
+        closed: config.slots.filter(s => s.who === CLOSED).map(s => s.id),
+      });
     const c = ui.cursors[0];
     place(cursor, 0, 0, 32, 32);
     cursor.className = 'sprite';

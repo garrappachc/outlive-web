@@ -324,9 +324,7 @@ try {
   await hot(SINGLE);
   await hot(CUSTOM);
   await page.evaluate(() => outlive.menu.select('forest-map'));
-  await hot(OK);
-  await page.waitForFunction(() => outlive.menu.screen === 6);
-  await page.locator('#config-explore').click();
+  await page.locator('#explore').click();
   await page.locator('#battle:not(.hidden)').waitFor();
   await page.waitForTimeout(600);
   await page.screenshot({ path: 'artifacts/forest.png' });
