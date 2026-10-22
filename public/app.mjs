@@ -40,9 +40,8 @@ addEventListener('unhandledrejection', e => report('js-error', { message: String
 
 // Everything a battle can show later (each army's buildable types in its colour, the fogged
 // variants, effect pages, the bars' and route point's palettes), fetched and decoded before the
-// loading screen closes so first draws don't pop in. A saved game may already show effects, so
-// `special` adds the effect masks, cloud transparency levels and hologram banks (sprites.mjs).
-function warmUp(special) {
+// loading screen closes so first draws don't pop in.
+function warmUp() {
   const { sim, manifest } = game,
     pending = [];
   for (const p of sim.players)
@@ -53,21 +52,7 @@ function warmUp(special) {
         sheets = [...(building ? [''] : []), ...(info.parts?.length ? ['-p'] : [])];
       // Only buildings stay drawn under fog (sprites.mjs: '-fog' / '-p-fog').
       if (building && sim.fog && t.paletteVariants) sheets.push(...sheets.map(s => `${s}-fog`));
-      // A hologram's part at level ((flags >> 2) & 7) + 4 below 8 uses that level's bank, or
-      // bank 1 for two-bank palettes (drawParts).
-      if (special && !building && t.paletteVariants >= 2)
-        for (const part of info.parts ?? []) {
-          const level = (((t.graphics[part.slot].flags & 0xff) >> 2) & 7) + 4;
-          if (!part.shadow && level < 8) sheets.push(`-p-b${t.paletteVariants === 2 ? 1 : level}`);
-        }
-      for (const s of new Set(sheets)) pending.push(atlas(type, p.color, s));
-    }
-  if (special)
-    for (const [type, t] of sim.types) {
-      if (!manifest.unitImages[type]) continue;
-      if ([2, 3, 4].includes(t.renderMode)) pending.push(atlas(type, 0, '-mask'));
-      if ([93, 162, 171].includes(type))
-        for (let level = 1; level <= 7; level++) pending.push(atlas(type, 0, `-p${level}`));
+      for (const s of sheets) pending.push(atlas(type, p.color, s));
     }
   for (const page of new Set(Object.values(manifest.sprites).map(s => s.page)))
     pending.push(loadImage(`/assets/sprites/${page}.png`));
@@ -76,8 +61,36 @@ function warmUp(special) {
     if ((s.id >= 9049 && s.id <= 9154) || s.id === 9157)
       for (let palette = 1; palette < s.palettes; palette++)
         pending.push(loadImage(`/assets/colors/${s.id}-${palette}.png`));
-  return Promise.all(pending.map(im => im.decode().catch(() => {})));
+  return decoded(pending);
 }
+// The effect masks, cloud transparency levels and each army's hologram banks (sprites.mjs):
+// awaited for a saved game, which may already show them, else fetched once the battle runs.
+function warmUpEffects() {
+  const { sim, manifest } = game,
+    pending = [];
+  for (const p of sim.players)
+    for (const [type, t] of sim.types) {
+      const info = manifest.unitImages[type];
+      if (!info || info.colors < 2 || t.faction !== p.faction) continue;
+      if (info.kind === 'building' || t.paletteVariants < 2) continue;
+      // A hologram's part at level ((flags >> 2) & 7) + 4 below 8 uses that level's bank, or
+      // bank 1 for two-bank palettes (drawParts).
+      const banks = new Set();
+      for (const part of info.parts ?? []) {
+        const level = (((t.graphics[part.slot].flags & 0xff) >> 2) & 7) + 4;
+        if (!part.shadow && level < 8) banks.add(t.paletteVariants === 2 ? 1 : level);
+      }
+      for (const bank of banks) pending.push(atlas(type, p.color, `-p-b${bank}`));
+    }
+  for (const [type, t] of sim.types) {
+    if (!manifest.unitImages[type]) continue;
+    if ([2, 3, 4].includes(t.renderMode)) pending.push(atlas(type, 0, '-mask'));
+    if ([93, 162, 171].includes(type))
+      for (let level = 1; level <= 7; level++) pending.push(atlas(type, 0, `-p${level}`));
+  }
+  return decoded(pending);
+}
+const decoded = images => Promise.all(images.map(im => im.decode().catch(() => {})));
 
 // setup: the Game Configuration's choice (ui/menu.mjs) — the map, the player's slot and the
 // slots left closed, whose armies are taken off the map — or just { mapId } with defaults.
@@ -138,8 +151,9 @@ async function enter(explore = false, saved = null, setup = null) {
     showLoading(side, PLATE.interfaceImages);
     await game.hud.preload(game.sim.players[game.sim.player].faction);
     showLoading(side, PLATE.dataStructures);
-    await Promise.all([makeMinimap(), warmUp(!!saved), preloadSounds()]);
+    await Promise.all([makeMinimap(), warmUp(), preloadSounds(), saved && warmUpEffects()]);
     hideLoading();
+    if (!saved) warmUpEffects();
     if (saved) restoreMemory(JSON.parse(saved).memory);
     centerBase();
     $('battle').classList.remove('menu-open');
