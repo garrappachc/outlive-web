@@ -39,10 +39,12 @@ addEventListener('error', e => report('js-error', { message: e.message, at: `${e
 addEventListener('unhandledrejection', e => report('js-error', { message: String(e.reason) }));
 
 // Everything a battle can show later (each army's buildable types in its colour, the fogged
-// variants, effect pages), fetched and decoded in the background so first draws don't pop in.
+// variants, effect pages, the bars' and route point's palettes), fetched and decoded before the
+// loading screen closes so first draws don't pop in.
 // ponytail: skips masks, translucent and hologram atlases; add them if those still pop.
 function warmUp() {
-  const { sim, manifest } = game;
+  const { sim, manifest } = game,
+    pending = [];
   for (const p of sim.players)
     for (const [type, t] of sim.types) {
       const info = manifest.unitImages[type];
@@ -51,10 +53,16 @@ function warmUp() {
         sheets = [...(building ? [''] : []), ...(info.parts?.length ? ['-p'] : [])];
       // Only buildings stay drawn under fog (sprites.mjs: '-fog' / '-p-fog').
       if (building && sim.fog && t.paletteVariants) sheets.push(...sheets.map(s => `${s}-fog`));
-      for (const s of sheets) atlas(type, p.color, s).decode().catch(() => {});
+      for (const s of sheets) pending.push(atlas(type, p.color, s));
     }
   for (const page of new Set(Object.values(manifest.sprites).map(s => s.page)))
-    loadImage(`/assets/sprites/${page}.png`).decode().catch(() => {});
+    pending.push(loadImage(`/assets/sprites/${page}.png`));
+  // The HP / charge bars 9049–9154 and route point 9157 (tools/extract.mjs worldMarks).
+  for (const s of Object.values(manifest.sprites))
+    if ((s.id >= 9049 && s.id <= 9154) || s.id === 9157)
+      for (let palette = 1; palette < s.palettes; palette++)
+        pending.push(loadImage(`/assets/colors/${s.id}-${palette}.png`));
+  return Promise.all(pending.map(im => im.decode().catch(() => {})));
 }
 
 // setup: the Game Configuration's choice (ui/menu.mjs) — the map, the player's slot and the
@@ -116,9 +124,8 @@ async function enter(explore = false, saved = null, setup = null) {
     showLoading(side, PLATE.interfaceImages);
     await game.hud.preload(game.sim.players[game.sim.player].faction);
     showLoading(side, PLATE.dataStructures);
-    await makeMinimap();
+    await Promise.all([makeMinimap(), warmUp()]);
     hideLoading();
-    warmUp();
     if (saved) restoreMemory(JSON.parse(saved).memory);
     centerBase();
     $('battle').classList.remove('menu-open');
