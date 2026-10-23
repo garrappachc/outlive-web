@@ -315,7 +315,7 @@ function setOrder(kind, hot) {
 }
 
 // Runs the action returned by a HUD click or hotkey (see hud.mjs).
-function runHud(r) {
+function runHud(r, shift = false) {
   if (!r) return;
   const e = game.sim.entity(game.selected[0]);
   if (r.mode) {
@@ -446,8 +446,16 @@ function runHud(r) {
     const result = game.sim.chooseStolen(e.id, r.steal);
     if (result !== true) deny(result);
   }
-  if ('selectType' in r)
-    game.selected = game.selected.filter(id => game.sim.entity(id)?.type === r.selectType);
+  // Squad slots (0x4b3850): a click keeps only that group, Shift drops it; "Others" stands for
+  // every type past the fifth. The pending command is dropped (0x3adb = 0xffff).
+  if (r.squadTypes) {
+    game.selected = game.selected.filter(
+      id => r.squadTypes.includes(game.sim.entity(id)?.type) !== shift,
+    );
+    game.action = null;
+    game.placement = null;
+    game.hudMenu = null;
+  }
   if ('cancelVirus' in r && e) game.sim.cancelVirus(e.id, r.cancelVirus);
   if (r.demolish && e) game.sim.demolish(e.id);
   if (r.corrosiveGas)
@@ -508,7 +516,8 @@ export function initInput() {
     const r = canvas.getBoundingClientRect();
     game.pointer = { x: e.clientX - r.left, y: e.clientY - r.top };
     if (game.hud?.inside(game.pointer.x, game.pointer.y)) {
-      if (e.button === 0) runHud(game.hud.click(game.pointer.x, game.pointer.y, hudState()));
+      if (e.button === 0)
+        runHud(game.hud.click(game.pointer.x, game.pointer.y, hudState()), e.shiftKey);
       else if (e.button === 2) {
         // Right-click on the minimap orders the selection there, as on the map.
         const at = game.hud.minimapAt(game.pointer.x, game.pointer.y),

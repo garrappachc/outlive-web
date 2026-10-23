@@ -1617,11 +1617,18 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
         .forEach(({ t, units }, k) => {
           const name = nameOf(units[0]);
           drawSlot(ctx, k, null, String(units.length), name, units[0], state.colorOf(units[0]));
-          // A click keeps only that type in the selection.
-          buttons.push({ h: hot(312 + k), run: { selectType: t }, tip: name, drawn: true });
+          buttons.push({ h: hot(312 + k), run: { squadTypes: [t] }, tip: name, drawn: true });
         });
-      if (groups.length > 6)
-        drawSlot(ctx, 5, null, String(groups.slice(5).reduce((s, g) => s + g.units.length, 0)), strings[135]);
+      if (groups.length > 6) {
+        const rest = groups.slice(5);
+        drawSlot(ctx, 5, null, String(rest.reduce((s, g) => s + g.units.length, 0)), strings[135]);
+        buttons.push({
+          h: hot(317),
+          run: { squadTypes: rest.map(g => g.t) },
+          tip: strings[135],
+          drawn: true,
+        });
+      }
       return;
     }
     const t = sim.type(e),
