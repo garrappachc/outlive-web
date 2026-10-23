@@ -563,7 +563,7 @@ const anchor = e =>
     ? { x: Math.round(e.from.x), y: Math.round(e.from.y) }
     : { x: Math.round(e.x), y: Math.round(e.y) };
 // The map cells on screen.
-function screenCells() {
+export function screenCells() {
   return {
     left: Math.max(0, Math.floor((game.camera.x - game.width / 2 / game.camera.zoom) / 48)),
     right: Math.min(game.map.width - 1, Math.ceil((game.camera.x + game.width / 2 / game.camera.zoom) / 48)),

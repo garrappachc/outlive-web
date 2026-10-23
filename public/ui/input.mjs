@@ -18,6 +18,7 @@ import {
   remembered,
   visibleNow,
   onMineSite,
+  screenCells,
 } from './view.mjs';
 import { setSetting } from './settings.mjs';
 import { saves, deleteSave } from './saves.mjs';
@@ -34,6 +35,25 @@ function pick(x, y) {
   return pickWorld(game.sim, world.x, world.y, remembered());
 }
 const hitTest = (x, y) => pick(x, y)?.entity ?? null;
+// 0x44b6d0 cases 10/11: the player's units of e's type in the cells on screen and within six
+// cells of e (clamped to 1…size − 2), carried ones excepted.
+function sameTypeAround(e) {
+  const view = screenCells(),
+    at = game.sim.occupiedCell(e),
+    { width, height } = game.map,
+    near = (v, c, size) => v >= Math.max(1, c - 6) && v <= Math.min(size - 2, c + 6);
+  return game.sim
+    .owned()
+    .filter(u => u.type === e.type && !u.carriedBy)
+    .filter(u => {
+      const c = game.sim.occupiedCell(u);
+      return (
+        (c.x >= view.left && c.x <= view.right && c.y >= view.top && c.y <= view.bottom) ||
+        (near(c.x, at.x, width) && near(c.y, at.y, height))
+      );
+    })
+    .map(u => u.id);
+}
 // A refused order shows why; an accepted one is answered (0x44b200): attack-type orders aimed
 // at a unit with the attack line, the rest with the order line.
 // `at`: what the order was aimed at, for the order feedback (0x42c210, view.mjs).
@@ -646,7 +666,20 @@ export function initInput() {
         return;
       }
       selecting = true;
-      if (game.drag.shift && hit)
+      // 0x449fc0: the same unit clicked again within 0x3c ticks of the 120 Hz timer counts as
+      // Ctrl held; Ctrl on an own unit selects its type around (case 10), Shift adds (case 11).
+      const now = performance.now(),
+        again = hit && game.lastClick?.id === hit.id && now - game.lastClick.at < 500;
+      game.lastClick = again ? null : hit && { id: hit.id, at: now };
+      if ((again || e.ctrlKey) && hit?.owner === game.sim.player && !BUILDINGS.has(hit.type)) {
+        const kin = sameTypeAround(hit),
+          units = game.selected.map(id => game.sim.entity(id)).filter(Boolean),
+          add =
+            game.drag.shift &&
+            units.length &&
+            units.every(u => u.owner === game.sim.player && !BUILDINGS.has(u.type));
+        game.selected = add ? [...new Set([...game.selected, ...kin])] : kin;
+      } else if (game.drag.shift && hit)
         game.selected = game.selected.includes(hit.id)
           ? game.selected.filter(id => id !== hit.id)
           : [...game.selected, hit.id];
