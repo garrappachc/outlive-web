@@ -1605,15 +1605,21 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       drawFrame(ctx, false);
       text(ctx, strings[91], ...narrowTitle, 2, 'center');
       if (types.length === 1) miniature(ctx, e, state);
-      else drawSprite(ctx, sprite(0x380), L(0xc0), L(0xc2));
+      else {
+        const emblem = piece(`squad-${(sim.players[sim.player]?.color ?? 0) % 8}`);
+        if (emblem) blit(ctx, emblem, L(0xc0), L(0xc2));
+      }
       text(ctx, `${strings[96]} ${ents.length}`, L(0xd4), L(0xd6), 0, 'center');
       // Up to five groups by type, the rest under "Others" (HOT 317).
       const groups = types.map(t => ({ t, units: ents.filter(u => u.type === t) }));
       groups
         .slice(0, groups.length > 6 ? 5 : 6)
-        .forEach(({ t, units }, k) =>
-          drawSlot(ctx, k, null, String(units.length), nameOf(units[0]), units[0], state.colorOf(units[0])),
-        );
+        .forEach(({ t, units }, k) => {
+          const name = nameOf(units[0]);
+          drawSlot(ctx, k, null, String(units.length), name, units[0], state.colorOf(units[0]));
+          // A click keeps only that type in the selection.
+          buttons.push({ h: hot(312 + k), run: { selectType: t }, tip: name, drawn: true });
+        });
       if (groups.length > 6)
         drawSlot(ctx, 5, null, String(groups.slice(5).reduce((s, g) => s + g.units.length, 0)), strings[135]);
       return;

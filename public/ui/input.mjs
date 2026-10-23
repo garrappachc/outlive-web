@@ -446,6 +446,8 @@ function runHud(r) {
     const result = game.sim.chooseStolen(e.id, r.steal);
     if (result !== true) deny(result);
   }
+  if ('selectType' in r)
+    game.selected = game.selected.filter(id => game.sim.entity(id)?.type === r.selectType);
   if ('cancelVirus' in r && e) game.sim.cancelVirus(e.id, r.cancelVirus);
   if (r.demolish && e) game.sim.demolish(e.id);
   if (r.corrosiveGas)

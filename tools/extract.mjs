@@ -122,6 +122,16 @@ for (const side of ['HUM', 'ROB'])
         images.push([`${kind}-${type}-${color}`, s.width, s.height, decodeSprite(gi.data, s, 0, bank)]);
       }
     }
+    // The squad emblem (CONST 0x380) takes SUBPALETA 0x181 in the viewer's colour (0x4be6e0).
+    const emblem = gi.sprites[hud.layout[0x380 / 2] - hud.spriteBase],
+      squadPal = palettes.find(p => p.id === 0x181);
+    for (let color = 0; color < 8; color++)
+      images.push([
+        `squad-${color}`,
+        emblem.width,
+        emblem.height,
+        decodeSprite(gi.data, emblem, 0, squadPal.bytes.subarray(color * 512, color * 512 + 512)),
+      ]);
     const packed = packAtlas(images);
     await write(
       `interface/graph_int_${side.toLowerCase()}_${res}-atlas.png`,
