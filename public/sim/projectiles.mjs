@@ -144,13 +144,6 @@ export const projectiles = {
         this.baseAlertAt = this.tickCount + 300;
       }
     }
-    // A hologram is only a projection: any hit dispels it.
-    if (target.hologram) {
-      target.hp = 0;
-      target.sold = true;
-      this.aiRemoved(target);
-      return;
-    }
     if (target.type === 26 && target.active && by !== target.owner) this.deactivate(target);
     // State 0x4f remains vulnerable to existing impacts during teleport recovery.
     if (target.teleportTicks !== undefined) attack *= 10;
@@ -197,6 +190,7 @@ export const projectiles = {
     if (e.type === 256) return [0x55];
     if (e.type >= 224 && e.type <= 254) return [0x58];
     if (!BUILDINGS.has(e.type)) {
+      if (e.hologram) return [0x7a];
       if (e.type === 11) return [0x74];
       if (e.type === 49) return [0xc4];
       if (e.type === 50) return [0x71];

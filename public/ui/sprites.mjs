@@ -100,11 +100,13 @@ export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir 
     const x = e.x * 48 + t.drawX + part.x,
       y = e.y * 24 + t.drawY + part.y + (part.shadow ? 0 : alt),
       mirror = d > 8; // 0x4d8810 mirrors every part past south, directional or not
-    // A fading part (level 8 hides it) casts a shadow at level (level >> 1) + 4 (0x4d8cb0).
+    // 0x4d8cb0: a shadow takes level (source part level >> 1) + 4 (8 hides both), so 4 for a
+    // solid unit and 6 for a hologram its side sees (also from slot 5 alone).
     // ponytail: shadows are baked at level 4, so a lighter one scales its alpha.
     if (fade >= 8) continue;
+    const shade = hologram ? 6 : (fade >> 1) + 4;
     ctx.save();
-    if (part.shadow && fade) ctx.globalAlpha *= (4 - (fade >> 1)) / 4;
+    if (part.shadow && shade > 4) ctx.globalAlpha *= (8 - shade) / 4;
     ctx.translate(mirror ? x + part.cw : x, y);
     if (mirror) ctx.scale(-1, 1);
     // Render modes (0x4d8810): 2 tints part 0 with payload 0x166; 3 and 4 refract behind part 0;

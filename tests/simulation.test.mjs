@@ -1532,7 +1532,7 @@ test('the automatic Force Field rises only when hit and drops after 15 quiet slo
   for (let i = 0; i < 30; i++) s.autoForceField(avenger);
   assert.equal(avenger.shield, true);
 });
-test('the Control Center clones real units and projects harmless holograms', () => {
+test('the Control Center clones real units and projects harmless holograms (0x4ef400, 0x415270)', () => {
   const map = fixture();
   map.objects = [
     { type: 36, owner: 0, x: 10, y: 10 },
@@ -1556,12 +1556,21 @@ test('the Control Center clones real units and projects harmless holograms', () 
   assert.equal(clone.type, 6);
   assert.equal(clone.owner, 0);
   assert.equal(holo.hologram, true);
+  assert.equal(s.effects.filter(fx => fx.type === 0x7a).length, 2, 'effect 0x7a on the hologram and its original');
   const hp = tank.hp;
   s.shoot(holo, tank, type(6).weapons[0]);
   for (let i = 0; i < 300 && s.projectiles.length; i++) s.moveProjectiles();
   assert.equal(tank.hp, hp, 'holograms deal no damage');
-  s.applyDamage(holo, 1, 1);
-  assert.equal(holo.hp, 0, 'dispelled by any hit');
+  s.applyDamage(holo, 100, 1);
+  assert.ok(holo.hp > 0 && holo.hp < holo.maxHp, 'a hit only takes HP, as from the unit it copies');
+  s.applyDamage(holo, holo.maxHp * 10, 1);
+  assert.ok(holo.hp <= 0);
+  assert.equal(s.effects.filter(fx => fx.type === 0x7a).length, 3, 'it vanishes with effect 0x7a, no explosion');
+  cc.hologramCharge = 100 * 65536;
+  s.makeCopy(cc.id, tank.id, 'hologram');
+  const second = s.entities.at(-1);
+  s.applyDamage(cc, cc.maxHp * 10, 1);
+  assert.ok(second.hp <= 0, "the Control Center's death dispels its owner's holograms");
 });
 test('a Morpher turns into five Freeze Devices that paralyse an enemy unit', () => {
   const s = duel(25, 6),

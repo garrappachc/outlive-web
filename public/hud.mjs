@@ -1598,7 +1598,9 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       text(ctx, strings[78], ...wideTitle, 2, 'center');
       return;
     }
-    const types = [...new Set(ents.map(u => u.type))];
+    const types = [...new Set(ents.map(u => u.type))],
+      // 0x4bc730: its side calls a hologram "Hologram" (STRING 90); others see what it copies.
+      nameOf = u => (u.hologram && sim.relation(u.owner, sim.player) === 2 ? strings[90] : sim.type(u).name);
     if (ents.length > 1) {
       drawFrame(ctx, false);
       text(ctx, strings[91], ...narrowTitle, 2, 'center');
@@ -1610,7 +1612,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       groups
         .slice(0, groups.length > 6 ? 5 : 6)
         .forEach(({ t, units }, k) =>
-          drawSlot(ctx, k, null, String(units.length), sim.types.get(t).name, units[0], state.colorOf(units[0])),
+          drawSlot(ctx, k, null, String(units.length), nameOf(units[0]), units[0], state.colorOf(units[0])),
         );
       if (groups.length > 6)
         drawSlot(ctx, 5, null, String(groups.slice(5).reduce((s, g) => s + g.units.length, 0)), strings[135]);
@@ -1632,7 +1634,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     drawFrame(ctx, wide);
     text(
       ctx,
-      e.hologram && e.owner !== sim.player ? strings[90] : t.name,
+      nameOf(e),
       ...(wide ? wideTitle : narrowTitle),
       2,
       'center',

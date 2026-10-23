@@ -434,7 +434,13 @@ or 0x60/0x61, smoke 0x62–0x64 on buildings.
 - Clone / Hologram (Control Center, research 106 / 105; orders 0x49 / 0x4a, 0x4ef0d0 / 0x4ef400):
   each use spends 100 of a charge (+0xcf / +0xd3) refilled by payload 0x37d / 0x381 (5461 / 7282,
   16.16) · efficiency / 256 per 5 Hz tick up to bytes 0x385 / 0x386 (5) × 100. The copy of the
-  chosen unit appears at the exit; holograms (flag 0x80000000) deal no damage and vanish when hit.
+  chosen unit appears at the exit; holograms (flag 0x80000000) deal no damage (0x415270) but take
+  it like the unit they copy, and die without scraps, gas or kill statistics. Creation plays effect
+  0x7a on the hologram and on its original (0x4ef400); a hologram dies with 0x7a instead of an
+  explosion (0x4dc7a0), and a Control Center's death dispels every hologram of its owner
+  (0x403c50). Only its own side (relation 2) sees one as a hologram: each part at level
+  ((flags >> 2) & 7) + 4 with that level's palette bank (0x4d8810), its shadow at level 6
+  (0x4d8cb0), and "Hologram" (STRING 90) for its name in the selection panel (0x4bc730).
 
 - Freeze Devices (Morpher, research 107; order 0x5c, 0x4e5e90 / 0x4e6160): face 6, pay 250, play animation 2 to its hold marker, count 200 slow ticks (current-owner research 27 scales by value / 16), then play animation 4 to its hold marker. Deployment consumes the Morpher and places up to five devices (0xcd) on the cross in table 0x55eacc, capped with land mines at 100 per player. Any mined cell in the cross reveals and delays all deployment. Cancellation refunds opening/working phases, but not closing or death.
   Spawn (0x4d53d0) sets the same mine bit as type 0x4f, clears revelation, sets radar to research 29's value without a research gate, and draws the blink timer. Trigger (0x4f2940) runs before units at 15 Hz: actual ground non-allies trigger except while driving (path status 3, movement phases 2–6). Buildings remove devices harmlessly, revealed cells consume them even when empty, and civilian/flag states 0x4b/0x4c are immune to paralysis. Other eligible occupants receive research 107's value in +0x85; 0x4de390 decrements it at 5 Hz before work. The remaining sight effect (0x54, 0x4f1510) reduces its radius once per payload 0x169 slow ticks, removing after radius zero expires.

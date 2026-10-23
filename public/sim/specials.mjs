@@ -557,7 +557,15 @@ export const specials = {
       e.passengers = [];
       this.refreshUnitCells();
     }
-    if (e.type === VAMPIRE && this.researched(e.owner, 36)) {
+    // 0x403c50: a Control Center takes every hologram of its owner with it (0x4dc7a0 effects).
+    if (e.type === 36)
+      for (const h of this.owned(e.owner).filter(u => u.hologram && u.hp > 0)) {
+        for (const fx of this.deathEffects(h)) this.spawnEffect(fx, h.x, h.y);
+        h.hp = 0;
+        h.sold = true;
+        this.aiRemoved(h);
+      }
+    if (e.type === VAMPIRE && !e.hologram && this.researched(e.owner, 36)) {
       const t = this.type(e);
       this.spawnCloud({
         owner: e.owner,
@@ -775,8 +783,8 @@ export const specials = {
   // Clone and Hologram (Control Center, research 106 / 105; orders 0x49 / 0x4a, 0x4ef0d0 /
   // 0x4ef400): each use spends 100 of a charge that refills by payload 0x37d / 0x381 · building
   // efficiency / 256 per 5 Hz tick up to bytes 0x385 / 0x386 × 100 (0x4eedf0 / 0x4eef60). A copy of
-  // the chosen unit appears at the exit; a hologram (flag 0x80000000) deals no damage and vanishes
-  // when hit.
+  // the chosen unit appears at the exit; a hologram (flag 0x80000000) deals no damage but takes it
+  // like the unit it copies.
   copyCharge(e) {
     const c = this.type(e).copies,
       eff = this.efficiency(e),
@@ -834,7 +842,11 @@ export const specials = {
     const copy = this.add(copyType, owner, spot.x, spot.y, { maint: u.maint });
     copy.retreatPoint = { ...(c.options?.point ?? c.retreatPoint ?? this.cellOf(c)) };
     if (c.options) this.setAdvancedOptions([copy.id], c.options, owner);
-    if (kind === 'hologram') copy.hologram = true;
+    // 0x4ef400 plays effect 0x7a on the hologram and on the unit it copies, at their height.
+    if (kind === 'hologram') {
+      copy.hologram = true;
+      for (const v of [copy, u]) this.spawnEffect(0x7a, v.x, v.y, { py: v.alt ?? 0 });
+    }
     this.queueRally(copy, c);
     return true;
   },
