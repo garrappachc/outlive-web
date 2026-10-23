@@ -505,7 +505,10 @@ export const unitOrders = {
       o.ticks = 50;
     } else return false;
     e.pathInterrupted = false;
-    if (e.type === 10 && e.active) this.deactivate(e);
+    if (e.type === 10 && e.active) {
+      this.deactivate(e);
+      this.holdFire(e);
+    }
     return true;
   },
   // 0x4dea80: leave the firing phase after a shot or ten ticks; at home wait

@@ -474,7 +474,7 @@ function runHud(r) {
   if ('unloadPassenger' in r && e) answer(game.sim.unloadPassenger(e.id, r.unloadPassenger));
   if (r.ability)
     for (const u of game.selected.map(id => game.sim.entity(id)).filter(u => u?.type === e?.type))
-      if (u.active && [2, 5, 10, 26].includes(u.type)) game.sim.deactivate(u);
+      if (u.active && [2, 5, 10, 26].includes(u.type)) game.sim.deactivate(u, 73); // order 0x1c: CONST 0x464
       else game.sim.activate(u);
   if (r.createVirus && e) {
     const result = game.sim.createVirus(e.id);

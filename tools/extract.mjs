@@ -181,6 +181,8 @@ for (const u of units) {
           return u.paletteVariants === 2 ? (level > 3 ? 1 : 0) : level;
         }),
       );
+      // A stealthed Fighter fades its part 0 through levels 0–8 (0x4fd570 case 10), one bank each.
+      if (u.id === 10) for (let bank = 1; bank <= 7; bank++) banks.add(bank);
       for (const bank of banks) {
         const { parts: holo } = composeAtlas(u, { data, sprites }, palettes, color, span, bank);
         if (holo) await write(`units/${u.id}-${color}-p-b${bank}.png`, encodePNG(holo.width, holo.height, holo.rgba));

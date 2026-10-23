@@ -72,6 +72,22 @@ function wanted(e, t, slot) {
   if (e.fire === 5 || e.fire === 6) return 0; // a burning tree's flames (state 5 sets anim 0)
   return e.path?.length ? group(1) : group(0);
 }
+// 0x4d8390: one frame-table entry per tick (0xff stops, 0xfd holds, 0xfe loops).
+function advance(t, a) {
+  const next = t.animFrames[t.animStart[a.anim] + a.idx + 1];
+  if (next === 0xff) {
+    a.anim = NONE;
+    a.idx = 0;
+    a.oneShot = false;
+  } else if (next === 0xfd) a.hold = true;
+  else if (next === 0xfe) a.idx = 0;
+  else a.idx++;
+}
+const held = (t, anim) => {
+  let idx = 0;
+  while (t.animFrames[t.animStart[anim] + idx + 1] < 0xfd) idx++;
+  return { anim, idx, hold: true };
+};
 export function animate(e, t, info) {
   let st = anims.get(e.id);
   if (!st) {
@@ -107,15 +123,9 @@ export function animate(e, t, info) {
     for (const [slot, a] of Object.entries(st.parts)) {
       if (a.anim === NONE || a.hold) continue;
       if (slot === '1' && e.order?.working && e.workPaused) continue;
-      const next = t.animFrames[t.animStart[a.anim] + a.idx + 1];
-      if (next === 0xff) {
-        a.anim = NONE;
-        a.idx = 0;
-        a.oneShot = false;
-      } else if (next === 0xfd) a.hold = true;
-      else if (next === 0xfe) a.idx = 0;
-      else a.idx++;
+      advance(t, a);
     }
+    if (st.fade && st.fade.anim !== NONE && !st.fade.hold) advance(t, st.fade);
   }
   // Freeze Device transformation advances in simulation because its hold
   // marker controls deployment, including while the Morpher is off screen.
@@ -126,7 +136,19 @@ export function animate(e, t, info) {
   // The invulnerable Heavy Tank's glow (part 1) runs the hull's animation: 0x4fd570 case 7
   // copies part 0's record into part 1 while the ability is on, and hides it otherwise.
   if (e.type === 7 && e.active) st.parts[1] = { ...st.parts[0] };
+  // Stealth (0x4fd570 case 10): part 0's transparency channel (+4) runs anim 1 for the Fighter's
+  // own side or 2 for others while it is cloaked, 3 / 4 otherwise: 0→4 / 0→8 and back to 0.
+  // ponytail: a Fighter first drawn starts at its sequence's end, not replaying the fade.
+  if (e.type === 10) {
+    const own = game.sim.relation(e.owner, game.sim.player) === 2,
+      want = e.active ? (own ? 1 : 2) : own ? 3 : 4;
+    if (!st.fade) st.fade = held(t, want);
+    else if (st.fade.anim !== want) st.fade = { anim: want, idx: 0, hold: false };
+  }
   return st;
 }
+// The part 0 level 0x4d8810 reads from that channel (0 opaque … 8 not drawn).
+export const fadeLevel = (t, st) =>
+  st?.fade && st.fade.anim !== NONE ? t.animFrames[t.animStart[st.fade.anim] + st.fade.idx] : 0;
 export const offsetOf = (t, a) =>
   !a || a.anim === NONE ? 0 : t.animFrames[t.animStart[a.anim] + a.idx];

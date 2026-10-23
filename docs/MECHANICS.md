@@ -289,8 +289,17 @@ Not modelled: the shuffled success deck (a plain roll is used).
 
 Energy (0x4db5e0, 5 Hz, 16.16 fixed point): once the ability is researched the meter recharges by
 payload 0x234 · maintenance% / 100 per tick up to payload 0x220; while active it drains per tick
-and switches off when empty. Sounds: CONST 0x460 on / 0x464 off (Invulnerability 0x478, Stealth
-off 0x474).
+and switches off when empty. Sounds: a manual toggle (order 0x1c) plays CONST 0x460 on / 0x464
+off for every ability; automatic Invulnerability switches on with 0x478, automatic Stealth with
+0x470, and Invulnerability and Stealth switching themselves off play 0x474.
+
+Stealth's look (0x4fd570 case 10 → 0x4d8810): part 0's transparency channel (part word +4, animated
+like the frame channel by 0x4d8390) runs animation 1 for the Fighter's own side (relation 2 to the
+viewer, map +0x78566) or 2 for anyone else while it is cloaked, and 3 / 4 once it is not. Levels
+0,0,1,1,2,2,3,3,4 hold at 4 (half transparent) for its side, 0–8 for others (8 is not drawn);
+3 / 4 run back to 0. Each level uses its palette bank. The shadow (source part 0, 0x4d8cb0) takes
+level (level >> 1) + 4 and disappears at 8. The draw visibility (0x4d8ef0) does not check Stealth,
+so another side sees the fade where it has sight.
 
 A manual toggle click gates the command per ability (handleCommandButton 0x44db60, one case per
 button) before it is even sent, with a different charge floor each: Nitro (case 0x21 or 0x2c),

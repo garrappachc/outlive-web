@@ -4,7 +4,7 @@ import { game } from './state.mjs';
 import { ctx } from './canvas.mjs';
 import { atlas } from './assets.mjs';
 import { drawTintedSprite, drawTranslucentSprite, drawDisplacedSprite, cloudTransparency } from './effect-blend.mjs';
-import { PART1_SHOWN, animate, offsetOf } from './animation.mjs';
+import { PART1_SHOWN, animate, offsetOf, fadeLevel } from './animation.mjs';
 
 // Native 0x4fd570: construction stage from percent (table 0x55f000), then 7 intact,
 // 8–9 damage by HP quarter (table 0x55f068).
@@ -50,6 +50,7 @@ export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir 
   if (!im?.complete || !im.naturalWidth) return;
   const st = state ?? (e.id ? animate(e, t, info) : { parts: {} }),
     single = singlePart(e),
+    fade = e.type === 10 ? fadeLevel(t, st) : 0,
     transforming = e.order?.kind === 'freezeDevices' && e.order.animation !== undefined,
     craning =
       BUILDERS.has(e.type) && e.craneAnim !== undefined && st.parts[1]?.anim === e.craneAnim,
@@ -99,7 +100,11 @@ export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir 
     const x = e.x * 48 + t.drawX + part.x,
       y = e.y * 24 + t.drawY + part.y + (part.shadow ? 0 : alt),
       mirror = d > 8; // 0x4d8810 mirrors every part past south, directional or not
+    // A fading part (level 8 hides it) casts a shadow at level (level >> 1) + 4 (0x4d8cb0).
+    // ponytail: shadows are baked at level 4, so a lighter one scales its alpha.
+    if (fade >= 8) continue;
     ctx.save();
+    if (part.shadow && fade) ctx.globalAlpha *= (4 - (fade >> 1)) / 4;
     ctx.translate(mirror ? x + part.cw : x, y);
     if (mirror) ctx.scale(-1, 1);
     // Render modes (0x4d8810): 2 tints part 0 with payload 0x166; 3 and 4 refract behind part 0;
@@ -111,10 +116,11 @@ export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir 
     if (mask?.complete && mask.naturalWidth) {
       (refract ? drawDisplacedSprite : drawTintedSprite)(ctx, mask, (k % part.cols) * part.cw,
         part.top + Math.floor(k / part.cols) * part.ch, part.cw, part.ch, t.renderColor);
-    } else if (hologram && !part.shadow) {
-      // 0x4d8810: a hologram its side sees takes level ((part flags >> 2) & 7) + 4 and that
-      // level's palette bank (bank 1 for two-bank palettes), blended like clouds (0x5344d0).
-      const level = (((t.graphics[part.slot].flags & 0xff) >> 2) & 7) + 4,
+    } else if ((hologram || fade) && !part.shadow) {
+      // 0x4d8810: a hologram its side sees takes level ((part flags >> 2) & 7) + 4, a stealthed
+      // Fighter its fade level, and that level's palette bank (bank 1 for two-bank palettes),
+      // blended like clouds (0x5344d0).
+      const level = hologram ? (((t.graphics[part.slot].flags & 0xff) >> 2) & 7) + 4 : fade,
         bank = t.paletteVariants === 2 ? 1 : level,
         holo = atlas(e.type, color, `-p-b${bank}`);
       if (level < 8 && holo?.complete && holo.naturalWidth)

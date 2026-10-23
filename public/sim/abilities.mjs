@@ -37,7 +37,9 @@ export const ABILITIES = {
   28: { name: 'Quad Damage', research: 115, drain: 0x265 },
   34: { name: 'Amplifier', research: 118, drain: 0x269, meter: true },
 };
-const ON_SOUND = { 7: 78, 10: 77 }, // CONST 0x478 / 0x474; others use 0x460 on, 0x464 off
+// A manual toggle (order 0x1c) always plays CONST 0x460 on / 0x464 off. Automatic Invulnerability
+// switches on with 0x478 (0x4e9240); Invulnerability and Stealth switch themselves off with 0x474.
+const ON_SOUND = { 7: 78 },
   OFF_SOUND = { 7: 77, 10: 77 };
 
 const u32 = (t, offset) => {
@@ -103,13 +105,13 @@ export const abilities = {
     const divisor = auto ? 1 : (a.manualDivisor ?? 1);
     if (Math.floor(this.energy(e)) < Math.floor(this.energyMax(e) / divisor)) return false;
     e.active = true;
-    this.sound(ON_SOUND[e.type] ?? 72, e);
+    this.sound((auto && ON_SOUND[e.type]) || 72, e);
     return true;
   },
-  deactivate(e) {
+  deactivate(e, sound = OFF_SOUND[e.type] ?? 73) {
     if (!e.active) return;
     e.active = false;
-    this.sound(OFF_SOUND[e.type] ?? 73, e);
+    this.sound(sound, e);
   },
   // Automatic Nitro (0x4e7f90), with Stealth's floor(max / 16): on while retreating in transit
   // (state 0x19, +0x59 3), or once hit since the last slow tick (0x20000) while exploring (order
@@ -157,7 +159,8 @@ export const abilities = {
     this.holdFire(e);
     this.sound(76, e);
   },
-  // Cloaking and uncloaking set both weapon cooldowns to payload byte 0x269 (0x4e9540, 0x4da650).
+  // Cloaking and uncloaking set both weapon cooldowns to payload byte 0x269 (0x4e9540, 0x4da650,
+  // 0x4de950, 0x4e9480).
   holdFire(e) {
     e.cooldowns[0] = e.cooldowns[1] = byte(this.type(e), 0x269);
   },
@@ -188,6 +191,7 @@ export const abilities = {
       if ((e[this.energyKey(e)] ?? 0) < drain) {
         e[this.energyKey(e)] = 0;
         this.deactivate(e);
+        if (e.type === 10) this.holdFire(e); // 0x4e9480
       } else e[this.energyKey(e)] -= drain;
       return;
     }

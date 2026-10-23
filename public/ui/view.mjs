@@ -672,8 +672,11 @@ export function render() {
   remember();
   const inView = e => e.x >= left - 6 && e.x <= right + 6 && e.y >= top - 12 && e.y <= bottom + 12,
     ghosts = remembered().filter(inView);
+  // 0x4d8ef0 does not check Stealth: another side's cloaked Fighter is drawn in sight, fading
+  // out to level 8 (animation.mjs), though nothing may select or target it.
+  const cloaked = e => e.type === 10 && e.active && game.sim.seen({ owner: 8, x: e.x, y: e.y });
   const sorted = [
-    ...game.sim.entities.filter(e => e.hp > 0 && visibleNow(e) && inView(e)),
+    ...game.sim.entities.filter(e => e.hp > 0 && (visibleNow(e) || cloaked(e)) && inView(e)),
     ...ghosts,
   ].sort((a, b) => {
     const p = anchor(a),

@@ -1023,6 +1023,18 @@ test('invulnerability switches on automatically when hit, not while shooting (0x
   assert.ok(s.sounds.some(x => x.id === 78), 'CONST 0x478 when it switches on');
   assert.ok(!tank.underFire, 'the flag lasts one slow tick');
 });
+test('a manual Stealth toggle plays the generic ability sounds (order 0x1c: CONST 0x460 / 0x464)', () => {
+  const s = duel(10, 9),
+    [fighter] = s.entities;
+  s.initResearch(researchRecords);
+  s.players[0].research.push(44);
+  fighter.energy = type(10).ability.max * 65536;
+  s.sounds.length = 0;
+  assert.equal(s.activate(fighter), true);
+  assert.deepEqual(s.sounds.map(x => x.id), [72]);
+  s.deactivate(fighter, 73);
+  assert.deepEqual(s.sounds.map(x => x.id), [72, 73]);
+});
 test('a Fighter cloaks automatically when hit while withdrawing, and uncloaks once no enemy is in sight (0x4e9540)', () => {
   const s = duel(10, 9),
     [fighter, enemy] = s.entities;
