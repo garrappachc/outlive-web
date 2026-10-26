@@ -17,10 +17,12 @@ export const SLOT_KNOBS = {
 };
 // Not in the native tables: 1 / its native constant at every difficulty. `prior` scales each
 // module's priority when requests are admitted (0x460bb0; modules 0 master … 11 diplomacy);
-// `assault` is the credit range an assault plan is sized for (0x46a240: 2000–10000).
+// `assault` is the credit range an assault plan is sized for (0x46a240: 2000–10000). Not in
+// the original at all: `screen` holds an assault's weaker ground type back (ai-attack.mjs fight).
 export const EXTRA_KNOBS = {
   prior: Array(12).fill(1),
   assault: [2000, 10000],
+  screen: 0,
 };
 // Search bounds for tools/tune.mjs: [min, max, integer or 'log' (stepped as a ratio)].
 export const BOUNDS = {
@@ -34,10 +36,12 @@ export const BOUNDS = {
   mineIncome: [0, 8000, true],
   prior: [0.25, 4, 'log'],
   assault: [500, 40000, true],
+  screen: [0, 1, false],
 };
 // ponytail: hand-pasted from tools/tune.mjs output; regenerate after changing the AI.
 // Human: 16 rounds of 24 90-minute Duel games vs Hard; on unused seeds it scores +0.42 vs Hard
 // on Duel (7W/1L of 24), but only +0.05 on Two Bases and −0.09 on Urban Chaos.
+// `screen` 0.5 (set by hand): +0.20 (4W/2L of 36) vs +0.08 (2W/2L) without it, on 13 maps.
 export const TRAINED = [
   {
     turretIncome: [0, 440, 800],
@@ -48,6 +52,7 @@ export const TRAINED = [
     towerSpacing: 4,
     abominable: 400,
     troopShare: 0.9306193969592611,
+    screen: 0.5,
   },
   // Robot: 13 rounds of 24 90-minute games vs Hard rotating through every Robot seat of 12 maps;
   // on unused seeds it scores −0.18 (0W/3L of 36) where the previous set scored −0.27 (1W/5L).

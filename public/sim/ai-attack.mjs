@@ -917,18 +917,31 @@ export const aiAttack = {
   // (0x46c570); reaching the target with three quarters of both types wins (5).
   fight(plan) {
     const p = this.aiCur,
-      inQuad = e => Math.round(e.x) >> 3 === plan.target.x >> 3 && Math.round(e.y) >> 3 === plan.target.y >> 3;
+      inQuad = e => Math.round(e.x) >> 3 === plan.target.x >> 3 && Math.round(e.y) >> 3 === plan.target.y >> 3,
+      near = e => Math.max(Math.abs(e.x - plan.target.x), Math.abs(e.y - plan.target.y)) <= 6,
+      { screen } = this.tune();
     let nA = 0,
       nB = 0,
       idleA = 0,
       idleB = 0,
       atA = 0,
-      atB = 0;
+      atB = 0,
+      nearA = 0,
+      nearB = 0,
+      busyA = 0,
+      busyB = 0;
     for (const id of plan.reqs) {
       const r = this.req(id),
         e = r?.status === 2 && this.ent(r.obj);
       if (!e) continue;
       const idle = this.planIdle(e);
+      if (e.type === plan.typeA) {
+        nearA += near(e);
+        busyA += !idle;
+      } else {
+        nearB += near(e);
+        busyB += !idle;
+      }
       if (e.type === plan.typeA) {
         nA++;
         if (idle) {
@@ -943,6 +956,13 @@ export const aiAttack = {
       }
     }
     if (!nA && !nB) return 6;
+    // Trained only (`screen`, 0 natively): of two ground types, the one with less ground damage
+    // (Rocket Launchers behind Heavy Tanks) moves in only once that share of the other is near
+    // the target or the other has stopped, so the faster one doesn't lead into the towers.
+    const [dA, dB] = [plan.typeA, plan.typeB].map(t => this.typeDamage(t)[0]),
+      ground = [plan.typeA, plan.typeB].every(t => this.types.get(t).ground !== false),
+      holdA = screen > 0 && ground && dA < dB && nB > 0 && busyB > 0 && nearB < screen * nB,
+      holdB = screen > 0 && ground && dB < dA && nA > 0 && busyA > 0 && nearA < screen * nA;
     const [gA, aA] = this.typeDamage(plan.typeA).map(v => v * nA),
       [gB, aB] = this.typeDamage(plan.typeB).map(v => v * nB);
     let enemies = false,
@@ -975,8 +995,10 @@ export const aiAttack = {
         diff = this.aiState.difficulty;
       if (nB < 1 || other <= 0 || alone >= -20 || !diff) {
         if (!plan.movingA) {
-          this.orderType(plan, plan.typeA, 3, plan.target);
-          plan.movingA = 1;
+          if (!holdA) {
+            this.orderType(plan, plan.typeA, 3, plan.target);
+            plan.movingA = 1;
+          }
         } else if (idleA > 0 && targetA) this.orderType(plan, plan.typeA, 3, this.cell(targetA), true);
       } else if (plan.movingA) {
         this.orderType(plan, plan.typeA, 2, plan.stage);
@@ -990,16 +1012,18 @@ export const aiAttack = {
         return 4;
       }
       if (!plan.movingB) {
-        this.orderType(plan, plan.typeB, 3, plan.target);
-        plan.movingB = 1;
+        if (!holdB) {
+          this.orderType(plan, plan.typeB, 3, plan.target);
+          plan.movingB = 1;
+        }
       } else if (idleB > 0 && targetB) this.orderType(plan, plan.typeB, 3, this.cell(targetB), true);
       return 4;
     }
-    if (!plan.movingA && nA > 0) {
+    if (!plan.movingA && nA > 0 && !holdA) {
       this.orderType(plan, plan.typeA, 3, plan.target);
       plan.movingA = 1;
     }
-    if (!plan.movingB && nB > 0) {
+    if (!plan.movingB && nB > 0 && !holdB) {
       this.orderType(plan, plan.typeB, 3, plan.target);
       plan.movingB = 1;
     }
