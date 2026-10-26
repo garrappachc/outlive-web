@@ -69,16 +69,20 @@ export const abilities = {
     if (u.type === 30) return this.autoIncinerator(u);
     if (!this.ability(u)) return;
     const owner = u.owner;
-    if ([3, 9, 29].includes(u.type) && !this.castingState(u)) return;
-    if (u.type === 3) this.dominate(u.id, u.autoTarget.id, owner);
-    else if (u.type === 27) this.nova(u.id, owner);
+    // 0x4e9920 / 0x4e86b0 / 0x4eb120 need a full meter, then issue orders 0x56 / 0x55 / 0x58.
+    if ([3, 9, 29].includes(u.type) && (!this.castingState(u) || this.energy(u) < this.energyMax(u))) return;
+    if (u.type === 3) {
+      const t = u.autoTarget;
+      if (this.type(t).kind === 0 && !this.unitLimitReached(owner, this.type(t).faction))
+        this.autoSpecialOrder(u, 'dominate', t);
+    } else if (u.type === 27) this.nova(u.id, owner);
     else if (u.type === 9) {
       const at = this.incendiaryCell(u);
-      if (at) this.incendiary(u.id, at, owner);
+      if (at) this.autoSpecialOrder(u, 'incendiary', at);
     }
     else if (u.type === 29) {
       const at = this.radioactiveCell(u);
-      if (at) this.radioactiveCloud(u.id, at, owner);
+      if (at) this.autoSpecialOrder(u, 'radioactiveCloud', at);
     }
     this.activate(u, true);
   },
@@ -227,7 +231,8 @@ export const abilities = {
   // until either player is eliminated (case 0x88, 0x4f0c60): loss of the original owner
   // makes control permanent; loss of the controller returns the unit. The effect's
   // payload 0x16d (150) is stored at attach (0x4f0af0) but never counted down, only zeroed.
-  dominate(dominatorId, targetId, owner = this.player) {
+  // The command (0x27) walks the Dominator into range; special-orders.mjs runs the action.
+  dominate(dominatorId, targetId, owner = this.player, queued = false) {
     const d = this.entity(dominatorId),
       u = this.entity(targetId);
     if (!d || d.owner !== owner || d.type !== 3 || !this.researched(owner, 37))
@@ -235,15 +240,17 @@ export const abilities = {
     if (this.energy(d) < this.energyMax(d)) return 'Domination is not charged.';
     if (!u || u.owner === owner || u.owner >= 8 || BUILDINGS.has(u.type) || u.dominatedBy !== undefined)
       return 'Choose an enemy unit.';
-    if (!this.inRange(d, u, this.attackRange(d))) return 'Out of range.';
-    if (this.owned(owner).filter(e => !BUILDINGS.has(e.type)).length >= 150) return 'Unit limit reached.';
+    this.issue([d.id], 'dominate', u, owner, false, queued);
+    return true;
+  },
+  applyDomination(d, u) {
+    const owner = d.owner;
     d.energy = 0;
     u.dominatedBy = owner;
     u.originalOwner = u.owner;
     this.aiTransfer(u, owner);
     this.controllerChanged(u);
     this.sound(72, u);
-    return true;
   },
   releaseDomination(u) {
     if (u.dominatedBy === undefined) return;

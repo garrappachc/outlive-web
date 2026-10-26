@@ -1272,7 +1272,7 @@ test('0x4dcd70: domination preserves the original research owner for movement, a
       ],
       before = snapshot();
     d.energy = s.energyMax(d) * 65536;
-    assert.equal(s.dominate(d.id, u.id), true);
+    s.applyDomination(d, u);
     assert.equal(u.owner, 0);
     assert.equal(s.researchOwner(u), 1);
     assert.deepEqual(snapshot(), before);
@@ -1297,7 +1297,7 @@ test('0x402730 state 0x88: original-owner defeat makes domination permanent and 
   const d = s.add(3, 0, 10, 10, { dir: 4 }),
     u = s.add(6, 1, 12, 10, { dir: 4 });
   d.energy = s.energyMax(d) * 65536;
-  assert.equal(s.dominate(d.id, u.id), true);
+  s.applyDomination(d, u);
   s.issue([u.id], 'move', { x: 22, y: 10 });
   const order = u.order;
   s.players[1].defeated = true;
@@ -1321,7 +1321,7 @@ test('0x4dcd70: changing controller refreshes nearby acquisition and defers Stop
   watcher.autoTarget = s.listTarget(watcher);
   assert.equal(watcher.autoTarget, u);
   d.energy = s.energyMax(d) * 65536;
-  assert.equal(s.dominate(d.id, u.id), true);
+  s.applyDomination(d, u);
   assert.equal(watcher.autoTarget, null);
   assert.deepEqual(u.retreatPoint, { x: 12, y: 10 });
   assert.equal(u.alt, 24);

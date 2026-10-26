@@ -1,7 +1,7 @@
 // Targeted and timed special abilities beyond the toggled ones in abilities.mjs: burning (Napalm,
 // Incendiary Missile), Airstrike and Incubation.
 // Methods of Simulation (mixed into its prototype in simulation.mjs).
-import { BUILDINGS, EXTRACTORS, PROCESSORS, SCRAPS, REFINE_DIVISOR, distance } from './rules.mjs';
+import { BUILDINGS, EXTRACTORS, PROCESSORS, SCRAPS, REFINE_DIVISOR } from './rules.mjs';
 import { RECYCLE_FACILITY } from './orders.mjs';
 
 const FIXED = 65536;
@@ -222,14 +222,18 @@ export const specials = {
   },
   // Incendiary Missile (Chopper, research 40; 0x4e86b0 / 0x4e8f20): a full meter fires 0x6c with
   // payload 0x265 attack; everything in the 3×3 cells around the impact catches fire.
-  incendiary(chopperId, at, owner = this.player) {
+  // The command (0x3a) takes a target or a cell; special-orders.mjs walks into range and fires.
+  incendiary(chopperId, at, owner = this.player, queued = false) {
     const e = this.entity(chopperId);
     if (!e || e.owner !== owner || e.type !== 9 || !this.researched(owner, 40))
       return 'Select a Chopper with Incendiary Missile.';
     if ((e.energy ?? 0) < this.type(e).ability.max * FIXED)
       return 'Incendiary Missile is not charged.';
-    const range = this.type(e).ability.data[0x224 - 0x265] ?? 0;
-    if (range && distance(e, at) > Math.max(range, this.attackRange(e))) return 'Out of range.';
+    this.issue([e.id], 'incendiary', at, owner, false, queued);
+    return true;
+  },
+  fireIncendiary(e, at) {
+    const owner = e.owner;
     e.energy = 0;
     const kind = this.types.get(0x6c).projectile;
     this.projectiles.push({
@@ -362,12 +366,19 @@ export const specials = {
   // Radioactive Cloud (Chaos, research 117; 0x4eae60): a full meter fires 0xa0 at a cell; it leaves
   // cloud 0xa2 (state 0x89) that hits everything in a radius payload 0x269 disc every 5 Hz tick for
   // payload 0x267 ticks, for payload 0x265 · weight / 3000 (0x4127b0 case 0xa2).
-  radioactiveCloud(chaosId, at, owner = this.player) {
+  // The command (0x4f) aims at a cell (a target's own cell); special-orders.mjs fires it.
+  radioactiveCloud(chaosId, at, owner = this.player, queued = false) {
     const e = this.entity(chaosId);
     if (!e || e.owner !== owner || e.type !== 29 || !this.researched(owner, 117))
       return 'Select a Chaos with Radioactive Cloud.';
     if ((e.energy ?? 0) < this.type(e).ability.max * FIXED)
       return 'Radioactive Cloud is not charged.';
+    const cell = at.id ? this.occupiedCell(at) : { x: Math.round(at.x), y: Math.round(at.y) };
+    this.issue([e.id], 'radioactiveCloud', cell, owner, false, queued);
+    return true;
+  },
+  fireRadioactiveCloud(e, at) {
+    const owner = e.owner;
     e.energy = 0;
     const t = this.type(e),
       kind = this.types.get(0xa0).projectile;
@@ -610,6 +621,10 @@ export const specials = {
     const e = this.entity(vampireId);
     if (!e || e.owner !== owner || e.type !== VAMPIRE || !this.researched(owner, 36))
       return 'Select a Vampire with Corrosive Gas.';
+    this.issue([e.id], 'corrosiveGas', this.occupiedCell(e), owner);
+    return true;
+  },
+  burstVampire(e) {
     e.hp = 0;
     for (const fx of this.deathEffects(e)) this.spawnEffect(fx, e.x, e.y);
     this.onDeath(e);
@@ -1013,26 +1028,32 @@ export const specials = {
   // Incubation (Dominator, research 35; 0x4ea220): payload 0x267 energy plants a parasite (0x5b) in
   // an Abominable; after the Abominable's payload 0x265 ticks (0x4ed1e0) it bursts and a Vampire
   // emerges for the incubating player. A camouflaged Raider only loses its disguise.
-  incubate(dominatorId, targetId, owner = this.player) {
+  // The command (0x29) walks the Dominator into range; special-orders.mjs runs the action.
+  incubate(dominatorId, targetId, owner = this.player, queued = false) {
     const e = this.entity(dominatorId),
       t = this.entity(targetId);
     if (!e || e.owner !== owner || e.type !== 3 || !this.researched(owner, 35))
       return 'Select a Dominator with Incubation.';
-    const cost = word(this.type(e), 0x267);
-    if (this.energy(e) < cost) return 'Incubation is not charged.';
+    if (this.energy(e) < this.incubationCost(e)) return 'Incubation is not charged.';
     if (!t || t.hp <= 0) return 'Choose an Abominable.';
-    if (t.type === 26 && t.active) {
-      e.energy -= cost * FIXED;
-      this.deactivate(t);
-      return true;
-    }
-    if (t.type !== ABOMINABLE && t.type !== CAMOUFLAGED_RAIDER) return 'Choose an Abominable.';
+    if (!(t.type === 26 && t.active) && t.type !== ABOMINABLE && t.type !== CAMOUFLAGED_RAIDER)
+      return 'Choose an Abominable.';
     if (t.incubation) return 'Already incubating.';
-    if (!this.inRange(e, t, this.attackRange(e))) return 'Out of range.';
-    e.energy -= cost * FIXED;
-    t.incubation = { owner, ticks: word(this.type(t), 0x265) };
-    this.spawnEffect(0x5b, t.x, t.y);
+    this.issue([e.id], 'incubate', t, owner, false, queued);
     return true;
+  },
+  incubationCost(e) {
+    return word(this.type(e), 0x267);
+  },
+  applyIncubation(e, t) {
+    const cost = this.incubationCost(e);
+    e.energy -= cost * FIXED;
+    if (t.type === 26 && t.active) {
+      this.deactivate(t);
+      return;
+    }
+    t.incubation = { owner: e.owner, ticks: word(this.type(t), 0x265) };
+    this.spawnEffect(0x5b, t.x, t.y);
   },
   incubationTick(t) {
     if (--t.incubation.ticks > 0) return;

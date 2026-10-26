@@ -1230,7 +1230,10 @@ test('domination lasts until the dominating or the original player is eliminated
   assert.equal(s.dominate(dominator.id, tank.id), 'Domination is not charged.');
   dominator.energy = s.energyMax(dominator) * 65536;
   assert.equal(s.dominate(dominator.id, tank.id), true);
+  assert.equal(dominator.order.kind, 'dominate', 'order 0x27 walks into range first');
+  for (let i = 0; i < 300 && tank.owner !== 0; i++) s.tick();
   assert.equal(tank.owner, 0);
+  assert.equal(dominator.order, null, 'Stop once dominated');
   assert.equal(s.energy(dominator), 0);
   for (let i = 0; i < 600; i++) s.slowTick();
   assert.equal(tank.owner, 0, 'no countdown (payload 0x16d is never decremented)');
@@ -1337,8 +1340,10 @@ test('Incendiary Missile sets the 3×3 cells on fire: attack · weight / 3000 pe
   assert.equal(s.incendiary(chopper.id, tank), 'Incendiary Missile is not charged.');
   chopper.energy = type(9).ability.max * 65536;
   assert.equal(s.incendiary(chopper.id, tank), true);
-  for (let i = 0; i < 300 && s.projectiles.length; i++) s.moveProjectiles();
+  assert.equal(chopper.order.kind, 'incendiary');
+  for (let i = 0; i < 300 && !tank.burn; i++) s.tick();
   assert.ok(tank.burn, 'on fire');
+  assert.ok(s.energy(chopper) < 1, 'spent');
   const perTick = Math.floor((5 * type(6).weight) / 3000),
     before = tank.hp,
     ticks = tank.burn.ticks;
@@ -1356,13 +1361,13 @@ test('automatic Incendiary Missile ignores aircraft and aims at the best ground 
   s.targetingSweep();
   assert.ok(chopper.cands.includes(fighter.id));
   s.autoAbility(chopper);
-  assert.equal(s.projectiles.length, 0, 'only aircraft listed: no shot');
+  assert.equal(chopper.order, null, 'only aircraft listed: no shot');
   const tank = s.add(6, 1, 10, 12);
   s.add(1, 1, 8, 12);
   s.targetingSweep();
   s.autoAbility(chopper);
-  assert.equal(s.projectiles.length, 1);
-  assert.deepEqual([s.projectiles[0].tx, s.projectiles[0].ty], [9, 11], 'first cell covering both, in disc order');
+  assert.equal(chopper.order.kind, 'incendiary', 'order 0x55');
+  assert.deepEqual([chopper.order.x, chopper.order.y], [9, 11], 'first cell covering both, in disc order');
   assert.ok(tank);
 });
 test('targeted auto abilities cast only idle, holding, moving, patrolling or between harass legs (+0x45 / +0x59)', () => {
@@ -1376,18 +1381,17 @@ test('targeted auto abilities cast only idle, holding, moving, patrolling or bet
     chopper.order = order;
     chopper.pathStatus = status;
     chopper.energy = type(9).ability.max * 65536;
-    s.projectiles = [];
     s.autoAbility(chopper);
-    return s.projectiles.length === 1;
+    return chopper.order?.kind === 'incendiary';
   };
   assert.ok(casts(null), 'idle');
-  assert.ok(casts({ kind: 'patrol', x: 20, y: 10 }));
+  assert.ok(casts({ kind: 'patrol', x: 20, y: 10, origin: { x: 10, y: 10 } }));
   assert.ok(!casts({ kind: 'attack', targetId: tank.id }), 'attack order on a target: state 2');
   assert.ok(!casts({ kind: 'escort', targetId: tank.id }));
   assert.ok(casts({ kind: 'attack', targetId: tank.id, resume: { kind: 'move', x: 10, y: 10 } }), 'helping');
   assert.ok(!casts(null, 3), 'in transit');
-  assert.ok(casts({ kind: 'harass', phase: 'engage' }));
-  assert.ok(casts({ kind: 'harass', phase: 'recover' }));
+  assert.ok(casts({ kind: 'harass', phase: 'engage', x: 20, y: 10, origin: { x: 10, y: 10 } }));
+  assert.ok(casts({ kind: 'harass', phase: 'recover', x: 20, y: 10, origin: { x: 10, y: 10 } }));
   assert.ok(!casts({ kind: 'harass', phase: 'advance' }));
   assert.ok(!casts({ kind: 'harass', phase: 'withdraw' }));
 });
@@ -1399,12 +1403,12 @@ test('automatic Radioactive Cloud ignores aircraft and aims at the fullest groun
   s.players[0].research.push(117);
   chaos.energy = type(29).ability.max * 65536;
   s.autoAbility(chaos);
-  assert.equal(s.projectiles.length, 0, 'only aircraft around: no shot');
+  assert.equal(chaos.order, null, 'only aircraft around: no shot');
   s.add(6, 1, 13, 10);
   s.targetingSweep();
   s.autoAbility(chaos);
-  assert.equal(s.projectiles.length, 1);
-  assert.deepEqual([s.projectiles[0].tx, s.projectiles[0].ty], [13, 10], 'one unit: its own cell, spread 0');
+  assert.equal(chaos.order.kind, 'radioactiveCloud', 'order 0x58');
+  assert.deepEqual([chaos.order.x, chaos.order.y], [13, 10], 'one unit: its own cell, spread 0');
 });
 test('automatic Incinerator Beam takes the hardest-hitting listed ground target (0x4fa680)', () => {
   const s = game(),
@@ -1436,7 +1440,10 @@ test('Airstrike drops three half-splash bombs; Incubation hatches a Vampire from
     abominable = s.add(50, 8, 21, 20);
   d.energy = 300 * 65536;
   assert.equal(s.incubate(d.id, abominable.id), true);
+  assert.equal(d.order.kind, 'incubate', 'order 0x29 walks into range first');
+  for (let i = 0; i < 300 && !abominable.incubation; i++) s.tick();
   assert.equal(s.energy(d), 100, 'payload 0x267 = 200 energy');
+  assert.equal(d.order, null, 'Stop once planted');
   const ticks = abominable.incubation.ticks;
   for (let i = 0; i < ticks; i++) s.incubationTick(abominable);
   assert.equal(abominable.hp, 0);
@@ -1453,6 +1460,8 @@ test('Radioactive Cloud pulses in its disc; Incinerator Beam hits for 1200; Ener
   tank.order = { kind: 'hold' };
   chaos.energy = type(29).ability.max * 65536;
   assert.equal(s.radioactiveCloud(chaos.id, tank), true);
+  assert.equal(chaos.order.kind, 'radioactiveCloud');
+  for (let i = 0; i < 300 && !s.projectiles.length; i++) s.tick();
   for (let i = 0; i < 300 && s.projectiles.length; i++) s.moveProjectiles();
   assert.equal(s.clouds.length, 1);
   const before = tank.hp;
@@ -1624,9 +1633,11 @@ test('Eject System sets cargo down; a Vampire with Corrosive Gas leaves a damagi
   s.applyDamage(carrier, 100000, 1);
   assert.ok(passenger.hp > 0 && passenger.carriedBy === undefined, 'ejected');
 
-  const vampire = s.add(11, 0, tank.x, tank.y - 1);
+  const vampire = s.add(11, 0, tank.x, tank.y - 1, { alt: 0, takingOff: false, ordersEnabled: true });
   Object.assign(tank, { order: { kind: 'hold' }, path: [] });
   assert.equal(s.corrosiveGas(vampire.id), true);
+  assert.equal(vampire.order.kind, 'corrosiveGas', 'order 0x3b bursts on its own cell');
+  for (let i = 0; i < 10 && vampire.hp > 0; i++) s.tick();
   const hp = tank.hp;
   assert.equal(s.clouds.at(-1).ticks, 60);
   s.cloudTick();

@@ -3,6 +3,8 @@
 // belong to an order destination; they cannot survive a change to that destination.
 // 0x405700 consumes all four values. Curves (0x4c7930) only continue for MOVE;
 // END must be handled by the outer dispatcher, never while crossing a cell.
+import { SPECIAL_ORDERS } from './special-orders.mjs';
+
 export const ORDER_ACTION = 0,
   ORDER_WAIT = 1,
   ORDER_MOVE = 2,
@@ -143,6 +145,7 @@ export const unitOrders = {
     if (order.kind === 'airstrike') return this.airstrikeDecision(e);
     if (order.kind === 'incineratorBeam') return this.incineratorDecision(e);
     if (order.kind === 'energySteal') return this.energyStealDecision(e);
+    if (SPECIAL_ORDERS.has(order.kind)) return this.specialOrderDecision(e);
     if (order.kind === 'board' || order.kind === 'pickup') return this.transportOrderDecision(e);
     if (order.kind === 'unload') return this.unloadOrderDecision(e);
     // These action state machines still live in their worker/ability modules.

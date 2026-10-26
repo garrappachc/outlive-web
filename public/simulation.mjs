@@ -37,6 +37,7 @@ import { freezeDevices } from './sim/freeze-devices.mjs';
 import { airstrikes } from './sim/airstrike.mjs';
 import { energySteal } from './sim/energy-steal.mjs';
 import { incinerator } from './sim/incinerator.mjs';
+import { specialOrders, SPECIAL_ORDERS } from './sim/special-orders.mjs';
 import { paralysis } from './sim/paralysis.mjs';
 import { transport } from './sim/transport.mjs';
 import { specials } from './sim/specials.mjs';
@@ -313,7 +314,13 @@ export class Simulation {
       if (kind === 'retreat') this.queueRetreatRepair(e, at);
       this.cleanupOrder(e);
       e.movementCheckpoint = false;
-      if (kind === 'energySteal' || kind === 'incineratorBeam') {
+      if (SPECIAL_ORDERS.has(kind) && !at?.id) {
+        e.order = { kind, targetId: null, x: Math.round(at.x), y: Math.round(at.y) };
+        this.pathTo(e, e.order);
+        accepted++;
+        return;
+      }
+      if (kind === 'energySteal' || kind === 'incineratorBeam' || SPECIAL_ORDERS.has(kind)) {
         e.order = { kind, targetId: target.id, ...this.occupiedCell(target) };
         this.pathTo(e, e.order);
         accepted++;
@@ -526,6 +533,10 @@ export class Simulation {
       if (actionReady) this.builderArrived(e);
       if (actionReady) this.energyStealArrival(e);
       if (actionReady) this.incineratorAction(e);
+      if (actionReady) {
+        this.specialOrderAction(e);
+        if (e.hp <= 0) continue;
+      }
       if (actionReady) {
         this.freezeAction(e);
         if (e.hp <= 0) continue;
@@ -761,6 +772,7 @@ Object.assign(
   airstrikes,
   energySteal,
   incinerator,
+  specialOrders,
   paralysis,
   transport,
   specials,

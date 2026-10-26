@@ -183,8 +183,13 @@ const ORDER_HOT = {
   pickup: 59,
   unload: 60,
   airstrike: 61,
+  dominate: 52,
+  incubate: 53,
+  incendiary: 55,
   energySteal: 94,
+  radioactiveCloud: 99,
   incineratorBeam: 100,
+  corrosiveGas: 137,
   freezeDevices: 156,
 };
 const ROBOT_HOT = { 47: 101, 48: 102, 59: 103, 60: 104 };

@@ -316,14 +316,16 @@ export const combat = {
     if (moving && [25, 26, 27, 29, 49].includes(e.type)) return false;
     if (weapon.aimPart === 0xff) return true;
     if (e.type === 50 && this.tickCount < (e.fireAnimEnd ?? 0)) return false;
-    const own = this.occupiedCell(e), theirs = this.occupiedCell(target);
-    if (own.x === theirs.x && own.y === theirs.y) return false;
-    const et = this.type(e), tt = this.type(target), projectile = this.firedWeapon(e, weapon).projectile,
-      cell = tt.kind === 1 ? this.buildingAimCell(e, target, own) : theirs,
+    // A plain cell (no entity) is aimed at its centre.
+    const ground = target.type === undefined,
+      own = this.occupiedCell(e), theirs = ground ? { x: target.x, y: target.y } : this.occupiedCell(target);
+    if (!ground && own.x === theirs.x && own.y === theirs.y) return false;
+    const et = this.type(e), tt = ground ? null : this.type(target), projectile = this.firedWeapon(e, weapon).projectile,
+      cell = tt?.kind === 1 ? this.buildingAimCell(e, target, own) : theirs,
       centre = [0xa9, 0xaa, 0x70].includes(projectile),
-      tx = tt.kind === 1 ? cell.x * 48 + 24 : target.x * 48 + (centre ? 24 : tt.drawX + tt.fireX),
-      ty = tt.kind === 1 ? cell.y * 24 : target.y * 24 + (centre ? 12 : tt.drawY + tt.fireY),
-      alternate = [0x72, 0x4c].includes(projectile) && !this.airborne(target),
+      tx = ground ? cell.x * 48 + 24 : tt.kind === 1 ? cell.x * 48 + 24 : target.x * 48 + (centre ? 24 : tt.drawX + tt.fireX),
+      ty = ground ? cell.y * 24 + 12 : tt.kind === 1 ? cell.y * 24 : target.y * 24 + (centre ? 12 : tt.drawY + tt.fireY),
+      alternate = [0x72, 0x4c].includes(projectile) && !ground && !this.airborne(target),
       sx = e.x * 48 + et.drawX + (alternate ? et.fireX : et.extentX),
       sy = e.y * 24 + et.drawY + (alternate ? et.fireY : et.extentY),
       facing = movementFacing(Math.round(tx - sx), Math.round(ty - sy) * 2),

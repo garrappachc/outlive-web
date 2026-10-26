@@ -93,7 +93,7 @@ test('computer players hand a dominated unit over to its new owner', () => {
     dominator = s.add(3, 0, Math.round(tank.x), Math.round(tank.y) + 1);
   s.players[0].research.push(37);
   dominator.energy = s.energyMax(dominator) * 65536;
-  assert.equal(s.dominate(dominator.id, tank.id, 0), true);
+  s.applyDomination(dominator, tank);
   assert.ok(!s.list(tank.type, 1).includes(tank.id), 'gone from the old owner');
   assert.ok(s.list(tank.type, 0).includes(tank.id), 'listed for the new owner');
   s.players[1].defeated = true;

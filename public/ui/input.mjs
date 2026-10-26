@@ -150,7 +150,7 @@ function command(x, y, explicit = null, mods = {}) {
       result =
         explicit === 'incubate'
           ? target
-            ? game.sim.incubate(id, target.id)
+            ? game.sim.incubate(id, target.id, game.sim.player, !!mods.shift)
             : 'Choose an Abominable.'
           : game.sim[explicit](id, { x: Math.round(at.x), y: Math.round(at.y) }, game.sim.player, !!mods.shift);
     answer(result, explicit === 'incubate' ? 'attack' : 'order', aimed(target));
@@ -191,7 +191,9 @@ function command(x, y, explicit = null, mods = {}) {
   }
   if (explicit === 'dominate') {
     const target = hitTest(x, y),
-      result = target ? game.sim.dominate(game.selected[0], target.id) : 'Choose an enemy unit.';
+      result = target
+        ? game.sim.dominate(game.selected[0], target.id, game.sim.player, !!mods.shift)
+        : 'Choose an enemy unit.';
     answer(result, 'attack', aimed(target));
     game.action = null;
     return updateUI();
