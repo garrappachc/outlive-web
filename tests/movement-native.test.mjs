@@ -393,6 +393,22 @@ test('0x4151b0: a Land Mine hits only the actual ground slot, including a drivin
   assert.ok(s.effects.some(f => f.type === 117));
 });
 
+test('0x4127b0: Incendiary Missiles and Radioactive Cloud pulses reveal mines on their empty cells', () => {
+  const s = game();
+  s.initResearch(researchRecords);
+  const ally = s.add(6, 0, 10, 10);
+  for (const [x, y] of [[10, 10], [11, 11], [14, 20], [15, 20]]) s.spawnMine({ owner: 0, x, y, damage: 300 });
+  s.impact({ type: 0x6c, owner: 1, tx: 10, ty: 10, attack: 1, sourceType: 9 });
+  assert.deepEqual(s.mines.map(m => !!m.revealed), [false, true, false, false], 'occupied cells stay hidden');
+  s.impact({ type: 0xa0, owner: 1, tx: 13, ty: 20, attack: 1, cloud: { ticks: 5, radius: 1 } });
+  assert.equal(s.mines[2].revealed, undefined, 'the 0xa0 landing itself reveals nothing');
+  s.cloudTick();
+  assert.deepEqual(s.mines.map(m => !!m.revealed), [false, true, true, false]);
+  s.checkMines();
+  assert.equal(s.mines.length, 2);
+  assert.equal(ally.hp, ally.maxHp);
+});
+
 test('0x4f24e0: revelation detonates empty and allied cells; allied buildings remove mines harmlessly', () => {
   for (const type of [null, 6, 18]) {
     const s = game(),

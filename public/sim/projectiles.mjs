@@ -534,6 +534,8 @@ export const projectiles = {
       y: p.ty + AROUND_DY[i],
       centre: i === 0,
     }));
+    // 0x48, 0x51 and 0x6c reveal mines on all nine cells, the rest only on the impact cell.
+    const splash = [AIRSTRIKE_BOMB, HEAVY_TANK_SHELL, INCENDIARY].includes(p.type);
     if (p.type === AIRSTRIKE_BOMB)
       // 0x48: centre full, the other eight cells half.
       around.forEach(c => damage(c, c.centre ? p.attack : p.attack >> 1));
@@ -560,10 +562,17 @@ export const projectiles = {
             this.igniteCells([cell], () => attack, { ...p, sourceType: 5 });
         }
     } else damage({ x: p.tx, y: p.ty }, p.attack);
-    // Fire on a mined cell reveals the mine (0x4151b0 sets 0x40000000).
-    for (const m of this.mines ?? []) if (m.x === p.tx && m.y === p.ty) m.revealed = true;
+    // Fire on an empty mined cell reveals the mine (0x4151b0 sets 0x40000000);
+    // shots at aircraft check the air slot, so never reveal.
+    if (!p.cloud && !p.icbm && !(target && this.airborne(target)))
+      for (const c of splash ? around : around.slice(0, 1)) this.revealMine(c.x, c.y);
     const effect = this.types.get(p.type)?.projectile?.impact;
     if (effect && !p.cloud && !p.homing) this.spawnEffect(effect, p.tx, p.ty);
+  },
+  revealMine(x, y) {
+    const w = this.map.width;
+    if (x <= 0 || y <= 0 || x > w - 2 || y > this.map.height - 2 || this.slots()[y * w + x]) return;
+    for (const m of this.mines ?? []) if (m.x === x && m.y === y) m.revealed = true;
   },
   // Entities in a cell that a shot can hurt: the intended target, enemies and neutrals.
   victimsAt(x, y, p, target) {

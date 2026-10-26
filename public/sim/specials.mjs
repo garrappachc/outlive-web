@@ -463,6 +463,9 @@ export const specials = {
           RADIOACTIVE_CLOUD,
         );
       }
+      // 0xa2 and 0xab pulses reveal mines on the empty cells they cover; gas does not.
+      if (!c.gas)
+        for (const [dx, dy] of this.disc(c.radius ?? 1)) this.revealMine(c.x + dx, c.y + dy);
       if (--c.ticks > 0) return true;
       c.fadeAnimation = 2;
       c.fadeStart = this.tickCount;
