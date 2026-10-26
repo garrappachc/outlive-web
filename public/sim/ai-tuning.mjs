@@ -49,18 +49,20 @@ export const TRAINED = [
     abominable: 400,
     troopShare: 0.9306193969592611,
   },
-  // Robot: 16 rounds of 24 90-minute games vs Hard on Attack, Lake, The End of the Minerals,
-  // Urban Chaos and Forest; on unused seeds it scores −0.07 (2W/3L of 36) where Hard Robots
-  // score −0.32 (1W/10L).
+  // Robot: 13 rounds of 24 90-minute games vs Hard rotating through every Robot seat of 12 maps;
+  // on unused seeds it scores −0.18 (0W/3L of 36) where the previous set scored −0.27 (1W/5L).
+  // `assault` is inverted (lo > hi): plans are sized for 2000 below 2000 credits, else for 500.
   {
-    turretIncome: [0, 1138, 0],
-    mineIncome: [7304, 5463, 4551],
+    turretIncome: [0, 647, 0],
+    mineIncome: [7304, 5541, 4551],
+    prior: [1, 1, 1, 1, 1, 1, 1.129273664104598, 1, 1, 1, 1, 1],
+    assault: [2000, 500],
     armyCap: 14902,
     weak: 0.1456369091212012,
     retry: 0,
     towerSpacing: 4,
-    abominable: 20,
-    troopShare: 0.7608371188920844,
+    abominable: 66,
+    troopShare: 0.5620577779989365,
   },
 ];
 
