@@ -160,18 +160,17 @@ function toggled(id, own) {
   return on > real.length >> 1;
 }
 // The button of the order the whole selection is carrying out draws with the active palette
-// (0x4b2180 → 0x4b2260): idle units light Stop, moving ones Move; robot variants of Gather,
-// Return Ore, Load and Unload are 0x36 further on (orders 0x0e/0x0f, 0x41, 0x43).
+// (0x4b2180 → 0x4b2260); robot variants of Gather, Return Ore, Load and Unload are 0x36
+// further on (orders 0x0e/0x0f, 0x41, 0x43). Passengers boarding (0x15/0x42) light Move.
 const ORDER_HOT = {
-  move: 17,
+  board: 17,
   repairUnit: 17,
   recycle: 17,
   sell: 17,
   hold: 19,
   attack: 20,
-  retreat: 23,
-  attackMove: 20,
   patrol: 21,
+  retreat: 23,
   escort: 24,
   harass: 25,
   explore: 26,
@@ -185,6 +184,7 @@ const ORDER_HOT = {
   unload: 60,
   airstrike: 61,
   energySteal: 94,
+  incineratorBeam: 100,
   freezeDevices: 156,
 };
 const ROBOT_HOT = { 47: 101, 48: 102, 59: 103, 60: 104 };
@@ -194,11 +194,21 @@ const buildType = u =>
   u.order?.kind === 'construct' || u.order?.kind === 'build' ? u.order.type : undefined;
 function currentOrder(sim, own) {
   const of = u => {
-      if (!u.order) return u.path?.length ? 17 : 18;
+      const o = u.order;
+      if (!o) return u.path?.length ? 17 : 18;
+      // Scatter and automatic flee (0x18) light Scatter until they end in order 1.
+      if (o.kind === 'flee' && !o.fleeComplete) return 22;
+      // Orders 1 / 6: Stop once on the order cell with a usable path, else Move (attack-move,
+      // flag 0x4000, Attack).
+      if (['move', 'attackMove', 'flee'].includes(o.kind)) {
+        const c = sim.cellOf(u);
+        if (c.x === o.x && c.y === o.y && u.pathStatus !== 3) return 18;
+        return o.kind === 'attackMove' ? 20 : 17;
+      }
       // Page 0 lights the menu holding the building (Basic / Resource Buildings, robots 77 / 78).
       const b = buildType(u);
       if (b !== undefined) return (BUILDING_GROUPS.basic.includes(b) ? 31 : 32) + (b >= 36 ? 46 : 0);
-      const h = u.order.returning ? 48 : ORDER_HOT[u.order.kind];
+      const h = o.returning ? 48 : ORDER_HOT[o.kind];
       return h === undefined ? null : sim.type(u).faction === 1 ? ROBOT_HOT[h] ?? h : h;
     },
     hot = of(own[0]);
