@@ -40,7 +40,8 @@ export const ABILITIES = {
 // A manual toggle (order 0x1c) always plays CONST 0x460 on / 0x464 off. Automatic Invulnerability
 // switches on with 0x478 (0x4e9240); Invulnerability and Stealth switch themselves off with 0x474.
 const ON_SOUND = { 7: 78 },
-  OFF_SOUND = { 7: 77, 10: 77 };
+  // A camouflaged Raider unmasks with CONST 0x484 (0x4ec0a0).
+  OFF_SOUND = { 7: 77, 10: 77, 26: 81 };
 
 const u32 = (t, offset) => {
   const d = t.ability?.data ?? [],
@@ -227,30 +228,55 @@ export const abilities = {
     return e.type === 7 && !!e.active;
   },
   // Domination (0x4e9920 / 0x4e9d80): a Dominator with Domination researched and a full meter
-  // takes control of an enemy unit in range (not a building; refused at 150 units, 0x4dcd70)
-  // until either player is eliminated (case 0x88, 0x4f0c60): loss of the original owner
-  // makes control permanent; loss of the controller returns the unit. The effect's
-  // payload 0x16d (150) is stored at attach (0x4f0af0) but never counted down, only zeroed.
+  // takes control of a unit in range (refused at the unit limit, 0x4dcd70) through link effect
+  // 0x59 (0x5a over an aircraft), which attaches at once (0x4f0af0) and holds it until either
+  // player is eliminated (case 0x88, 0x4f0c60): loss of the original owner makes control
+  // permanent; loss of the controller returns the unit. The link's payload 0x16d (150) is
+  // stored at attach but never counted down, only zeroed. A hologram is destroyed instead, an
+  // Abominable changes hands for good without a link, and a camouflaged Raider loses its
+  // disguise (0x4ec0a0) — only that when it is already linked.
   // The command (0x27) walks the Dominator into range; special-orders.mjs runs the action.
   dominate(dominatorId, targetId, owner = this.player, queued = false) {
     const d = this.entity(dominatorId),
       u = this.entity(targetId);
-    if (!d || d.owner !== owner || d.type !== 3 || !this.researched(owner, 37))
+    if (!d || d.owner !== owner || d.type !== 3 || d.hologram || !this.researched(this.researchOwner(d), 37))
       return 'Select a Dominator with Domination.';
     if (this.energy(d) < this.energyMax(d)) return 'Domination is not charged.';
-    if (!u || u.owner === owner || u.owner >= 8 || BUILDINGS.has(u.type) || u.dominatedBy !== undefined)
-      return 'Choose an enemy unit.';
+    // handleCommandButton 0x44db60 case 0x34: STRING 440, 414, 411, 412, 413.
+    if (!u || u.type === 62 || (u.type > 53 && u.type < 62)) return 'Invalid target';
+    if (u.hologram && this.isFriend(owner, u)) return "Can't dominate holograms";
+    if (this.type(u).kind !== 0) return 'Only vehicles can be dominated';
+    if (u.owner === owner) return 'Only vehicles of other players can be dominated';
+    if (u.dominatedBy !== undefined && (!this.camouflaged(u) || this.isFriend(owner, u)))
+      return "Can't dominate vehicles already dominated";
     this.issue([d.id], 'dominate', u, owner, false, queued);
     return true;
   },
+  camouflaged(u) {
+    return u.type === 51 || (u.type === 26 && !!u.active);
+  },
   applyDomination(d, u) {
     const owner = d.owner;
-    d.energy = 0;
-    u.dominatedBy = owner;
-    u.originalOwner = u.owner;
-    this.aiTransfer(u, owner);
-    this.controllerChanged(u);
-    this.sound(72, u);
+    if (u.hologram) {
+      u.hp = 0;
+      for (const fx of this.deathEffects(u)) this.spawnEffect(fx, u.x, u.y);
+      this.onDeath(u);
+      this.refreshObstacles();
+    } else if (this.camouflaged(u) && u.dominatedBy !== undefined) this.deactivate(u);
+    else if (u.type === 50) {
+      // changeEntityController with no original owner: the research owner follows.
+      this.aiTransfer(u, owner);
+      this.controllerChanged(u);
+    } else if (u.dominatedBy === undefined) {
+      u.dominatedBy = owner;
+      u.originalOwner = u.owner;
+      this.aiTransfer(u, owner);
+      this.controllerChanged(u);
+      if (this.camouflaged(u)) this.deactivate(u);
+    }
+    d.energy -= this.energyMax(d) * FIXED;
+    // CONST 0x44c at the Dominator.
+    this.sound(61, d);
   },
   releaseDomination(u) {
     if (u.dominatedBy === undefined) return;

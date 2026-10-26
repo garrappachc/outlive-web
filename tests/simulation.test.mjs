@@ -1220,6 +1220,50 @@ test('demolishing returns cost as HP falls; the Recycle Facility converts admitt
   for (let i = 0; i < 2000 && facility.stock >= 40; i++) s.serviceBuilding(facility, p);
   assert.equal(p.credits - before, type(26).cost);
 });
+test('Domination destroys holograms, takes Abominables for good and unmasks camouflaged Raiders (0x4e9d80)', () => {
+  const s = duel(3, 6),
+    [d, tank] = s.entities;
+  s.add(13, 1, 25, 25);
+  s.initResearch(researchRecords);
+  s.players[0].research.push(37);
+  const charge = () => (d.energy = s.energyMax(d) * 65536);
+  charge();
+  // handleCommandButton case 0x34 refusals (STRING 411–414, 440).
+  assert.equal(s.dominate(d.id, s.add(13, 1, 20, 20).id), 'Only vehicles can be dominated');
+  assert.equal(s.dominate(d.id, s.add(6, 0, 14, 14).id), 'Only vehicles of other players can be dominated');
+  assert.equal(s.dominate(d.id, s.add(6, 0, 15, 15, { hologram: true }).id), "Can't dominate holograms");
+
+  const hologram = s.add(6, 1, 11, 11, { hologram: true });
+  s.sounds = [];
+  s.applyDomination(d, hologram);
+  assert.equal(hologram.hp, 0, 'an enemy hologram is destroyed');
+  assert.equal(s.energy(d), 0, 'and the charge is spent');
+  assert.equal(s.sounds.at(-1).id, 61, 'CONST 0x44c at the Dominator');
+
+  charge();
+  const abominable = s.add(50, 8, 11, 9);
+  s.applyDomination(d, abominable);
+  assert.equal(abominable.owner, 0);
+  assert.equal(abominable.dominatedBy, undefined, 'no link: permanent');
+  assert.equal(s.researchOwner(abominable), 0);
+
+  charge();
+  const raider = s.add(26, 1, 9, 9, { active: true });
+  s.applyDomination(d, raider);
+  assert.equal(raider.owner, 0);
+  assert.equal(raider.dominatedBy, 0);
+  assert.ok(!raider.active, 'unmasked');
+  assert.equal(s.sounds.find(x => x.id === 81) !== undefined, true, 'CONST 0x484');
+
+  charge();
+  const linked = s.add(26, 1, 9, 11, { active: true });
+  Object.assign(linked, { dominatedBy: 1, originalOwner: 2 });
+  assert.equal(s.dominate(d.id, linked.id), true, 'a linked enemy camouflaged Raider can still be unmasked');
+  s.applyDomination(d, linked);
+  assert.equal(linked.owner, 1, 'only unmasked');
+  assert.ok(!linked.active);
+  assert.equal(s.dominate(d.id, tank.id), 'Domination is not charged.');
+});
 test('domination lasts until the dominating or the original player is eliminated', () => {
   const s = duel(3, 6),
     [dominator, tank] = s.entities;

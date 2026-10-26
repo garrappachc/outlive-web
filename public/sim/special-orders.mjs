@@ -43,7 +43,7 @@ export const specialOrders = {
     }
     if (o.kind === 'incendiary' && this.inRange(this.cellOf(target), own, min)) return ORDER_END;
     if (!this.orderTargetValid(e, target)) return ORDER_END;
-    if (o.kind === 'dominate' && target.dominatedBy !== undefined) return ORDER_END;
+    if (o.kind === 'dominate' && this.dominationLinked(e, target)) return ORDER_END;
     if (o.kind === 'incubate' && target.incubation) return ORDER_END;
     if (this.targetInReach(e, target)) return ORDER_ACTION;
     const at = this.cellOf(target);
@@ -66,6 +66,11 @@ export const specialOrders = {
     if (o.kind === 'incendiary') this.fireIncendiary(e, at);
     else this.fireRadioactiveCloud(e, at);
   },
+  // A linked target ends the order, except a camouflaged Raider not allied to the Dominator
+  // (0x500010), which can still be unmasked.
+  dominationLinked(e, u) {
+    return u.dominatedBy !== undefined && (!this.camouflaged(u) || this.alliedEntities(e, u));
+  },
   // 0x4e9d80: refused at the unit limit of the target's faction; spent once aimed.
   dominateAction(e) {
     const u = this.entity(e.order.targetId);
@@ -74,7 +79,7 @@ export const specialOrders = {
       this.stopOrder(e);
       return;
     }
-    if (!u || Math.floor(this.energy(e)) < this.energyMax(e) || u.dominatedBy !== undefined) {
+    if (!u || Math.floor(this.energy(e)) < this.energyMax(e) || this.dominationLinked(e, u)) {
       this.stopOrder(e);
       return;
     }
