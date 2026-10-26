@@ -254,6 +254,22 @@ test('a demorph is not ordered again while the building demorphs', () => {
   assert.deepEqual([b.buildFixed, parent.status], [77, 0]);
 });
 
+// 0x466220 links a demorphed Morpher once; a second entry outlived its death and hid the
+// "no Morpher left" case from the planner (0x45e650 → 0x462a80).
+test('a Morpher left by a building is listed once and forgotten when it dies', () => {
+  const s = aiDuel();
+  s.tick();
+  const p = 1,
+    b = s.add(42, p, 40, 30);
+  s.leaveMorpher(b);
+  const m = s.ent(b.successor);
+  assert.equal(s.list(25, p).filter(id => id === m.id).length, 1);
+  assert.equal(s.list(25, p)[0], m.id);
+  m.hp = 0;
+  s.tick();
+  assert.ok(!s.list(25, p).includes(m.id));
+});
+
 // 0x45f4a0 case 4: a site that must be clear (state 1) fails the request even while the worker
 // is still on its way.
 test('a builder on its way gives up a site that is no longer clear', () => {

@@ -2130,7 +2130,10 @@ export const ai = {
         break;
       }
     }
-    this.list(25).unshift(id);
+    // Native links it at the head of its list; add() has already listed it (event 0x13).
+    const l = this.list(25);
+    if (l.includes(id)) l.splice(l.indexOf(id), 1);
+    l.unshift(id);
   },
   // 0x4666a0: a spy mission ended; the module that asked for it learns the result, a research
   // theft leaving fewer than two choices freezes that player for 3000 ticks, and of the stolen
