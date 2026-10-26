@@ -4,6 +4,13 @@ Differences between the original game and the port that are known but not yet fi
 
 ## Open
 
+### Map triggers 0x21 / 0x23: neutral Abominable spawner rate, area and cap
+
+- **Original:** trigger 0x21 sets the spawner's rate (byte +0xe, an index into 0x55f7a4 → world +0x2e59c) and its rectangle (area byte +0xb via `FUN_005217b0` → +0x2e5a4…+0x2e5b0). Trigger 0x23 sets the cap (+0x15 → +0x2e594). The spawner itself is `FUN_0041d8c0`.
+- **Port:** no map triggers are ported. `spawnAbominable` (`public/sim/creatures.mjs`) reads `map.abominableCap` / `map.abominableSpawnRate` (header 0xe40/0xe44) and always uses the default rectangle (1, 1, w − 2, h − 2).
+- **Start here:** trigger cases 0x21/0x23 next to the 0x22 case (decompile around line 186706), `FUN_005217b0` for the area. Port side: make the cap/rate/rect live simulation state (saved in `public/sim/save.mjs`) instead of map reads, then let triggers write it.
+- **Notes:** small for the spawner, but it depends on a map-trigger system the port lacks (trigger 0x22, the provocation rate, is missing too). Unverified: the area record layout behind `FUN_005217b0`.
+
 ### Explosive barrels are not attack targets
 
 - **Original:** types 0x12b–0x130 (299–304) are attack targets on a right-click: `FUN_00456a10` makes a tree/barrel exception right after the `FUN_004fff50` hostility test. The same exception is in the Attack-button path of `handleTargetOrder` (0x447500).
@@ -17,13 +24,6 @@ Differences between the original game and the port that are known but not yet fi
 - **Port:** `canAttack(…, direct)` (`public/sim/combat.mjs`) takes neutral targets only for trees, mines and scraps (224–256).
 - **Start here:** check whether 0x415270 actually subtracts HP from scenery (invulnerability flags or HP 0?) and what the picker 0x444090 → 0x42b6e0 returns for scenery. Then widen `canAttack`'s direct range in `public/sim/combat.mjs`.
 - **Notes:** small once verified. Unverified: whether scenery takes damage or dies; whether 0x407860 lets a unit attack its own side (the port rejects `target.owner === e.owner`).
-
-### Neutral Abominable spawner: map triggers and game modes
-
-- **Original:** map trigger 0x21 sets the spawner's rate (byte +0xe, index into 0x55f7a4) and rectangle (area byte +0xb via `FUN_005217b0`); trigger 0x23 sets the cap (+0x15). `FUN_00422c70` reads the cap and rate from the map header (0xe40/0xe44) only in mode 0 (`DAT_00593c21`); modes 1–4 hard-code cap 5 and rate 3333 (`DAT_0055f7b0`), and set the provocation rate (+0x2e5a0) to 0x55f7c0[0] = 0 instead of the header's 0xe48 index.
-- **Port:** `spawnAbominable` (`public/sim/creatures.mjs`) and provocation both always use the header values (mode 0). The spawn rectangle is the fixed default (1, 1, w − 2, h − 2). No map triggers are ported. In `slowTick` (`public/simulation.mjs`) `marketTick` runs after the entity loop, while native `refreshMarket` draws its RNG just before the spawner (0x401000).
-- **Start here:** trigger cases 0x21/0x23 next to the 0x22 case (decompile around line 186706); which mode the port's skirmish corresponds to (the port already runs the deathmatch triggers 0x51f100, mode 3).
-- **Notes:** small once triggers exist. Unverified: what modes 1–4 are.
 
 ### Domination skipped when no entity slot is free
 
