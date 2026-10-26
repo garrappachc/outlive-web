@@ -159,6 +159,8 @@ export const save = {
     this.mines = Array.isArray(s.mines)
       ? s.mines.filter(m => Number.isInteger(m.x) && Number.isInteger(m.y))
       : [];
+    // Saves from before the blink timer: start each mine's countdown afresh.
+    for (const m of this.mines) if (m.timer === undefined && m.blink === undefined) m.timer = 1;
     this.reveals = Array.isArray(s.reveals) ? s.reveals : [];
     if (s.market && this.marketInfo) this.market = s.market;
     if (Number.isInteger(s.seed)) this.seed = s.seed;
