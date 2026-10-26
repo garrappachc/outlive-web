@@ -169,6 +169,7 @@ const ORDER_HOT = {
   sell: 17,
   hold: 19,
   attack: 20,
+  retreat: 23,
   attackMove: 20,
   patrol: 21,
   escort: 24,
