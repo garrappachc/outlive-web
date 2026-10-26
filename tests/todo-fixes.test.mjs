@@ -664,7 +664,8 @@ test('trees accept direct attack commands, use building weapon masks and never a
   for (const type of [255, 256]) {
     const resource = s.add(type, 8, 12, 10);
     assert.equal(attackClickTarget(resource, 0), false);
-    assert.equal(s.issue([tank.id], 'attack', resource), 0);
+    assert.equal(s.canAttack(tank, resource), false);
+    resource.hp = 0;
   }
   const tree = s.add(224, 8, 14, 10),
     aa = s.add(43, 0, 10, 12);
@@ -1254,4 +1255,23 @@ test('slow tick emits maintenance warning for an expensive army despite ample cr
   assert.ok(s.players[0].credits > 90000);
   assert.ok(s.players[0].maintenanceCost > 1000);
   assert.ok(s.events.some(e => e.text === 'Maintenance too expensive' && e.sound === 0x3c4));
+});
+
+test('the Attack command takes scraps and mines; mine hits deplete richness down to 25', () => {
+  const s = game(),
+    tank = s.add(6, 0, 10, 10),
+    scraps = s.add(256, 8, 12, 10, { resource: 4000, hp: 20 });
+  assert.equal(attackClickTarget(scraps, 0), false, 'a right-click still never attacks them');
+  assert.equal(s.issue([tank.id], 'attack', scraps), 1);
+  ticksUntil(s, () => scraps.hp <= 0);
+  assert.equal(scraps.resource, 0);
+  assert.equal(s.blocked(12, 10), false);
+  const mine = s.add(255, 8, 12, 14, { richness: 26 }),
+    { scrapPerHp, depletion } = s.type(mine);
+  mine.mined = depletion - scrapPerHp;
+  assert.equal(s.issue([tank.id], 'attack', mine), 1);
+  ticksUntil(s, () => mine.richness === 25);
+  assert.equal(mine.mined, 0);
+  assert.equal(mine.hp, s.type(mine).hp, 'a mine never loses HP');
+  ticksUntil(s, () => tank.order === null, 60);
 });

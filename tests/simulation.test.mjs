@@ -1741,10 +1741,13 @@ test('an ICBM on an extractor restores the mine beneath, which no blast can dest
   const restored = s.entities.filter(e => e.type === 255 && e.hp > 0);
   assert.equal(restored.length, 1, 'the mine reappears and survives the same blast');
   assert.equal(restored[0].hp, type(255).hp, '0x415270 subtracts no HP from a mine');
-  assert.equal(restored[0].richness, 40, 'richness carries over');
+  // Richness carries over, then the blast's 10000 × scrapPerHp 80 counts as mined ore.
+  assert.equal(restored[0].richness, 39, 'richness carries over, less one depletion');
+  assert.equal(restored[0].mined, 200000);
   assert.equal(restored[0].oreType, 1, 'ore type carries over');
   s.applyDamage(restored[0], 10000, 0);
   assert.equal(restored[0].hp, type(255).hp, 'direct fire leaves the mine at full HP');
+  assert.equal(restored[0].richness, 38);
 });
 test('an ICBM leaves its crater only away from water and cliffs (0x4127b0 case 0x6e)', () => {
   const s = game(),

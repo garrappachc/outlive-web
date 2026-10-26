@@ -154,8 +154,19 @@ export const projectiles = {
     const damage = this.shieldAbsorb(target, Math.max(1, attack - armor));
     // 0x415270 guards both HP subtraction and the death branch with typeId != 0xff: an ore
     // mine keeps its HP through any blast, including the ICBM that kills the extractor
-    // built on it (the death handler then recreates it, 0x403c50).
-    if (target.type === MINE) return;
+    // built on it (the death handler then recreates it, 0x403c50). Above richness 25 the blast
+    // counts as mined ore instead: scrapPerHp per point, one richness per depletion.
+    if (target.type === MINE) {
+      if (target.richness > 25) {
+        const t = this.type(target);
+        target.mined = (target.mined || 0) + damage * t.scrapPerHp;
+        if (target.mined >= t.depletion) {
+          target.richness--;
+          target.mined = target.richness === 25 ? 0 : target.mined - t.depletion;
+        }
+      }
+      return;
+    }
     target.hp -= damage;
     // 0x415270: damaging scraps destroys the corresponding ore, too.
     if (target.type === 256)

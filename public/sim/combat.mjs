@@ -1,6 +1,6 @@
 // Targeting, weapon ranges and firing.
 // Methods of Simulation (mixed into its prototype in simulation.mjs).
-import { BUILDINGS } from './rules.mjs';
+import { BUILDINGS, SCRAPS } from './rules.mjs';
 import { TARGET, weaponEnabled } from './weapons.mjs';
 import { movementFacing } from './movement.mjs';
 
@@ -43,7 +43,9 @@ export const combat = {
       target.hp > 0 &&
       !target.carriedBy &&
       target.teleportTicks === undefined &&
-      (target.owner < 8 || (direct && target.type >= 224 && target.type <= 254)) &&
+      // The Attack command (0x447500 case 0x14 → 0x407860 case 3 → 0x40b1a0) also takes trees,
+      // mines and scraps; only the right-click (attackClickTarget) leaves the last two alone.
+      (target.owner < 8 || (direct && target.type >= 224 && target.type <= SCRAPS)) &&
       target.owner !== e.owner &&
       !this.disguised(target, e.owner) &&
       this.weapons(e, target).length > 0
