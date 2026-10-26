@@ -539,6 +539,8 @@ export const specials = {
       this.changePathCost(1, Math.round(e.x), Math.round(e.y), 1, -10);
       e.fire = 0;
     }
+    // Placed neutral ones count down too, so they can take the count below zero (0x403c50).
+    if (e.type === 50 && this.researchOwner(e) === 8) this.neutralAbominables--;
     this.cleanupOrder(e, true);
     this.aiRemoved(e);
     this.leaveScraps(e, sourceType);

@@ -37,6 +37,7 @@ export const save = {
       statsClock: this.statsClock ?? 0,
       economyAlertAt: this.economyAlertAt ?? 300,
       icbmSerial: this.icbmSerial ?? 0,
+      neutralAbominables: this.neutralAbominables,
       powerGrid: this.powerGrid ?? null,
       pathBudget: this.pathBudget ?? 0,
       pathCosts: [...this.pathCosts],
@@ -177,6 +178,7 @@ export const save = {
     this.statsClock = s.statsClock ?? 0;
     this.economyAlertAt = s.economyAlertAt ?? this.tickCount + 300;
     this.icbmSerial = s.icbmSerial ?? 0;
+    this.neutralAbominables = s.neutralAbominables ?? 0;
     // Saves without grid state connect every finished building afresh.
     this.powerGrid = s.powerGrid ?? null;
     this.pathBudget = s.pathBudget ?? 0;

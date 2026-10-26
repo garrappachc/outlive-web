@@ -129,6 +129,8 @@ export class Simulation {
         e.scrapVariant = (o.raw?.[8] ?? 0) & 3;
       }
     }
+    // 0x422c70 zeroes the spawner's count after the map's objects, so placed ones are not counted.
+    this.neutralAbominables = 0;
     if (research) this.initResearch(research);
     if (market) this.initMarket(market);
     if (intelligence) this.initIntelligence(intelligence);
@@ -201,6 +203,7 @@ export class Simulation {
       e.hatch = this.hatchTicks(t);
       e.ordersEnabled = false;
       e.aggro = 0;
+      if (owner === 8) this.neutralAbominables++;
     }
     this.entities.push(e);
     this.idMap.set(e.id, e);
@@ -631,6 +634,7 @@ export class Simulation {
     this.cloudTick();
     this.beamHits();
     this.icbmTick();
+    this.spawnAbominable();
     for (const p of this.players) this.reconTick(p.id);
     this.statsTick();
     // 0x401000 walks the native active list in the same newest-first order.

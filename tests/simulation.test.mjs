@@ -2279,6 +2279,25 @@ test('a neutral Abominable hit by an Abominable attacks it; the map sets the pro
   for (let i = 0; i < 11; i++) s2.tick();
   assert.equal(calm.abState, 0x1b, 'rate index 6: 1 000 000 in 1 000 000 per tick (0x41d770)');
 });
+test('neutral Abominables spawn below the map cap, placed ones uncounted (0x41d8c0, 0x422c70)', () => {
+  const map = fixture();
+  map.abominableCap = 1;
+  map.abominableSpawnRate = 6;
+  map.objects.push({ type: 50, owner: 8, x: 16, y: 16 });
+  const s = new Simulation(map, types, { ai: false, move, fog: false, rangeMask }),
+    wild = () => s.entities.filter(e => e.type === 50 && e.owner === 8 && e.hp > 0);
+  assert.equal(s.neutralAbominables, 0, 'map-placed Abominables are not counted');
+  ticks(s, SLOW_EVERY);
+  assert.equal(wild().length, 2, 'rate index 6 spawns on the first slow tick');
+  ticks(s, SLOW_EVERY * 5);
+  assert.equal(wild().length, 2, 'none more at the cap');
+  const spawned = wild().find(e => e.x !== 16 || e.y !== 16);
+  assert.ok(spawned.x >= 1 && spawned.x <= 30 && spawned.y >= 1 && spawned.y <= 30);
+  s.applyDamage(spawned, spawned.hp + 1000, 1);
+  assert.equal(s.neutralAbominables, 0);
+  ticks(s, SLOW_EVERY * 2);
+  assert.equal(wild().length, 2, 'its death frees the slot');
+});
 test('a unit keeps moving while it fires on a target in range, instead of halting (0x405700/0x4c7930)', () => {
   const map = fixture();
   map.objects = [

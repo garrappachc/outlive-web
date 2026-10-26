@@ -7,11 +7,25 @@ import { clamp } from './rules.mjs';
 // 0x55f7c0: per-tick chance (in 1 000 000) that a roaming neutral Abominable turns hostile, by the
 // map header's index at 0xe48 (map trigger 0x22 can change it).
 export const PROVOKE_RATE = [0, 37, 56, 111, 556, 1667, 1000000, 0];
+// 0x55f7a4: chance per slow tick (in 1 000 000) of spawning a neutral Abominable, by the map
+// header's index at 0xe44 (map trigger 0x21 can change it).
+export const SPAWN_RATE = [0, 667, 1667, 3333, 10000, 20000, 1000000];
 export const ROAM = 0x1a,
   PROVOKED = 0x1b,
   FLEEING = 0x1c;
 
 export const creatures = {
+  // 0x41d8c0 (5 Hz): below the cap (header 0xe40), a neutral Abominable hatches at a random cell
+  // of the rectangle 0x422c70 sets up (the map less its edge), moved to free ground by createEntity.
+  spawnAbominable() {
+    if (this.neutralAbominables >= (this.map.abominableCap ?? 0)) return;
+    if (this.random(1000000) >= (SPAWN_RATE[this.map.abominableSpawnRate] ?? 0)) return;
+    const x = 1 + this.random(this.map.width - 2),
+      y = 1 + this.random(this.map.height - 2),
+      c = this.freeGround(x, y),
+      e = this.add(50, 8, c.x, c.y);
+    this.sound(this.type(e).voice?.ready, e);
+  },
   // createEntity (0x4d1870) starts an Abominable in state 0x3a playing part 1's animation 2;
   // 0x4ed110 hatches it on the 15 Hz pass after that animation reaches its 0xfd hold.
   hatchTicks(t) {

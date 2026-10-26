@@ -45,6 +45,9 @@ export function parseMap(buffer, filename = '') {
     name: readText(buffer, 176, 32) || filename,
     description: readText(buffer, 240, 1024),
     terrain: buffer.readUInt32LE(16) === 1 ? 'forest' : 'urban',
+    // Header 0xe40 / 0xe44: the neutral Abominable spawner's cap and index into 0x55f7a4 (0x422c70).
+    abominableCap: buffer.readUInt32LE(0xe40),
+    abominableSpawnRate: buffer.readUInt32LE(0xe44),
     // Header 0xe48: index into 0x55f7c0, the neutral Abominables' provocation rate.
     abominableRate: buffer.readUInt32LE(0xe48),
     width,
