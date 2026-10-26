@@ -1,0 +1,363 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { spawn, execFileSync } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import { validateFixture } from './validate.mjs';
+import { Simulation } from '../../public/simulation.mjs';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+export const executableHash = 'facef6050d6eedb0b264c386a09202187e8e5008d9f29d31b3ee264b10fee984';
+export function assets(directory = path.join(root, 'public/assets')) {
+  const read = name => fs.readFileSync(path.join(directory, name));
+  return {
+    types: JSON.parse(read('units.json')),
+    raw: read('raw/INFOTIPO.bin'),
+    move: read('raw/MOVE.bin'),
+    guard: read('raw/GUARD_MSK.bin'),
+  };
+}
+export function createScenario(fixture, data = assets()) {
+  validateFixture(fixture);
+  const width = fixture.width ?? 32,
+    height = fixture.height ?? 32;
+  const map = {
+    width,
+    height,
+    source: { filename: 'native-tick' },
+    objects: [],
+    players: [{ id: 0, x: 8, y: 8 }],
+    tiles: Array(width * height).fill(0),
+  };
+  for (const [x, y] of fixture.walls ?? []) map.tiles[y * width + x] = 0x2000;
+  const s = new Simulation(map, data.types, {
+    ai: false,
+    fog: false,
+    move: data.move,
+    rangeMask: data.guard.subarray(0, 16384),
+    seed: fixture.seed ?? 1,
+  });
+  s.tickCount = fixture.startTick ?? 0;
+  s.slowCount = Math.floor(s.tickCount / 3);
+  s.time = s.tickCount / 15;
+  s.wind = {
+    dir: 0,
+    speed: 50,
+    dirTarget: 0,
+    speedTarget: 50,
+    dirWait: 0,
+    speedWait: 0,
+    ...fixture.wind,
+  };
+  for (const u of fixture.units ?? []) {
+    const e = s.add(u.type ?? 6, 0, u.x, u.y, { dir: u.dir ?? 0, ...u.state });
+    if (e.hp > e.maxHp) throw new Error('Initial HP exceeds type maximum');
+    if (u.move) s.issue([e.id], 'move', { x: u.move[0], y: u.move[1] }, 0);
+  }
+  return s;
+}
+export function snapshot(s) {
+  const w = s.wind,
+    occupancy = [];
+  for (let x = 1; x < s.map.width - 1; x++)
+    for (let y = 1; y < s.map.height - 1; y++) {
+      const key = y * s.map.width + x,
+        id = s.occupants?.get(key) ?? 0,
+        reserved = +(s.unitCells?.has(key) ?? false);
+      if (id || reserved) occupancy.push([x, y, id, reserved]);
+    }
+  return {
+    tick: s.tickCount,
+    seed: s.seed,
+    occupancy,
+    wind: [w.dir, w.speed, w.dirTarget, w.speedTarget, w.dirWait, w.speedWait],
+    entities: s.entities.map(e => {
+      const t = s.type(e),
+        c = s.occupiedCell(e),
+        r = s.cellOf(e);
+      return {
+        id: e.id,
+        hp: Math.floor(e.hp),
+        hpFrac: e.hpFrac ?? 0,
+        pixel: [Math.round(e.x * 48 + t.drawX), Math.round(e.y * 24 + t.drawY)],
+        cell: [c.x, c.y],
+        reserved: [r.x, r.y],
+        facing: [e.dir, e.wantDir ?? e.dir, e.dir1 ?? 0, e.wantDir1 ?? e.dir1 ?? 0],
+        turnWait: [e.turnWait ?? 0, e.turnWait1 ?? 0],
+        cooldowns: e.cooldowns,
+        paralysis: e.paralysis ?? 0,
+        pathStatus: e.pathStatus,
+        movement: e.pathStatus === 3 ? (e.mv ?? 0) : 0,
+      };
+    }),
+  };
+}
+export function encode(s, data) {
+  const header = Buffer.alloc(64);
+  [
+    0x314b4354,
+    s.map.width,
+    s.map.height,
+    s.entities.length,
+    s.tickCount,
+    s.seed,
+    data.move.length,
+    data.guard.length,
+    ...snapshot(s).wind,
+  ].forEach((v, i) => header.writeUInt32LE(v, i * 4));
+  const records = s.entities.map(e => {
+    const t = s.type(e),
+      b = Buffer.alloc(0xd7 + 907),
+      c = s.cellOf(e),
+      a = s.occupiedCell(e);
+    b.writeUInt16LE(0x2000 | e.dir | ((e.wantDir ?? e.dir) << 4) | ((e.turnWait ?? 0) << 8));
+    b.writeUInt16LE(
+      0x2000 | (e.dir1 ?? 0) | ((e.wantDir1 ?? e.dir1 ?? 0) << 4) | ((e.turnWait1 ?? 0) << 8),
+      6,
+    );
+    for (let i = 0; i < 6; i++) {
+      b.writeUInt16LE(15, i * 6 + 2);
+      b.writeUInt16LE(15, i * 6 + 4);
+    }
+    b.writeUInt32LE(0x1008, 0x28);
+    b[0x2c] = 8;
+    b.writeInt16LE(Math.round(e.x * 48 + t.drawX), 0x2d);
+    b.writeInt16LE(Math.round(e.y * 24 + t.drawY), 0x2f);
+    b[0x40] = t.shadowPart;
+    b.writeUInt16LE(e.type, 0x41);
+    b[0x45] = 1;
+    b[0x4d] = 1;
+    b[0x4e] = e.goal?.x ?? c.x;
+    b[0x4f] = e.goal?.y ?? c.y;
+    b[0x52] = 255;
+    b[0x79] = 255;
+    b[0x80] = 15;
+    b[0x59] = e.pathStatus;
+    b.writeUInt16LE(e.hp, 0x5a);
+    b[0x60] = a.x;
+    b[0x61] = a.y;
+    b[0x62] = c.x;
+    b[0x63] = c.y;
+    b[0x66] = e.cooldowns[0];
+    b[0x67] = e.cooldowns[1];
+    b.writeUInt16LE(e.paralysis ?? 0, 0x85);
+    b[0x9c] = e.maint;
+    b.writeUInt16LE(e.hpFrac ?? 0, 0x9d);
+    data.raw.copy(b, 0xd7, t.source.offset + 4, t.source.offset + 4 + 907);
+    return b;
+  });
+  const map = Buffer.alloc(0x60000),
+    costs = Buffer.alloc(0x20000, 1);
+  for (let x = 0; x < 256; x++)
+    for (let y = 0; y < 256; y++) {
+      const i = x * 256 + y;
+      if (s.inMap(x, y)) map.writeUInt16LE(s.map.tiles[y * s.map.width + x], 0x40000 + i * 2);
+      if (s.edge(x, y)) map.writeUInt32LE(0xc000000, i * 4);
+    }
+  return Buffer.concat([header, ...records, map, costs, data.move, data.guard]);
+}
+export function buildProbe(directory) {
+  const binary = path.join(directory, 'native-tick-probe');
+  execFileSync(
+    'gcc',
+    [
+      '-m32',
+      '-g',
+      '-O2',
+      '-fno-strict-aliasing',
+      '-fno-pie',
+      '-no-pie',
+      '-Wall',
+      '-Wextra',
+      path.join(root, 'tools/native-tick-probe.c'),
+      '-o',
+      binary,
+    ],
+    { stdio: 'pipe' },
+  );
+  return binary;
+}
+export class NativeTick {
+  static async start({ executable, simulation, data, binary, directory }) {
+    if (
+      crypto.createHash('sha256').update(fs.readFileSync(executable)).digest('hex') !==
+      executableHash
+    )
+      throw new Error('Unsupported executable SHA-256');
+    const input = path.join(directory, 'fixture.bin');
+    fs.writeFileSync(input, encode(simulation, data));
+    const native = new NativeTick(
+      spawn(binary, [executable, input], { stdio: ['pipe', 'pipe', 'pipe'] }),
+    );
+    try {
+      native.initial = await native.read();
+      return native;
+    } catch (error) {
+      native.close();
+      throw error;
+    }
+  }
+  constructor(child) {
+    this.child = child;
+    this.requests = [];
+    this.lines = [];
+    this.pending = [];
+    this.stderr = '';
+    child.stderr.on('data', b => (this.stderr = (this.stderr + b).slice(-65536)));
+    child.stdin.on('error', () => {});
+    createInterface({ input: child.stdout }).on('line', line => {
+      const waiter = this.pending.shift();
+      if (waiter) waiter.resolve(line);
+      else this.lines.push(line);
+    });
+    const failed = error => {
+      this.error = error;
+      for (const p of this.pending.splice(0)) p.reject(error);
+    };
+    child.on('error', failed);
+    child.on('close', (code, signal) =>
+      failed(new Error(`Native probe exited (${signal ?? code}): ${this.stderr}`)),
+    );
+  }
+  async read() {
+    if (this.lines.length) return JSON.parse(this.lines.shift());
+    if (this.error) throw this.error;
+    let timer;
+    try {
+      return JSON.parse(
+        await Promise.race([
+          new Promise((resolve, reject) => this.pending.push({ resolve, reject })),
+          new Promise(
+            (_, reject) =>
+              (timer = setTimeout(() => {
+                this.child.kill();
+                reject(new Error('Native probe response timeout'));
+              }, 15000)),
+          ),
+        ]),
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  async step() {
+    this.requests.push('step');
+    this.child.stdin.write('step\n');
+    return this.read();
+  }
+  async command(command) {
+    if (!['move', 'stop'].includes(command.kind)) throw new Error('Unsupported native command');
+    const request = `command ${command.id} ${command.kind === 'move' ? 1 : 0} ${command.x ?? 1} ${command.y ?? 1}`;
+    this.requests.push(request);
+    this.child.stdin.write(request + '\n');
+    return this.read();
+  }
+  close() {
+    this.child.kill();
+  }
+}
+export function differences(expected, actual, prefix = '') {
+  if (Object.is(expected, actual)) return [];
+  if (expected && actual && typeof expected === 'object' && typeof actual === 'object')
+    return [...new Set([...Object.keys(expected), ...Object.keys(actual)])].flatMap(key =>
+      differences(expected[key], actual[key], prefix ? `${prefix}.${key}` : key),
+    );
+  return [{ field: prefix, native: expected, port: actual }];
+}
+export async function compareScenario(
+  fixture,
+  { executable, data = assets(), binary, failureDirectory } = {},
+) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'outlive-tick-'));
+  let native,
+    previous,
+    currentTick = fixture.startTick ?? 0;
+  try {
+    const s = createScenario(fixture, data);
+    native = await NativeTick.start({
+      executable,
+      simulation: s,
+      data,
+      binary: binary ?? buildProbe(directory),
+      directory,
+    });
+    let expected = native.initial;
+    for (let i = 0; i <= (fixture.ticks ?? 1); i++) {
+      const actual = snapshot(s),
+        diff = differences(expected, actual);
+      if (diff.length) {
+        const report = {
+          executableHash,
+          fixture,
+          tick: s.tickCount,
+          differences: diff,
+          previous,
+          native: expected,
+          port: actual,
+        };
+        if (failureDirectory) {
+          fs.mkdirSync(failureDirectory, { recursive: true });
+          fs.writeFileSync(
+            path.join(failureDirectory, 'mismatch.json'),
+            JSON.stringify(report, null, 2),
+          );
+          fs.writeFileSync(
+            path.join(failureDirectory, 'fixture.json'),
+            JSON.stringify(fixture, null, 2),
+          );
+          fs.writeFileSync(path.join(failureDirectory, 'port-save.json'), s.save());
+          fs.copyFileSync(
+            path.join(directory, 'fixture.bin'),
+            path.join(failureDirectory, 'fixture.bin'),
+          );
+        }
+        throw new Error(`Tick ${s.tickCount}: ${JSON.stringify(diff.slice(0, 8))}`);
+      }
+      if (i < (fixture.ticks ?? 1)) {
+        previous = { native: expected, port: actual };
+        currentTick = s.tickCount + 1;
+        for (const command of fixture.commands ?? [])
+          if (command.tick === s.tickCount + 1) {
+            await native.command(command);
+            s.issue(
+              [command.id],
+              command.kind,
+              command.kind === 'move' ? { x: command.x, y: command.y } : null,
+              0,
+            );
+          }
+        expected = await native.step();
+        s.tick();
+      }
+    }
+    return { ticks: fixture.ticks ?? 1 };
+  } catch (error) {
+    if (failureDirectory) {
+      fs.mkdirSync(failureDirectory, { recursive: true });
+      fs.writeFileSync(
+        path.join(failureDirectory, 'fixture.json'),
+        JSON.stringify(fixture, null, 2),
+      );
+      const input = path.join(directory, 'fixture.bin');
+      if (fs.existsSync(input)) fs.copyFileSync(input, path.join(failureDirectory, 'fixture.bin'));
+      fs.writeFileSync(
+        path.join(failureDirectory, 'requests.txt'),
+        (native?.requests ?? []).join('\n') + '\n',
+      );
+      fs.writeFileSync(
+        path.join(failureDirectory, 'error.json'),
+        JSON.stringify(
+          { tick: currentTick, error: error.message, stderr: native?.stderr, previous },
+          null,
+          2,
+        ),
+      );
+    }
+    throw error;
+  } finally {
+    native?.close();
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+}
