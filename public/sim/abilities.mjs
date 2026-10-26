@@ -487,11 +487,33 @@ export const abilities = {
       delete m.revealed;
     }
   },
+  // 15 Hz cases 0x87/0x9f (0x402730): a finished blink (hold bit) returns to idle and
+  // reloads the timer from payload 0x169; then the trigger runs, then the animation advances.
   checkMines() {
     for (let i = (this.mines?.length ?? 0) - 1; i >= 0; i--) {
       const m = this.mines[i];
+      if (m.hold) {
+        delete m.blink;
+        delete m.hold;
+        m.timer = this.types.get(m.freeze ? 205 : 79).projectile.effectDelay;
+      }
       if (!(m.freeze ? this.triggerFreezeDevice(m) : this.triggerLandMine(m))) this.mines.splice(i, 1);
+      else if (m.blink !== undefined) {
+        const t = this.types.get(m.freeze ? 205 : 79);
+        if (t.animFrames[t.animStart[1] + m.blink + 1] === 253) m.hold = true;
+        else m.blink++;
+      }
     }
+  },
+  // 5 Hz cases 0x87/0x9f (0x401000): the countdown starts a blink (animation 1 or 3) at zero.
+  mineBlinkTick() {
+    for (const m of this.mines ?? []) if (m.timer > 0 && --m.timer === 0) m.blink = 0;
+  },
+  // The per-player count at 0x78566 (0x4f3830 / 0x4f3e40): the viewer's own and mutual allies'
+  // sight, plus players any of them monitors (0x439930 / 0x439a70).
+  sightShared(owner, viewer) {
+    return owner < 8 && (this.relation(owner, viewer) === 2 || this.players.some(a =>
+      this.relation(a.id, viewer) === 2 && a.monitoring?.[owner] > this.tickCount));
   },
   // 0x4f24e0, before units at 15 Hz. Unlike Freeze Devices, any moving
   // phase can trigger a land mine. Impact (0x4151b0) hits its one actual
@@ -510,8 +532,13 @@ export const abilities = {
     }
     return false;
   },
-  mineVisible(m, viewer) {
-    return m.owner === viewer || this.mineCellRevealed(m.x, m.y);
+  // Animation and frame index the viewer sees: shared sight plays idle 0 / blink 1, anyone
+  // else blank 2 / blink 3 (0x4d53d0, 0x401000). Under fog only relation 2 still draws (0x4d8ef0).
+  mineFrame(m, viewer) {
+    const shared = this.sightShared(m.owner, viewer);
+    if (!shared && m.blink === undefined) return null;
+    if (this.relation(m.owner, viewer) !== 2 && this.fog && !this.visible[m.y * this.map.width + m.x]) return null;
+    return m.blink === undefined ? { anim: 0, idx: 0 } : { anim: shared ? 1 : 3, idx: m.blink };
   },
   // Teleport (Twister, research 111; 0x4e7350 / 0x4e7150): costs payload 0x268 energy, moves
   // the Twister and its cargo, with effect 0x90 at both ends.

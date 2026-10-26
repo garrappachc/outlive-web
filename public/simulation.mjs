@@ -632,6 +632,7 @@ export class Simulation {
     if (this.slowCount % 2 === 0) this.refreshFog();
     if (this.researchInfo) for (const p of this.players) this.rememberMines(p.id);
     this.cloudTick();
+    this.mineBlinkTick();
     this.beamHits();
     this.icbmTick();
     this.spawnAbominable();

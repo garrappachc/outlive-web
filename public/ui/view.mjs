@@ -710,6 +710,12 @@ export function render() {
     const tg = game.sim.entity(b.targetId);
     if (tg && seen(tg)) lists[9].push(() => drawBeam(b));
   }
+  // Land Mines and Freeze Devices as the viewer sees them (sim mineFrame).
+  for (const m of game.sim.mines ?? []) {
+    const f = game.sim.mineFrame(m, game.sim.player), type = m.freeze ? 205 : 79;
+    if (f) lists[Math.min(9, layer(type))].push(() =>
+      drawEffect({ type, x: m.x, y: m.y, anim: f.anim, start: game.sim.tickCount - f.idx }));
+  }
   // Cloud bodies loop animation 0; their separate transparency sequence fades in (state 0x89).
   for (const c of game.sim.clouds ?? []) {
     const type = c.leak ? 0xab : c.gas ? 0x5d : 0xa2;
@@ -738,14 +744,6 @@ export function render() {
   }
   for (const list of lists) for (const draw of list) draw();
   drawGroundFeedback();
-  // Land mines the player can see (own, or revealed).
-  ctx.fillStyle = '#c84030';
-  for (const m of game.sim.mines ?? [])
-    if (game.sim.mineVisible(m, game.sim.player)) {
-      ctx.beginPath();
-      ctx.arc((m.x + 0.5) * 48, (m.y + 0.5) * 24, 3, 0, Math.PI * 2);
-      ctx.fill();
-    }
   drawRoutes();
   if (game.placement) {
     const p = cellAt(game.pointer.x, game.pointer.y),

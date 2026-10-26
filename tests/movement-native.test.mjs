@@ -393,6 +393,38 @@ test('0x4151b0: a Land Mine hits only the actual ground slot, including a drivin
   assert.ok(s.effects.some(f => f.type === 117));
 });
 
+test('0x401000/0x402730: mines blink every payload 0x169 slow ticks; who sees which animation', () => {
+  const s = game();
+  s.initResearch(researchRecords);
+  const m = s.spawnMine({ owner: 0, x: 10, y: 10, damage: 300 });
+  m.timer = 1;
+  s.fog = true;
+  s.visible.fill(0);
+  assert.deepEqual(s.mineFrame(m, 0), { anim: 0, idx: 0 }, 'own mines idle under fog');
+  assert.equal(s.mineFrame(m, 1), null, 'an enemy sees nothing between blinks');
+  s.mineBlinkTick();
+  assert.equal(m.blink, 0);
+  assert.equal(s.mineFrame(m, 1), null, 'nor a blink outside its sight');
+  s.visible[10 * s.map.width + 10] = 1;
+  assert.deepEqual(s.mineFrame(m, 1), { anim: 3, idx: 0 });
+  assert.deepEqual(s.mineFrame(m, 0), { anim: 1, idx: 0 });
+  const seen = [];
+  while (m.blink !== undefined) {
+    seen.push([m.blink, !!m.hold]);
+    s.checkMines();
+  }
+  // Animation 1 is 1,2,1,0 then the hold marker; the next fast tick returns to idle.
+  assert.deepEqual(seen, [[0, false], [1, false], [2, false], [3, false], [3, true]]);
+  assert.equal(m.timer, 75);
+  s.players[1].monitoring = { 0: s.tickCount + 1 };
+  s.visible.fill(0);
+  assert.equal(s.mineFrame(m, 1), null, 'monitored enemy mines still need sight');
+  s.visible.fill(1);
+  assert.deepEqual(s.mineFrame(m, 1), { anim: 0, idx: 0 });
+  m.radar = 3;
+  assert.ok(s.intelVision(1).some(c => c.x === 10 && c.y === 10), 'their radar counts');
+});
+
 test('0x4127b0: Incendiary Missiles and Radioactive Cloud pulses reveal mines on their empty cells', () => {
   const s = game();
   s.initResearch(researchRecords);

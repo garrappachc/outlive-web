@@ -376,7 +376,7 @@ export const intelligence = {
     if (this.researchInfo)
       for (const m of this.mines ?? []) {
         const r = m.radar ?? ((m.freeze || this.researched(this.researchOwner(m), 29)) ? this.researchInfo.get(29).value & 255 : 0);
-        if (m.owner === owner && r) cells.push({ x: m.x, y: m.y, r });
+        if (this.sightShared(m.owner, owner) && r) cells.push({ x: m.x, y: m.y, r });
       }
     // No separate monitor radius exists in INTELLIGENCE; each unit/building contributes its own
     // sight range, exactly as it would for its owner (0x484800 sets no special-cased value).

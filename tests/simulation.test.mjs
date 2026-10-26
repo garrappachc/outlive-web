@@ -1331,7 +1331,7 @@ test('a Builder lays a hidden land mine that an enemy ground unit sets off', () 
   for (let i = 0; i < 600 && !s.mines?.length; i++) s.tick();
   assert.equal(s.mines.length, 1);
   assert.ok(s.players[0].credits <= credits - 100);
-  assert.equal(s.mineVisible(s.mines[0], 1), false, 'hidden from the enemy');
+  assert.equal(s.mineFrame(s.mines[0], 1), null, 'hidden from the enemy');
   s.restoreUnit(builder, 5, 15);
   s.restoreUnit(tank, 8, 10);
   tank.order = { kind: 'hold' };
