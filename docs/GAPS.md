@@ -4,6 +4,13 @@ Differences between the original game and the port that are known but not yet fi
 
 ## Open
 
+### Game modes 1–4: Abominable spawner and provocation defaults
+
+- **Original:** `FUN_00422c70` switches on the game mode (`DAT_00593c21`). Only mode 0 reads the map header: cap 0xe40, spawn rate 0x55f7a4[0xe44], provocation rate 0x55f7c0[0xe48]. Modes 1–4 (and the default path) hard-code cap 5, spawn rate `DAT_0055f7b0` (3333) and provocation rate `DAT_0055f7c0` (0x55f7c0[0] = 0: neutral Abominables are never provoked by the roll in 0x41d770). Modes 1–4 also call `FUN_0041dc40(playerManager)` and their own setup (`FUN_0051f630`, `FUN_0051fd40`, `FUN_0051f100`, `FUN_00520490`).
+- **Port:** behaves like mode 0 for the spawner (`spawnAbominable`, `public/sim/creatures.mjs`) and provocation (`PROVOKE_RATE[this.map.abominableRate]`, same file), but runs the deathmatch end-of-game checks of `FUN_0051f100` (mode 3) in `slowTick` (`public/simulation.mjs`). There is no notion of a game mode.
+- **Start here:** find which mode the original's single-player skirmish (and multiplayer) starts in: what writes `DAT_00593c21`, and what `FUN_0041dc40` and the four per-mode setups do. Then pick the matching defaults in the port.
+- **Notes:** unverified: what modes 1–4 are (guess: 3 is deathmatch, given 0x51f100; 4 has flags, given the type-0x3e Flag case in 0x403c50 tests mode 4). If the port's games are mode 3, its spawner should use cap 5 / 3333 and provocation should never roll. Small once the mode is known.
+
 ### Map triggers 0x21 / 0x23: neutral Abominable spawner rate, area and cap
 
 - **Original:** trigger 0x21 sets the spawner's rate (byte +0xe, an index into 0x55f7a4 → world +0x2e59c) and its rectangle (area byte +0xb via `FUN_005217b0` → +0x2e5a4…+0x2e5b0). Trigger 0x23 sets the cap (+0x15 → +0x2e594). The spawner itself is `FUN_0041d8c0`.
