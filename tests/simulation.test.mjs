@@ -615,6 +615,13 @@ test('stopping a builder suspends construction; repair order resumes it without 
   assert.equal(b.progress, 1);
   assert.ok(s.players[0].credits > credits - 30, 'no second payment');
 });
+test('computer build orders accept own units on the site (0x407860 case 10 checks no placement)', () => {
+  const s = game(),
+    builder = s.entities[0];
+  s.add(0, 0, 8, 5);
+  assert.equal(s.build(builder.id, 22, 8, 5), 'Choose clear ground.');
+  assert.equal(s.build(builder.id, 22, 8, 5, 0, null), true);
+});
 test('map-specified zero starting credits remain zero', () => {
   const map = fixture();
   map.players[0].credits = 0;

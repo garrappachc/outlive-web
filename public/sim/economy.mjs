@@ -117,7 +117,7 @@ export const economy = {
       if (fog && !this.explored[k]) return false;
       if (fog && !this.visible[k]) continue;
       const unit = this.unitCells?.get(k);
-      if (unit !== undefined && !ignore.includes(unit)) return false;
+      if (unit !== undefined && ignore && !ignore.includes(unit)) return false;
     }
     return work;
   },
@@ -126,8 +126,9 @@ export const economy = {
   },
   // Orders a Builder/Morpher to a site; the cost is paid on arrival (startConstruction).
   // Order 10 goes to every selected unit that can build the type (0x44db60); the first to
-  // arrive pays and starts it, the others join it (0x418210).
-  build(builderIds, type, x, y, owner = this.player) {
+  // arrive pays and starts it, the others join it (0x418210). `ignore` lists the units that may
+  // stand on the site; null (computer orders, whose dispatch 0x407860 checks no placement) any.
+  build(builderIds, type, x, y, owner = this.player, ignore = [builderIds].flat()) {
     const ids = [builderIds].flat(),
       builders = ids
         .map(id => this.entity(id))
@@ -136,7 +137,7 @@ export const economy = {
     if (!builders.length) return 'Select a Builder or Morpher.';
     if (!this.unlocked(owner, type)) return 'Research required.';
     if (p.credits < this.types.get(type).cost) return 'Not enough credits.';
-    if (!this.canPlace(type, x, y, owner, ids))
+    if (!this.canPlace(type, x, y, owner, ignore))
       return EXTRACTORS.has(type) || PROCESSORS.has(type)
         ? 'Place this building on a mine.'
         : 'Choose clear ground.';

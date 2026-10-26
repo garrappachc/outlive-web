@@ -1796,7 +1796,7 @@ export const ai = {
         return this.produce(e.id, arg, p);
       case 0xa:
       case 0x3e:
-        return this.build([e.id], arg, x, y, p);
+        return this.build([e.id], arg, x, y, p, null);
       case 0xb:
         return target && this.issue([e.id], 'repair', target, p);
       case 0xc:
