@@ -4,6 +4,13 @@ Differences between the original game and the port that are known but not yet fi
 
 ## Open
 
+### 5 Hz tick: market refresh runs out of order
+
+- **Original:** `tickSimulation5Hz` (0x401000) calls `refreshMarket` near the start, before `FUN_0041d8c0` (the Abominable spawner), the `updateReconnaissance` loop and the entity loop.
+- **Port:** `slowTick` (`public/simulation.mjs`) calls `marketTick` (`public/sim/market.mjs`) at the end, after the entity loop, `upkeep` and `economyAlert`. The market draws from the shared RNG (`m.timer = … + this.random(…)`), so every later draw in a tick where the market fires is shifted against the original.
+- **Start here:** the head of 0x401000 (the calls before `refreshMarket`: `FUN_0042f5e0`, `announcePowerShortage_42d710`, `FUN_004399b0`, `tickWind`, `FUN_00433770`, `FUN_00435540`) against the start of `slowTick`. Move `marketTick` to just before `spawnAbominable`.
+- **Notes:** small. Check that nothing in the entity loop relies on the market having been refreshed in the same tick. Unverified: whether the other calls at the head of `slowTick` (`tickFadingReveals`, `updatePower`, `cloudTick`, `beamHits`, `icbmTick`) match the native order.
+
 ### Game modes 1–4: Abominable spawner and provocation defaults
 
 - **Original:** `FUN_00422c70` switches on the game mode (`DAT_00593c21`). Only mode 0 reads the map header: cap 0xe40, spawn rate 0x55f7a4[0xe44], provocation rate 0x55f7c0[0xe48]. Modes 1–4 (and the default path) hard-code cap 5, spawn rate `DAT_0055f7b0` (3333) and provocation rate `DAT_0055f7c0` (0x55f7c0[0] = 0: neutral Abominables are never provoked by the roll in 0x41d770). Modes 1–4 also call `FUN_0041dc40(playerManager)` and their own setup (`FUN_0051f630`, `FUN_0051fd40`, `FUN_0051f100`, `FUN_00520490`).
