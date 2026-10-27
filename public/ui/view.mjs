@@ -159,6 +159,12 @@ export function orderFeedback(target, world, record = null) {
   if (one && Math.round(one.x) === Math.floor(world.x / 48) && Math.round(one.y) === Math.floor(world.y / 24)) return;
   if (!feedback.some(f => f.x === x && f.y === y)) feedback.push({ x, y, at: ticks() });
 }
+// 0x42c8b0 (event action 51): the same blink on a unit, whether selected or not.
+export function blinkUnit(id) {
+  if (feedback.length >= 32 || feedback.some(f => f.id === id)) return;
+  startBlink(id, true);
+  feedback.push({ id, at: ticks() });
+}
 // The running feedback's frame (ground) or ellipse bank (unit), null once it has ended.
 function feedbackStep(f, now) {
   const t = now - f.at;

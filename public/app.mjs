@@ -19,6 +19,7 @@ import {
   render,
   savedMemory,
   restoreMemory,
+  blinkUnit,
 } from './ui/view.mjs';
 import { initInput } from './ui/input.mjs';
 import { updateReadouts, updateUI } from './ui/panel.mjs';
@@ -275,6 +276,7 @@ function frame(now) {
     game.camera.y = (game.sim.cameraTo.y + 0.5) * 24;
     game.sim.cameraTo = null;
   }
+  for (const id of game.sim.blinks?.splice(0) ?? []) blinkUnit(id);
   if (game.sim.selectTo) {
     game.selected = game.sim.selectTo.filter(id => game.sim.entity(id));
     game.hudMenu = null;

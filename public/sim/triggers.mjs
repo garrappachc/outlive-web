@@ -556,6 +556,10 @@ export const triggers = {
         // Centre the player's view on the location (+0x80f5f, 0x4471d0); the client applies it.
         if (mine) this.cameraTo = this.locationCentre(a.location);
         break;
+      case 0x33:
+        // Blink the player's matching units at the location (0x42c8b0); the client draws it.
+        if (mine) (this.blinks ??= []).push(...matching(a.location, first).map(e => e.id));
+        break;
       case 0x30:
         // Select the player's matching units at the location (0x520d30); the client applies it.
         if (mine) this.selectTo = [...new Set(matching(a.location, first).map(e => e.id))];
@@ -793,8 +797,8 @@ export const triggers = {
         this.triggerMarket(a);
         break;
     }
-    // ponytail: next map/animation 11/17, sound 18, and 51 are
-    // not ported; see docs/GAPS.md.
+    // ponytail: next map/animation 11/17 and sound 18 are not ported;
+    // see docs/GAPS.md.
     return false;
   },
   // Action 2: `number` objects at a random cell of the location (drawn once per action),
