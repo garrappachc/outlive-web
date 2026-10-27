@@ -34,8 +34,6 @@ export function updateUI() {
       ? `PLACE ${sim.types.get(game.placement.type).name.toUpperCase()} · Right-click to cancel`
       : game.action
         ? `${(ACTIONS[game.action] ?? game.action).toUpperCase()} · Select a target`
-        : sim.paused
-          ? 'PAUSED'
-          : '';
+        : '';
   updateReadouts();
 }

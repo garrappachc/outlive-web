@@ -206,9 +206,8 @@ $('pause').onclick = () => {
   if (!game.sim || game.exploring) return;
   game.sim.paused = !game.sim.paused;
   $('pause').textContent = game.sim.paused ? 'Resume' : 'Pause';
-  // The pause command (0x4cd560 case 'h') answers with CONST 0x3f8 / 0x3fc.
+  // The pause command (0x4cd560 case 'h') answers with CONST 0x3f8 / 0x3fc and posts no message.
   uiSound(game.hud.constant(game.sim.paused ? 0x3f8 : 0x3fc));
-  notify(game.sim.paused ? 'Simulation paused.' : 'Simulation resumed.');
 };
 // Save adds a new browser save (ui/saves.mjs), named after the map and the game clock.
 // ponytail: the original's typed save names (HOT 185) and overwrite-by-name aren't here.

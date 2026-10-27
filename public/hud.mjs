@@ -770,6 +770,8 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     budget = { open: false, y: null, at: 0 },
     menu = { page: 0, next: 0, top: null, at: 0, row: 0, first: 0, confirm: false },
     comm = { sim: null, queue: [], state: 0, y: 0, at: 0, shownAt: 0 },
+    // The pause blink (0x45a040): on while running, toggled every >60 ticks of the 120 Hz timer.
+    blink = { on: true, at: 0 },
     // The open research list (0x5070b0): ids, first row, thumb offset, held arrow / thumb.
     listing = { base: LAB_LIST, menu: null, done: -1, ids: [], first: 0, thumb: 0, held: null },
     minimized = false,
@@ -2356,9 +2358,13 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     // The menu panel slides out from behind the console.
     drawMenu(ctx, state);
     drawGroup(ctx, 1, box.x, box.y);
-    // HOT 171 shows the game time, "Pause" while paused (0x526d50 case 0xab); Help "?" is HOT 172.
+    // HOT 171 shows the game time, alternating with "Pause" while paused (0x526d50 case 0xab);
+    // Help "?" is HOT 172.
+    const now = performance.now() / 1000;
+    if (!state.paused) Object.assign(blink, { on: true, at: now });
+    else if ((now - blink.at) * 120 > 60) Object.assign(blink, { on: !blink.on, at: now });
     for (const [i, label] of [
-      [171, state.paused ? strings[75] : state.clock],
+      [171, state.paused && blink.on ? strings[75] : state.clock],
       [172, strings[73]],
     ]) {
       const h = hot(i),

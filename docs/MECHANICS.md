@@ -736,8 +736,9 @@ CONST 0x4a0 / 0x4a4 are the Transporter's load / unload sounds (54 / 56).
   selected: title "Squad", "Units N", up to five type groups (small type icon = the type's SIMBOLO
   field +0xf) and "Others". Locked buildings show only the lock time.
 - Production queue / cargo: HOT 159–164 / 165–170 (20×20 at y 446), the types' small icons.
-- Console top: HOT 171 shows the game time (`%02d:%02d:%02d`, 0x429f50), "Pause" while paused, and toggles
-  pause; Help "?" is HOT 172. Labels (0x526d50) are font 2, centred, normal ramp, active ramp on
+- Console top: HOT 171 shows the game time (`%02d:%02d:%02d`, 0x429f50), alternating with "Pause" (string 75) while paused, and toggles
+  pause. The blink (0x45a040, flag `+0x3f99`) is on while running and flips whenever more than 60
+  ticks of the 120 Hz wall timer have passed, so "Pause" shows first and each phase lasts ~0.5 s; Help "?" is HOT 172. Labels (0x526d50) are font 2, centred, normal ramp, active ramp on
   hover / press (pressed shifts 1 px), disabled ramp in state 3. Mode buttons HOT 13–16 have no normal tile (the console art
   shows through); F9 Information is the selection panel and is pressed by default.
 - Tooltips (0x53f010…0x53f480): after 60 ticks of a 1/120 s clock on one HOT (kept 120 ticks after
