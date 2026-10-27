@@ -2605,6 +2605,30 @@ test('the spending ledger (+0xdcb6) and credits sent (+0x24) feed event action 3
   s.action(rec(0x1f, { counter: 2, value: 5 }), 0);
   assert.equal(s.triggers.counters[2], s.players[0].ledger[5]);
 });
+test('"Map defaults" takes stances and research from the map; action 14 changes research', () => {
+  const map = fixture(),
+    state = Array(152).fill(0);
+  state[14] = 1;
+  state[18] = 255;
+  map.players[0].stances = [2, 2];
+  map.players[1].stances = [2, 2];
+  for (const p of map.players) p.researchState = state;
+  let s = new Simulation(map, types, { ai: false, move, rangeMask, research: researchRecords });
+  assert.equal(s.relation(0, 1), 2, 'allied by the map');
+  assert.deepEqual(s.players[0].research, [14]);
+  assert.equal(s.researchable(0, 18), false, 'not available');
+  s.initTriggers(0);
+  s.triggerResult = Array(8).fill(2);
+  s.action(rec(0xe, { research: 18, value: 0 }), 0);
+  assert.equal(s.researchEnabled(0, 18), true);
+  s.action(rec(0xe, { research: 18, value: 1 }), 0);
+  assert.equal(s.researched(0, 18), true);
+  s.action(rec(0xe, { research: 18, value: 255 }), 0);
+  assert.equal(s.researched(0, 18), false, 'researched needs it available (0x507ba0)');
+  s = new Simulation(map, types, { ai: false, move, rangeMask, research: researchRecords, gameType: 3 });
+  assert.equal(s.relation(0, 1), 0, 'other game types reset diplomacy (0x41dc40)');
+  assert.ok(s.players[0].research.length > 1, 'and use the records’ research');
+});
 // A map's own events ("Map defaults"), as tools/maps.mjs reads them.
 const rec = (type, f = {}) => ({
   type, player: 0x100, player2: 0, unit: 0, location: 0, location2: 0, research: 0, value: 0,

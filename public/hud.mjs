@@ -264,7 +264,7 @@ export function researchList(sim, faction, type) {
   return [...sim.researchInfo.values()]
     .filter(
       r =>
-        r.available &&
+        sim.researchEnabled(sim.player, r.id) &&
         r.faction === faction &&
         (type === null ? !sim.researched(sim.player, r.id) : r.types.includes(type)),
     )
@@ -278,9 +278,9 @@ export function researchDone(sim, i) {
   const types = hotTypes(i);
   return ![...sim.researchInfo.values()].some(
     r =>
-      r.available &&
+      sim.researchEnabled(sim.player, r.id) &&
       !sim.researched(sim.player, r.id) &&
-      r.types.some(t => types.includes(t) && sim.researchInfo.get(typeResearch(t))?.available),
+      r.types.some(t => types.includes(t) && sim.researchEnabled(sim.player, typeResearch(t))),
   );
 }
 // One list row (0x509e20 / 0x507320 / 0x509b60): the research and its available, unresearched
@@ -289,7 +289,7 @@ export function researchDone(sim, i) {
 export function researchRow(sim, lab, id) {
   const r = sim.researchInfo.get(id),
     p = sim.player,
-    open = q => !sim.researched(p, q) && sim.researchInfo.get(q)?.available,
+    open = q => !sim.researched(p, q) && sim.researchEnabled(p, q),
     ids = [...new Set([...(sim.researched(p, id) ? [] : [id]), ...r.prerequisites.filter(open)])],
     left = q => sim.researchInfo.get(q).cost - Math.floor(sim.researchPaid(p, q)),
     cost = ids.reduce((s, q) => s + left(q), 0),

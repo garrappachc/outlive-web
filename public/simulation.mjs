@@ -110,6 +110,7 @@ export class Simulation {
     this.sounds = [];
     this.result = null;
     this.paused = false;
+    this.gameType = gameType;
     this.initStances();
     this.visible = new Uint8Array(map.width * map.height);
     this.explored = new Uint8Array(map.width * map.height);

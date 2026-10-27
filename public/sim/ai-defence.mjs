@@ -561,7 +561,7 @@ export const aiDefence = {
     }
     const race = this.race(p);
     let id = TIERS[race][top];
-    while (!this.researchInfo?.get(id)?.available && top > 0) id = TIERS[race][--top];
+    while (!this.researchEnabled(p, id) && top > 0) id = TIERS[race][--top];
     mod.pesq = id;
     mod.pesqPrior = this.researchPriority(id) + top * 0x1e - mine * 0x1e;
   },

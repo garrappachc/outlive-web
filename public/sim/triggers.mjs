@@ -502,6 +502,15 @@ export const triggers = {
       case 0xd:
         if (mine) this.notify(a.text, 0x3ac, true);
         break;
+      case 0xe: {
+        // 0x507a90: research +0xd made available (value 0), researched (1) or unavailable (255).
+        if (first === 8 || !this.researchInfo) break;
+        const id = a.research;
+        if (a.value === 0) P.researchOff = (P.researchOff ?? []).filter(r => r !== id);
+        else if (a.value === 1 && !P.research.includes(id)) P.research.push(id);
+        else if (a.value === 255 && !P.researchOff?.includes(id)) (P.researchOff ??= []).push(id);
+        break;
+      }
       case 0xf:
         return true;
       case 0x1a: {
@@ -600,7 +609,7 @@ export const triggers = {
         this.triggerMarket(a);
         break;
     }
-    // ponytail: camera 1, next map/animation 11/17, research state 14, radar sweep 16, sound 18,
+    // ponytail: camera 1, next map/animation 11/17, radar sweep 16, sound 18,
     // communication screens and countdowns 20–25, ICBM 32,
     // flag location 40, flags 43/49/56, selection 48, message box 50 and 51 are not ported; see
     // docs/GAPS.md.

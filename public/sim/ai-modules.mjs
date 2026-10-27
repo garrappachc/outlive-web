@@ -31,7 +31,7 @@ export const aiModules = {
   },
   researchAvailable(p, id) {
     const r = this.researchInfo?.get(id);
-    return !!r && r.available && !this.researched(p, id);
+    return !!r && this.researchEnabled(p, id) && !this.researched(p, id);
   },
   // research->field 0xa6bc: Σ cost · 300 / Σ time over every research record.
   researchRate() {
@@ -52,7 +52,7 @@ export const aiModules = {
       score = 0;
     const counts = new Map();
     for (const r of [...(this.researchInfo?.values() ?? [])].sort((a, b) => a.id - b.id)) {
-      if (r.faction !== this.race(p) || !r.available || this.researched(p, r.id)) continue;
+      if (r.faction !== this.race(p) || !this.researchEnabled(p, r.id) || this.researched(p, r.id)) continue;
       const v = researchScore(this, p, r, counts);
       if (v > score) {
         best = r.id;

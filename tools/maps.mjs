@@ -24,6 +24,11 @@ export function parseMap(buffer, filename = '') {
       credits: buffer.readUInt32LE(p + 16),
       x: buffer.readUInt32LE(p + 20),
       y: buffer.readUInt32LE(p + 24),
+      // +0x44: the stance it declares toward each player (0 enemy, 1 neutral, 2 ally); +0x4c: per
+      // research record 0 available, 1 researched, 255 not available. Only "Map defaults" reads
+      // them (0x41dc40, 0x506040).
+      stances: [...buffer.subarray(p + 0x44, p + 0x4c)],
+      researchState: [...buffer.subarray(p + 0x4c, p + 0x4c + 152)],
       name: readText(buffer, p + 2124, 32),
     };
   });

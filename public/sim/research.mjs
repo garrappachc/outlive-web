@@ -53,10 +53,22 @@ export const research = {
     this.researchCostPerMinute = duration
       ? Math.floor(records.reduce((sum, r) => sum + r.cost, 0) * 300 / duration) : 0;
     this.researchInfo = new Map(records.map(r => [r.id, r]));
-    for (const p of this.players) p.research ??= records.filter(r => r.researched).map(r => r.id);
+    // 0x506040: "Map defaults" takes each player's state from its map record (+0x4c: 0
+    // available, 1 researched, else not available), the other game types the records' own.
+    for (const p of this.players) {
+      if (p.research) continue;
+      const own = !this.gameType && p.stances ? this.map.players[p.id]?.researchState : null;
+      p.research = records.filter(r => (own ? own[r.id] === 1 : r.researched)).map(r => r.id);
+      if (own) p.researchOff = records.filter(r => own[r.id] > 1).map(r => r.id);
+    }
+  },
+  // 0x5071b0 bit 0 (also required by isResearchComplete 0x507ba0's callers).
+  researchEnabled(owner, id) {
+    return !!this.researchInfo?.get(id)?.available && !this.players[owner]?.researchOff?.includes(id);
   },
   researched(owner, id) {
-    return !this.researchInfo || !!this.players[owner]?.research?.includes(id);
+    return !this.researchInfo ||
+      (!!this.players[owner]?.research?.includes(id) && !this.players[owner].researchOff?.includes(id));
   },
   // Entity +0x44 is preserved by a temporary controller change (0x4dcd70).
   // Domination changes +0x43; movement, weapon and armour research still use +0x44.
@@ -72,9 +84,9 @@ export const research = {
     const r = this.researchInfo?.get(id);
     return (
       !!r &&
-      r.available &&
+      this.researchEnabled(owner, id) &&
       !this.researched(owner, id) &&
-      r.prerequisites.every(q => this.researchInfo.get(q)?.available === false || this.researched(owner, q)) &&
+      r.prerequisites.every(q => !this.researchEnabled(owner, q) || this.researched(owner, q)) &&
       !this.entities.some(e => e.owner === owner && e.hp > 0 && e.researching?.id === id)
     );
   },
@@ -188,7 +200,7 @@ export const research = {
     let best = null, score = 0;
     const counts = new Map();
     for (const r of this.researchOptions(e).sort((a, b) => a.id - b.id)) {
-      if (!r.available || this.researched(e.owner, r.id)) continue;
+      if (!this.researchEnabled(e.owner, r.id) || this.researched(e.owner, r.id)) continue;
       const value = researchScore(this, e.owner, r, counts);
       if (value > score || (value === score && (r.priority ?? r.icon) > (best?.priority ?? best?.icon ?? 0))) {
         best = r;

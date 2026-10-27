@@ -13,8 +13,11 @@ export const DIPLOMACY_STRINGS = {
 };
 
 export const diplomacy = {
+  // "Map defaults" keeps the map's stances (player record +0x44); the other game types reset
+  // them (0x41dc40).
   initStances() {
-    this.stances = this.players.map(p => this.players.map(q => (q.id === p.id ? 2 : 0)));
+    this.stances = this.players.map(p => this.players.map(q =>
+      !this.gameType && p.stances ? p.stances[q.id] : q.id === p.id ? 2 : 0));
   },
   // 0x4227e0 (from, to): the stance `from` declared toward `to`.
   stance(from, to) {
