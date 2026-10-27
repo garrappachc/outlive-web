@@ -4,12 +4,12 @@ Differences between the original game and the port that are known but not yet fi
 
 ## Open
 
-### Map events: remaining presentation actions
+### Map events: campaign actions; on-screen check of the event UI
 
-- **Original:** `0x51bca0` (action type = case + 1): 18 play a WAV by name (`0x5028c0`); 11/17 next map / next animation (campaign).
-- **Port:** those actions fall through in `action` (`public/sim/triggers.mjs`). Notices (24/25/50) and the scoreboard (20–23) are drawn (`drawComm`, `drawScoreboard` in `public/hud.mjs`), but none of them (nor the notice picture 0 emblem, CONST 0x380 without its palette 0x181 remap) were checked on screen; the scoreboard's timer format (`0x51e910`) is assumed mm:ss.
-- **Start here:** 18 (3 maps).
-- **Notes:** each small to medium.
+- **Original:** `0x51bca0` actions 11 and 17 set the next map and the next animation of a campaign (DAT_005932bd, DAT_0059333d).
+- **Port:** they fall through in `action` (`public/sim/triggers.mjs`): campaigns aren't ported. The event notices, end screen and scoreboard (`drawComm`, `drawScoreboard` in `public/hud.mjs`) and the notice picture 0 emblem (CONST 0x380, drawn without its palette 0x181 remap) were written from the decompile and never checked on screen; the scoreboard's timer format (`0x51e910`) is assumed mm:ss.
+- **Start here:** a browser run of Radar (scoreboard at once, notices on its events) next to the original.
+- **Notes:** small, once a browser is available; the campaign part waits for campaigns.
 
 ### Capture the flag (game type 4)
 
@@ -18,12 +18,12 @@ Differences between the original game and the port that are known but not yet fi
 - **Start here:** `0x520490`, once the port has multiplayer.
 - **Notes:** medium; blocked on multiplayer.
 
-### Heroes: voices
+### Map sounds: event action 18 and hero voices
 
-- **Original:** a hero answers with its record's own voice lists (+0x29 select, +0x31 / +0x39 order and attack, counts +0x41–+0x43; `0x520f30`, `0x520fb0`, `0x521080` from `playOrderVoice` 0x44b200), indices into the map's imported sounds (base CONST 0x448).
-- **Port:** heroes use their type's voices; `tools/maps.mjs` keeps the lists (`heroes[].voices`). No installed map gives a hero voices.
-- **Start here:** where the map's imported WAVs live (the editor's "Sound files"; not in the map tail, which holds per-cell grids after the events) and `playOrderVoice`.
-- **Notes:** small once the sounds are found; also needed by the events' sound action 18.
+- **Original:** a map can carry its own WAVs: header +0x36 is the offset of a directory at the file's end (u32 count, then 0xb8-byte entries: name at +0x2c, data offset at +0xb4, relative to the map; `0x422c70` → `0x5027b0`). Event action 18 plays one by name (`0x5028c0`); a hero's voice lists (+0x29/+0x31/+0x39, counts +0x41–+0x43) index them from CONST 0x448 (`0x520f30`, `0x520fb0`, `0x521080`).
+- **Port:** neither plays; `tools/maps.mjs` keeps the voice lists.
+- **Start here:** extract the directory in `tools/maps.mjs`, then action 18 in `action` (`public/sim/triggers.mjs`) and `playOrderVoice` for heroes.
+- **Notes:** all 39 installed maps have an empty directory (count 0), so nothing installed is affected. Small.
 
 ### 5 Hz tick: market refresh runs out of order
 
