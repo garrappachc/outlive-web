@@ -2691,6 +2691,15 @@ test('events create units at a location, kill them, and set credits like the ori
   passes(s, 1);
   assert.ok(tanks.every(e => e.hp <= 0));
 });
+test('event action 2 places finished buildings on the nearest clear footprint (0x51ea70)', () => {
+  const s = eventGame([{ players: 1, conditions: [rec(0xe)], actions: [rec(2, { location: 1, unit: 22, number: 2 })] }]);
+  passes(s, 1);
+  const plants = s.entities.filter(e => e.type === 22 && e.owner === 0);
+  assert.equal(plants.length, 2);
+  assert.ok(plants.every(e => !s.isConstructionSite(e)));
+  assert.notDeepEqual([plants[0].x, plants[0].y], [plants[1].x, plants[1].y]);
+  assert.equal(s.stats[0][22][1], 2, 'counted as made');
+});
 test('a dead unit leaves its sight disc, which closes one cell per effect 0x54 delay (0x403c50, 0x4f1510)', () => {
   const s = game(),
     tank = s.add(6, 0, 16, 16),

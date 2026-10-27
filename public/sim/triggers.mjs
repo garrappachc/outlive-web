@@ -623,8 +623,25 @@ export const triggers = {
       owner = a.unit >= 0x48 && a.unit < 0x50 ? 8 : q,
       t = this.types.get(type);
     if (!t) return;
-    // ponytail: buildings (0x51ea70's spiral search for a clear footprint) are not created.
-    if (t.kind === 1 && type < 0x48) return;
+    if (t.kind === 1 && type < 0x34) {
+      for (let i = 0; i < a.number; i++) {
+        if (this.owned(q).filter(e => e.type < 0x34 && this.type(e).kind === 1).length >= 100) continue;
+        const spot = this.buildingSpot(type, at.x, at.y);
+        if (!spot) continue;
+        // ponytail: getPowerSupply's two extra bytes (+0xe, +0x13) taken as ore type and
+        // richness for an extractor or processor; unverified.
+        const ore = [0x10, 0x11, 0x28, 0x29].includes(type) ? { oreType: a.value, richness: a.counter || 45 } : {},
+          e = this.add(type, q, spot.x, spot.y, ore);
+        this.countStat(1, e);
+        this.book(q, 1, t.cost);
+        this.refreshObstacles();
+        if (!this.grids().of[e.id]) {
+          this.connectGrid(e);
+          this.gridAnchors.set(e.y * this.map.width + e.x, e);
+        }
+      }
+      return;
+    }
     for (let i = 0; i < a.number; i++) {
       if (type < 0x34 && (t.faction > 1 || this.unitLimitReached(q, t.faction))) continue;
       const spot = t.ground === false ? this.freeAir(at.x, at.y) : this.freeGround(at.x, at.y);
@@ -633,15 +650,41 @@ export const triggers = {
       if (type < 0x34) this.book(q, 0, t.cost);
     }
   },
+  // 0x51ea70: the cell itself, then ring after ring clockwise from each ring's top-left corner,
+  // whose footprint (0x51ed80) has no water, cliff or ground occupant on any blocking cell.
+  buildingSpot(type, x, y) {
+    const mask = this.types.get(type).footprintMask ?? [],
+      w = this.map.width,
+      clear = (cx, cy) => mask.every((v, i) => {
+        if (v !== 1) return true;
+        const gx = cx + Math.floor(i / 8) - 3, gy = cy + (i % 8) - 4, k = gy * w + gx;
+        return this.inMap(gx, gy) && !(this.terrain[k] & 4) && !this.obstacles[k] && !this.slots()[k];
+      });
+    if (clear(x, y)) return { x, y };
+    for (let r = 1; r < 0xff; r++) {
+      let dx = -r, dy = -r, sx = 1, sy = 0;
+      for (let i = 0; i < 8 * r; i++) {
+        if (clear(x + dx, y + dy)) return { x: x + dx, y: y + dy };
+        if (dx + sx > r || dx + sx < -r) [sx, sy] = [0, sx];
+        if (dy + sy > r || dy + sy < -r) [sx, sy] = [-sy, 0];
+        dx += sx;
+        dy += sy;
+      }
+    }
+    return null;
+  },
   // Action 26 (changeEntityController 0x4dcd70, for good).
   triggerTransfer(e, to) {
     this.aiTransfer(e, to);
     this.controllerChanged(e);
   },
-  // Actions 29/30 (0x51e9c0): the order goes at once, or waits while the unit can't take one.
-  // ponytail: of the editor's list only Move, Attack, Patrol, Harass and Gather are issued.
+  // Actions 29/30 (0x51e9c0): the order goes at once, or waits while the unit can't take one;
+  // the abilities refuse it as for a player's command. Guard and Hold (code 0) send nothing.
   triggerOrder(e, index, at) {
-    const kind = { 2: 'move', 3: 'attackMove', 0x13: 'patrol', 0x19: 'harass', 0xe: 'gather' }[ORDERS[index]];
+    const code = ORDERS[index],
+      special = { 0x1b: 'airstrike', 0x3a: 'incendiary', 0x1d: 'plantBomb', 0x4f: 'radioactiveCloud' }[code];
+    if (special) return this[special](e.id, { x: at.x, y: at.y }, e.owner);
+    const kind = { 2: 'move', 3: 'attackMove', 0x13: 'patrol', 0x19: 'harass', 0xe: 'gather' }[code];
     if (!kind) return;
     if (kind !== 'gather') return this.issue([e.id], kind, at, e.owner);
     const target = this.entityAt(at.x, at.y);

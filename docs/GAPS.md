@@ -13,10 +13,10 @@ Differences between the original game and the port that are known but not yet fi
 
 ### Map events: gameplay actions and conditions needing missing systems
 
-- **Original:** `0x51bca0` / `0x51b220`: 32 launches an ICBM from no Headquarters (`launchIcbm(…, 0, x, y, p)`); 40 sets a player's flag location and switch, which `0x51e490` uses each pass to decide flag captures (a type-0x3e Flag in the location, or a Gatherer/Marauder carrying flag 0xba / boxes 0xb2–0xb9; switch 0 means the flag's owner loses, STRING 447); action 2 places buildings with a spiral search (`0x51ea70`, footprint test `0x51ed80`); actions 29/30 can also order Airstrike, Incendiary Missile, Time Bomb and Radioactive Cloud (codes 0x1b, 0x3a, 0x1d, 0x4f in table 0x562828).
-- **Port:** those actions do nothing (`action` in `public/sim/triggers.mjs`); unit filters 0x48–0x50 (boxes, flag) never match (`triggerMatch`); `triggerOrder` issues only Move, Attack, Patrol, Harass and Gather.
+- **Original:** `0x51bca0` / `0x51b220`: 32 launches an ICBM from no Headquarters (`launchIcbm(…, 0, x, y, p)`); 40 sets a player's flag location and switch, which `0x51e490` uses each pass to decide flag captures (a type-0x3e Flag in the location, or a Gatherer/Marauder carrying flag 0xba / boxes 0xb2–0xb9; switch 0 means the flag's owner loses, STRING 447);
+- **Port:** those actions do nothing (`action` in `public/sim/triggers.mjs`); unit filters 0x48–0x50 (boxes, flag) never match (`triggerMatch`).
 - **Start here:** `0x51e490` and the box/flag carrying in the Gatherer/Marauder work for flags and boxes, which also unblock Capture the flag (`0x520490`).
-- **Notes:** of the installed maps, Flag uses 40, King/Twenty-One/Glutton boxes; none uses 32 or building creation. Large overall; statistics medium.
+- **Notes:** of the installed maps, Flag uses 40, King/Twenty-One/Glutton boxes; none uses 32. Large overall; statistics medium.
 
 ### Heroes: voices
 
