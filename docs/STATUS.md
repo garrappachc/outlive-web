@@ -31,7 +31,7 @@ See [MECHANICS.md](MECHANICS.md) for addresses and formulas. Now implemented fro
 
 ## Still provisional
 
-Animations tied to unimplemented systems (espionage, power-transmission events, paralysis) stay idle. F9 Information is the selection panel; Paths (F10) supports route points and modes, with renderer differences documented in the movement audit. Not yet native: the Help "?" mode and F1 shortcut list, the mission-objectives list (no selection), typed save names, the top-left status box, and the top communication panel's notices other than a completed research (and its Ctrl hotkeys).
+Animations tied to unimplemented systems (espionage, power-transmission events, paralysis) stay idle. F9 Information is the selection panel; Paths (F10) supports route points and modes, with renderer differences documented in the movement audit. Not yet native: the Help "?" mode and F1 shortcut list, typed save names, the top-left status box, and the top communication panel's notices other than a completed research (and its Ctrl hotkeys).
 
 ## Not implemented
 

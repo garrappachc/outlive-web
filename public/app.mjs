@@ -295,7 +295,8 @@ function frame(now) {
     // The end of the battle stops the music for its result's sound, CONST 0x4a8 / 0x4ac (0x433290).
     stopMusic();
     uiSound(game.hud.constant(game.sim.result === 'Victory' ? 0x4a8 : 0x4ac));
-    $('result').textContent = game.sim.result;
+    // ponytail: the end screen (0x433290) is a banner; it carries the event's end text.
+    $('result').textContent = game.sim.resultText ? `${game.sim.result}: ${game.sim.resultText}` : game.sim.result;
     $('result').classList.remove('hidden');
   }
   raf = requestAnimationFrame(frame);

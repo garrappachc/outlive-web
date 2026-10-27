@@ -1617,6 +1617,15 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     if (!e) {
       drawFrame(ctx, true);
       text(ctx, strings[78], ...wideTitle, 2, 'center');
+      // 0x4bc730 / 0x4be6e0 case 0: the player's objectives that have a status, one per row —
+      // STRING 200 + status ("In Progress!" yellow, "Completed!" green, "Failed!" red) and the text.
+      const shown = (sim.players[sim.player]?.objectives ?? []).filter(o => o.status);
+      shown.forEach((o, k) => {
+        const dy = k * L(0x174);
+        text(ctx, strings[200 + o.status] ?? '', L(0x16c), L(0x16e) + dy, 0, 'left',
+          o.status === 1 ? [255, 255, 0] : o.status === 2 ? [0, 255, 0] : [255, 0, 0]);
+        text(ctx, o.text, L(0x170), L(0x172) + dy);
+      });
       return;
     }
     const types = [...new Set(ents.map(u => u.type))],
