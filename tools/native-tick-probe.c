@@ -246,7 +246,7 @@ int main(int argc, char **argv) {
   PTR(manager, starts);
   PTR(manager + 4, players);
   U32(manager + 0x200a) = U32(input + 56);
-  U32(manager + 0x200e) = 8; // Observer: no local-player UI/audio callbacks.
+  U32(manager + 0x200e) = 7; // Observer: no local-player UI/audio callbacks.
   for (unsigned i = 0; i < 9; i++) {
     starts[i * 0x88c + 0x44 + i] = 2;
     U32(starts + i * 0x88c + 0x10) = 10000;
@@ -273,6 +273,7 @@ int main(int argc, char **argv) {
   PTR(0x5970f0, alloc(0x200));
   PTR(0x596074, alloc(0x81000));
   PTR(0x597b2c, alloc(0x2000));
+  PTR(0x595ff4, alloc(0x414));  // Empty remembered-building display cache.
   PTR(0x59598c, alloc(0xa00));  // Empty messages referring to entities.
   PTR(0x596094, alloc(0x1500)); // Empty selection groups.
   PTR(0x5964b0,
@@ -330,9 +331,9 @@ int main(int argc, char **argv) {
     U32(map + (e[0x60] * 256 + e[0x61]) * 4) |= id;
     ((void(THIS *)(void *, unsigned, unsigned, unsigned))0x4f5730)(
         targeting, id, e[0x60], e[0x61]);
-    if (t[0x222])
+    if (t[0x223])
       ((void(THIS *)(void *, unsigned, unsigned, unsigned))0x4f4800)(
-          targeting, id, t[0x222], t[0x224]);
+          targeting, id, t[0x223], t[0x224]);
   }
   ((void (*)(unsigned))0x4f4630)(8);
   snapshot();
@@ -344,12 +345,12 @@ int main(int argc, char **argv) {
       return 0;
     unsigned id, kind, x, y;
     if (sscanf(line, "command %u %u %u %u", &id, &kind, &x, &y) == 4) {
-      if (!id || id > count || kind > 1 || x < 1 || y < 1 || x >= width - 1 ||
-          y >= height - 1)
+      if (!id || id > count || kind > 2 || x < 1 || y < 1 ||
+          (kind == 2 ? x > count : x >= width - 1) || y >= height - 1)
         fail("invalid command");
       // Commands to destroyed initial units are ignored, as in the port.
       // Never apply an old ID to a recycled native effect/unit slot.
-      if (dead[id]) {
+      if (dead[id] || (kind == 2 && dead[x])) {
         snapshot();
         alarm(0);
         continue;
@@ -357,9 +358,16 @@ int main(int argc, char **argv) {
       unsigned char *e = entities + slots[id] * 0xd7;
       unsigned char order[6] = {
           kind ? 2 : 1, kind ? x : e[0x62], kind ? y : e[0x63], 0, 0, 255};
-      ((void (*)(unsigned, void *))0x40c550)(id, order);
-      ((void(FAST *)(unsigned, unsigned, unsigned, void *))0x40d140)(0, 0, id,
-                                                                     order);
+      if (kind == 2) {
+        unsigned char *target = entities + slots[x] * 0xd7;
+        order[0] = 3;
+        order[1] = target[0x62];
+        order[2] = target[0x63];
+        U16(order + 3) = slots[x];
+      }
+      ((void (*)(unsigned, void *))0x40c550)(slots[id], order);
+      ((void(FAST *)(unsigned, unsigned, unsigned, void *))0x40d140)(
+          0, 0, slots[id], order);
       snapshot();
       alarm(0);
       continue;

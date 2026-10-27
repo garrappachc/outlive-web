@@ -11,6 +11,7 @@ import {
   differences,
   NativeTick,
   createScenario,
+  snapshot,
 } from '../tools/native-tick/harness.mjs';
 import { scenarios } from '../tools/native-tick/fixtures.mjs';
 
@@ -28,6 +29,21 @@ test('native tick fixtures reject unsupported or ambiguous state', () => {
     { walls: [[8, 8]], units: [{ x: 8, y: 8 }] },
     { units: [{ x: 8, y: 8, move: null }] },
     { units: [{ owner: 2, x: 8, y: 8 }] },
+    { units: [{ x: 8, y: 8 }], commands: [{ tick: 1, id: 1, kind: 'attack', targetId: 1 }] },
+    {
+      units: [
+        { x: 8, y: 8 },
+        { owner: 1, x: 12, y: 8 },
+      ],
+      commands: [{ tick: 1, id: 1, kind: 'attack', targetId: 3 }],
+    },
+    {
+      units: [
+        { x: 8, y: 8 },
+        { owner: 1, x: 12, y: 8 },
+      ],
+      commands: [{ tick: 1, id: 1, kind: 'attack', targetId: 2, x: 12, y: 8 }],
+    },
     { ticks: -1 },
     { startTick: 100 },
     { seed: 0 },
@@ -75,6 +91,26 @@ test('Tank combat retains native impact, RNG and salvage checkpoints without the
   );
 });
 
+test('multi-target native checkpoints preserve death-list order and release shell targets', () => {
+  const data = assets();
+  const three = createScenario(
+    scenarios.find(f => f.name === 'three-tanks'),
+    data,
+  );
+  for (let i = 0; i < 114; i++) three.tick();
+  assert.deepEqual(three.byId(2).cands, [3, 4]);
+  assert.deepEqual(three.byId(3).cands, [2, 4]);
+  const six = createScenario(
+    scenarios.find(f => f.name === 'six-tanks-seed-1'),
+    data,
+  );
+  for (let i = 0; i < 73; i++) six.tick();
+  assert(six.byId(1).hp <= 0);
+  assert.equal(six.projectiles.length, 1);
+  assert.equal(six.projectiles[0].targetId, 0);
+  assert.equal(six.projectiles[0].sourceId, 6);
+});
+
 test(
   'original native dispatchers match small scenarios tick by tick',
   {
@@ -101,7 +137,11 @@ test(
               if (frame.entities.some(e => e.type === 256)) seen.add('scraps');
             },
           });
-          if (fixture.name.startsWith('tank-duel'))
+          if (
+            fixture.name.startsWith('tank-duel') ||
+            fixture.name.includes('tanks') ||
+            fixture.name.startsWith('attack-')
+          )
             for (const event of ['projectile', 'damage', 'death']) assert(seen.has(event), event);
           if (fixture.name === 'tank-duel-seed-1') assert(seen.has('scraps'));
         });
@@ -123,6 +163,37 @@ test(
           { executable, binary, data },
         );
       });
+      await t.test('attacking an already dead target preserves the current order', async () => {
+        const three = scenarios.find(f => f.name === 'three-tanks');
+        await compareScenario(
+          { ...three, ticks: 180, commands: [{ tick: 120, id: 2, kind: 'attack', targetId: 1 }] },
+          { executable, binary, data },
+        );
+      });
+      await t.test(
+        'attack command snapshots identify the chosen target before a tick',
+        async () => {
+          const fixture = scenarios.find(f => f.name === 'attack-selected-target');
+          const simulation = createScenario(fixture, data);
+          const native = await NativeTick.start({
+            executable,
+            simulation,
+            data,
+            binary,
+            directory,
+          });
+          try {
+            const command = fixture.commands[0];
+            const frame = await native.command(command);
+            simulation.issue([command.id], 'attack', simulation.byId(command.targetId), 0);
+            assert.deepEqual(differences(frame, snapshot(simulation)), []);
+            assert.equal(frame.entities[0].order[0], 3);
+            assert.equal(frame.entities[0].order[3], 3);
+          } finally {
+            native.close();
+          }
+        },
+      );
       await t.test(
         'a changed port regeneration rate produces a replayable first divergence',
         async () => {

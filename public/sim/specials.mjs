@@ -546,12 +546,12 @@ export const specials = {
     if (e.type === 50 && this.researchOwner(e) === 8) this.neutralAbominables--;
     this.cleanupOrder(e, true);
     this.aiRemoved(e);
-    this.leaveScraps(e, sourceType);
     if (e.type === 45) for (const id of [...(e.repairSlots ?? [])]) this.releaseRepair(e, id);
     // 0x403c50 takes the object off its cells (0x4f5f70 per footprint cell, 0x4f4910, occupancy
-    // bits) before it restores a mine or creates the Morpher; the sweep clearing them afterwards
+    // bits) before creating scraps, restoring a mine or creating the Morpher; clearing them afterwards
     // would erase the successor's slot and hide it from acquisition.
     this.syncTargeting(e);
+    this.leaveScraps(e, sourceType);
     // Native 0x403c50 restores the neutral mine represented by a destroyed extractor or processor
     // through getPowerSupply(type 0xff, owner 8), preserving ore type and remaining richness.
     if (EXTRACTORS.has(e.type) || PROCESSORS.has(e.type)) {

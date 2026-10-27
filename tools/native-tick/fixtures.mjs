@@ -96,3 +96,59 @@ export const scenarios = [
     ],
   },
 ];
+
+// Creation order is intentional: it exercises candidate insertion and removal order.
+const group = [
+  { x: 10, y: 10, dir: 4 },
+  { owner: 1, x: 14, y: 10, dir: 12 },
+  { owner: 1, x: 13, y: 12, dir: 12 },
+];
+scenarios.push(
+  { name: 'three-tanks', ticks: 900, units: group },
+  { name: 'four-tanks', ticks: 900, units: [...group, { x: 10, y: 12, dir: 4 }] },
+  ...[1, 2, 17].map(seed => ({
+    name: `six-tanks-seed-${seed}`,
+    seed,
+    ticks: 900,
+    units: [
+      ...group,
+      { x: 10, y: 12, dir: 4 },
+      { x: 10, y: 14, dir: 4 },
+      { owner: 1, x: 14, y: 14, dir: 12 },
+    ],
+  })),
+  {
+    name: 'attack-selected-target',
+    ticks: 900,
+    units: group,
+    commands: [{ tick: 1, id: 1, kind: 'attack', targetId: 3 }],
+  },
+  {
+    name: 'attack-retarget-and-stop',
+    ticks: 600,
+    units: group,
+    commands: [
+      { tick: 1, id: 1, kind: 'attack', targetId: 3 },
+      { tick: 40, id: 1, kind: 'attack', targetId: 2 },
+      { tick: 70, id: 1, kind: 'stop' },
+    ],
+  },
+  {
+    name: 'attack-chase',
+    ticks: 900,
+    units: [
+      { x: 8, y: 8 },
+      { owner: 1, x: 20, y: 18 },
+    ],
+    commands: [{ tick: 1, id: 1, kind: 'attack', targetId: 2 }],
+  },
+  {
+    name: 'attack-moving-target',
+    ticks: 900,
+    units: [
+      { x: 8, y: 8 },
+      { owner: 1, x: 16, y: 12, move: [24, 18] },
+    ],
+    commands: [{ tick: 1, id: 1, kind: 'attack', targetId: 2 }],
+  },
+);

@@ -92,14 +92,21 @@ export function validateFixture(f) {
     }
   }
   for (const c of f.commands ?? []) {
-    object(c, ['tick', 'id', 'kind', 'x', 'y'], 'command');
+    object(c, ['tick', 'id', 'kind', 'x', 'y', 'targetId'], 'command');
     integer(c.tick, start + 1, start + ticks, 'command.tick');
     integer(c.id, 1, f.units?.length ?? 0, 'command.id');
-    if (!['move', 'stop'].includes(c.kind))
-      throw new Error('Only move and stop commands are supported');
+    if (!['move', 'stop', 'attack'].includes(c.kind))
+      throw new Error('Only move, stop and attack commands are supported');
+    if (c.kind === 'attack') {
+      integer(c.targetId, 1, f.units?.length ?? 0, 'command.targetId');
+      if (c.targetId === c.id) throw new Error('Cannot attack self');
+      if ((f.units[c.id - 1].type ?? 6) !== 6) throw new Error('Attack commands require a Tank');
+      if ((f.units[c.id - 1].owner ?? 0) === (f.units[c.targetId - 1].owner ?? 0))
+        throw new Error('Attack target must belong to the opposing player');
+    } else if (c.targetId !== undefined) throw new Error('Only attack takes targetId');
     if (c.kind === 'move') point([c.x, c.y], 'command');
     else if (c.x !== undefined || c.y !== undefined)
-      throw new Error('Stop does not take coordinates');
+      throw new Error('Stop and attack do not take coordinates');
   }
   return f;
 }

@@ -7,7 +7,7 @@ between ticks.
 
 This deliberately limited scenario runner supports small worlds of Builders and
 Tanks, movement, idle turning, cooldowns, paralysis, regeneration, and two-player
-Tank combat through acquisition, firing, projectile flight, impacts, death, and scraps. It is not yet an arbitrary native save loader or a complete skirmish
+Tank battles through acquisition, firing, projectile flight, impacts, death, and scraps. It is not yet an arbitrary native save loader or a complete skirmish
 oracle.
 
 ## Requirements
@@ -39,10 +39,11 @@ From the worktree root:
 node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe
 ```
 
-This builds the C worker in a temporary directory and runs 18 scenarios, totaling
-10,702 ticks. There are single-tick cases and longer runs for movement, detours,
+This builds the C worker in a temporary directory and runs 27 scenarios, totaling
+18,502 ticks. There are single-tick cases and longer runs for movement, detours,
 crossing units, redirects, Stop, paralysis, regeneration, and idle RNG/wind. Combat
-cases cover four RNG seeds, angled fire, movement, paralysis, and low HP.
+cases cover several RNG seeds, angled fire, movement, paralysis, low HP, three-
+to six-unit battles, chosen attack targets, retargeting, Stop, and pursuit.
 
 Run one scenario:
 
@@ -94,7 +95,7 @@ Fixture fields:
 | `ticks` | Number of ticks to compare, 0–10000; default 1. Zero compares initialization only. |
 | `walls` | Interior `[x,y]` cells with cliff terrain. |
 | `units` | Up to 32 units, assigned IDs 1, 2, … in input order, with owner 0 by default. Starts must be distinct clear interior cells. |
-| `commands` | Move/Stop commands applied immediately before the specified absolute tick. Same-tick commands retain array order. |
+| `commands` | Move/Stop/Attack commands applied immediately before the specified absolute tick. Same-tick commands retain array order. |
 | `wind` | Optional initial `dir`, `speed`, `dirTarget`, `speedTarget`, `dirWait`, `speedWait`. Defaults: directions 0, speeds 50, waits 0. |
 
 A unit accepts `type` (0 Builder or 6 Tank, default 6), `owner` (0 or 1, enemies), `x`, `y`, `dir` (default 0),
@@ -105,7 +106,11 @@ HP must be positive and no greater than the type's maximum. Use turret fields fo
 Tanks; Builders do not have the same turret behavior.
 
 Commands are either `{ "tick": 60, "id": 1, "kind": "move", "x": 18, "y": 8 }`
-or `{ "tick": 140, "id": 1, "kind": "stop" }`. They must fall within the run.
+or `{ "tick": 140, "id": 1, "kind": "stop" }`. Attack uses
+`{ "tick": 1, "id": 1, "kind": "attack", "targetId": 2 }`, with a Tank attacker
+and an opposing initial unit as the target. Use `targetId` instead of coordinates;
+targets use fixture IDs, not native allocator slots. Commands must fall within the run.
+Commands to dead attackers or dead targets are ignored.
 There is no Shift queue, formation, selection/UI, or network command transport.
 Unknown fields, unit types, and command kinds fail validation rather than being
 silently ignored.
@@ -125,6 +130,19 @@ For a combat run, save this fixture and use the same `--fixture` command:
 ```
 
 No attack command is needed: these enemies acquire each other automatically.
+To force a particular target in a larger group, add:
+
+```json
+"commands": [
+  { "tick": 1, "id": 1, "kind": "attack", "targetId": 3 },
+  { "tick": 40, "id": 1, "kind": "attack", "targetId": 2 },
+  { "tick": 70, "id": 1, "kind": "stop" }
+]
+```
+
+This example needs at least three units, with IDs 2 and 3 on the opposing side.
+Attack pursues a target outside range. Run `--scenario attack-selected-target`,
+`--scenario attack-moving-target`, or `--scenario six-tanks-seed-1` for complete examples.
 
 ## Use from tests
 
@@ -220,7 +238,7 @@ gcc -m32 -g -O2 -fno-strict-aliasing -fno-pie -no-pie \
 
 The C binary's inputs are internal debugging artifacts; use the JS runner for
 hash checking and fixture validation. A worker request is `step`, `command ID KIND
-X Y` (KIND 1 Move, 0 Stop), or `quit`. Every step/command emits one JSON line; an
+X Y` (KIND 1 Move, 0 Stop, 2 Attack; for Attack, X is the target fixture ID and Y is 1), or `quit`. Every step/command emits one JSON line; an
 initial snapshot is emitted at startup. Native work has a 10-second alarm, and the
 JS client has a 15-second response timeout.
 
@@ -238,7 +256,7 @@ synthetic globals, and calls the unchanged native `0x401000` slow dispatcher on
 every third tick, followed by `0x402730` on every tick. The slow-before-fast order
 matches the sync-frame branch of `runMainLoop` (`0x43c920`). Initial scan/turn phases
 are aligned with the port. The native entity list runs newest entities first.
-Move/Stop use the native cleanup and order handlers (`0x40c550`, `0x40d140`).
+Move/Stop/Attack use the native cleanup and order handlers (`0x40c550`, `0x40d140`).
 
 The executable entry point and Windows APIs are not called. Audio is disabled via
 native state, but sound-variant selection still consumes the original gameplay RNG.
@@ -248,8 +266,8 @@ The internal binary fixture format is TCK2; old TCK1 payloads must be regenerate
 from their JSON fixtures.
 
 AI, buildings, research, production, market refresh, and scenario events remain
-outside this fixture contract. Combat coverage is focused on Tank duels, not all
-Builder/enemy interactions or larger armies. Only ordinary Tank projectiles are
+outside this fixture contract. Combat coverage includes Tank duels and groups of up to six Tanks, not all
+Builder/enemy interactions or full armies. Only ordinary Tank projectiles are
 normalized. Subsystem globals use synthetic empty state; market refresh is deferred
 beyond the supported run length. Player economy and complete game initialization
 are not parity claims of this version.
@@ -259,8 +277,13 @@ newest-first projectile resolution, gameplay RNG draws for sounds, and the order
 of impact effects, death effects, and salvage generation. Frozen native checkpoints
 also run without the executable to protect these corrections.
 
-For the next expansion, add multi-target battles and explicit attack commands,
-then additional projectile types with their own snapshot fields and fixtures.
+Multi-target fixtures also protect target-list removal before scraps spawn and
+release of dead projectile targets at the next flight update. Native registration
+uses the attack-range byte at type offset `+0x223`. An uninvolved local-player slot and an empty remembered-building display
+cache keep UI bookkeeping separate from combat execution.
+
+For the next expansion, add additional projectile types with their own snapshot
+fields and fixtures, then mixed-unit battles.
 Do not bypass a new native simulation dependency with a no-op to get a passing
 comparison.
 

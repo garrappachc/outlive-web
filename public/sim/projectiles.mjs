@@ -300,6 +300,8 @@ export const projectiles = {
     this.impact(shot);
   },
   advanceShot(p, speed) {
+    // 0x4f1c30 releases a dead target before advancing the existing trajectory.
+    if (p.targetId && !this.entity(p.targetId)) p.targetId = 0;
     const kind = this.types.get(p.type).projectile,
       hit = advanceProjectile(p, speed, kind.hitW, kind.hitH, () => {
         if ([0x8c, 0x94].includes(p.type) && kind.trailEvery <= p.travelled) {

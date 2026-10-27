@@ -316,8 +316,9 @@ export class NativeTick {
     return this.read();
   }
   async command(command) {
-    if (!['move', 'stop'].includes(command.kind)) throw new Error('Unsupported native command');
-    const request = `command ${command.id} ${command.kind === 'move' ? 1 : 0} ${command.x ?? 1} ${command.y ?? 1}`;
+    if (!['move', 'stop', 'attack'].includes(command.kind))
+      throw new Error('Unsupported native command');
+    const request = `command ${command.id} ${command.kind === 'attack' ? 2 : command.kind === 'move' ? 1 : 0} ${command.targetId ?? command.x ?? 1} ${command.y ?? 1}`;
     this.requests.push(request);
     this.child.stdin.write(request + '\n');
     return this.read();
@@ -393,7 +394,11 @@ export async function compareScenario(
             s.issue(
               [command.id],
               command.kind,
-              command.kind === 'move' ? { x: command.x, y: command.y } : null,
+              command.kind === 'attack'
+                ? s.byId(command.targetId)
+                : command.kind === 'move'
+                  ? { x: command.x, y: command.y }
+                  : null,
               s.byId(command.id).owner,
             );
           }
