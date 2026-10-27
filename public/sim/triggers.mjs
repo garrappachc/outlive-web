@@ -160,6 +160,7 @@ export const triggers = {
       if (P.defeated || result[p] === 2) continue;
       P.defeated = true;
       P.outcome = result[p] === 0 ? 'won' : 'lost';
+      P.noUpkeep = true;
       this.aiLevel(p, 0);
       if (result[p] === 1) {
         if (this.gameType)
@@ -762,6 +763,10 @@ export const triggers = {
           else if (a.mode === 0 || a.mode === 2) e.hp = Math.min(e.maxHp, a.mode === 0 ? Math.floor(e.hp) + a.number : a.number);
         }
         break;
+      case 0x2b:
+        // No upkeep for the player (+0xdcea, 0x4355e0).
+        if (first !== 8) P.noUpkeep = !a.value;
+        break;
       case 0x31:
         // The player may not give orders (+0xdcee, 0x43a000 / 0x456a10 / 0x4cc7d0).
         if (first !== 8) P.ordersLocked = !a.value;
@@ -776,7 +781,7 @@ export const triggers = {
         this.triggerMarket(a);
         break;
     }
-    // ponytail: next map/animation 11/17, sound 18, flags 43/56 and 51 are
+    // ponytail: next map/animation 11/17, sound 18, flag 56 and 51 are
     // not ported; see docs/GAPS.md.
     return false;
   },

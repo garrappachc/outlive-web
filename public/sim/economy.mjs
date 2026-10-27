@@ -578,6 +578,11 @@ export const economy = {
   // faction combat-count squared × CONST[0x30c/0x310] × 256 / (900000 / setting).
   upkeep() {
     for (const p of this.players) {
+      // 0x4355e0 / 0x4357f0 skip a player whose upkeep an event switched off (+0xdcea).
+      if (p.noUpkeep) {
+        p.maintenanceCost = 0;
+        continue;
+      }
       const setting = p.maintenanceSetting ?? 100;
       let fixed = Math.floor((p.upkeep || 0) * 65536), cost = 0;
       if (setting) {
