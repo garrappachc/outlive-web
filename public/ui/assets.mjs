@@ -50,6 +50,13 @@ export function atlas(type, color = 4, suffix = '') {
     `/assets/units/${type}-${info.colors > 1 ? color % info.colors : 0}${suffix}.png`,
   );
 }
+// Palette colour an entity is drawn in (0x4d8810): neutrals (owner 8) take colour 8, and an
+// Abominable or camouflaged Raider shows its owner's colour only to that owner's side.
+export const paletteColor = e =>
+  e.owner === 8 ||
+  ((e.type === 50 || e.type === 113) && game.sim.relation(e.owner, game.sim.player) !== 2)
+    ? 8
+    : (game.sim.players[e.owner]?.color ?? 0);
 export const teamColor = owner =>
   game.manifest.teamColors[
     (game.sim.players[owner]?.color ?? 8) % game.manifest.teamColors.length

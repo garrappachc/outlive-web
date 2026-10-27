@@ -2,7 +2,7 @@
 import { BUILDINGS, BUILD_LIST, FACTORIES, GATHERERS, MINE, clamp } from '../simulation.mjs';
 import { $, game } from './state.mjs';
 import { canvas, ctx } from './canvas.mjs';
-import { teamColor, loadImage, track } from './assets.mjs';
+import { teamColor, paletteColor, loadImage, track } from './assets.mjs';
 import { drawBeam, drawEffect, drawObject, drawProjectile } from './sprites.mjs';
 import { anims } from './animation.mjs';
 import { routeEndpoint, routePreview } from './route-controls.mjs';
@@ -918,9 +918,7 @@ export function hudState() {
       h: game.height / game.camera.zoom / h,
     },
     colorOf: e =>
-      game.manifest.unitImages[e.type]?.colors > 1
-        ? (game.sim.players[e.owner]?.color ?? 0) % 8
-        : 0,
+      game.manifest.unitImages[e.type]?.colors > 1 ? paletteColor(e) : 0,
     buildList: e => BUILD_LIST[e.type],
     factory: e => e.progress >= 1 && FACTORIES[e.type],
     isBuilding: e => BUILDINGS.has(e.type),

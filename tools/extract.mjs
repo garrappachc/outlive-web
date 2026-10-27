@@ -112,7 +112,7 @@ for (const side of ['HUM', 'ROB'])
       const s = gi.sprites[icon],
         pal = palettes.find(p => p.id === Number(type));
       if (!s) continue;
-      for (let color = 0; color < (pal ? 8 : 1); color++) {
+      for (let color = 0; color < (pal ? 9 : 1); color++) {
         const bank = pal
           ? pal.bytes.subarray(
               (color % pal.colors) * pal.variants * 512,
@@ -160,7 +160,7 @@ for (const side of ['HUM', 'ROB'])
   await json('interface/menu.json', { ...menu, atlas: packed.rects });
 }
 for (const u of units) {
-  const colors = palettes.some(p => p.id === u.id) ? 8 : 1;
+  const colors = palettes.some(p => p.id === u.id) ? 9 : 1; // 8 is the neutral colour (0x4d8810)
   for (let color = 0; color < colors; color++) {
     const { body, parts, masks } = composeAtlas(u, { data, sprites }, palettes, color, span);
     if (!body && !parts) break;

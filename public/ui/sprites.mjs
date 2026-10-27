@@ -2,7 +2,7 @@
 import { BUILDINGS, BUILDERS } from '../simulation.mjs';
 import { game } from './state.mjs';
 import { ctx } from './canvas.mjs';
-import { atlas } from './assets.mjs';
+import { atlas, paletteColor } from './assets.mjs';
 import { drawTintedSprite, drawTranslucentSprite, drawDisplacedSprite, cloudTransparency } from './effect-blend.mjs';
 import { PART1_SHOWN, animate, offsetOf, fadeLevel } from './animation.mjs';
 
@@ -63,7 +63,7 @@ export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir 
         ? slot === single
         : [138, 139, 169, 170].includes(e.type)
           ? slot < 2
-        : BUILDINGS.has(e.type) || e.owner === 8
+        : BUILDINGS.has(e.type) || (e.owner === 8 && info.kind === 'building')
           ? info.parts.some(p => p.slot === slot && p.visible) &&
             !(damaged && DAMAGED_HIDE[e.type]?.includes(slot))
           : (slot === 0 && !craning) ||
@@ -148,7 +148,7 @@ export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir 
 }
 export function drawObject(
   e,
-  { color = game.sim.players[e.owner]?.color ?? 0, alpha = 1, stage, only, state, fog = false, suffix } = {},
+  { color = paletteColor(e), alpha = 1, stage, only, state, fog = false, suffix } = {},
 ) {
   const info = game.manifest.unitImages[e.type],
     t = game.sim.types.get(e.type);

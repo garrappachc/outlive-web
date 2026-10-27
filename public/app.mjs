@@ -4,7 +4,7 @@ import { Simulation, clamp } from './simulation.mjs';
 import { createHud } from './hud.mjs';
 import { $, game } from './ui/state.mjs';
 import { canvas } from './ui/canvas.mjs';
-import { loadImage, readyImage, getJSON, atlas, track } from './ui/assets.mjs';
+import { loadImage, readyImage, getJSON, atlas, paletteColor, track } from './ui/assets.mjs';
 import { notify, updateNotice, clearNotice, playMusic, stopMusic } from './ui/feedback.mjs';
 import { playQueued, uiSound, preloadSounds } from './ui/audio.mjs';
 import { edgeScroll } from './ui/cursor.mjs';
@@ -135,7 +135,7 @@ async function enter(explore = false, saved = null, setup = null) {
     game.terrainImage = await readyImage(`/assets/terrain/${game.map.terrain}.png`);
     showLoading(side, PLATE.unitImages);
     const unique = new Set(
-      game.sim.entities.map(e => `${e.type}:${game.sim.players[e.owner]?.color ?? 0}`),
+      game.sim.entities.map(e => `${e.type}:${paletteColor(e)}`),
     );
     await Promise.all(
       [...unique].map(async key => {
