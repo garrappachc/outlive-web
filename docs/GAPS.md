@@ -41,10 +41,10 @@ Differences between the original game and the port that are known but not yet fi
 
 ### Attack command on other neutral scenery
 
-- **Original:** the Attack button (`handleTargetOrder` 0x447500, case 0x14) issues command 3 on any picked object; only towers and cannons get a range check there. Dispatch 0x407860 case 3 rejects only the unit itself, and the attack step 0x40b1a0 has no owner-8 rejection. So scenery types 257–347 (Rocks, Abandoned Buildings, Reservoirs…) look attackable.
+- **Original:** the Attack button on the map (`handleCommandButton` 0x44db60 case 4, HOT 0x14; 0x447500 is the minimap) issues command 3 on any picked object the selection can hit (0x455bc0); only towers and cannons get a range check there. Dispatch 0x407860 case 3 rejects only the unit itself, and the attack step 0x40b1a0 has no owner-8 rejection. So scenery types 257–347 (Rocks, Abandoned Buildings, Reservoirs…) look attackable.
 - **Port:** `canAttack(…, direct)` (`public/sim/combat.mjs`) takes neutral targets only for trees, mines and scraps (224–256).
 - **Start here:** check whether 0x415270 actually subtracts HP from scenery (invulnerability flags or HP 0?) and what the picker 0x444090 → 0x42b6e0 returns for scenery. Then widen `canAttack`'s direct range in `public/sim/combat.mjs`.
-- **Notes:** small once verified. Unverified: whether scenery takes damage or dies; whether 0x407860 lets a unit attack its own side (the port rejects `target.owner === e.owner`).
+- **Notes:** small once verified. Unverified: whether scenery takes damage or dies. Own-side targets are done (`public/ui/input.mjs`, `canAttack`).
 
 ### Domination skipped when no entity slot is free
 
