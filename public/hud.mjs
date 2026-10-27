@@ -304,7 +304,7 @@ export function researchRow(sim, lab, id) {
     },
     total = ids.reduce((s, q) => (s + ticks(q)) >>> 0, 0),
     ready = r.prerequisites.every(
-      q => sim.researchInfo.get(q)?.available === false || sim.researched(p, q),
+      q => !sim.researchEnabled(p, q) || sim.researched(p, q),
     );
   return {
     researched: sim.researched(p, id),
@@ -411,7 +411,7 @@ export function statSlots(sim, e, isBuilding) {
     own = e.owner === sim.player,
     list = [],
     slot = (icon, tip, value) => list.push({ icon, tip, value }),
-    available = r => sim.researchInfo?.get(r)?.available !== false,
+    available = r => !sim.researchInfo || sim.researchEnabled(e.owner, r),
     done = r => sim.researched(e.owner, r),
     percent = (v, max) => `${max ? Math.floor((100 * v) / max) : 0}%`;
   if (sim.locked?.(e)) {
@@ -992,7 +992,8 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       });
     }
     if (state.mode && state.mode !== 'info') return [];
-    if (!e || state.exploring) return [];
+    // 0x43a000: no command panel while an event has taken the player's orders away (+0xdcee).
+    if (!e || state.exploring || sim.players[sim.player]?.ordersLocked) return [];
     const t = sim.type(e),
       list = [],
       add = (h, run, icon, extra = {}) => {
@@ -1004,7 +1005,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       // its command is refused at execution (e.g. 0x4ea600's "not charged" denial).
       gate = id => {
         const ids = researchButtons[id] ?? [];
-        if (sim.researchInfo && ids.some(r => !sim.researchInfo.get(r)?.available)) return null;
+        if (sim.researchInfo && ids.some(r => !sim.researchEnabled(sim.player, r))) return null;
         return { disabled: !ids.every(r => sim.researched(sim.player, r)) };
       };
     if (state.action) {
@@ -1103,7 +1104,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
         return list;
       }
       const left = [...sim.researchInfo.values()].some(
-        r => r.faction === t.faction && r.available && !sim.researched(sim.player, r.id),
+        r => r.faction === t.faction && sim.researchEnabled(sim.player, r.id) && !sim.researched(sim.player, r.id),
       );
       if (!left) {
         techCenter();
@@ -1133,7 +1134,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       if (at >= 9 && at <= 12) {
         // Pages 9–12: a button per type whose unlocking research is in the game.
         for (const i of RESEARCH_PAGES[t.faction ? 'rob' : 'hum'][at])
-          if (sim.researchInfo.get(typeResearch(hotTypes(i)[0]))?.available)
+          if (sim.researchEnabled(sim.player, typeResearch(hotTypes(i)[0])))
             page(i, { menu: `research:13:${at}:${hotTypes(i)[0]}` });
         techCenter();
         add(hot(495), { menu: null });
@@ -1688,7 +1689,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     );
     // 0x509e20: an idle laboratory with nothing left to research says so (STRING 355 / 356).
     const left = [...(sim.researchInfo?.values() ?? [])].some(
-      r => r.faction === t.faction && r.available && !sim.researched(sim.player, r.id),
+      r => r.faction === t.faction && sim.researchEnabled(sim.player, r.id) && !sim.researched(sim.player, r.id),
     );
     if (lab && !left) {
       text(ctx, strings[355], L(0x33c), L(0x33e), 0, 'center');

@@ -269,6 +269,17 @@ function frame(now) {
   game.camera.x = clamp(game.camera.x, 0, game.map.width * 48);
   game.camera.y = clamp(game.camera.y, 0, game.map.height * 24);
   if (!game.exploring) game.sim.step(dt * speedFactor());
+  // Event actions 1 and 48 (triggers.mjs): centre the view, set the selection.
+  if (game.sim.cameraTo) {
+    game.camera.x = (game.sim.cameraTo.x + 0.5) * 48;
+    game.camera.y = (game.sim.cameraTo.y + 0.5) * 24;
+    game.sim.cameraTo = null;
+  }
+  if (game.sim.selectTo) {
+    game.selected = game.sim.selectTo.filter(id => game.sim.entity(id));
+    game.hudMenu = null;
+    game.sim.selectTo = null;
+  }
   playQueued();
   render();
   uiTimer += dt;

@@ -6,9 +6,9 @@ Differences between the original game and the port that are known but not yet fi
 
 ### Map events: remaining presentation actions
 
-- **Original:** `0x51bca0` (action type = case + 1): 1 centre the view on a location (+0x80f5f…, `0x4471d0`); 16 the radar sweep, effect 0xbc (state 0x97, direction +0x14 N–S/S–N/E–W/W–E, reveals rows/columns through `0x4f3700`; Radar every 15 min, Combat); 18 play a WAV by name (`0x5028c0`); 48 select units at a location (`0x520d30`); 51 `0x42c8b0` per unit; 56 player +0xdcf6 with `0x431d00` kind 3; 11/17 next map / next animation (campaign); 43 (+0xdcea) and 49 (+0xdcee, orders disabled, read by `buildCommandPanel` 0x43a000). Event notice pictures 0 (the player's adviser, `0x4229c0`) and 1–0x33 (a unit icon, `0x4b16d0`). The objectives (actions 9/10, shown in the battle menu) and the end text/screen (+0xdb2e/+0xdcae, `0x433290`).
+- **Original:** `0x51bca0` (action type = case + 1): 16 the radar sweep, effect 0xbc (state 0x97, direction +0x14 N–S/S–N/E–W/W–E, reveals rows/columns through `0x4f3700`; Radar every 15 min, Combat); 18 play a WAV by name (`0x5028c0`); 51 `0x42c8b0` per unit; 56 player +0xdcf6 with `0x431d00` kind 3; 11/17 next map / next animation (campaign); 43 (+0xdcea). Event notice pictures 0 (the player's adviser, `0x4229c0`) and 1–0x33 (a unit icon, `0x4b16d0`). The objectives (actions 9/10, shown in the battle menu) and the end text/screen (+0xdb2e/+0xdcae, `0x433290`).
 - **Port:** those actions fall through in `action` (`public/sim/triggers.mjs`); objectives, `endText`, `endScreen` and `sim.resultText` are stored only. Notices (24/25/50) and the scoreboard (20–23) are drawn (`drawComm`, `drawScoreboard` in `public/hud.mjs`), but the scoreboard's pixel layout and timer format (`0x51e910`) were not checked against the original on screen.
-- **Start here:** 16 for Radar, 1 and 18 (3 maps each), the objectives list in the HUD menu.
+- **Start here:** 16 for Radar, 18 (3 maps), the objectives list in the HUD menu.
 - **Notes:** each small to medium; the radar sweep is a new effect with its own rendering.
 
 ### Boxes and flags: pickup announcement; Capture the flag

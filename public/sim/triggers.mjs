@@ -551,6 +551,14 @@ export const triggers = {
       matching = (id, q) => this.locationObjects(id).filter(e => this.triggerMatch(e, a.unit, q)),
       counter = this.counterIndex(a, p);
     switch (a.type) {
+      case 1:
+        // Centre the player's view on the location (+0x80f5f, 0x4471d0); the client applies it.
+        if (mine) this.cameraTo = this.locationCentre(a.location);
+        break;
+      case 0x30:
+        // Select the player's matching units at the location (0x520d30); the client applies it.
+        if (mine) this.selectTo = [...new Set(matching(a.location, first).map(e => e.id))];
+        break;
       case 2: {
         const at = this.locationPoint(a.location);
         everyone(q => this.triggerCreate(a, q, at));
@@ -751,6 +759,10 @@ export const triggers = {
           else if (a.mode === 0 || a.mode === 2) e.hp = Math.min(e.maxHp, a.mode === 0 ? Math.floor(e.hp) + a.number : a.number);
         }
         break;
+      case 0x31:
+        // The player may not give orders (+0xdcee, 0x43a000 / 0x456a10 / 0x4cc7d0).
+        if (first !== 8) P.ordersLocked = !a.value;
+        break;
       case 0x34:
         // Units that die leave no scraps (+0xdcf2).
         if (first !== 8) P.noScraps = !a.value;
@@ -761,8 +773,8 @@ export const triggers = {
         this.triggerMarket(a);
         break;
     }
-    // ponytail: camera 1, next map/animation 11/17, radar sweep 16, sound 18, flags 43/49/56,
-    // selection 48 and 51 are not ported; see docs/GAPS.md.
+    // ponytail: next map/animation 11/17, radar sweep 16, sound 18, flags 43/56 and 51 are
+    // not ported; see docs/GAPS.md.
     return false;
   },
   // Action 2: `number` objects at a random cell of the location (drawn once per action),

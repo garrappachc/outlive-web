@@ -120,7 +120,8 @@ function recordCommand(explicit, r, x, y, world, mods) {
 }
 // `mods`: Alt sends a formation move, Shift queues the order (0x44d8d0).
 function command(x, y, explicit = null, mods = {}) {
-  if (game.exploring) return;
+  // 0x456a10 / 0x4cc7d0: no orders while an event has taken them away (+0xdcee).
+  if (game.exploring || game.sim.players[game.sim.player]?.ordersLocked) return;
   // A minimap order is aimed at the minimap cell's corner (0x42c210 case 3).
   const world = mods.minimap
       ? { x: Math.floor(mods.minimap.x) * 48 + 24, y: Math.floor(mods.minimap.y) * 24 + 12 }
