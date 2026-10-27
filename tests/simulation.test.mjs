@@ -2740,6 +2740,23 @@ test('event notices (0x432ea0) with titles (0x431c50) and the scoreboard (0x5222
   s.action(rec(0x17), 0);
   assert.deepEqual(s.triggers.scoreboard, {});
 });
+test('event action 16: the radar sweep opens, holds and closes rows (0x4f15f0)', () => {
+  const s = eventGame([{ players: 1, conditions: [rec(0xe)], actions: [rec(0x10, { relative: 0 })] }]);
+  passes(s, 1);
+  const sw = s.triggers.sweeps[0];
+  assert.deepEqual(sw.open, [1, 2], 'opened, then advanced in the same tick');
+  for (let i = 0; i < 28; i++) s.sweepTick();
+  assert.equal(sw.open.length, 30, 'rows 1–30 of a 32-row map');
+  s.refreshFog();
+  assert.equal(s.visible[30 * 32 + 16], 1);
+  s.sweepTick();
+  assert.equal(sw.state, 0x98);
+  for (let i = 0; i < 32; i++) s.sweepTick();
+  assert.equal(sw.state, 0x99);
+  assert.equal(sw.open.includes(1), false, 'closing starts at the first row');
+  for (let i = 0; i < 40; i++) s.sweepTick();
+  assert.equal(s.triggers.sweeps.length, 0);
+});
 test('event action 32 launches an ICBM from no Headquarters (0x4d7fe0)', () => {
   const s = eventGame([{ players: 1, conditions: [rec(0xe)], actions: [rec(0x20, { location: 1 })] }]);
   passes(s, 1);

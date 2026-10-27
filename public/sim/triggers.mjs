@@ -666,6 +666,9 @@ export const triggers = {
         if (a.value) T.title = a.text;
         else T.nextTitle = a.text;
         break;
+      case 0x10:
+        if (first !== 8) this.radarSweep(first, a.relative);
+        break;
       case 0x1a: {
         const to = this.triggerPlayer(a.player2, p);
         if (first === 8 || to === 8) break;
@@ -773,7 +776,7 @@ export const triggers = {
         this.triggerMarket(a);
         break;
     }
-    // ponytail: next map/animation 11/17, radar sweep 16, sound 18, flags 43/56 and 51 are
+    // ponytail: next map/animation 11/17, sound 18, flags 43/56 and 51 are
     // not ported; see docs/GAPS.md.
     return false;
   },
@@ -927,6 +930,62 @@ export const triggers = {
       ...(m.offers !== undefined && { offers: m.offers }),
       weights: this.marketInfo.weights.map((w, type) => m.weights?.[type] ?? w),
     };
+  },
+  // Action 16, effect 0xbc (0x4d53d0, state 0x97 → 0x4f15f0): a line sweeping the map for its
+  // owner and allies from one edge (+0x14: 0 north–south, 1 south–north, 2 east–west, 3
+  // west–east), opening one more row or column (0x4f3700) every payload 0x169 fast ticks; at the
+  // far edge it holds for 0x169 · the map's size (state 0x98), then closes them in the same
+  // order (0x99, 0x4f37a0) and goes.
+  radarSweep(owner, dir) {
+    if (dir > 3) return;
+    const w = this.map.width,
+      h = this.map.height,
+      s = { owner, dir, x: [0, 0, w - 2, 1][dir], y: [1, h - 2, 0, 0][dir], state: 0x97,
+        ticks: this.types.get(188)?.projectile?.trailEvery ?? 0, open: [] };
+    s.open.push(dir < 2 ? s.y : s.x);
+    (this.triggers.sweeps ??= []).push(s);
+  },
+  sweepTick() {
+    const sweeps = this.triggers.sweeps;
+    if (!sweeps?.length) return;
+    const w = this.map.width,
+      h = this.map.height,
+      period = this.types.get(188)?.projectile?.effectDelay ?? 1;
+    this.triggers.sweeps = sweeps.filter(s => {
+      if (--s.ticks > 0) return true;
+      const k = s.dir < 2 ? 'y' : 'x',
+        first = [1, h - 2, w - 2, 1][s.dir],
+        last = [h - 2, 1, 1, w - 2][s.dir],
+        step = s.dir === 0 || s.dir === 3 ? 1 : -1;
+      if (s.state === 0x97) {
+        if (s[k] === last) {
+          Object.assign(s, { state: 0x98, ticks: period * (s.dir < 2 ? h : w), [k]: first });
+          return true;
+        }
+        s[k] += step;
+        s.open.push(s[k]);
+      } else if (s.state === 0x98) {
+        s.state = 0x99;
+        s.open = s.open.filter(v => v !== s[k]);
+      } else {
+        if (s[k] === last) return false;
+        s[k] += step;
+        s.open = s.open.filter(v => v !== s[k]);
+      }
+      s.ticks = period;
+      return true;
+    });
+  },
+  // The swept rows and columns the viewer sees (the owner's and allies', 0x4f3830).
+  sweepVision(viewer, visible) {
+    const w = this.map.width,
+      h = this.map.height;
+    for (const s of this.triggers?.sweeps ?? []) {
+      if (this.relation(s.owner, viewer) !== 2) continue;
+      for (const k of s.open)
+        if (s.dir < 2) for (let x = 1; x < w - 1; x++) visible[k * w + x] = 1;
+        else for (let y = 1; y < h - 1; y++) visible[y * w + k] = 1;
+    }
   },
   // Command 0x6e: a notice button turns its switch on.
   eventSwitch(sw) {

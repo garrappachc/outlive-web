@@ -438,6 +438,7 @@ export class Simulation {
           const x = Math.round(c.x) + dx, y = Math.round(c.y) + dy;
           if (this.inMap(x, y)) this.visible[y * this.map.width + x] = 1;
         }
+    if (this.fog) this.sweepVision(this.player, this.visible);
     for (let i = 0; i < this.visible.length; i++) if (this.visible[i]) this.explored[i] = 1;
   }
   seen(e) {
@@ -501,6 +502,7 @@ export class Simulation {
     this.shieldTick();
     this.checkMines();
     this.carryTick();
+    this.sweepTick();
     // 0x4d1650 inserts at the head; 0x402730 walks newest entities first.
     for (let i = this.entities.length - 1; i >= 0; i--) {
       const e = this.entities[i];
