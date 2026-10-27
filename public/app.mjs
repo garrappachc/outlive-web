@@ -119,6 +119,7 @@ async function enter(explore = false, saved = null, setup = null) {
       market: game.market,
       intelligence: game.intelligence,
       seed: (Math.random() * 2 ** 32) >>> 0,
+      gameType: setup?.gameType ?? 0,
     });
     if (saved) game.sim.load(JSON.parse(saved).state);
     const side = game.sim.players[game.sim.player].faction === 1 ? 'robot' : 'human';

@@ -552,9 +552,10 @@ export function createMenu({ root, manifest, actions }) {
       actions.play({
         map: config.map,
         player: config.slots[config.player].id,
-        // Closed slots' armies leave the map. ponytail: races and the game type are shown and
-        // chosen but not applied to battles.
+        // Closed slots' armies leave the map. ponytail: races are shown and chosen but not
+        // applied to battles; of the game type only its events and Abominable settings are.
         closed: config.slots.filter(s => s.who === CLOSED).map(s => s.id),
+        gameType: config.gameType,
       });
     const c = ui.cursors[0];
     place(cursor, 0, 0, 32, 32);

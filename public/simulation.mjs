@@ -45,6 +45,7 @@ import { orders } from './sim/orders.mjs';
 import { creatures } from './sim/creatures.mjs';
 import { intelligence, INTEL_CENTERS } from './sim/intelligence.mjs';
 import { diplomacy } from './sim/diplomacy.mjs';
+import { triggers } from './sim/triggers.mjs';
 
 export * from './sim/rules.mjs';
 
@@ -66,6 +67,8 @@ export class Simulation {
       // Per-player knob overrides (ai-tuning.mjs), for tools/tune.mjs.
       aiParams = null,
       seed = 1,
+      // Game Configuration's game type: 0 map defaults, 1 conquest, 2 free for all, 3 deathmatch.
+      gameType = 0,
     } = {},
   ) {
     this.map = map;
@@ -120,6 +123,11 @@ export class Simulation {
         e.richness = o.raw?.[4] || 45;
         e.oreType = o.raw?.[8] ?? 0;
       }
+      // 0x423140: record byte 0x11 holds the group (low nibble) and hero slot (high), 15 none.
+      if (o.type < 0x34 && o.raw?.[12] !== undefined) {
+        if ((o.raw[12] & 15) !== 15) e.group = o.raw[12] & 15;
+        if (o.raw[12] >> 4 !== 15) e.hero = o.raw[12] >> 4;
+      }
       if (o.type === SCRAPS) {
         // Native map loader 0x423140 passes raw[4..7] as ore and raw[8] as appearance.
         e.resource = o.raw ? new DataView(Uint8Array.from(o.raw).buffer).getUint32(4, true) :
@@ -134,6 +142,7 @@ export class Simulation {
     if (research) this.initResearch(research);
     if (market) this.initMarket(market);
     if (intelligence) this.initIntelligence(intelligence);
+    this.initTriggers(gameType);
     this.buildTerrain();
     this.refreshObstacles();
     this.refreshUnitCells();
@@ -449,11 +458,14 @@ export class Simulation {
     }
   }
   tick() {
+    // The events run once as the battle loop starts (0x43c920), then as scheduler task 0x68.
+    if (!this.triggers.passes) this.runTriggers();
     // The AI task runs before the simulation step (scheduler 0x55e958). Deaths from the last step
     // reach it first: natively 0x4664d0 runs as the object is destroyed, before the planner can
     // pick it again.
     if (this.ai) this.aiRemovals();
     if (this.ai) this.aiTick();
+    if (this.triggersDue()) this.runTriggers();
     // Every player's quad picture is engine bookkeeping, AI or not (0x41ded0, 0x4cc1xx).
     this.knowledgeTick();
     this.time += STEP_SECONDS;
@@ -747,22 +759,7 @@ export class Simulation {
     this.upkeep();
     this.economyAlert();
     if (this.marketInfo) this.marketTick();
-    if (this.slowCount % 10 === 0) {
-      // Deathmatch triggers (0x51f100), both read the flags of the previous pass and victory
-      // comes first (0x51ae00/0x51dce0): every pair of survivors allied (condition 0x18) wins,
-      // owning no object of type < 52 (condition 3, category 0x37) loses.
-      const alive = this.players.filter(p => !p.defeated),
-        won = alive.every(a => alive.every(b => a === b || this.relation(a.id, b.id) === 2));
-      for (const p of this.players) {
-        const was = p.defeated;
-        p.defeated = !this.owned(p.id).some(e => e.type < 52);
-        // 0x51dce0: while nobody has won, everyone is told "<name> was eliminated!" (CONST 0x3ac,
-        // chat history). ponytail: not on the first pass, where map slots without units drop out.
-        if (p.defeated && !was && !won && this.slowCount > 10) this.notify(`${this.playerName(p.id)} was eliminated!`, 0x3ac, true);
-      }
-      if (won) this.result = 'Victory';
-      else if (this.players[this.player].defeated) this.result = 'Defeat';
-    }
+    this.countDownTimers();
   }
 }
 
@@ -796,5 +793,6 @@ Object.assign(
   aiDefence,
   aiAttack,
   diplomacy,
+  triggers,
   save,
 );

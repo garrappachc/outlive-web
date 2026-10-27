@@ -41,6 +41,7 @@ export function parseMap(buffer, filename = '') {
       spawn: i >= objectCount,
     };
   });
+  const { locations, events } = parseEvents(buffer, objectStart + (objectCount + spawnCount) * 18);
   return {
     name: readText(buffer, 176, 32) || filename,
     description: readText(buffer, 240, 1024),
@@ -56,6 +57,8 @@ export function parseMap(buffer, filename = '') {
     tiles,
     objects: objects.filter(x => !x.spawn),
     spawns: objects.filter(x => x.spawn),
+    locations,
+    events,
     source: {
       filename,
       terrainStart,
@@ -64,6 +67,77 @@ export function parseMap(buffer, filename = '') {
       unparsedBytes: buffer.length - objectStart - (objectCount + spawnCount) * 18,
     },
   };
+}
+
+// The map's locations (0x521220) and events (0x51a6a0), read after the objects; "Map defaults"
+// runs these events (public/sim/triggers.mjs). Locations: u32 unused, count, list head, free
+// head, 128 u32 next links, then count × (id, left, top, right, bottom) in pixels; the live ones
+// are those linked from the head (0x521440). Events: u32 count, records, string bytes, then
+// per event a 0x8b-byte record (name, +0x86 player mask, +0x89 conditions, +0x8a actions) and
+// its 0x1d-byte condition then action records, each followed by a u32-sized string.
+function parseEvents(buffer, start) {
+  if (start >= buffer.length) return { locations: [], events: [] };
+  try {
+    let p = start + 4;
+    const count = buffer.readUInt32LE(p),
+      head = buffer.readInt32LE(p + 4),
+      next = Array.from({ length: 128 }, (_, i) => buffer.readInt32LE(p + 12 + i * 4)),
+      rects = new Map();
+    p += 12 + 512;
+    for (let i = 0; i < count; i++, p += 20) {
+      const r = k => buffer.readInt32LE(p + 4 + k * 4);
+      rects.set(buffer.readInt32LE(p), {
+        x0: Math.trunc(r(0) / 48),
+        y0: Math.trunc(r(1) / 24),
+        x1: Math.trunc(r(2) / 48),
+        y1: Math.trunc(r(3) / 24),
+      });
+    }
+    const locations = [];
+    for (let id = head, n = 0; id > 0 && id < 128 && n < 128; id = next[id], n++)
+      if (rects.has(id)) locations.push({ id, ...rects.get(id) });
+    const total = buffer.readUInt32LE(p);
+    p += 12;
+    const events = [];
+    for (let i = 0; i < total; i++) {
+      const conditions = buffer[p + 0x89],
+        actions = buffer[p + 0x8a],
+        event = {
+          name: readText(buffer, p, 0x80),
+          players: buffer.readUInt16LE(p + 0x86),
+          conditions: [],
+          actions: [],
+        };
+      p += 0x8b;
+      for (let k = 0; k < conditions + actions; k++) {
+        const r = p,
+          size = buffer.readUInt32LE(r + 0x1d);
+        p += 0x1d + 4 + size;
+        (k < conditions ? event.conditions : event.actions).push({
+          type: buffer[r + 4] & 0x7f,
+          player: buffer.readUInt16LE(r + 5),
+          player2: buffer.readUInt16LE(r + 7),
+          unit: buffer.readUInt16LE(r + 9),
+          location: buffer[r + 0xb],
+          location2: buffer[r + 0xc],
+          research: buffer[r + 0xd],
+          value: buffer[r + 0xe],
+          mode: buffer[r + 0xf],
+          minutes: buffer[r + 0x10],
+          seconds: buffer[r + 0x11],
+          compare: buffer[r + 0x12],
+          counter: buffer[r + 0x13],
+          relative: buffer[r + 0x14],
+          number: buffer.readInt32LE(r + 0x15),
+          text: readText(buffer, r + 0x21, size),
+        });
+      }
+      events.push(event);
+    }
+    return { locations, events };
+  } catch {
+    throw new Error('Truncated map events');
+  }
 }
 
 export function parseTerrain(buffer) {

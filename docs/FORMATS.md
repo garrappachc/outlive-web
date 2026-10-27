@@ -92,7 +92,7 @@ File starts with `OM\0\0` (u32 0x4d4f). Header length is 3776.
 
 Players: `playerCount` records of 2188 bytes starting at 3776. Player-relative fields: +4 faction, +8 color, +16 credits, +20/+24 starting x/y, +2124 name. Additional briefing/objective text exists and is not yet used.
 
-Terrain: starts at `3776+playerCount×2188`, width×height u16 words, serialized rows. After terrain there are 544 bytes not yet interpreted. Then `objectCount+spawnCount` 18-byte object records: u8 owner, u16 typeId, u8 x, u8 y, 13 opaque bytes. First two opaque bytes closely match starting HP; remaining bytes include state and stored pointer-like values. Last `spawnCount` records are start positions, generally type 137. Owner 8 denotes neutral objects. Trailing data is retained in original map copies; trigger semantics remain open.
+Terrain: starts at `3776+playerCount×2188`, width×height u16 words, serialized rows. After terrain there are 544 bytes not yet interpreted. Then `objectCount+spawnCount` 18-byte object records: u8 owner, u16 typeId, u8 x, u8 y, 13 opaque bytes. First two opaque bytes closely match starting HP; remaining bytes include state and stored pointer-like values. Last `spawnCount` records are start positions, generally type 137. Owner 8 denotes neutral objects. After the objects come the locations and events (0x521220, 0x51a6a0; layout in `parseEvents`, `tools/maps.mjs`, semantics in `public/sim/triggers.mjs`). The last opaque object byte holds the group (low nibble) and hero slot (high), 15 none.
 
 ## String tables
 

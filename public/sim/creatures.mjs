@@ -5,10 +5,10 @@
 import { clamp } from './rules.mjs';
 
 // 0x55f7c0: per-tick chance (in 1 000 000) that a roaming neutral Abominable turns hostile, by the
-// map header's index at 0xe48 (map trigger 0x22 can change it).
+// map header's index at 0xe48 (event action 35 can change it).
 export const PROVOKE_RATE = [0, 37, 56, 111, 556, 1667, 1000000, 0];
 // 0x55f7a4: chance per slow tick (in 1 000 000) of spawning a neutral Abominable, by the map
-// header's index at 0xe44 (map trigger 0x21 can change it).
+// header's index at 0xe44 (event action 34 can change it).
 export const SPAWN_RATE = [0, 667, 1667, 3333, 10000, 20000, 1000000];
 export const ROAM = 0x1a,
   PROVOKED = 0x1b,
@@ -16,12 +16,15 @@ export const ROAM = 0x1a,
 
 export const creatures = {
   // 0x41d8c0 (5 Hz): below the cap (header 0xe40), a neutral Abominable hatches at a random cell
-  // of the rectangle 0x422c70 sets up (the map less its edge), moved to free ground by createEntity.
+  // of the rectangle 0x422c70 sets up (the map less its edge, or an event's location), moved to
+  // free ground by createEntity. Settings in this.abominable (triggers.mjs).
   spawnAbominable() {
-    if (this.neutralAbominables >= (this.map.abominableCap ?? 0)) return;
-    if (this.random(1000000) >= (SPAWN_RATE[this.map.abominableSpawnRate] ?? 0)) return;
-    const x = 1 + this.random(this.map.width - 2),
-      y = 1 + this.random(this.map.height - 2),
+    const s = this.abominable,
+      area = s.area ?? { x: 1, y: 1, w: this.map.width - 2, h: this.map.height - 2 };
+    if (this.neutralAbominables >= s.cap) return;
+    if (this.random(1000000) >= (SPAWN_RATE[s.spawnRate] ?? 0)) return;
+    const x = area.x + this.random(area.w),
+      y = area.y + this.random(area.h),
       c = this.freeGround(x, y),
       e = this.add(50, 8, c.x, c.y);
     this.sound(this.type(e).voice?.ready, e);
@@ -60,7 +63,7 @@ export const creatures = {
     if (order?.kind === 'roam') {
       // 0x41d770: the provocation roll, while part 0 still animates (bit 0x2000; an idle
       // animation from 0x4ec220 clears it for good).
-      if (this.random(1000000) < PROVOKE_RATE[this.map.abominableRate ?? 0] && !e.idleAnim) {
+      if (this.random(1000000) < (PROVOKE_RATE[this.abominable.provokeRate] ?? 0) && !e.idleAnim) {
         e.abState = PROVOKED;
         this.provoke(e);
       }

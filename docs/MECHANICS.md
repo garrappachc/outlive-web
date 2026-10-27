@@ -1042,3 +1042,14 @@ Special abilities, research tree effects (RESEARCH section), market, intelligenc
   voice volume. A duplicate of the last message suppresses the text but explicitly
   replays the sound. The port uses the same denial cue for rejected UI command
   results and carries the CONST offset in deferred construction failure events.
+
+## Map events (triggers)
+
+Ported in `public/sim/triggers.mjs`; map data read by `parseEvents` (`tools/maps.mjs`).
+
+- **Records.** An event (0x8b bytes: name, +0x86 player mask, +0x88 fired bits, +0x89/+0x8a counts) owns condition and action records (0x1d bytes: +4 type, bit 7 action; +5/+7 player masks; +9 unit; +0xb/+0xc locations; +0xd research; +0xe value; +0xf mode; +0x10/+0x11 minutes/seconds; +0x12 compare 0 ≥, 1 ≤, 2 =; +0x13 counter, +0x14 counter offset by player; +0x15 number; string). Masks: bits 0–7 players, 0x100 current, 0x1000 all (0x51b090); allies/neutrals/enemies name nobody. Actions resolve "the player" as the first named one still in (0x51b1b0), so "all players" alone names nobody there.
+- **Pass (0x51ae00).** Once before the battle loop, then scheduler task 0x68 on fast ticks 5 and 13 of every 15 (table 0x55e958). Every event's conditions are tested for each of its players (from mask with current = player 0) not yet fired for; then the actions of the met ones run in event order, skipped for a player already decided this pass; the event is marked fired unless an action is Preserve (15). Location tallies (0x521840, per cell: a building once per blocking cell and only when finished) are kept for the whole pass.
+- **Settling (0x51dce0).** Per pass result 2 playing, 1 lost (action 3), 0 won (action 19). If anyone won, everyone still playing loses with STRING 446. Decided players leave (+0xdcd6, AI event 1 level 0); with nobody winning, a loser is announced "was eliminated!".
+- **State.** 32 counters, 256 switches, 32 timers (−1 off; action 4 sets (min·60+s)·5, 0x51e8f0 counts down at 5 Hz, zero fires for one pass and becomes −1).
+- **Game types.** Only Map defaults reads locations and events (0x422c70); Conquest/Free for all (0x51f630/0x51fd40: victory when all survivors are allied; defeat with no finished buildings after 5:00 or nothing left; Free for all also locks diplomacy) and Deathmatch (0x51f100: defeat with nothing left) build theirs, plus timer 1 at 10:00 raising the Abominable provocation to index 3.
+- Action 8 "change to" subtracts |target − credits| (both branches call 0x42f4e0). Action 42 reveals with effect 0x54 for 25 slow ticks (radius 255 for the whole map), held while its switch is off (state 0x9a).

@@ -1725,9 +1725,10 @@ export const aiModules = {
     return side;
   },
   // 0x480c50: two computer players (level 2 or more) at war may ally when everyone friendly
-  // with either is a computer player too and each still has at least two enemies.
+  // with either is a computer player too and each still has at least two enemies. Players whose
+  // diplomacy an event locked (+0xdce6) take no part.
   mayAlly(c, d) {
-    const lev = p => this.aiState?.pl[p]?.agLev ?? 0;
+    const lev = p => (this.players[p].diplomacyLocked ? 0 : (this.aiState?.pl[p]?.agLev ?? 0));
     if (this.players[c].defeated || this.players[d].defeated || this.relation(c, d) !== 0) return false;
     if (lev(c) < 2 || lev(d) < 2) return false;
     let ec = 0,
@@ -1746,6 +1747,7 @@ export const aiModules = {
   // — the computer player of the weaker one makes everyone allied to each side allies (stances
   // set both ways, unannounced).
   aiAlliances() {
+    if (this.players[this.aiCur].diplomacyLocked) return;
     const p = this.aiCur,
       side = this.sideStrengths(),
       left = [...side],

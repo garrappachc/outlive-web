@@ -16,7 +16,7 @@ The [movement/combat audit](MOVEMENT-AUDIT.md) records the latest original-code 
 | Buildings/scenery | 6×8 column-major composition grids; tile stage 9 renders constructed buildings | Animated overlays, foundations, construction/damage states and exact anchors incomplete |
 | Terrain | 2,373 forest and 1,584 urban 48×24 tiles | High terrain flag semantics other than horizontal mirror unresolved |
 | Horizontal mirror | Editor.exe branch 0x42c75a; normal blitter 0x42d740, reversed 0x42d7a0 | Other flags are preserved, not interpreted |
-| Installed maps | All 39 files; dimensions, terrain choice, player records, tiles, objects, spawns | Trailing trigger/scenario records not interpreted |
+| Installed maps | All 39 files; dimensions, terrain choice, player records, tiles, objects, spawns | Locations and events parsed and run (`public/sim/triggers.mjs`); presentation actions not shown |
 | Unit metadata | 331 keyed records; names and numeric fields retained; base weapon fields checked against native instructions | HP/cost/armor meanings remain strongly inferred; no runtime validation |
 | Base combat | Native target masks, two weapon slots, base damage/delay/range/sight fields; Fighter dual weapons; research gates for Chopper/Tempest/Avenger secondaries | Direct movement, order, aiming and ordinary-projectile comparisons are recorded in MOVEMENT-AUDIT.md; full combat/effect equivalence remains open |
 | Text | Original help, strings, menu strings and editor strings exported | Original font renderer/control codes not reproduced |
@@ -35,7 +35,7 @@ Animations tied to unimplemented systems (espionage, power-transmission events, 
 
 ## Not implemented
 
-- Deferred: campaign selection, tutorials, briefings, mission triggers, story progression, scripted allies/enemies and mission victory conditions.
+- Deferred: campaign selection, tutorials, briefings, story progression, scripted allies/enemies and mission victory conditions.
 - Nuclear consequences.
 - Full movement/combat equivalence (see the movement audit).
 - All animation state transitions, full direction mappings, construction overlays, original HUD/hotspots/fonts, the Help "?" cursor and the menu cursor (MOUSE_ANIM_MENU), video playback and ability event sounds.

@@ -38,6 +38,10 @@ export const save = {
       economyAlertAt: this.economyAlertAt ?? 300,
       icbmSerial: this.icbmSerial ?? 0,
       neutralAbominables: this.neutralAbominables,
+      gameType: this.gameType,
+      triggers: this.triggers,
+      abominable: this.abominable,
+      resultText: this.resultText ?? null,
       powerGrid: this.powerGrid ?? null,
       pathBudget: this.pathBudget ?? 0,
       pathCosts: [...this.pathCosts],
@@ -181,6 +185,11 @@ export const save = {
     this.economyAlertAt = s.economyAlertAt ?? this.tickCount + 300;
     this.icbmSerial = s.icbmSerial ?? 0;
     this.neutralAbominables = s.neutralAbominables ?? 0;
+    // Saves from before the events start them afresh, opening pass included.
+    this.initTriggers(s.gameType ?? 0);
+    if (s.triggers?.fired?.length === this.triggerEvents.length) this.triggers = s.triggers;
+    if (s.abominable) this.abominable = s.abominable;
+    this.applyTriggerMarket();
     // Saves without grid state connect every finished building afresh.
     this.powerGrid = s.powerGrid ?? null;
     this.pathBudget = s.pathBudget ?? 0;
@@ -189,6 +198,7 @@ export const save = {
     this.fog = s.fog;
     this.explored.set(s.explored);
     this.result = null;
+    this.resultText = s.resultText ?? null;
     let migratedRepair = false;
     for (const e of this.entities) {
       // Version-2 saves used an absolute fast-tick deadline. Convert the

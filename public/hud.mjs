@@ -1414,7 +1414,9 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     } else if (target === undefined) return null;
     else if (i <= 337) {
       const want = 337 - i; // Ally 2, Neutral 1, Enemy 0 (command 'j')
-      if (sim.stance(me, target) !== want) sim.setStance(me, target, want, true);
+      // 0x4c5930: refused while an event locks diplomacy (+0xdce6): STRING 442, CONST 0x3a0.
+      if (sim.players[me].diplomacyLocked) sim.notify('Diplomatic status changes disabled', 0x3a0);
+      else if (sim.stance(me, target) !== want) sim.setStance(me, target, want, true);
     } else if (i === 338) {
       if (d.amount < 10000) d.amount += 100;
     } else if (i === 339) {

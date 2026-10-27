@@ -11,19 +11,12 @@ Differences between the original game and the port that are known but not yet fi
 - **Start here:** the head of 0x401000 (the calls before `refreshMarket`: `FUN_0042f5e0`, `announcePowerShortage_42d710`, `FUN_004399b0`, `tickWind`, `FUN_00433770`, `FUN_00435540`) against the start of `slowTick`. Move `marketTick` to just before `spawnAbominable`.
 - **Notes:** small. Check that nothing in the entity loop relies on the market having been refreshed in the same tick. Unverified: whether the other calls at the head of `slowTick` (`tickFadingReveals`, `updatePower`, `cloudTick`, `beamHits`, `icbmTick`) match the native order.
 
-### Game modes 1–4: Abominable spawner and provocation defaults
+### Game types 1–4: setup other than events and the Abominable spawner
 
-- **Original:** `FUN_00422c70` switches on the game mode (`DAT_00593c21`). Only mode 0 reads the map header: cap 0xe40, spawn rate 0x55f7a4[0xe44], provocation rate 0x55f7c0[0xe48]. Modes 1–4 (and the default path) hard-code cap 5, spawn rate `DAT_0055f7b0` (3333) and provocation rate `DAT_0055f7c0` (0x55f7c0[0] = 0: neutral Abominables are never provoked by the roll in 0x41d770). Modes 1–4 also call `FUN_0041dc40(playerManager)` and their own setup (`FUN_0051f630`, `FUN_0051fd40`, `FUN_0051f100`, `FUN_00520490`).
-- **Port:** behaves like mode 0 for the spawner (`spawnAbominable`, `public/sim/creatures.mjs`) and provocation (`PROVOKE_RATE[this.map.abominableRate]`, same file), but runs the deathmatch end-of-game checks of `FUN_0051f100` (mode 3) in `slowTick` (`public/simulation.mjs`). There is no notion of a game mode.
-- **Start here:** find which mode the original's single-player skirmish (and multiplayer) starts in: what writes `DAT_00593c21`, and what `FUN_0041dc40` and the four per-mode setups do. Then pick the matching defaults in the port.
-- **Notes:** unverified: what modes 1–4 are (guess: 3 is deathmatch, given 0x51f100; 4 has flags, given the type-0x3e Flag case in 0x403c50 tests mode 4). If the port's games are mode 3, its spawner should use cap 5 / 3333 and provocation should never roll. Small once the mode is known.
-
-### Map triggers 0x21 / 0x23: neutral Abominable spawner rate, area and cap
-
-- **Original:** trigger 0x21 sets the spawner's rate (byte +0xe, an index into 0x55f7a4 → world +0x2e59c) and its rectangle (area byte +0xb via `FUN_005217b0` → +0x2e5a4…+0x2e5b0). Trigger 0x23 sets the cap (+0x15 → +0x2e594). The spawner itself is `FUN_0041d8c0`.
-- **Port:** no map triggers are ported. `spawnAbominable` (`public/sim/creatures.mjs`) reads `map.abominableCap` / `map.abominableSpawnRate` (header 0xe40/0xe44) and always uses the default rectangle (1, 1, w − 2, h − 2).
-- **Start here:** trigger cases 0x21/0x23 next to the 0x22 case (decompile around line 186706), `FUN_005217b0` for the area. Port side: make the cap/rate/rect live simulation state (saved in `public/sim/save.mjs`) instead of map reads, then let triggers write it.
-- **Notes:** small for the spawner, but it depends on a map-trigger system the port lacks (trigger 0x22, the provocation rate, is missing too). Unverified: the area record layout behind `FUN_005217b0`.
+- **Original:** `FUN_00422c70` switches on the game type (`DAT_00593c21`: 0 Map defaults, 1 Conquest, 2 Free for all, 3 Deathmatch, 4 Capture the flag). Types 1–4 call `initializePlayerResearch(research, 1)` (record defaults instead of the map's per-player research), `FUN_00489800(market, 0)` (default Market instead of the header's at 0xe54), `FUN_0041dc40(playerManager)` (players/diplomacy reset) and build their events (`FUN_0051f630`, `FUN_0051fd40`, `FUN_0051f100`, `FUN_00520490`). In 0x51dce0 a loser's units only stop on types 1–4.
+- **Port:** the game type reaches the simulation (`gameType` option, `public/simulation.mjs`); `initTriggers` (`public/sim/triggers.mjs`) builds the events of types 1–3 and their spawner defaults (cap 5, rate index 3, provocation index 0). Research, Market, `0x41dc40` and races are the same for every type. Type 4 (Capture the flag, `0x520490`) isn't offered by the menu nor built.
+- **Start here:** `FUN_0041dc40`, `FUN_00489800`, `initializePlayerResearch` mode 0 vs 1 (the map's per-player research at player record +0x4c is not read by the port at all, which matters for Map defaults too); `0x520490` for CTF once flags exist.
+- **Notes:** medium. CTF needs carried flags (see the events entry on boxes and flags).
 
 ### Explosive barrels are not attack targets
 

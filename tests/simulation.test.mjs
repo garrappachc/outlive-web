@@ -2281,7 +2281,7 @@ test('a neutral Abominable hit by an Abominable attacks it; the map sets the pro
   assert.equal(wild.order.kind, 'attack');
   assert.equal(wild.order.targetId, other.id);
   const s2 = game();
-  s2.map.abominableRate = 6;
+  s2.abominable.provokeRate = 6;
   const calm = s2.add(50, 8, 20, 20);
   for (let i = 0; i < 11; i++) s2.tick();
   assert.equal(calm.abState, 0x1b, 'rate index 6: 1 000 000 in 1 000 000 per tick (0x41d770)');
@@ -2522,41 +2522,109 @@ test('a tower a Builder is demolishing (state 0x11 from 0x4e53a0) holds fire', (
   ticks(s, 30);
   assert.equal(tower.fired.tick, last);
 });
+// Runs fast ticks until `n` more event passes (0x51ae00) have happened.
+const passes = (s, n) => {
+  const until = s.triggers.passes + n;
+  while (s.triggers.passes < until && !s.result) s.tick();
+};
 test('Deathmatch (0x51f100): allied survivors win, a player with nothing left loses a pass later', () => {
-  const passes = (s, n) => {
-    for (let i = 0; i < n * 10 && !s.result; i++) s.slowTick();
+  const deathmatch = () => {
+    const s = duel(2, 6);
+    s.initTriggers(3);
+    return s;
   };
-  let s = duel(2, 6);
+  let s = deathmatch();
   passes(s, 3);
   assert.equal(s.result, null, 'enemies still standing');
+  assert.equal(s.triggers.timers[1] > 0, true, 'timer 1 runs for the Abominables');
+  assert.equal(s.players[0].objectives[0].text, 'Eliminate your enemies');
   s.setStance(0, 1, 2, false);
   passes(s, 1);
   assert.equal(s.result, null, 'one-sided alliance');
   s.setStance(1, 0, 2, false);
   passes(s, 1);
   assert.equal(s.result, 'Victory', 'every survivor allied (condition 0x18)');
+  assert.equal(s.resultText, 'All your enemies have been eliminated!');
 
-  s = duel(2, 6);
+  s = deathmatch();
+  passes(s, 1);
   s.entities[1].hp = 0;
   passes(s, 1);
   assert.equal(s.players[1].defeated, true);
-  assert.equal(s.result, null, 'victory reads the previous pass');
+  assert.equal(s.result, null, 'victory reads the conditions before the defeat');
+  assert.deepEqual(s.events.filter(e => e.chat).map(e => e.chat), ['Enemy was eliminated!']);
   passes(s, 1);
   assert.equal(s.result, 'Victory');
 
-  // 0x51dce0: while nobody has won, the loser is announced (not for slots empty from the start).
-  s = duel(2, 6);
+  s = deathmatch();
   passes(s, 1);
-  s.entities[1].hp = 0;
-  passes(s, 1);
-  assert.deepEqual(s.events.filter(e => e.chat).map(e => e.chat), ['Enemy was eliminated!']);
-
-  s = duel(2, 6);
   s.entities[1].hp = 0;
   passes(s, 1);
   s.entities[0].hp = 0;
   passes(s, 1);
   assert.equal(s.result, 'Victory', 'victory comes before defeat in the same pass');
+});
+// A map's own events ("Map defaults"), as tools/maps.mjs reads them.
+const rec = (type, f = {}) => ({
+  type, player: 0x100, player2: 0, unit: 0, location: 0, location2: 0, research: 0, value: 0,
+  mode: 0, minutes: 0, seconds: 0, compare: 0, counter: 0, relative: 0, number: 0, text: '', ...f,
+});
+function eventGame(events) {
+  const map = fixture();
+  Object.assign(map, { events, locations: [{ id: 1, x0: 2, y0: 2, x1: 8, y1: 8 }] });
+  return new Simulation(map, types, { ai: false, move, fog: false, rangeMask });
+}
+test('events run before the first tick, then on ticks 5 and 13 of every 15 (0x55e958 task 0x68)', () => {
+  const s = eventGame([]),
+    at = [];
+  for (let i = 0; i < 31; i++) {
+    const n = s.triggers.passes;
+    s.tick();
+    if (s.triggers.passes > n) at.push(i);
+  }
+  assert.deepEqual(at, [0, 5, 13, 20, 28]);
+});
+test('timers fire for one pass; preserved events run again; counters and switches', () => {
+  const s = eventGame([
+    { players: 0x1000, conditions: [rec(0xe)], actions: [rec(4, { number: 1, seconds: 1 }), rec(0xc, { number: 7, value: 1 })] },
+    { players: 1, conditions: [rec(8, { number: 1 })], actions: [rec(7, { counter: 0, number: 3 }), rec(0xf)] },
+    { players: 1, conditions: [rec(0x12, { number: 7, value: 1 })], actions: [rec(7, { counter: 1, number: 1 }), rec(0xf)] },
+  ]);
+  passes(s, 1);
+  assert.equal(s.triggers.timers[1], 5, 'one second is five slow ticks');
+  passes(s, 8);
+  assert.equal(s.triggers.counters[0], 3, 'the timer at zero held for one pass');
+  assert.equal(s.triggers.timers[1], -1);
+  assert.equal(s.triggers.counters[1], 8, 'preserved, it runs every pass after the switch (conditions come first)');
+  const copy = eventGame(s.map.events);
+  copy.load(s.save());
+  passes(copy, 2);
+  assert.equal(copy.triggers.counters[1], 10, 'the events carry on from a save');
+  assert.equal(copy.triggers.counters[0], 3, 'fired timers stay fired');
+});
+test('location counts, victory and defeat: once anybody wins, everyone else fails', () => {
+  const s = eventGame([
+    { players: 0x1000, conditions: [rec(3, { location: 1, unit: 0, number: 1 })], actions: [rec(0x13, { text: 'Won' })] },
+  ]);
+  passes(s, 1);
+  assert.equal(s.result, 'Victory');
+  assert.equal(s.resultText, 'Won');
+  assert.equal(s.players[1].outcome, 'lost');
+  assert.equal(s.players[1].endText, 'The objectives have not been accomplished. Mission failed!');
+});
+test('events create units at a location, kill them, and set credits like the original', () => {
+  const s = eventGame([
+    { players: 1, conditions: [rec(0xe)], actions: [rec(2, { location: 1, unit: 6, number: 2 })] },
+    { players: 1, conditions: [rec(3, { location: 1, unit: 6, number: 2 })], actions: [rec(5, { location: 1, unit: 6 })] },
+    { players: 2, conditions: [rec(0xe)], actions: [rec(8, { player: 2, mode: 2, number: 12000 })] },
+  ]);
+  passes(s, 1);
+  const tanks = s.entities.filter(e => e.type === 6 && e.owner === 0);
+  assert.equal(tanks.length, 2);
+  assert.ok(tanks.every(e => e.x >= 2 && e.x < 8 && e.y >= 2 && e.y < 8));
+  assert.equal(s.players[1].credits, 8000, '"change to" subtracts the difference (0x51bca0 case 7)');
+  passes(s, 1);
+  assert.ok(tanks.every(e => e.hp <= 0));
 });
 test('a dead unit leaves its sight disc, which closes one cell per effect 0x54 delay (0x403c50, 0x4f1510)', () => {
   const s = game(),
