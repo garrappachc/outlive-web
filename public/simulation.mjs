@@ -45,7 +45,7 @@ import { orders } from './sim/orders.mjs';
 import { creatures } from './sim/creatures.mjs';
 import { intelligence, INTEL_CENTERS } from './sim/intelligence.mjs';
 import { diplomacy } from './sim/diplomacy.mjs';
-import { triggers } from './sim/triggers.mjs';
+import { triggers, CARRIED } from './sim/triggers.mjs';
 
 export * from './sim/rules.mjs';
 
@@ -500,6 +500,7 @@ export class Simulation {
     this.cloudFadeTick();
     this.shieldTick();
     this.checkMines();
+    this.carryTick();
     // 0x4d1650 inserts at the head; 0x402730 walks newest entities first.
     for (let i = this.entities.length - 1; i >= 0; i--) {
       const e = this.entities[i];
@@ -683,6 +684,10 @@ export class Simulation {
       }
       const t = this.type(e),
         p = this.players[e.owner];
+      // 0x401000: a Gatherer's or Marauder's pickup delay counts down; a Box or Flag on the
+      // ground looks for a ride (triggers.mjs).
+      if (e.pickupDelay) e.pickupDelay--;
+      if (CARRIED.has(e.type) && !e.carriedBy) this.takeLoad(e);
       // 0x4db5e0 precedes paralysis decay. Active abilities still drain;
       // recharging and building self-repair test the counter before decay.
       if (p && e.owner !== 8 && !e.carriedBy && !this.isConstructionSite(e) &&

@@ -28,6 +28,14 @@ const STAT_DELTA = {
 // which leaves out a human building until it is finished.
 const STAT_LIVING = 5;
 
+// Boxes 1–8 (types 0x36–0x3d, neutral) and the Flag (0x3e): stand still (states 0x4c / 0x4b),
+// take no damage, and ride on a Gatherer or Marauder that comes next to them.
+export const CARRIED = new Set([54, 55, 56, 57, 58, 59, 60, 61, 62]);
+const FLAG = 62,
+  CARRIERS = new Set([1, 31]),
+  // 0x55e9ec / 0x55ea0c: the eight neighbours a pickup looks at, in order.
+  AROUND = [[0, -1], [1, 0], [0, 1], [-1, 0], [1, -1], [1, 1], [-1, 1], [-1, -1]];
+
 // STRING 446, given to everyone still playing when somebody wins (0x51dce0).
 const MISSION_FAILED = 'The objectives have not been accomplished. Mission failed!';
 
@@ -118,7 +126,7 @@ export const triggers = {
     // 0x5211c0(-1): location tallies are kept for the rest of the pass.
     this.locationTallies = new Map();
     this.mapTally = null;
-    // ponytail: the flag captures of 0x51e490 need carried flags, which the port lacks.
+    this.flagCaptures(result);
     const met = this.triggerEvents.map((ev, i) => {
       const players = this.triggerPlayers(ev.players, 0);
       return Array.from({ length: n }, (_, p) =>
@@ -166,6 +174,89 @@ export const triggers = {
         this.resultText = P.endText ?? null;
       }
     }
+  },
+
+  // 0x51e490: in a player's flag location, an enemy Flag on the ground, or one of its Gatherers or
+  // Marauders carrying another player's Flag, captures it: with no switch the Flag's owner loses
+  // (STRING 447) and the Flag is destroyed (on the ground) or set down (carried, Map defaults
+  // only); otherwise the switch turns on. On Capture the flag a captured player's units burst.
+  flagCaptures(result) {
+    const T = this.triggers,
+      n = this.players.length,
+      by = [];
+    for (let p = 0; p < n; p++) {
+      const f = T.flags?.[p];
+      if (this.players[p].defeated || !f?.location) continue;
+      const lose = (q, then) => {
+        if (f.switch) return (T.switches[f.switch] = 1);
+        result[q] = 1;
+        by[q] = p;
+        this.players[q].endText = 'Your Flag has been captured!';
+        this.players[q].endScreen = 0x34;
+        then();
+      };
+      for (const e of this.locationObjects(f.location)) {
+        if (e.hp <= 0) continue;
+        if (e.type === FLAG && e.owner !== p && this.relation(p, e.owner) === 0)
+          lose(e.owner, () => this.burstVampire(e, p));
+        const b = CARRIERS.has(e.type) && e.carrying && this.byId(e.carrying);
+        if (b?.type === FLAG && b.owner !== p && e.owner === p)
+          lose(b.owner, () => this.dropCarried(b, !this.gameType));
+      }
+    }
+    if (this.gameType !== 4) return;
+    for (let p = 0; p < n; p++)
+      if (!this.players[p].defeated && result[p] === 1)
+        for (const e of this.owned(p)) this.burstVampire(e, by[p]);
+  },
+  // 0x4e0120 (Flag) / 0x4e0360 (Box), 5 Hz: the first neighbouring Gatherer or Marauder that
+  // carries nothing, isn't a hologram and has no pickup delay takes it — for a Flag, only an
+  // enemy of its owner. ponytail: the pickup announcement (STRING format, CONST 0x400/0x404)
+  // isn't shown.
+  takeLoad(e) {
+    const c = this.cellOf(e),
+      w = this.map.width,
+      grid = this.slots();
+    for (const [dx, dy] of AROUND) {
+      if (!this.inMap(c.x + dx, c.y + dy)) continue;
+      const u = this.byId(grid[(c.y + dy) * w + c.x + dx]);
+      if (!u || u.hp <= 0 || !CARRIERS.has(u.type) || u.carrying || u.hologram || u.pickupDelay) continue;
+      if (e.type === FLAG && this.relation(e.owner, u.owner) !== 0) continue;
+      this.cleanupOrder(e);
+      Object.assign(e, { carriedBy: u.id, order: null, path: [], mv: 0, next: null, from: null });
+      u.carrying = e.id;
+      this.refreshUnitCells();
+      this.syncTargeting(e);
+      return;
+    }
+  },
+  // State 0x96 (15 Hz): a load is set down where its carrier is when the carrier dies, or for a
+  // Flag when the carrier is no longer its owner's enemy.
+  carryTick() {
+    for (const b of this.entities) {
+      if (!CARRIED.has(b.type) || !b.carriedBy || b.hp <= 0) continue;
+      const u = this.byId(b.carriedBy);
+      if (!u || u.hp <= 0 || (b.type === FLAG && this.relation(b.owner, u.owner) !== 0)) this.dropCarried(b, true);
+    }
+  },
+  // 0x4f07a0: the carrier is free again after 25 slow ticks; its sight lingers (effect 0x54) at
+  // the spot. The load is put back there, or destroyed.
+  dropCarried(b, restore) {
+    const u = this.byId(b.carriedBy),
+      at = u ? this.cellOf(u) : this.cellOf(b);
+    if (u) {
+      delete u.carrying;
+      if (u.hp > 0) u.pickupDelay = 25;
+      (this.reveals ??= []).push({ owner: b.owner, x: at.x, y: at.y, r: this.sight(u),
+        ticks: this.types.get(84).projectile.effectDelay });
+    }
+    if (!restore) {
+      delete b.carriedBy;
+      b.hp = 0;
+      return;
+    }
+    this.restoreUnit(b, at.x, at.y);
+    this.refreshUnitCells();
   },
 
   // ---- players, locations and objects ----------------------------------------------------------
@@ -233,10 +324,15 @@ export const triggers = {
   },
   // 0x51ee30: whether an object answers to the record's unit field for player p. Types below
   // 0x34 by id; 0x34 ground units, 0x35 aircraft, 0x36 buildings, 0x37 all of them; 0x38–0x3f
-  // groups and 0x40–0x47 heroes of any owner. ponytail: 0x48–0x50, a box or flag carried by a
-  // Gatherer or Marauder, never match: the port has no boxes or flags to carry.
+  // groups and 0x40–0x47 heroes of any owner; 0x48–0x4f a Gatherer or Marauder carrying box
+  // 1–8, 0x50 one carrying p's Flag — those answer with the carried object.
   triggerMatch(e, unit, p) {
     if (!e || e.hp <= 0) return false;
+    if (unit >= 0x48 && unit <= 0x50) {
+      const b = CARRIERS.has(e.type) && e.carrying && this.byId(e.carrying);
+      if (!b) return false;
+      return (unit === 0x50 ? b.type === FLAG && b.owner === p : b.type === unit - 0x12) && b;
+    }
     const kind = this.type(e).kind,
       own = e.owner !== 8 && e.type < 0x34 && e.owner === p;
     if (unit === 0x34) return own && kind === 0 && !this.airborne(e);
@@ -245,7 +341,6 @@ export const triggers = {
     if (unit === 0x37) return own;
     if (unit >= 0x38 && unit < 0x40) return kind === 0 && e.group === unit - 0x38;
     if (unit >= 0x40 && unit < 0x48) return kind === 0 && e.hero === unit - 0x40;
-    if (unit >= 0x48 && unit <= 0x50) return false;
     return own && e.type === unit;
   },
   // 0x521840: how many of a player's objects answer to `unit` in a location — per cell, so a
@@ -275,12 +370,17 @@ export const triggers = {
           if (!(g?.hp > 0) || g.type >= 0x34) continue;
           if (g.owner === 8) {
             if (g.type === 50) add(0, 0x51);
-          } else if (this.type(g).kind === 0) sides(g, [g.type, 0x34, 0x37]);
+          } else if (this.type(g).kind === 0) sides(g, [g.type, 0x34, 0x37, ...this.carriedRow(g)]);
           else if (!this.isConstructionSite(g)) for (const key of [g.type, 0x36, 0x37]) add(g.owner, key);
         }
       this.locationTallies.set(id, tally);
     }
     return tally.get((unit === 0x51 ? 0 : p) * 0x100 + unit) ?? 0;
+  },
+  // A carrier's row for what it carries: 0x48 + box, 0x50 the Flag (whoever's).
+  carriedRow(e) {
+    const b = CARRIERS.has(e.type) && e.carrying && this.byId(e.carrying);
+    return b ? [b.type === FLAG ? 0x50 : b.type + 0x12] : [];
   },
   // 0x521e60: on the whole map, types and categories come from player statistic 5; groups,
   // heroes and neutral Abominables are tallied once per pass.
@@ -295,6 +395,7 @@ export const triggers = {
         if (e.owner >= this.players.length || this.type(e).kind !== 0) continue;
         if (e.group !== undefined) add(e.owner * 0x100 + 0x38 + e.group);
         if (e.hero !== undefined) add(e.owner * 0x100 + 0x40 + e.hero);
+        for (const row of this.carriedRow(e)) add(e.owner * 0x100 + row);
       }
     }
     return this.mapTally.get((unit === 0x51 ? 0 : p * 0x100) + unit) ?? 0;
@@ -469,7 +570,12 @@ export const triggers = {
       case 5: {
         let died = false;
         everyone(q => {
-          for (const e of matching(a.location, q)) if (e.hp > 0) died = this.burstVampire(e, 8);
+          for (const e of this.locationObjects(a.location)) {
+            const m = this.triggerMatch(e, a.unit, q);
+            // A carried box or flag goes with its ride (0x4f07a0), the carrier stays.
+            if (m && m !== true) this.dropCarried(m, false);
+            else if (m && e.hp > 0) died = this.burstVampire(e, 8);
+          }
         });
         if (died) this.refreshObstacles();
         break;
@@ -571,6 +677,10 @@ export const triggers = {
         // Diplomacy may not be changed (+0xdce6).
         if (first !== 8) P.diplomacyLocked = !a.value;
         break;
+      case 0x28:
+        // The player's flag location and switch (+0xa58), for 0x51e490.
+        if (first !== 8) (T.flags ??= {})[first] = { location: a.location, switch: a.number & 255 };
+        break;
       case 0x29: {
         // Moves the location over the units of a group, or a hero.
         if (!this.triggerLocation(a.location)) break;
@@ -613,8 +723,7 @@ export const triggers = {
         break;
     }
     // ponytail: camera 1, next map/animation 11/17, radar sweep 16, sound 18,
-    // communication screens and countdowns 20–25,
-    // flag location 40, flags 43/49/56, selection 48, message box 50 and 51 are not ported; see
+    // communication screens and countdowns 20–25, flags 43/49/56, selection 48, message box 50 and 51 are not ported; see
     // docs/GAPS.md.
     return false;
   },

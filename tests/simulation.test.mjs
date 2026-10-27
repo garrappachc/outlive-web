@@ -2691,6 +2691,36 @@ test('events create units at a location, kill them, and set credits like the ori
   passes(s, 1);
   assert.ok(tanks.every(e => e.hp <= 0));
 });
+test('boxes and flags ride on Gatherers (0x4e0360 / 0x4e0120) and are captured in flag locations (0x51e490)', () => {
+  const s = eventGame([]),
+    gatherer = s.add(1, 0, 10, 10),
+    box = s.add(56, 8, 11, 10),
+    flag = s.add(62, 0, 10, 11);
+  slowTicks(s, 1);
+  assert.equal(gatherer.carrying, box.id);
+  assert.equal(box.carriedBy, gatherer.id);
+  assert.equal(flag.carriedBy, undefined, 'a Flag only goes to its owner\'s enemies');
+  assert.equal(s.locationCount(1, 0x4a, 0), 0, 'outside location 1');
+  s.triggers.locations[2] = { x0: 9, y0: 9, x1: 12, y1: 12 };
+  s.locationTallies = new Map();
+  assert.equal(s.locationCount(2, 0x4a, 0), 1, 'box 3 carried by player 0');
+  s.applyDamage(box, 1000);
+  assert.ok(box.hp > 0, 'boxes take no damage');
+  s.applyDamage(gatherer, 100000, 1);
+  s.tick();
+  assert.equal(box.carriedBy, undefined, 'set down where its carrier died');
+  // A Gatherer of player 0 brings player 1's Flag into player 0's flag location.
+  const g2 = s.add(1, 0, 20, 20), f2 = s.add(62, 1, 20, 21);
+  slowTicks(s, 1);
+  assert.equal(g2.carrying, f2.id);
+  s.triggers.locations[3] = { x0: 19, y0: 19, x1: 22, y1: 22 };
+  s.triggers.flags = { 0: { location: 3, switch: 0 } };
+  const result = Array(8).fill(2);
+  s.flagCaptures(result);
+  assert.equal(result[1], 1, 'the Flag\'s owner loses');
+  assert.equal(s.players[1].endText, 'Your Flag has been captured!');
+  assert.equal(f2.carriedBy, undefined, 'Map defaults sets the Flag down');
+});
 test('event action 32 launches an ICBM from no Headquarters (0x4d7fe0)', () => {
   const s = eventGame([{ players: 1, conditions: [rec(0xe)], actions: [rec(0x20, { location: 1 })] }]);
   passes(s, 1);

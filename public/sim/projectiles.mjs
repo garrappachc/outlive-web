@@ -3,6 +3,7 @@
 import { BUILDINGS, MINE, maintained } from './rules.mjs';
 import { GAS, LEAK, NO_ARMOR } from './specials.mjs';
 import { projectileLine, advanceProjectile } from './projectile-flight.mjs';
+import { CARRIED } from './triggers.mjs';
 
 const BEAM = 165,
   MISSILE = 0xa8,
@@ -118,7 +119,8 @@ export const projectiles = {
   },
   // Native 0x415270: damage = attack − maintained armor, never below 1.
   applyDamage(target, attack, by = null, sourceId = null, sourceType = null) {
-    if (target.hp <= 0) return;
+    // 0x415270 leaves Boxes and Flags (states 0x4c / 0x4b) alone.
+    if (target.hp <= 0 || CARRIED.has(target.type)) return;
     // 0x415270 flags the victim early (0x20000, before any per-type no-damage branch): hit
     // since the last slow tick, which is what the automatic Invulnerability reacts to.
     target.underFire = true;

@@ -549,6 +549,11 @@ export const abilities = {
     const cost = u32(this.type(e), 0x268);
     if (this.energy(e) < cost) return 'Teleport is not charged.';
     e.energy -= cost * FIXED;
+    // 0x4e7150: passengers carrying a Flag set it down first.
+    for (const id of e.passengers ?? []) {
+      const b = this.byId(this.byId(id)?.carrying);
+      if (b?.type === 62) this.dropCarried(b, true);
+    }
     this.spawnEffect(0x90, e.x, e.y);
     // 0x4e7150 removes the source first; 0x4dfc40 then uses 0x4fc800's
     // clockwise ring search, without the old arbitrary eight-cell radius.

@@ -11,12 +11,12 @@ Differences between the original game and the port that are known but not yet fi
 - **Start here:** one at a time, from the most used in installed maps: 20/21/23 (scoreboard/communication, 7 maps), the objectives list in the HUD menu, 1 (3 maps), 16 (Radar). Port side: `public/hud.mjs`, `public/app.mjs` (result banner).
 - **Notes:** each small to medium; the radar sweep is a new effect with its own rendering.
 
-### Map events: gameplay actions and conditions needing missing systems
+### Boxes and flags: pickup announcement; Capture the flag
 
-- **Original:** `0x51bca0` / `0x51b220`: 40 sets a player's flag location and switch, which `0x51e490` uses each pass to decide flag captures (a type-0x3e Flag in the location, or a Gatherer/Marauder carrying flag 0xba / boxes 0xb2–0xb9; switch 0 means the flag's owner loses, STRING 447);
-- **Port:** those actions do nothing (`action` in `public/sim/triggers.mjs`); unit filters 0x48–0x50 (boxes, flag) never match (`triggerMatch`).
-- **Start here:** `0x51e490` and the box/flag carrying in the Gatherer/Marauder work for flags and boxes, which also unblock Capture the flag (`0x520490`).
-- **Notes:** of the installed maps, Flag uses 40, King/Twenty-One/Glutton boxes; Large overall; statistics medium.
+- **Original:** a Flag picked up (`0x4e0120`) is announced with a formatted STRING (format `%s %s %s` at 0x55e9a0 or `%s %s (%s) %s` at 0x55f3a4) and CONST 0x400 (its owner) / 0x404 (others). Game type 4, Capture the flag, builds its events in `0x520490` and resets player +0xdd2e when a Flag dies (`0x403c50`).
+- **Port:** carrying, drops, event filters/counts and flag captures work (`takeLoad`, `carryTick`, `dropCarried`, `flagCaptures` in `public/sim/triggers.mjs`); the announcement isn't shown and the menu offers no Capture the flag.
+- **Start here:** the format arguments at the `0x4e0120` call (disassembly), and `0x520490` with the menu's game type list (`public/ui/menu.mjs`, STRING_MENU 58).
+- **Notes:** small for the message; medium for the game type.
 
 ### Heroes: voices
 
