@@ -221,7 +221,7 @@ export class Simulation {
       e.dir = this.random(16);
     }
     const g1 = t.graphics?.[1];
-    if (g1?.width && g1.flags & 1 && g1.flags & 0x20 && extra.dir1 === undefined) e.dir1 = e.dir;
+    if (g1?.width && g1.flags & 1 && (g1.flags & 0x20 || type === 7) && extra.dir1 === undefined) e.dir1 = e.dir;
     // createEntity starts an Abominable hatching (state 0x3a); it is not provoked (+0xa1).
     if (type === 50) {
       e.hatch = this.hatchTicks(t);

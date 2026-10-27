@@ -99,7 +99,9 @@ export const save = {
         p =>
           this.types.has(p.type) &&
           ['x', 'y', 'tx', 'ty', 'speed', 'attack'].every(k => Number.isFinite(p[k])) &&
-          p.speed > 0 &&
+          (p.pendingImpact === true
+            ? [64, 81].includes(p.type) && p.speed === 0
+            : p.pendingImpact === undefined && p.speed > 0) &&
           (!p.line || (['mx', 'my', 'gx', 'gy', 'pixelX', 'pixelY', 'travelled'].every(k => Number.isInteger(p[k])) &&
             ['error', 'axisError', 'diagonalError'].every(k => Number.isInteger(p.line[k])) &&
             ['axis', 'diagonal'].every(k => Number.isInteger(p.line[k]) && p.line[k] >= 0 && p.line[k] < 8))),

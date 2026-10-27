@@ -68,6 +68,7 @@ function compareRows(a, b) {
 function nativeSnapshot(line) {
   const s = JSON.parse(line);
   s.projectiles.sort(compareRows);
+  s.pendingImpacts.sort(compareRows);
   return s;
 }
 export function snapshot(s) {
@@ -85,7 +86,12 @@ export function snapshot(s) {
     seed: s.seed,
     occupancy,
     pathBudget: s.pathBudget ?? 0,
+    pendingImpacts: s.projectiles
+      .filter(p => p.pendingImpact)
+      .map(p => [p.type, p.owner, p.sourceId, p.targetId, p.attack, p.tx, p.ty])
+      .sort(compareRows),
     projectiles: s.projectiles
+      .filter(p => !p.pendingImpact)
       .map(p => [
         p.type,
         p.owner,
@@ -177,7 +183,10 @@ export function encode(s, data) {
       a = s.occupiedCell(e);
     b.writeUInt16LE(0x2000 | e.dir | ((e.wantDir ?? e.dir) << 4) | ((e.turnWait ?? 0) << 8));
     b.writeUInt16LE(
-      0x2000 | (e.dir1 ?? 0) | ((e.wantDir1 ?? e.dir1 ?? 0) << 4) | ((e.turnWait1 ?? 0) << 8),
+      (e.type === 7 ? 0 : 0x2000) |
+        (e.dir1 ?? 0) |
+        ((e.wantDir1 ?? e.dir1 ?? 0) << 4) |
+        ((e.turnWait1 ?? 0) << 8),
       6,
     );
     for (let i = 0; i < 6; i++) {
@@ -197,6 +206,7 @@ export function encode(s, data) {
     b[0x4e] = e.goal?.x ?? c.x;
     b[0x4f] = e.goal?.y ?? c.y;
     b[0x52] = 255;
+    b[0x70] = e.type === 0 ? 0 : 5; // Native createEntity help radius (cells).
     b[0x79] = 255;
     b[0x80] = 15;
     b[0x59] = e.pathStatus;

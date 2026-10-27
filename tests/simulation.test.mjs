@@ -657,7 +657,16 @@ test('travelling shots land after their flight time; heavy tank shells splash a 
     friend = h.add(6, 0, centre.x, centre.y + 1),
     attack = h.attackValue(tank, centre, type(7).weapons[0]);
   h.shoot(tank, centre, type(7).weapons[0]);
-  assert.equal(h.projectiles.length, 0, 'heavy tank shells are instant');
+  assert.equal(h.projectiles.length, 1, 'heavy tank hits await the next effect pass');
+  assert.equal(h.projectiles[0].pendingImpact, true);
+  assert.equal(centre.hp, centre.maxHp);
+  const savedHit = new Simulation(h.map, types, { ai: false, move, rangeMask });
+  savedHit.load(h.save());
+  assert.equal(savedHit.projectiles[0].pendingImpact, true);
+  h.moveProjectiles();
+  savedHit.moveProjectiles();
+  assert.equal(h.projectiles.length, 0);
+  assert.equal(savedHit.byId(centre.id).hp, centre.hp);
   assert.equal(centre.maxHp - centre.hp, Math.max(1, attack - type(6).armor));
   assert.equal(side.maxHp - side.hp, Math.max(1, (attack >> 2) - type(6).armor));
   assert.equal(friend.hp, friend.maxHp, 'no friendly splash');

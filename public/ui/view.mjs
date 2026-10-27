@@ -703,7 +703,7 @@ export function render() {
   }
   // Own and allied shots draw over fog too (0x52abc0 → 0x4d8ef0), e.g. a falling ICBM.
   for (const p of game.sim.projectiles)
-    if (game.sim.relation(p.owner, game.sim.player) === 2 || seen(p))
+    if (!p.pendingImpact && (game.sim.relation(p.owner, game.sim.player) === 2 || seen(p)))
       lists[Math.min(9, layer(p.type))].push(() => drawProjectile(p));
   // A beam is drawn while the player sees the target end (0x4d8ef0 on the beam entity there).
   for (const b of game.sim.beams ?? []) {

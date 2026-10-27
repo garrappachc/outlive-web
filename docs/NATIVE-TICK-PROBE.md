@@ -5,9 +5,10 @@ The tick probe executes original Outlive machine code and compares its result wi
 state throughout the run. The port is never copied back into the native process
 between ticks.
 
-This deliberately limited scenario runner supports small worlds of Builders and
-Tanks, movement, idle turning, cooldowns, paralysis, regeneration, and two-player
-Tank battles through acquisition, firing, projectile flight, impacts, death, and scraps. It is not yet an arbitrary native save loader or a complete skirmish
+This deliberately limited scenario runner supports small worlds of Builders, Tanks, and
+Heavy Tanks, movement, idle turning, cooldowns, paralysis, regeneration, and two-player
+mixed battles through acquisition, firing, projectile flight, delayed impacts, splash
+damage, death, and scraps. It is not yet an arbitrary native save loader or a complete skirmish
 oracle.
 
 ## Requirements
@@ -39,11 +40,12 @@ From the worktree root:
 node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe
 ```
 
-This builds the C worker in a temporary directory and runs 27 scenarios, totaling
-18,502 ticks. There are single-tick cases and longer runs for movement, detours,
+This builds the C worker in a temporary directory and runs 39 scenarios, totaling
+28,702 ticks. There are single-tick cases and longer runs for movement, detours,
 crossing units, redirects, Stop, paralysis, regeneration, and idle RNG/wind. Combat
 cases cover several RNG seeds, angled fire, movement, paralysis, low HP, three-
-to six-unit battles, chosen attack targets, retargeting, Stop, and pursuit.
+to six-unit battles, chosen attack targets, retargeting, Stop, and pursuit. Mixed
+cases include Heavy Tank shells, Builder shots, splash damage, and salvage.
 
 Run one scenario:
 
@@ -98,16 +100,17 @@ Fixture fields:
 | `commands` | Move/Stop/Attack commands applied immediately before the specified absolute tick. Same-tick commands retain array order. |
 | `wind` | Optional initial `dir`, `speed`, `dirTarget`, `speedTarget`, `dirWait`, `speedWait`. Defaults: directions 0, speeds 50, waits 0. |
 
-A unit accepts `type` (0 Builder or 6 Tank, default 6), `owner` (0 or 1, enemies), `x`, `y`, `dir` (default 0),
+A unit accepts `type` (0 Builder, 6 Tank, or 7 Heavy Tank; default 6), `owner` (0 or 1, enemies), `x`, `y`, `dir` (default 0),
 an optional initial `move: [x,y]`, and an optional `state` object. Supported state
 fields are `hp`, `hpFrac` (the 16-bit regeneration fraction), `dir1`, `wantDir`,
 `wantDir1`, `turnWait`, `turnWait1`, `paralysis`, and `cooldowns: [primary,secondary]`.
 HP must be positive and no greater than the type's maximum. Use turret fields for
-Tanks; Builders do not have the same turret behavior.
+Tanks. Builders lack that turret behavior; Heavy Tank part 1 starts with the hull
+facing but has independent turning disabled, as in native creation.
 
 Commands are either `{ "tick": 60, "id": 1, "kind": "move", "x": 18, "y": 8 }`
 or `{ "tick": 140, "id": 1, "kind": "stop" }`. Attack uses
-`{ "tick": 1, "id": 1, "kind": "attack", "targetId": 2 }`, with a Tank attacker
+`{ "tick": 1, "id": 1, "kind": "attack", "targetId": 2 }`, with any supported attacker
 and an opposing initial unit as the target. Use `targetId` instead of coordinates;
 targets use fixture IDs, not native allocator slots. Commands must fall within the run.
 Commands to dead attackers or dead targets are ignored.
@@ -143,6 +146,24 @@ To force a particular target in a larger group, add:
 This example needs at least three units, with IDs 2 and 3 on the opposing side.
 Attack pursues a target outside range. Run `--scenario attack-selected-target`,
 `--scenario attack-moving-target`, or `--scenario six-tanks-seed-1` for complete examples.
+
+For the mixed-unit cases, run `--scenario heavy-splash` or
+`--scenario mixed-group-seed-1`. A minimal Heavy Tank versus Tank fixture is:
+
+```json
+{
+  "ticks": 900,
+  "units": [
+    { "type": 7, "x": 10, "y": 10, "dir": 4 },
+    { "type": 6, "owner": 1, "x": 14, "y": 10, "dir": 12 }
+  ]
+}
+```
+
+Heavy Tank and Builder shots have no flight time, but they apply damage in the
+**next tick's effect pass**, not during firing. Heavy Tank shells deal full damage
+to the centre cell and a quarter to neighboring occupied cells, subject to armor
+and hostility. Visual footprint cells do not count as occupants.
 
 ## Use from tests
 
@@ -186,6 +207,9 @@ Use only simulations created from supported fixtures; this API is not a general
   waypoint queues, and pathfinding budget.
 - Active ordinary projectiles: type, owner, source/target, damage, aim, facing,
   logical and sprite pixel positions, line-stepping accumulators, and distance.
+- Pending non-travelling impacts (Builder type 64 and Heavy Tank type 81), as
+  `[type, owner, sourceId, targetId, attack, targetX, targetY]` rows in
+  `pendingImpacts`. These remain in the snapshot until the next effect pass.
 - Deaths and spawned scraps, including resource amount and HP.
 - Ground occupancy IDs and reservation bits across the map interior, independently
   of the per-unit coordinates.
@@ -266,9 +290,10 @@ The internal binary fixture format is TCK2; old TCK1 payloads must be regenerate
 from their JSON fixtures.
 
 AI, buildings, research, production, market refresh, and scenario events remain
-outside this fixture contract. Combat coverage includes Tank duels and groups of up to six Tanks, not all
-Builder/enemy interactions or full armies. Only ordinary Tank projectiles are
-normalized. Subsystem globals use synthetic empty state; market refresh is deferred
+outside this fixture contract. Combat coverage includes duels and groups of up to six Builders, Tanks, and
+Heavy Tanks, not full armies. Snapshots normalize ordinary Tank projectiles and
+the pending impacts of Builders and Heavy Tanks. Other projectile and unit types
+remain outside this contract. Subsystem globals use synthetic empty state; market refresh is deferred
 beyond the supported run length. Player economy and complete game initialization
 are not parity claims of this version.
 
@@ -282,8 +307,13 @@ release of dead projectile targets at the next flight update. Native registratio
 uses the attack-range byte at type offset `+0x223`. An uninvolved local-player slot and an empty remembered-building display
 cache keep UI bookkeeping separate from combat execution.
 
-For the next expansion, add additional projectile types with their own snapshot
-fields and fixtures, then mixed-unit battles.
+The mixed-unit fixtures also protect next-pass impact timing, occupancy-based
+splash damage, Heavy Tank part initialization, and default help radius (zero for
+Builders, five cells for Tanks). Pending hits survive save/load without becoming
+visible flying projectiles.
+
+For the next expansion, add a moving rocket or homing missile, including its
+steering/trail state in snapshots, then extend to aircraft targets.
 Do not bypass a new native simulation dependency with a no-op to get a passing
 comparison.
 

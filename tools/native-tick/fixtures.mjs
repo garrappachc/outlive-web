@@ -152,3 +152,82 @@ scenarios.push(
     commands: [{ tick: 1, id: 1, kind: 'attack', targetId: 2 }],
   },
 );
+
+export const mixedScenarios = [
+  { name: 'heavy-idle', ticks: 600, units: [{ type: 7, x: 8, y: 8 }] },
+  { name: 'heavy-movement', ticks: 600, units: [{ type: 7, x: 8, y: 8, move: [20, 17] }] },
+  {
+    name: 'heavy-duel',
+    ticks: 900,
+    units: [
+      { type: 7, x: 10, y: 10, dir: 4 },
+      { type: 7, owner: 1, x: 14, y: 10, dir: 12 },
+    ],
+  },
+  {
+    name: 'heavy-versus-tank',
+    ticks: 900,
+    units: [
+      { type: 7, x: 10, y: 10, dir: 4 },
+      { owner: 1, x: 14, y: 10, dir: 12 },
+    ],
+  },
+  {
+    name: 'heavy-splash',
+    ticks: 900,
+    units: [
+      { type: 7, x: 10, y: 10, dir: 4 },
+      { owner: 1, x: 14, y: 10, dir: 12 },
+      { owner: 1, x: 14, y: 11, dir: 12 },
+      { x: 13, y: 10, dir: 4 },
+    ],
+  },
+  {
+    name: 'builder-duel',
+    ticks: 900,
+    units: [
+      { type: 0, x: 10, y: 10, dir: 4 },
+      { type: 0, owner: 1, x: 12, y: 10, dir: 12 },
+    ],
+  },
+  {
+    name: 'builder-versus-tank',
+    ticks: 900,
+    units: [
+      { type: 0, x: 10, y: 10, dir: 4 },
+      { owner: 1, x: 12, y: 10, dir: 12 },
+    ],
+  },
+  ...[1, 2, 17].map(seed => ({
+    name: `mixed-group-seed-${seed}`,
+    seed,
+    ticks: 900,
+    units: [
+      { type: 7, x: 10, y: 10, dir: 4 },
+      { type: 0, x: 11, y: 12, dir: 4 },
+      { x: 10, y: 14, dir: 4 },
+      { owner: 1, x: 14, y: 10, dir: 12 },
+      { type: 7, owner: 1, x: 15, y: 12, dir: 12 },
+      { type: 0, owner: 1, x: 14, y: 14, dir: 12 },
+    ],
+  })),
+  {
+    name: 'heavy-chase',
+    ticks: 900,
+    units: [
+      { type: 7, x: 8, y: 8 },
+      { owner: 1, x: 18, y: 14, move: [24, 18] },
+    ],
+    commands: [{ tick: 1, id: 1, kind: 'attack', targetId: 2 }],
+  },
+  {
+    name: 'builder-attack',
+    ticks: 900,
+    units: [
+      { type: 0, x: 8, y: 8 },
+      { owner: 1, x: 12, y: 10 },
+    ],
+    commands: [{ tick: 1, id: 1, kind: 'attack', targetId: 2 }],
+  },
+];
+scenarios.push(...mixedScenarios);

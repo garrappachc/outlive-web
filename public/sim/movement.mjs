@@ -601,7 +601,8 @@ export const movement = {
     this.turnPart(e, 'dir', 'wantDir', 'turnWait', 0);
     if (e.dir1 !== undefined) {
       if (e.wantDir1 === undefined) e.wantDir1 = e.dir1;
-      this.turnPart(e, 'dir1', 'wantDir1', 'turnWait1', 1);
+      // Heavy Tank part 1 starts without the native independent-turn flag.
+      if (e.type !== 7) this.turnPart(e, 'dir1', 'wantDir1', 'turnWait1', 1);
     }
   },
 };

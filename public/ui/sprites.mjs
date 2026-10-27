@@ -68,7 +68,8 @@ export function drawParts(e, t, info, color, { alt = 0, dir = 0, state, partDir 
             !(damaged && DAMAGED_HIDE[e.type]?.includes(slot))
           : (slot === 0 && !craning) ||
             (slot === 1 && (PART1_SHOWN.has(e.type) || craning || (e.type === 7 && e.active))),
-    facing = slot => partDir[slot] ?? (slot === 1 && e.dir1 !== undefined ? e.dir1 : dir);
+    // 0x4fd570 links the Heavy Tank glow's displayed facing to part 0.
+    facing = slot => partDir[slot] ?? (slot === 1 && e.type !== 7 && e.dir1 !== undefined ? e.dir1 : dir);
   for (const part of [...info.parts].sort((a, b) => b.shadow - a.shadow)) {
     if (only && (only === 'shadow') !== !!part.shadow) continue;
     let off, d, col;

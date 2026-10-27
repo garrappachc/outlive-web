@@ -13,7 +13,7 @@ import {
   createScenario,
   snapshot,
 } from '../tools/native-tick/harness.mjs';
-import { scenarios } from '../tools/native-tick/fixtures.mjs';
+import { scenarios, mixedScenarios } from '../tools/native-tick/fixtures.mjs';
 
 test('native tick fixtures reject unsupported or ambiguous state', () => {
   for (const fixture of scenarios) assert.equal(validateFixture(fixture), fixture);
@@ -111,6 +111,34 @@ test('multi-target native checkpoints preserve death-list order and release shel
   assert.equal(six.projectiles[0].sourceId, 6);
 });
 
+test('native immediate-hit checkpoints wait one tick and preserve salvage from the same splash', () => {
+  const data = assets();
+  const s = createScenario(
+    scenarios.find(f => f.name === 'heavy-versus-tank'),
+    data,
+  );
+  s.tick();
+  s.tick();
+  assert.equal(s.byId(2).hp, 500);
+  assert(snapshot(s).pendingImpacts.some(p => p[0] === 81));
+  s.tick();
+  assert.equal(s.byId(2).hp, 384);
+  for (let i = 3; i < 183; i++) s.tick();
+  assert(s.byId(2).hp <= 0);
+  assert.equal(s.byId(3).resource, 15088);
+  assert.equal(s.byId(3).hp, 75);
+  const b = createScenario(
+    scenarios.find(f => f.name === 'builder-duel'),
+    data,
+  );
+  b.tick();
+  b.tick();
+  assert.equal(b.byId(1).hp, 120);
+  assert.equal(snapshot(b).pendingImpacts.length, 2);
+  b.tick();
+  assert.equal(b.byId(1).hp, 115);
+});
+
 test(
   'original native dispatchers match small scenarios tick by tick',
   {
@@ -130,8 +158,16 @@ test(
             binary,
             data,
             onSnapshot(frame) {
-              if (frame.projectiles.length) seen.add('projectile');
-              if (frame.entities.some(e => e.alive && e.type === 6 && e.hp < 500))
+              if (frame.projectiles.length || frame.pendingImpacts.length) seen.add('projectile');
+              for (const p of frame.pendingImpacts) seen.add(`pending-${p[0]}`);
+              if (
+                frame.entities.some(
+                  e =>
+                    e.alive &&
+                    [0, 6, 7].includes(e.type) &&
+                    e.hp < data.types.find(t => t.id === e.type).hp,
+                )
+              )
                 seen.add('damage');
               if (frame.entities.some(e => !e.alive)) seen.add('death');
               if (frame.entities.some(e => e.type === 256)) seen.add('scraps');
@@ -140,9 +176,13 @@ test(
           if (
             fixture.name.startsWith('tank-duel') ||
             fixture.name.includes('tanks') ||
-            fixture.name.startsWith('attack-')
+            fixture.name.startsWith('attack-') ||
+            (mixedScenarios.includes(fixture) &&
+              !['heavy-idle', 'heavy-movement'].includes(fixture.name))
           )
             for (const event of ['projectile', 'damage', 'death']) assert(seen.has(event), event);
+          if (fixture.name === 'heavy-duel') assert(seen.has('pending-81'));
+          if (fixture.name === 'builder-duel') assert(seen.has('pending-64'));
           if (fixture.name === 'tank-duel-seed-1') assert(seen.has('scraps'));
         });
       await t.test('commands use the unit owner and ignore dead units', async () => {

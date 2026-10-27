@@ -285,6 +285,12 @@ export const projectiles = {
       this.rollWave(w, t.launchStep ?? 0);
       return void this.projectiles.push(w);
     }
+    // 0x4d53d0 creates state 0x80 for these non-travelling shots. The
+    // effect pass has already run, so impact occurs on the next fast tick.
+    if ([64, HEAVY_TANK_SHELL].includes(shot.type)) {
+      this.projectiles.push({ ...shot, pendingImpact: true });
+      return true;
+    }
     if (kind.speed) { this.projectiles.push(shot); return true; }
     // Beam 0xa5 (0x4d53d0, states 0x92): it lasts the shooter's payload 0x265 slow ticks, each
     // hitting for attack / that (0x4da650), drawn in the colour at the Incinerator's payload 0x267.
@@ -467,6 +473,7 @@ export const projectiles = {
     // Native effects are inserted at the list head (0x4d16a0), so the
     // newest projectile resolves first when multiple impacts share a tick.
     this.projectiles = this.projectiles.slice().reverse().filter(p => {
+      if (p.pendingImpact) { this.impact(p); return false; }
       // State 0x93: steer; a hit spawns the impact at the target point, otherwise a trail
       // (payload 0x170) is left every payload 0x16f ticks.
       if (p.wave) {
@@ -586,16 +593,12 @@ export const projectiles = {
   // Entities in a cell that a shot can hurt: the intended target, enemies and neutrals.
   victimsAt(x, y, p, target) {
     const air = target ? this.airborne(target) : false;
-    return this.entities.filter(
-      v =>
-        v.hp > 0 &&
-        !v.carriedBy &&
-        this.airborne(v) === air &&
-        (v === target || v.owner === 8 || v.owner !== p.owner) &&
-        (this.type(v).kind === 1
-          ? this.cells(v.type, v.x, v.y).some(c => c.x === x && c.y === y)
-          : Math.round(v.x) === x && Math.round(v.y) === y),
-    );
+    if (!this.inMap(x, y)) return [];
+    // 0x4127b0 reads the actual ground/air occupancy slot, not the visual
+    // footprint. Scraps only occupy their centre; movement may reserve another cell.
+    const n = this.map.width * this.map.height,
+      v = this.entity(this.slots()[(air ? n : 0) + y * this.map.width + x]);
+    return v && (v === target || v.owner === 8 || v.owner !== p.owner) ? [v] : [];
   },
   // Effects play animation 0 of their type once (until the table's hold/stop marker).
   spawnEffect(type, x, y, extra = {}, playSound = true) {

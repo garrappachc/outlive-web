@@ -46,8 +46,8 @@ export function validateFixture(f) {
   const occupied = new Set();
   for (const u of f.units ?? []) {
     object(u, ['type', 'owner', 'x', 'y', 'dir', 'state', 'move'], 'unit');
-    if (![0, 6].includes(u.type ?? 6))
-      throw new Error('Only Builder (0) and Tank (6) are supported');
+    if (![0, 6, 7].includes(u.type ?? 6))
+      throw new Error('Only Builder (0), Tank (6), and Heavy Tank (7) are supported');
     integer(u.owner ?? 0, 0, 1, 'owner');
     point([u.x, u.y], 'unit');
     integer(u.dir ?? 0, 0, 15, 'dir');
@@ -100,7 +100,6 @@ export function validateFixture(f) {
     if (c.kind === 'attack') {
       integer(c.targetId, 1, f.units?.length ?? 0, 'command.targetId');
       if (c.targetId === c.id) throw new Error('Cannot attack self');
-      if ((f.units[c.id - 1].type ?? 6) !== 6) throw new Error('Attack commands require a Tank');
       if ((f.units[c.id - 1].owner ?? 0) === (f.units[c.targetId - 1].owner ?? 0))
         throw new Error('Attack target must belong to the opposing player');
     } else if (c.targetId !== undefined) throw new Error('Only attack takes targetId');
