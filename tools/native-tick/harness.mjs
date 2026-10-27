@@ -28,7 +28,10 @@ export function createScenario(fixture, data = assets()) {
     height,
     source: { filename: 'native-tick' },
     objects: [],
-    players: [{ id: 0, x: 8, y: 8 }],
+    players: Array.from(
+      { length: Math.max(1, ...(fixture.units ?? []).map(u => (u.owner ?? 0) + 1)) },
+      (_, id) => ({ id, x: 8, y: 8 }),
+    ),
     tiles: Array(width * height).fill(0),
   };
   for (const [x, y] of fixture.walls ?? []) map.tiles[y * width + x] = 0x2000;
@@ -52,10 +55,19 @@ export function createScenario(fixture, data = assets()) {
     ...fixture.wind,
   };
   for (const u of fixture.units ?? []) {
-    const e = s.add(u.type ?? 6, 0, u.x, u.y, { dir: u.dir ?? 0, ...u.state });
+    const e = s.add(u.type ?? 6, u.owner ?? 0, u.x, u.y, { dir: u.dir ?? 0, ...u.state });
     if (e.hp > e.maxHp) throw new Error('Initial HP exceeds type maximum');
-    if (u.move) s.issue([e.id], 'move', { x: u.move[0], y: u.move[1] }, 0);
+    if (u.move) s.issue([e.id], 'move', { x: u.move[0], y: u.move[1] }, e.owner);
   }
+  return s;
+}
+function compareRows(a, b) {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i];
+  return 0;
+}
+function nativeSnapshot(line) {
+  const s = JSON.parse(line);
+  s.projectiles.sort(compareRows);
   return s;
 }
 export function snapshot(s) {
@@ -64,21 +76,71 @@ export function snapshot(s) {
   for (let x = 1; x < s.map.width - 1; x++)
     for (let y = 1; y < s.map.height - 1; y++) {
       const key = y * s.map.width + x,
-        id = s.occupants?.get(key) ?? 0,
-        reserved = +(s.unitCells?.has(key) ?? false);
+        id = s.occupants?.get(key) ?? s.footprintIds?.[key] ?? 0,
+        reserved = +((s.unitCells?.has(key) ?? false) || !!s.obstacles?.[key]);
       if (id || reserved) occupancy.push([x, y, id, reserved]);
     }
   return {
     tick: s.tickCount,
     seed: s.seed,
     occupancy,
+    pathBudget: s.pathBudget ?? 0,
+    projectiles: s.projectiles
+      .map(p => [
+        p.type,
+        p.owner,
+        p.sourceId,
+        p.targetId,
+        p.attack,
+        p.tx,
+        p.ty,
+        p.dir,
+        p.mx,
+        p.my,
+        p.gx,
+        p.gy,
+        p.pixelX,
+        p.pixelY,
+        p.line.axis,
+        p.line.diagonal,
+        p.line.error,
+        p.line.axisError,
+        p.line.diagonalError,
+        p.travelled,
+      ])
+      .sort(compareRows),
     wind: [w.dir, w.speed, w.dirTarget, w.speedTarget, w.dirWait, w.speedWait],
-    entities: s.entities.map(e => {
+    entities: [...s.idMap.values()].map(e => {
+      if (e.hp <= 0) return { id: e.id, alive: false };
       const t = s.type(e),
         c = s.occupiedCell(e),
         r = s.cellOf(e);
+      if (e.type === 256)
+        return {
+          id: e.id,
+          alive: true,
+          type: e.type,
+          owner: e.owner,
+          hp: Math.floor(e.hp),
+          hpFrac: e.hpFrac ?? 0,
+          pixel: [Math.round(e.x * 48 + t.drawX), Math.round(e.y * 24 + t.drawY)],
+          cell: [c.x, c.y],
+          resource: e.resource,
+        };
       return {
         id: e.id,
+        alive: true,
+        type: e.type,
+        owner: e.owner,
+        order: [
+          e.order?.kind === 'attack' ? (e.order.resume ? 6 : 3) : e.order?.kind === 'hold' ? 7 : 1,
+          e.goal?.x ?? c.x,
+          e.goal?.y ?? c.y,
+          e.order?.targetId ?? 0,
+        ],
+        autoTarget: e.autoTarget?.id ?? 0,
+        candidates: [...(e.cands ?? [])],
+        waypoints: (e.waypoints ?? []).map(p => [p.x, p.y]),
         hp: Math.floor(e.hp),
         hpFrac: e.hpFrac ?? 0,
         pixel: [Math.round(e.x * 48 + t.drawX), Math.round(e.y * 24 + t.drawY)],
@@ -97,7 +159,7 @@ export function snapshot(s) {
 export function encode(s, data) {
   const header = Buffer.alloc(64);
   [
-    0x314b4354,
+    0x324b4354,
     s.map.width,
     s.map.height,
     s.entities.length,
@@ -106,6 +168,7 @@ export function encode(s, data) {
     data.move.length,
     data.guard.length,
     ...snapshot(s).wind,
+    s.players.length,
   ].forEach((v, i) => header.writeUInt32LE(v, i * 4));
   const records = s.entities.map(e => {
     const t = s.type(e),
@@ -121,12 +184,14 @@ export function encode(s, data) {
       b.writeUInt16LE(15, i * 6 + 2);
       b.writeUInt16LE(15, i * 6 + 4);
     }
-    b.writeUInt32LE(0x1008, 0x28);
+    // Ground unit, order enabled, idle acquisition/help flags (0x4d1870).
+    b.writeUInt32LE(e.order?.kind === 'move' ? 0x9008 : 0xf008, 0x28);
     b[0x2c] = 8;
     b.writeInt16LE(Math.round(e.x * 48 + t.drawX), 0x2d);
     b.writeInt16LE(Math.round(e.y * 24 + t.drawY), 0x2f);
     b[0x40] = t.shadowPart;
     b.writeUInt16LE(e.type, 0x41);
+    b[0x43] = b[0x44] = e.owner;
     b[0x45] = 1;
     b[0x4d] = 1;
     b[0x4e] = e.goal?.x ?? c.x;
@@ -156,7 +221,10 @@ export function encode(s, data) {
       if (s.inMap(x, y)) map.writeUInt16LE(s.map.tiles[y * s.map.width + x], 0x40000 + i * 2);
       if (s.edge(x, y)) map.writeUInt32LE(0xc000000, i * 4);
     }
-  return Buffer.concat([header, ...records, map, costs, data.move, data.guard]);
+  const types = Buffer.alloc(384 * 907);
+  for (const t of data.types)
+    data.raw.copy(types, t.id * 907, t.source.offset + 4, t.source.offset + 4 + 907);
+  return Buffer.concat([header, ...records, map, costs, data.move, data.guard, types]);
 }
 export function buildProbe(directory) {
   const binary = path.join(directory, 'native-tick-probe');
@@ -222,11 +290,11 @@ export class NativeTick {
     );
   }
   async read() {
-    if (this.lines.length) return JSON.parse(this.lines.shift());
+    if (this.lines.length) return nativeSnapshot(this.lines.shift());
     if (this.error) throw this.error;
     let timer;
     try {
-      return JSON.parse(
+      return nativeSnapshot(
         await Promise.race([
           new Promise((resolve, reject) => this.pending.push({ resolve, reject })),
           new Promise(
@@ -268,7 +336,7 @@ export function differences(expected, actual, prefix = '') {
 }
 export async function compareScenario(
   fixture,
-  { executable, data = assets(), binary, failureDirectory } = {},
+  { executable, data = assets(), binary, failureDirectory, onSnapshot } = {},
 ) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'outlive-tick-'));
   let native,
@@ -315,6 +383,7 @@ export async function compareScenario(
         }
         throw new Error(`Tick ${s.tickCount}: ${JSON.stringify(diff.slice(0, 8))}`);
       }
+      onSnapshot?.(expected);
       if (i < (fixture.ticks ?? 1)) {
         previous = { native: expected, port: actual };
         currentTick = s.tickCount + 1;
@@ -325,7 +394,7 @@ export async function compareScenario(
               [command.id],
               command.kind,
               command.kind === 'move' ? { x: command.x, y: command.y } : null,
-              0,
+              s.byId(command.id).owner,
             );
           }
         expected = await native.step();

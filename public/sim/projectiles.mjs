@@ -189,8 +189,10 @@ export const projectiles = {
     // Player +0xdd36: who destroyed this player's last building (computer attack choice 0x46ca60).
     if (BUILDINGS.has(target.type) && by !== null && this.players[target.owner])
       this.players[target.owner].lastKiller = by;
-    this.onDeath(target, sourceType);
+    // Native death order 4 creates the explosion (0x4dc7a0) before
+    // 0x403c50 rolls for salvage. Sound variants use that same RNG stream.
     for (const effect of this.deathEffects(target)) this.spawnEffect(effect, target.x, target.y);
+    this.onDeath(target, sourceType);
     if (target.owner === this.player) this.notify(`${this.type(target).name} lost.`);
     this.refreshObstacles();
   },
@@ -242,9 +244,8 @@ export const projectiles = {
         start: this.tickCount,
       };
     // Native 0x4d53d0 plays the spawned type's sound (+ random variant) at its position.
-    if (weapon.projectile === 166) {
-      if (kind.sound !== -1) this.sound(kind.sound + this.random(kind.soundVariants), e);
-    } else if (weapon.projectile) this.sound(kind.sound, e, kind.soundVariants);
+    if (weapon.projectile && kind.sound >= 0)
+      this.sound(kind.sound + this.random(kind.soundVariants), e);
     if (weapon.projectile === MISSILE) return this.launchMissiles(e, target, shot);
     if (LINE_SHOTS.has(shot.type)) {
       const st = this.type(e), pt = this.types.get(shot.type);
@@ -293,7 +294,8 @@ export const projectiles = {
     }
     if (weapon.projectile && !kind.impact) {
       const at = weapon.projectile === 165 ? target : e;
-      this.spawnEffect(weapon.projectile, at.x, at.y, { dir: shot.dir });
+      // The projectile launch above already consumed its sound draw.
+      this.spawnEffect(weapon.projectile, at.x, at.y, { dir: shot.dir }, false);
     }
     this.impact(shot);
   },
@@ -457,7 +459,9 @@ export const projectiles = {
   },
   // Native 0x4f1c30: speed is spent in half pixels per tick along the pixel line.
   moveProjectiles() {
-    this.projectiles = this.projectiles.filter(p => {
+    // Native effects are inserted at the list head (0x4d16a0), so the
+    // newest projectile resolves first when multiple impacts share a tick.
+    this.projectiles = this.projectiles.slice().reverse().filter(p => {
       // State 0x93: steer; a hit spawns the impact at the target point, otherwise a trail
       // (payload 0x170) is left every payload 0x16f ticks.
       if (p.wave) {
@@ -505,7 +509,7 @@ export const projectiles = {
         if (p.type === 140 || p.type === 148) this.spawnEffect(kind.trail, p.x, p.y);
       }
       return true;
-    });
+    }).reverse();
   },
   // Native 0x4127b0: most shots hit only what is in the impact cell; some splash.
   // Armor + research plating, maintained for units (0x415270).
@@ -514,10 +518,12 @@ export const projectiles = {
     return BUILDINGS.has(target.type) ? armor : maintained(armor, target.maint ?? 100);
   },
   impact(p) {
+    // 0x402730 spawns the impact effect before 0x4127b0 applies damage.
+    // Its sound RNG draw must precede death/salvage randomness.
+    const effect = this.types.get(p.type)?.projectile?.impact;
+    if (effect && !p.cloud && !p.homing) this.spawnEffect(effect, p.tx, p.ty);
     // Holograms fire harmless shots.
     if (p.hologram) {
-      const fx = this.types.get(p.type)?.projectile?.impact;
-      if (fx) this.spawnEffect(fx, p.tx, p.ty);
       return;
     }
     const target = this.entity(p.targetId),
@@ -566,8 +572,6 @@ export const projectiles = {
     // shots at aircraft check the air slot, so never reveal.
     if (!p.cloud && !p.icbm && !(target && this.airborne(target)))
       for (const c of splash ? around : around.slice(0, 1)) this.revealMine(c.x, c.y);
-    const effect = this.types.get(p.type)?.projectile?.impact;
-    if (effect && !p.cloud && !p.homing) this.spawnEffect(effect, p.tx, p.ty);
   },
   revealMine(x, y) {
     const w = this.map.width;
@@ -589,10 +593,11 @@ export const projectiles = {
     );
   },
   // Effects play animation 0 of their type once (until the table's hold/stop marker).
-  spawnEffect(type, x, y, extra = {}) {
+  spawnEffect(type, x, y, extra = {}, playSound = true) {
     const t = this.types.get(type);
     if (!t?.animFrames) return;
-    this.sound(t.projectile?.sound, { x, y }, t.projectile?.soundVariants);
+    if (playSound && t.projectile?.sound >= 0)
+      this.sound(t.projectile.sound + this.random(t.projectile.soundVariants), { x, y });
     let length = 0;
     for (
       let i = t.animStart[extra.anim ?? 0];

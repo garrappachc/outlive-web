@@ -54,4 +54,45 @@ export const scenarios = [
     ticks: 600,
     units: [{ type: 0, x: 8, y: 8, state: { hp: 50, hpFrac: 60000 } }],
   },
+  ...[1, 2, 17, 12345].map(seed => ({
+    name: `tank-duel-seed-${seed}`,
+    seed,
+    ticks: 900,
+    units: [
+      { owner: 0, x: 10, y: 10, dir: 4 },
+      { owner: 1, x: 14, y: 10, dir: 12 },
+    ],
+  })),
+  {
+    name: 'tank-duel-angled',
+    ticks: 900,
+    units: [
+      { x: 10, y: 10 },
+      { owner: 1, x: 13, y: 13 },
+    ],
+  },
+  {
+    name: 'tank-duel-moving',
+    ticks: 600,
+    units: [
+      { x: 8, y: 10, move: [20, 10] },
+      { owner: 1, x: 18, y: 10, dir: 12 },
+    ],
+  },
+  {
+    name: 'tank-duel-paralysed',
+    ticks: 600,
+    units: [
+      { x: 10, y: 10, state: { paralysis: 17 } },
+      { owner: 1, x: 14, y: 10, dir: 12 },
+    ],
+  },
+  {
+    name: 'tank-duel-low-hp',
+    ticks: 100,
+    units: [
+      { x: 10, y: 10, dir: 4, state: { hp: 30 } },
+      { owner: 1, x: 14, y: 10, dir: 12, state: { hp: 30 } },
+    ],
+  },
 ];

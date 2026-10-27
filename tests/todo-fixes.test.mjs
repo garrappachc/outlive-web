@@ -566,6 +566,8 @@ test('native salvage chances cover light, heavy and gatherer units with exact or
         calls.push(n);
         return calls.length === 1 ? roll : n - 1;
       };
+      // This test isolates salvage rolls from the preceding death-effect sound.
+      s.deathEffects = () => [];
       s.applyDamage(unit, 100000, 1);
       const scrap = s.entities.find(e => e.type === 256);
       assert.equal(!!scrap, roll < drops, `type ${id}, roll ${roll}`);

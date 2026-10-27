@@ -64,7 +64,7 @@ Optional read-only native evidence check (requires the recovered executable, not
 
 For direct movement/combat comparisons against original routines, run `node tools/verify-movement-native.mjs /path/to/Outlive.exe` (Linux x86, GCC with 32-bit support). See [the movement audit](docs/MOVEMENT-AUDIT.md) for covered routines, results and remaining fidelity gaps.
 
-For complete native dispatcher ticks in small friendly-unit scenarios, run `node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe`. The [native tick probe guide](docs/NATIVE-TICK-PROBE.md) covers custom fixtures, single-tick tests, longer comparisons, diagnostics, and current limitations.
+For complete native dispatcher ticks in small movement and Tank-combat scenarios, run `node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe`. The [native tick probe guide](docs/NATIVE-TICK-PROBE.md) covers custom fixtures, single-tick tests, longer comparisons, diagnostics, and current limitations.
 
 For browser QA, use an existing Playwright installation:
 

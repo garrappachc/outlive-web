@@ -27,6 +27,7 @@ test('native tick fixtures reject unsupported or ambiguous state', () => {
     },
     { walls: [[8, 8]], units: [{ x: 8, y: 8 }] },
     { units: [{ x: 8, y: 8, move: null }] },
+    { units: [{ owner: 2, x: 8, y: 8 }] },
     { ticks: -1 },
     { startTick: 100 },
     { seed: 0 },
@@ -42,6 +43,38 @@ test('native tick differences identify missing fields and exact array paths', ()
   ]);
 });
 
+test('Tank combat retains native impact, RNG and salvage checkpoints without the executable', () => {
+  const s = createScenario(
+    scenarios.find(f => f.name === 'tank-duel-seed-1'),
+    assets(),
+  );
+  for (let tick = 1; tick <= 220; tick++) {
+    s.tick();
+    // Captured from the unchanged original dispatchers; the integration test
+    // checks every intervening tick, including projectile trajectories.
+    if (tick === 9) {
+      assert.equal(s.byId(1).hp, 454);
+      assert.equal(s.byId(1).hpFrac ?? 0, 0); // Slow maintenance preceded this impact.
+      assert.equal(s.seed, 1127285865);
+    }
+    if (tick === 219) {
+      assert(s.byId(2).hp <= 0);
+      assert.equal(s.byId(1).hp, 46);
+      assert.equal(s.seed, 1150609148);
+      assert.equal(s.byId(3).resource, 15756);
+    }
+  }
+  assert(s.byId(1).hp <= 0);
+  assert.equal(s.seed, 1805135486);
+  assert.deepEqual(
+    s.entities.filter(e => e.type === 256).map(e => [e.resource, e.hp]),
+    [
+      [15756, 78],
+      [18895, 94],
+    ],
+  );
+});
+
 test(
   'original native dispatchers match small scenarios tick by tick',
   {
@@ -55,8 +88,41 @@ test(
         executable = process.env.OUTLIVE_EXE;
       for (const fixture of scenarios)
         await t.test(fixture.name, async () => {
-          await compareScenario(fixture, { executable, binary, data });
+          const seen = new Set();
+          await compareScenario(fixture, {
+            executable,
+            binary,
+            data,
+            onSnapshot(frame) {
+              if (frame.projectiles.length) seen.add('projectile');
+              if (frame.entities.some(e => e.alive && e.type === 6 && e.hp < 500))
+                seen.add('damage');
+              if (frame.entities.some(e => !e.alive)) seen.add('death');
+              if (frame.entities.some(e => e.type === 256)) seen.add('scraps');
+            },
+          });
+          if (fixture.name.startsWith('tank-duel'))
+            for (const event of ['projectile', 'damage', 'death']) assert(seen.has(event), event);
+          if (fixture.name === 'tank-duel-seed-1') assert(seen.has('scraps'));
         });
+      await t.test('commands use the unit owner and ignore dead units', async () => {
+        await compareScenario(
+          {
+            ticks: 180,
+            units: [{ owner: 1, x: 8, y: 8 }],
+            commands: [
+              { tick: 1, id: 1, kind: 'move', x: 15, y: 8 },
+              { tick: 80, id: 1, kind: 'stop' },
+            ],
+          },
+          { executable, binary, data },
+        );
+        const duel = scenarios.find(f => f.name === 'tank-duel-seed-1');
+        await compareScenario(
+          { ...duel, ticks: 230, commands: [{ tick: 225, id: 1, kind: 'move', x: 15, y: 8 }] },
+          { executable, binary, data },
+        );
+      });
       await t.test(
         'a changed port regeneration rate produces a replayable first divergence',
         async () => {

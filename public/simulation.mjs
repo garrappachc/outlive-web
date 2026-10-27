@@ -459,13 +459,17 @@ export class Simulation {
     this.time += STEP_SECONDS;
     this.tickCount++;
     this.effects = this.effects.filter(f => f.end > this.tickCount);
+    // runMainLoop (0x43c920) dispatches the 5 Hz pass before the whole 15 Hz
+    // pass, including projectile impacts. A hit on a sync tick must not receive
+    // regeneration or other slow maintenance until the next slow pass.
+    this.refreshUnitCells();
+    if (this.tickCount % SLOW_EVERY === 0) this.slowTick();
     this.moveProjectiles();
     this.beamTick();
     this.driftSmoke();
     this.novaTick();
     this.pathTick();
     this.refreshUnitCells();
-    if (this.tickCount % SLOW_EVERY === 0) this.slowTick();
     this.cloudFadeTick();
     this.shieldTick();
     this.checkMines();

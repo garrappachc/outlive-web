@@ -5,9 +5,9 @@ The tick probe executes original Outlive machine code and compares its result wi
 state throughout the run. The port is never copied back into the native process
 between ticks.
 
-This is the first, deliberately limited scenario runner. It supports small worlds
-of friendly Builders and Tanks, movement, idle turning, cooldowns, paralysis, and
-regeneration. It is not yet an arbitrary native save loader or a complete skirmish
+This deliberately limited scenario runner supports small worlds of Builders and
+Tanks, movement, idle turning, cooldowns, paralysis, regeneration, and two-player
+Tank combat through acquisition, firing, projectile flight, impacts, death, and scraps. It is not yet an arbitrary native save loader or a complete skirmish
 oracle.
 
 ## Requirements
@@ -39,9 +39,10 @@ From the worktree root:
 node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe
 ```
 
-This builds the C worker in a temporary directory and runs ten scenarios, totaling
-4,902 ticks. There are single-tick cases and longer runs for movement, detours,
-crossing units, redirects, Stop, paralysis, regeneration, and idle RNG/wind.
+This builds the C worker in a temporary directory and runs 18 scenarios, totaling
+10,702 ticks. There are single-tick cases and longer runs for movement, detours,
+crossing units, redirects, Stop, paralysis, regeneration, and idle RNG/wind. Combat
+cases cover four RNG seeds, angled fire, movement, paralysis, and low HP.
 
 Run one scenario:
 
@@ -92,11 +93,11 @@ Fixture fields:
 | `startTick` | Initial scheduler phase, 0–95; default 0. This creates a fresh world at that phase, **not** a world replayed up to that tick. |
 | `ticks` | Number of ticks to compare, 0–10000; default 1. Zero compares initialization only. |
 | `walls` | Interior `[x,y]` cells with cliff terrain. |
-| `units` | Up to 32 units, assigned IDs 1, 2, … in input order, all owned by player 0. Starts must be distinct clear interior cells. |
+| `units` | Up to 32 units, assigned IDs 1, 2, … in input order, with owner 0 by default. Starts must be distinct clear interior cells. |
 | `commands` | Move/Stop commands applied immediately before the specified absolute tick. Same-tick commands retain array order. |
 | `wind` | Optional initial `dir`, `speed`, `dirTarget`, `speedTarget`, `dirWait`, `speedWait`. Defaults: directions 0, speeds 50, waits 0. |
 
-A unit accepts `type` (0 Builder or 6 Tank, default 6), `x`, `y`, `dir` (default 0),
+A unit accepts `type` (0 Builder or 6 Tank, default 6), `owner` (0 or 1, enemies), `x`, `y`, `dir` (default 0),
 an optional initial `move: [x,y]`, and an optional `state` object. Supported state
 fields are `hp`, `hpFrac` (the 16-bit regeneration fraction), `dir1`, `wantDir`,
 `wantDir1`, `turnWait`, `turnWait1`, `paralysis`, and `cooldowns: [primary,secondary]`.
@@ -108,6 +109,22 @@ or `{ "tick": 140, "id": 1, "kind": "stop" }`. They must fall within the run.
 There is no Shift queue, formation, selection/UI, or network command transport.
 Unknown fields, unit types, and command kinds fail validation rather than being
 silently ignored.
+
+For a combat run, save this fixture and use the same `--fixture` command:
+
+```json
+{
+  "name": "tank-duel",
+  "seed": 1,
+  "ticks": 900,
+  "units": [
+    { "owner": 0, "x": 10, "y": 10, "dir": 4 },
+    { "owner": 1, "x": 14, "y": 10, "dir": 12 }
+  ]
+}
+```
+
+No attack command is needed: these enemies acquire each other automatically.
 
 ## Use from tests
 
@@ -127,7 +144,9 @@ await compareScenario(
 `compareScenario` checks the initial state, then advances both engines and stops at
 the first difference. It rejects on mismatch or worker failure. For many fixtures,
 reuse `assets()` and a binary from `buildProbe(temporaryDirectory)` via the `data`
-and `binary` options; see `tests/native-tick.test.mjs`.
+and `binary` options; see `tests/native-tick.test.mjs`. An optional
+`onSnapshot(frame)` callback receives each matching native snapshot (including tick
+zero), useful for asserting that a scenario actually fired shots or reached death.
 
 For interactive stepping, `createScenario(fixture, data)` returns the port
 simulation, and `NativeTick.start({ executable, simulation, data, binary,
@@ -145,6 +164,11 @@ Use only simulations created from supported fixtures; this API is not a general
 - Every unit's integer and fractional HP, pixel position, actual occupied cell,
   reserved destination cell, current/wanted hull and turret facing, turn counters,
   weapon cooldowns, paralysis counter, path status, and active movement phase.
+- Orders and their goals/targets, acquisition target, ordered candidate lists,
+  waypoint queues, and pathfinding budget.
+- Active ordinary projectiles: type, owner, source/target, damage, aim, facing,
+  logical and sprite pixel positions, line-stepping accumulators, and distance.
+- Deaths and spawned scraps, including resource amount and HP.
 - Ground occupancy IDs and reservation bits across the map interior, independently
   of the per-unit coordinates.
 
@@ -154,9 +178,16 @@ Pointers, rendering dirty bits, and unused bytes are not compared. Native moveme
 phase `+0x91` can retain a stale value after movement ends; both snapshots normalize
 that field to zero unless path status is 3. This does not reset native memory.
 
+Native units and effects share an allocator; the port uses separate IDs. Snapshots
+assign canonical unit IDs in creation order and remap references and occupancy.
+Projectiles are sorted by their semantic fields, not allocator slot. Dead units
+remain `{id, alive: false}` tombstones: stale fields in native freed/dead records
+are not compared. Moving units use their separate movement target (`+0x6d`);
+stationary units use the targeting manager's selected target.
+
 The snapshot is a **defined subset**, not proof that all hidden state matches.
-Path pool contents, animation frames, order internals, reconnaissance/fog, player
-accounting, and targeting lists are not yet fully compared. Future scenarios should
+Path pool free lists, animation frames, auxiliary order state, reconnaissance/fog,
+player accounting, and visual effects are not fully compared. Future scenarios should
 extend the snapshot to include the state relevant to their behavior.
 
 ## Diagnose a mismatch
@@ -210,16 +241,28 @@ are aligned with the port. The native entity list runs newest entities first.
 Move/Stop use the native cleanup and order handlers (`0x40c550`, `0x40d140`).
 
 The executable entry point and Windows APIs are not called. Audio is disabled via
-native state. AI, enemies, buildings, projectiles, spawning/death, research,
-production, market refresh, and scenario events are outside this fixture contract.
-Subsystem globals use synthetic empty state; market refresh is deferred beyond the
-supported run length, and no entity/effect allocation is available. Player economy
-and complete game initialization are not parity claims of this version.
+native state, but sound-variant selection still consumes the original gameplay RNG.
+The native allocator, targeting manager, full type table, and empty death-related
+bookkeeping are initialized; effects and scraps use real allocation routines.
+The internal binary fixture format is TCK2; old TCK1 payloads must be regenerated
+from their JSON fixtures.
 
-The next expansion should initialize the required allocation/targeting/player
-state, add snapshots for the relevant subsystem, and introduce focused fixtures
-before allowing additional unit types or commands. Do not bypass a new native
-simulation dependency with a no-op to get a passing comparison.
+AI, buildings, research, production, market refresh, and scenario events remain
+outside this fixture contract. Combat coverage is focused on Tank duels, not all
+Builder/enemy interactions or larger armies. Only ordinary Tank projectiles are
+normalized. Subsystem globals use synthetic empty state; market refresh is deferred
+beyond the supported run length. Player economy and complete game initialization
+are not parity claims of this version.
+
+The combat fixtures exposed and fixed port differences in slow-pass/impact order,
+newest-first projectile resolution, gameplay RNG draws for sounds, and the order
+of impact effects, death effects, and salvage generation. Frozen native checkpoints
+also run without the executable to protect these corrections.
+
+For the next expansion, add multi-target battles and explicit attack commands,
+then additional projectile types with their own snapshot fields and fixtures.
+Do not bypass a new native simulation dependency with a no-op to get a passing
+comparison.
 
 The older `tools/verify-movement-native.mjs` and `tools/native-movement-probe.c`
 remain useful for isolated routine comparisons. They are separate from this

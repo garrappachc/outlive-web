@@ -45,9 +45,10 @@ export function validateFixture(f) {
   if ((f.units?.length ?? 0) > 32) throw new Error('At most 32 units are supported');
   const occupied = new Set();
   for (const u of f.units ?? []) {
-    object(u, ['type', 'x', 'y', 'dir', 'state', 'move'], 'unit');
+    object(u, ['type', 'owner', 'x', 'y', 'dir', 'state', 'move'], 'unit');
     if (![0, 6].includes(u.type ?? 6))
       throw new Error('Only Builder (0) and Tank (6) are supported');
+    integer(u.owner ?? 0, 0, 1, 'owner');
     point([u.x, u.y], 'unit');
     integer(u.dir ?? 0, 0, 15, 'dir');
     const key = [u.x, u.y].join(',');
