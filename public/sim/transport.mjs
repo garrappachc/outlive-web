@@ -105,7 +105,7 @@ export const transport = {
     if (boarding) {
       if (c.order?.kind !== 'pickup' && c.ordersEnabled !== false)
         this.setTransportOrder(c, 'pickup', u);
-    } else if (this.inRange(this.cellOf(c), c.goal, this.type(c).sightRange) &&
+    } else if (this.inRange(this.cellOf(c), c.goal, this.sight(c)) &&
       (u.order?.kind !== 'board' || this.byId(u.order.targetId)?.type !== c.type)) {
       this.setTransportOrder(u, 'board', c);
     }

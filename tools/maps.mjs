@@ -41,6 +41,22 @@ export function parseMap(buffer, filename = '') {
       spawn: i >= objectCount,
     };
   });
+  // 0x51a910: 0x220 bytes after the terrain, eight hero records of 0x44 bytes (+0x20, the hero's
+  // object, is filled in at load). Voices index the map's own sounds.
+  const heroes = Array.from({ length: 8 }, (_, i) => {
+    const p = terrainStart + width * height * 2 + i * 0x44,
+      list = (at, n) => [...buffer.subarray(p + at, p + at + Math.min(8, buffer[p + n]))];
+    return {
+      name: readText(buffer, p, 32),
+      maxHp: buffer.readUInt16LE(p + 0x22),
+      icon: buffer[p + 0x24],
+      armor: buffer[p + 0x25],
+      range: buffer[p + 0x26],
+      sight: buffer[p + 0x27],
+      color: buffer[p + 0x28],
+      voices: [list(0x29, 0x41), list(0x31, 0x42), list(0x39, 0x43)],
+    };
+  });
   const { locations, events } = parseEvents(buffer, objectStart + (objectCount + spawnCount) * 18);
   return {
     name: readText(buffer, 176, 32) || filename,
@@ -57,6 +73,7 @@ export function parseMap(buffer, filename = '') {
     tiles,
     objects: objects.filter(x => !x.spawn),
     spawns: objects.filter(x => x.spawn),
+    heroes,
     locations,
     events,
     source: {

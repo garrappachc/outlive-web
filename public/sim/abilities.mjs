@@ -176,7 +176,7 @@ export const abilities = {
       w = this.map.width,
       h = this.map.height,
       at = this.cellOf(e);
-    return this.discOffsets(this.type(e).sightRange ?? 0).some(([dx, dy]) => {
+    return this.discOffsets(this.sight(e)).some(([dx, dy]) => {
       const x = at.x + dx,
         y = at.y + dy;
       return x > 0 && y > 0 && x < w - 1 && y < h - 1 &&

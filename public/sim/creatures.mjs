@@ -113,7 +113,7 @@ export const creatures = {
         return;
       }
       // Something it could hit within sight: run to anywhere on the map.
-      if (this.discPick(e, this.cellOf(e), this.type(e).sightRange) && order) {
+      if (this.discPick(e, this.cellOf(e), this.sight(e)) && order) {
         order.x = this.random(this.map.width - 2) + 1;
         order.y = this.random(this.map.height - 2) + 1;
       }
@@ -129,7 +129,7 @@ export const creatures = {
     let best = null,
       near = 0xfffff,
       raider = false;
-    for (const [dx, dy] of this.discOffsets(this.type(e).sightRange)) {
+    for (const [dx, dy] of this.discOffsets(this.sight(e))) {
       const cx = x + dx,
         cy = y + dy;
       if (cx <= 0 || cy <= 0 || cx >= w - 1 || cy >= this.map.height - 1) continue;

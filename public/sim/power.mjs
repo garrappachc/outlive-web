@@ -87,13 +87,13 @@ export const power = {
     else {
       const x = Math.round(e.x),
         y = Math.round(e.y);
-      for (const [dx, dy] of this.disc(this.type(e).sightRange)) {
+      for (const [dx, dy] of this.disc(this.sight(e))) {
         const cx = x + dx,
           cy = y + dy;
         if (cx <= 0 || cy <= 0 || cx >= this.map.width - 1 || cy >= this.map.height - 1) continue;
         const o = this.gridAnchors.get(cy * this.map.width + cx),
           og = o && G.of[o.id];
-        if (!og || og >= 0xf0 || !this.inRange(o, e, this.type(o).sightRange)) continue;
+        if (!og || og >= 0xf0 || !this.inRange(o, e, this.sight(o))) continue;
         g = !g ? og : g !== og ? this.mergeGrids(g, og) : g;
         (G.links[id] ??= []).unshift(o.id);
         (G.links[o.id] ??= []).unshift(id);

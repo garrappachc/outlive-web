@@ -115,18 +115,21 @@ export class Simulation {
     this.explored = new Uint8Array(map.width * map.height);
     for (const o of map.objects) {
       if (!this.types.has(o.type)) continue;
-      const e = this.add(o.type, o.owner, o.x, o.y),
+      // 0x423140: record byte 0x11 holds the group (low nibble) and hero slot (high), 15 none.
+      // createEntity (0x4d1870) gives a hero its record's maximum HP.
+      const tag = {},
+        g = o.raw?.[12] & 15,
+        h = o.raw?.[12] >> 4,
+        hero = o.type < 0x34 && o.raw && h !== 15 && map.heroes?.[h];
+      if (o.type < 0x34 && o.raw && g !== 15) tag.group = g;
+      if (hero) Object.assign(tag, { hero: h, hp: hero.maxHp, maxHp: hero.maxHp });
+      const e = this.add(o.type, o.owner, o.x, o.y, tag),
         hp = o.raw?.[0] + (o.raw?.[1] << 8);
       if (hp > 0) e.hp = Math.min(hp, e.hp);
       // Mines and the extractors/processors that replace them carry richness (raw[4]) and ore type (raw[8]).
       if (o.type === MINE || EXTRACTORS.has(o.type) || PROCESSORS.has(o.type)) {
         e.richness = o.raw?.[4] || 45;
         e.oreType = o.raw?.[8] ?? 0;
-      }
-      // 0x423140: record byte 0x11 holds the group (low nibble) and hero slot (high), 15 none.
-      if (o.type < 0x34 && o.raw?.[12] !== undefined) {
-        if ((o.raw[12] & 15) !== 15) e.group = o.raw[12] & 15;
-        if (o.raw[12] >> 4 !== 15) e.hero = o.raw[12] >> 4;
       }
       if (o.type === SCRAPS) {
         // Native map loader 0x423140 passes raw[4..7] as ore and raw[8] as appearance.
@@ -152,6 +155,14 @@ export class Simulation {
   type(e) {
     return this.types.get(e.type);
   }
+  // A hero's record (map +0x820 + slot · 0x44) replaces its type's name, maximum HP, plating,
+  // attack range and sight.
+  heroOf(e) {
+    return e.hero === undefined ? null : (this.map.heroes?.[e.hero] ?? null);
+  }
+  sight(e) {
+    return this.heroOf(e)?.sight ?? this.type(e).sightRange ?? 0;
+  }
   airborne(e) {
     return this.type(e).ground === false;
   }
@@ -161,7 +172,7 @@ export class Simulation {
     return (
       !this.fog ||
       target.owner === owner ||
-      (own ?? this.owned(owner)).some(e => this.inRange(e, target, this.type(e).sightRange ?? 0))
+      (own ?? this.owned(owner)).some(e => this.inRange(e, target, this.sight(e)))
     );
   }
   add(type, owner, x, y, extra = {}) {
@@ -409,7 +420,7 @@ export class Simulation {
       for (const e of this.entities.filter(
         u => u.hp > 0 && !u.carriedBy && u.owner < 8 && this.relation(u.owner, this.player) === 2,
       )) {
-        const r = this.type(e).sightRange ?? 0,
+        const r = this.sight(e),
           cx = Math.round(e.x),
           cy = Math.round(e.y);
         for (let y = Math.max(0, cy - r); y <= Math.min(this.map.height - 1, cy + r); y++)

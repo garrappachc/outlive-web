@@ -785,7 +785,7 @@ export function render() {
             sim.type(e).faction === 0 &&
             sim.seen(e) &&
             sim.inRange(cell, e, t.sightRange) &&
-            sim.inRange(e, cell, sim.type(e).sightRange),
+            sim.inRange(e, cell, sim.sight(e)),
         )
         .slice(0, 32)
         .forEach(e => {

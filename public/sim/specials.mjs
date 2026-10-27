@@ -535,7 +535,7 @@ export const specials = {
     // 0x403c50 leaves effect 0x54 with the object's sight disc, which 0x4f1510 then closes.
     if (e.owner !== 8)
       (this.reveals ??= []).push({
-        owner: e.owner, x: Math.round(e.x), y: Math.round(e.y), r: this.type(e).sightRange ?? 0,
+        owner: e.owner, x: Math.round(e.x), y: Math.round(e.y), r: this.sight(e),
         ticks: this.types.get(84).projectile.effectDelay,
       });
     if (e.fire === 5 || e.fire === 6) {

@@ -243,7 +243,7 @@ export const research = {
       : Math.max(1, t.productionTicks);
   },
   attackRange(e) {
-    return this.type(e).attackRange + this.researchBonus(e, 'range');
+    return (this.heroOf(e)?.range ?? this.type(e).attackRange) + this.researchBonus(e, 'range');
   },
   // Cannon Repetition shortens the Defense/Anti-Aircraft Cannon delay to value/16.
   fireDelay(e, weapon) {

@@ -1177,7 +1177,7 @@ export const aiModules = {
   },
   // 0x42daa0: a building at (x, y) with this sight range would join the grids.
   linksGrids(x, y, range, a, b) {
-    const reach = g => this.live().some(e => e.grid === g && !this.isConstructionSite(e) && this.type(e).faction === 0 && this.inRange({ x, y }, e, Math.min(range, this.type(e).sightRange)));
+    const reach = g => this.live().some(e => e.grid === g && !this.isConstructionSite(e) && this.type(e).faction === 0 && this.inRange({ x, y }, e, Math.min(range, this.sight(e))));
     return reach(a) && (!b || reach(b));
   },
   // Humans (0x477560 state 1): the weakest base gets a substation joining a richer grid, a

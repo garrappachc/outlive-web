@@ -342,7 +342,7 @@ export const projectiles = {
     let target = this.entity(m.targetId);
     if (!(target?.hp > 0) || target.carriedBy || this.hidden(target, m.owner)) {
       const shooter = this.entity(m.sourceId);
-      target = shooter?.hp > 0 ? this.discPick(shooter, this.cellOf(shooter), this.type(shooter).sightRange) : null;
+      target = shooter?.hp > 0 ? this.discPick(shooter, this.cellOf(shooter), this.sight(shooter)) : null;
       m.targetId = target?.id ?? null;
     }
     if (target) {
@@ -516,7 +516,7 @@ export const projectiles = {
   // Native 0x4127b0: most shots hit only what is in the impact cell; some splash.
   // Armor + research plating, maintained for units (0x415270).
   armorOf(target) {
-    const armor = (this.type(target).armor || 0) + this.researchBonus(target, 'armor');
+    const armor = (this.heroOf(target)?.armor ?? (this.type(target).armor || 0)) + this.researchBonus(target, 'armor');
     return BUILDINGS.has(target.type) ? armor : maintained(armor, target.maint ?? 100);
   },
   impact(p) {

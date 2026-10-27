@@ -18,12 +18,12 @@ Differences between the original game and the port that are known but not yet fi
 - **Start here:** `0x421bd0` (every caller is a statistic event: creation, production, death, market) for the statistics; `0x51e490` and the box/flag carrying in the Gatherer/Marauder work for flags and boxes, which also unblock Capture the flag (`0x520490`).
 - **Notes:** of the installed maps, Flag uses 40, King/Twenty-One/Glutton boxes; none uses 14, 31, 32 or building creation. Large overall; statistics medium.
 
-### Heroes: custom stats
+### Heroes: voices
 
-- **Original:** the 0x220 bytes after the terrain (`0x51a910`) hold 8 hero records of 0x44 bytes (editor: plating, range, sight, two attack damages, max HP, name, icon, sounds). An object with a hero slot (`upgradeSlot` ≠ 15, map object byte 0x11 high nibble) reads max HP (+0x842), sight (+0x847), range (+0x846) … from its record (e.g. `0x4df770`, `0x51bca0` case 0x2e).
-- **Port:** heroes are only tagged (`e.hero`, `public/simulation.mjs` constructor) for event filters; they play with their type's stats.
-- **Start here:** `0x51a910`, the readers of `DAT_00597b2c + 0x840…0x847` in the decompile; port side `tools/maps.mjs` (the 544 bytes after terrain) and the type-based HP, sight, range and damage lookups.
-- **Notes:** medium; used by the Special maps, Combat and Glutton.
+- **Original:** a hero answers with its record's own voice lists (+0x29 select, +0x31 / +0x39 order and attack, counts +0x41–+0x43; `0x520f30`, `0x520fb0`, `0x521080` from `playOrderVoice` 0x44b200), indices into the map's imported sounds (base CONST 0x448).
+- **Port:** heroes use their type's voices; `tools/maps.mjs` keeps the lists (`heroes[].voices`). No installed map gives a hero voices.
+- **Start here:** where the map's imported WAVs live (the editor's "Sound files"; not in the map tail, which holds per-cell grids after the events) and `playOrderVoice`.
+- **Notes:** small once the sounds are found; also needed by the events' sound action 18.
 
 ### 5 Hz tick: market refresh runs out of order
 

@@ -1619,8 +1619,9 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       return;
     }
     const types = [...new Set(ents.map(u => u.type))],
-      // 0x4bc730: its side calls a hologram "Hologram" (STRING 90); others see what it copies.
-      nameOf = u => (u.hologram && sim.relation(u.owner, sim.player) === 2 ? strings[90] : sim.type(u).name);
+      // 0x4bc730: its side calls a hologram "Hologram" (STRING 90); others see what it copies. A
+      // hero goes by its record's name (+0x820).
+      nameOf = u => (u.hologram && sim.relation(u.owner, sim.player) === 2 ? strings[90] : sim.heroOf(u)?.name || sim.type(u).name);
     if (ents.length > 1) {
       drawFrame(ctx, false);
       text(ctx, strings[91], ...narrowTitle, 2, 'center');

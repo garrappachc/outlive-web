@@ -249,7 +249,7 @@ export const orders = {
     const o = e.order, previous = o?.resume ?? o,
       leader = previous?.kind === 'escort' && this.entity(previous.targetId);
     if (previous?.kind === 'escort')
-      return !!leader && this.inRange(this.cellOf(leader), this.cellOf(target), this.type(leader).sightRange);
+      return !!leader && this.inRange(this.cellOf(leader), this.cellOf(target), this.sight(leader));
     return this.inRange(e.helpOrigin ?? o?.helpOrigin ?? this.cellOf(e), this.cellOf(target),
       this.attackRange(e) + this.helpRadius(e));
   },
@@ -272,7 +272,7 @@ export const orders = {
     return h.order?.kind === 'attack' && !!h.order.resume;
   },
   callForHelp(victim, attacker) {
-    const r = this.type(victim).sightRange,
+    const r = this.sight(victim),
       at = this.occupiedCell(victim), target = this.cellOf(attacker),
       grid = this.slots(), n = this.map.width * this.map.height, candidates = [];
     // 0x406aa0 scans the sight square y-major, air before ground, through

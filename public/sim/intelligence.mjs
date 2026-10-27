@@ -386,7 +386,7 @@ export const intelligence = {
         for (const [target, until] of Object.entries(a.monitoring ?? {}))
           if (until > this.tickCount)
             for (const e of this.owned(Number(target)))
-              cells.push({ x: e.x, y: e.y, r: this.type(e).sightRange ?? 0 });
+              cells.push({ x: e.x, y: e.y, r: this.sight(e) });
     return cells;
   },
 };

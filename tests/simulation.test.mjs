@@ -2564,6 +2564,19 @@ test('Deathmatch (0x51f100): allied survivors win, a player with nothing left lo
   passes(s, 1);
   assert.equal(s.result, 'Victory', 'victory comes before defeat in the same pass');
 });
+test("a hero takes its record's maximum HP, plating, range, sight and name (0x4d1870)", () => {
+  const map = fixture();
+  map.heroes = [{ name: 'King', maxHp: 3000, armor: 7, range: 2, sight: 9 }];
+  map.objects.push({ type: 6, owner: 0, x: 12, y: 12, raw: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x03] });
+  const s = new Simulation(map, types, { ai: false, move, fog: true, rangeMask }),
+    king = s.entities.find(e => e.hero === 0);
+  assert.equal(king.group, 3);
+  assert.equal(king.maxHp, 3000);
+  assert.equal(king.hp, 3000);
+  assert.equal(s.armorOf(king), 7);
+  assert.equal(s.attackRange(king), 2);
+  assert.equal(s.sight(king), 9);
+});
 // A map's own events ("Map defaults"), as tools/maps.mjs reads them.
 const rec = (type, f = {}) => ({
   type, player: 0x100, player2: 0, unit: 0, location: 0, location2: 0, research: 0, value: 0,

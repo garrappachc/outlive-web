@@ -319,7 +319,7 @@ export const unitOrders = {
       extractor = null,
       scrapDistance = 0xfffff,
       extractorDistance = 0xfffff;
-    for (const [dx, dy] of this.discOffsets(this.type(e).sightRange)) {
+    for (const [dx, dy] of this.discOffsets(this.sight(e))) {
       const x = at.x + dx,
         y = at.y + dy;
       if (this.edge(x, y)) continue;
@@ -388,7 +388,7 @@ export const unitOrders = {
     } else {
       if (!sourceId) {
         const at = e.goal ?? order;
-        if (!this.inRange(at, this.cellOf(e), this.type(e).sightRange)) return ORDER_MOVE;
+        if (!this.inRange(at, this.cellOf(e), this.sight(e))) return ORDER_MOVE;
         const found = this.gatherSource(e, at);
         resetDock();
         if (found) {
