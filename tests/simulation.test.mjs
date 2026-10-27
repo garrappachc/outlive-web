@@ -2769,7 +2769,10 @@ test('event action 16: the radar sweep opens, holds and closes rows (0x4f15f0)',
   const s = eventGame([{ players: 1, conditions: [rec(0xe)], actions: [rec(0x10, { relative: 0 })] }]);
   passes(s, 1);
   const sw = s.triggers.sweeps[0];
-  assert.deepEqual(sw.open, [1, 2], 'opened, then advanced in the same tick');
+  assert.deepEqual(sw.open, [1], 'the first row opens at once');
+  const t = s.tickCount;
+  while (s.tickCount % SLOW_EVERY !== 0 || s.tickCount === t) s.tick();
+  assert.deepEqual(sw.open, [1, 2], 'one row per 5 Hz tick, not per fast tick');
   for (let i = 0; i < 28; i++) s.sweepTick();
   assert.equal(sw.open.length, 30, 'rows 1–30 of a 32-row map');
   s.refreshFog();

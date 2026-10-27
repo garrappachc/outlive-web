@@ -505,7 +505,6 @@ export class Simulation {
     this.shieldTick();
     this.checkMines();
     this.carryTick();
-    this.sweepTick();
     // 0x4d1650 inserts at the head; 0x402730 walks newest entities first.
     for (let i = this.entities.length - 1; i >= 0; i--) {
       const e = this.entities[i];
@@ -662,6 +661,8 @@ export class Simulation {
   slowTick() {
     const scan = this.slowCount++ & 3;
     this.tickFadingReveals();
+    // 0x401000 (5 Hz) runs the sweep's states 0x97-0x99.
+    this.sweepTick();
     this.windTick();
     // 0x401000 updates leech demand in active-list order, on each building.
     this.updatePower(true);

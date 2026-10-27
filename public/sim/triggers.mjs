@@ -972,15 +972,15 @@ export const triggers = {
   },
   // Action 16, effect 0xbc (0x4d53d0, state 0x97 → 0x4f15f0): a line sweeping the map for its
   // owner and allies from one edge (+0x14: 0 north–south, 1 south–north, 2 east–west, 3
-  // west–east), opening one more row or column (0x4f3700) every payload 0x169 fast ticks; at the
-  // far edge it holds for 0x169 · the map's size (state 0x98), then closes them in the same
-  // order (0x99, 0x4f37a0) and goes.
+  // west–east), opening one more row or column (0x4f3700) every payload 0x169 slow (5 Hz)
+  // ticks; at the far edge it holds for 0x169 · the map's size (state 0x98), then closes them
+  // in the same order (0x99, 0x4f37a0) and goes. The first delay is the same byte (layout + 1).
   radarSweep(owner, dir) {
     if (dir > 3) return;
     const w = this.map.width,
       h = this.map.height,
       s = { owner, dir, x: [0, 0, w - 2, 1][dir], y: [1, h - 2, 0, 0][dir], state: 0x97,
-        ticks: this.types.get(188)?.projectile?.trailEvery ?? 0, open: [] };
+        ticks: this.types.get(188)?.projectile?.effectDelay ?? 1, open: [] };
     s.open.push(dir < 2 ? s.y : s.x);
     (this.triggers.sweeps ??= []).push(s);
   },
