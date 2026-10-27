@@ -2463,7 +2463,7 @@ test('0x415270: idle unarmed workers and aircraft flee hostile damage without a 
       attacker = s.add(6, 1, 20, 10);
     s.applyDamage(u, 1, 1, attacker.id);
     assert.equal(u.order?.kind, 'flee', `type ${type} responds to hostile damage`);
-    assert.deepEqual(u.order.resume, { kind: 'attackMove', x: 10, y: 10 });
+    assert.equal(u.order.resume, null);
     assert.notDeepEqual(u.goal, { x: 10, y: 10 });
   }
 });

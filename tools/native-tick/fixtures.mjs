@@ -231,3 +231,59 @@ export const mixedScenarios = [
   },
 ];
 scenarios.push(...mixedScenarios);
+
+export const rocketScenarios = [
+  { name: 'fighter-idle-airborne', ticks: 600, units: [{ type: 10, x: 10, y: 10 }] },
+  { name: 'fighter-air-movement', ticks: 600, units: [{ type: 10, x: 10, y: 10, move: [20, 17] }] },
+  { name: 'rocket-launcher-idle', ticks: 600, units: [{ type: 4, x: 10, y: 10 }] },
+  {
+    name: 'rocket-launcher-movement',
+    ticks: 600,
+    units: [{ type: 4, x: 10, y: 10, move: [20, 17] }],
+  },
+  ...[1, 2, 17].map(seed => ({
+    name: `rocket-versus-fighter-seed-${seed}`,
+    seed,
+    ticks: 900,
+    units: [
+      { type: 4, x: 10, y: 10, dir: 4 },
+      { type: 10, owner: 1, x: 14, y: 10, dir: 12 },
+    ],
+  })),
+  {
+    name: 'rocket-moving-aircraft',
+    ticks: 900,
+    units: [
+      { type: 4, x: 10, y: 10, dir: 4 },
+      { type: 10, owner: 1, x: 14, y: 10, move: [20, 17] },
+    ],
+  },
+  {
+    name: 'rocket-chase-aircraft',
+    ticks: 900,
+    units: [
+      { type: 4, x: 8, y: 8 },
+      { type: 10, owner: 1, x: 20, y: 17 },
+    ],
+    commands: [{ tick: 1, id: 1, kind: 'attack', targetId: 2 }],
+  },
+  {
+    name: 'rocket-aircraft-group',
+    ticks: 900,
+    units: [
+      { type: 4, x: 10, y: 10, dir: 4 },
+      { type: 4, x: 10, y: 12, dir: 4 },
+      { type: 10, owner: 1, x: 14, y: 10, dir: 12 },
+      { type: 10, owner: 1, x: 14, y: 12, dir: 12 },
+    ],
+  },
+  {
+    name: 'fighter-attacks-tank',
+    ticks: 900,
+    units: [
+      { type: 10, x: 10, y: 10, dir: 4 },
+      { owner: 1, x: 14, y: 10, dir: 12 },
+    ],
+  },
+];
+scenarios.push(...rocketScenarios);

@@ -13,7 +13,7 @@ import {
   createScenario,
   snapshot,
 } from '../tools/native-tick/harness.mjs';
-import { scenarios, mixedScenarios } from '../tools/native-tick/fixtures.mjs';
+import { scenarios, mixedScenarios, rocketScenarios } from '../tools/native-tick/fixtures.mjs';
 
 test('native tick fixtures reject unsupported or ambiguous state', () => {
   for (const fixture of scenarios) assert.equal(validateFixture(fixture), fixture);
@@ -43,6 +43,19 @@ test('native tick fixtures reject unsupported or ambiguous state', () => {
         { owner: 1, x: 12, y: 8 },
       ],
       commands: [{ tick: 1, id: 1, kind: 'attack', targetId: 2, x: 12, y: 8 }],
+    },
+    {
+      units: [
+        { type: 10, x: 8, y: 8 },
+        { type: 10, owner: 1, x: 12, y: 8 },
+      ],
+    },
+    {
+      units: [
+        { type: 4, x: 8, y: 8 },
+        { owner: 1, x: 12, y: 8 },
+      ],
+      commands: [{ tick: 1, id: 1, kind: 'attack', targetId: 2 }],
     },
     { ticks: -1 },
     { startTick: 100 },
@@ -139,6 +152,53 @@ test('native immediate-hit checkpoints wait one tick and preserve salvage from t
   assert.equal(b.byId(1).hp, 115);
 });
 
+test('native rocket checkpoints retain trails through their final animation tick', () => {
+  const s = createScenario(
+    scenarios.find(f => f.name === 'rocket-versus-fighter-seed-1'),
+    assets(),
+  );
+  for (let tick = 1; tick <= 9; tick++) {
+    s.tick();
+    const frame = snapshot(s);
+    if (tick === 3) {
+      assert.equal(s.seed, 433184230);
+      assert.deepEqual(frame.trails, [[102, 631, 243]]);
+      assert.deepEqual(frame.airOccupancy, [[14, 10, 2, 1]]);
+      assert.equal(s.byId(2).alt, 0);
+    }
+    if (tick === 8) {
+      assert.equal(s.seed, 553302363);
+      assert.equal(s.byId(2).hp, 281);
+      assert.equal(frame.trails.length, 8);
+      assert(frame.trails.some(t => t[0] === 102 && t[1] === 631 && t[2] === 243));
+    }
+    if (tick === 9) assert(!frame.trails.some(t => t[0] === 102 && t[1] === 631 && t[2] === 243));
+  }
+});
+
+test('native aircraft impacts schedule flee path work after budget decay and leave idle victims there', () => {
+  const s = createScenario(
+    scenarios.find(f => f.name === 'fighter-attacks-tank'),
+    assets(),
+  );
+  for (let tick = 1; tick <= 81; tick++) {
+    s.tick();
+    const frame = snapshot(s);
+    if (tick === 7) {
+      assert.equal(s.seed, 68435782);
+      assert.equal(frame.pathBudget, 25);
+      assert.equal(s.byId(2).hp, 488);
+      assert.deepEqual(frame.entities[1].order, [24, 17, 7, 0]);
+    }
+    if (tick === 81) {
+      assert.equal(s.seed, 20527799);
+      assert.equal(s.byId(2).hp, 478);
+      assert.deepEqual(s.cellOf(s.byId(2)), { x: 17, y: 7 });
+      assert.deepEqual(frame.entities[1].order, [1, 17, 7, 0]);
+    }
+  }
+});
+
 test(
   'original native dispatchers match small scenarios tick by tick',
   {
@@ -159,12 +219,15 @@ test(
             data,
             onSnapshot(frame) {
               if (frame.projectiles.length || frame.pendingImpacts.length) seen.add('projectile');
+              for (const p of frame.projectiles) seen.add(`shot-${p[0]}`);
+              for (const trail of frame.trails) seen.add(`trail-${trail[0]}`);
+              if (frame.airOccupancy.length) seen.add('air');
               for (const p of frame.pendingImpacts) seen.add(`pending-${p[0]}`);
               if (
                 frame.entities.some(
                   e =>
                     e.alive &&
-                    [0, 6, 7].includes(e.type) &&
+                    [0, 4, 6, 7, 10].includes(e.type) &&
                     e.hp < data.types.find(t => t.id === e.type).hp,
                 )
               )
@@ -181,6 +244,17 @@ test(
               !['heavy-idle', 'heavy-movement'].includes(fixture.name))
           )
             for (const event of ['projectile', 'damage', 'death']) assert(seen.has(event), event);
+          if (rocketScenarios.includes(fixture) && fixture.units.some(u => u.type === 10)) {
+            assert(seen.has('air'));
+            if (fixture.units.length > 1) {
+              for (const event of ['projectile', 'damage']) assert(seen.has(event), event);
+              // A Fighter following a Move order need not return fire.
+              if (!fixture.units.some(u => u.type === 10 && u.move))
+                for (const event of ['shot-104', 'trail-102']) assert(seen.has(event), event);
+              if (fixture.units.some(u => u.type === 4))
+                for (const event of ['shot-106', 'trail-159']) assert(seen.has(event), event);
+            }
+          }
           if (fixture.name === 'heavy-duel') assert(seen.has('pending-81'));
           if (fixture.name === 'builder-duel') assert(seen.has('pending-64'));
           if (fixture.name === 'tank-duel-seed-1') assert(seen.has('scraps'));

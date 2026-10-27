@@ -55,7 +55,11 @@ export function createScenario(fixture, data = assets()) {
     ...fixture.wind,
   };
   for (const u of fixture.units ?? []) {
-    const e = s.add(u.type ?? 6, u.owner ?? 0, u.x, u.y, { dir: u.dir ?? 0, ...u.state });
+    const e = s.add(u.type ?? 6, u.owner ?? 0, u.x, u.y, {
+      dir: u.dir ?? 0,
+      ...(u.type === 10 ? { alt: 0, takingOff: false } : {}),
+      ...u.state,
+    });
     if (e.hp > e.maxHp) throw new Error('Initial HP exceeds type maximum');
     if (u.move) s.issue([e.id], 'move', { x: u.move[0], y: u.move[1] }, e.owner);
   }
@@ -69,23 +73,37 @@ function nativeSnapshot(line) {
   const s = JSON.parse(line);
   s.projectiles.sort(compareRows);
   s.pendingImpacts.sort(compareRows);
+  s.trails.sort(compareRows);
   return s;
 }
 export function snapshot(s) {
   const w = s.wind,
-    occupancy = [];
+    occupancy = [],
+    airOccupancy = [];
   for (let x = 1; x < s.map.width - 1; x++)
     for (let y = 1; y < s.map.height - 1; y++) {
       const key = y * s.map.width + x,
         id = s.occupants?.get(key) ?? s.footprintIds?.[key] ?? 0,
         reserved = +((s.unitCells?.has(key) ?? false) || !!s.obstacles?.[key]);
       if (id || reserved) occupancy.push([x, y, id, reserved]);
+      const airKey = key + s.map.width * s.map.height,
+        airId = s.occupants?.get(airKey) ?? 0,
+        airReserved = +(s.unitCells?.has(airKey) ?? false);
+      if (airId || airReserved) airOccupancy.push([x, y, airId, airReserved]);
     }
   return {
     tick: s.tickCount,
     seed: s.seed,
     occupancy,
+    airOccupancy,
     pathBudget: s.pathBudget ?? 0,
+    trails: s.effects
+      .filter(e => [101, 102, 159].includes(e.type))
+      .map(e => {
+        const t = s.types.get(e.type);
+        return [e.type, Math.round(e.x * 48 + 24 + t.drawX), Math.round(e.y * 24 + 12 + t.drawY)];
+      })
+      .sort(compareRows),
     pendingImpacts: s.projectiles
       .filter(p => p.pendingImpact)
       .map(p => [p.type, p.owner, p.sourceId, p.targetId, p.attack, p.tx, p.ty])
@@ -113,6 +131,7 @@ export function snapshot(s) {
         p.line.axisError,
         p.line.diagonalError,
         p.travelled,
+        p.trailIn ?? s.types.get(p.type).projectile.trailEvery,
       ])
       .sort(compareRows),
     wind: [w.dir, w.speed, w.dirTarget, w.speedTarget, w.dirWait, w.speedWait],
@@ -138,8 +157,17 @@ export function snapshot(s) {
         alive: true,
         type: e.type,
         owner: e.owner,
+        ...(e.type === 10 ? { altitude: e.alt ?? 0 } : {}),
         order: [
-          e.order?.kind === 'attack' ? (e.order.resume ? 6 : 3) : e.order?.kind === 'hold' ? 7 : 1,
+          e.order?.kind === 'attack'
+            ? e.order.resume
+              ? 6
+              : 3
+            : e.order?.kind === 'hold'
+              ? 7
+              : e.order?.kind === 'flee' && !e.order.fleeComplete
+                ? 24
+                : 1,
           e.goal?.x ?? c.x,
           e.goal?.y ?? c.y,
           e.order?.targetId ?? 0,

@@ -2104,7 +2104,7 @@ test('gatherers load beside scraps, builders build from a footprint work cell', 
     v = mask[(builder.x - b.x + 3) * 8 + builder.y - b.y + 4];
   assert.ok(v >= 2 && v <= 4, `builder on work cell (value ${v})`);
 });
-test('units flee a burning tree and walk back; aircraft rise 2 px per tick after creation', () => {
+test('idle units flee a burning tree without queuing a return; aircraft rise 2 px per tick after creation', () => {
   const map = fixture();
   map.objects.push({ type: 224, owner: 8, x: 15, y: 15 });
   const s = new Simulation(map, types, { ai: false, move, rangeMask }),
@@ -2114,7 +2114,7 @@ test('units flee a burning tree and walk back; aircraft rise 2 px per tick after
   tree.hp = type(224).fire.burnAt - 1;
   for (let i = 0; i < 60 && tank.order?.kind !== 'flee'; i++) s.tick();
   assert.equal(tank.order?.kind, 'flee');
-  assert.deepEqual(tank.order.resume, { kind: 'attackMove', x: 15, y: 16 });
+  assert.equal(tank.order.resume, null);
   const fighter = s.add(10, 0, 5, 20);
   assert.equal(fighter.alt, 48);
   ticks(s, 10);
@@ -2407,7 +2407,7 @@ test('an Abominable neither fires nor turns while its fire animation plays (0x4d
   s.restMove(abom, true);
   assert.equal(abom.fireAnimEnd, undefined, 'arriving sets the idle animation');
 });
-test('an idle unit hit from beyond its reach flees and then walks back (0x415270 → 0x54)', () => {
+test('an idle unit hit from beyond its reach stays at its flee destination (0x415270 → 0x54)', () => {
   const map = fixture(),
     r = type(6).attackRange;
   map.objects = [
@@ -2418,7 +2418,11 @@ test('an idle unit hit from beyond its reach flees and then walks back (0x415270
     [a, enemy] = s.entities;
   s.applyDamage(a, 1, 1, enemy.id);
   assert.equal(a.order?.kind, 'flee');
-  assert.deepEqual(a.order.resume, { kind: 'attackMove', x: 10, y: 10 });
+  assert.equal(a.order.resume, null);
+  const destination = { x: a.order.x, y: a.order.y };
+  ticks(s, 300);
+  assert.deepEqual(s.cellOf(a), destination);
+  assert.equal(a.order, null);
 });
 test('damaged nuclear plants and ore-type-0 mines leak radiation; invulnerable Heavy Tanks flee it', () => {
   const map = fixture();

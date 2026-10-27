@@ -244,6 +244,7 @@ export const projectiles = {
         dir: weapon.aimPart === 1 ? e.dir1 ?? 0 : e.dir ?? 0,
         speed: kind.speed,
         travelled: 0,
+        trailIn: kind.trailEvery,
         start: this.tickCount,
       };
     // Native 0x4d53d0 plays the spawned type's sound (+ random variant) at its position.
@@ -500,6 +501,16 @@ export const projectiles = {
           this.impact(p);
           return false;
         }
+        const kind = this.types.get(p.type).projectile;
+        // 0x402730 counts ordinary trails once per fast tick after flight.
+        // Types 0x8c/0x94 emit theirs inside the flight routine instead.
+        if (kind.trail && ![0x8c, 0x94].includes(p.type)) {
+          p.trailIn = (p.trailIn ?? kind.trailEvery) - 1;
+          if (p.trailIn === 0) {
+            p.trailIn = kind.trailEvery;
+            this.spawnEffect(kind.trail, p.mx / 48 - 0.5, p.my / 24 - 0.5, { dir: p.dir });
+          }
+        }
         return true;
       }
       const dx = (p.tx - p.x) * 48,
@@ -618,7 +629,9 @@ export const projectiles = {
       x,
       y,
       start: this.tickCount,
-      end: this.tickCount + Math.max(1, length),
+      // Trail animation reaches its stop marker before the following effect
+      // pass removes it (0x402730 states 0x84/0x9f).
+      end: this.tickCount + Math.max(1, length) + ([101, 102, 159].includes(type) ? 1 : 0),
       ...extra,
     });
   },

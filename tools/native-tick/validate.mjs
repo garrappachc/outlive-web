@@ -46,8 +46,10 @@ export function validateFixture(f) {
   const occupied = new Set();
   for (const u of f.units ?? []) {
     object(u, ['type', 'owner', 'x', 'y', 'dir', 'state', 'move'], 'unit');
-    if (![0, 6, 7].includes(u.type ?? 6))
-      throw new Error('Only Builder (0), Tank (6), and Heavy Tank (7) are supported');
+    if (![0, 4, 6, 7, 10].includes(u.type ?? 6))
+      throw new Error(
+        'Supported units: Builder (0), Rocket Launcher (4), Tank (6), Heavy Tank (7), Fighter (10)',
+      );
     integer(u.owner ?? 0, 0, 1, 'owner');
     point([u.x, u.y], 'unit');
     integer(u.dir ?? 0, 0, 15, 'dir');
@@ -91,6 +93,11 @@ export function validateFixture(f) {
       }
     }
   }
+  const fighterOwners = new Set((f.units ?? []).filter(u => u.type === 10).map(u => u.owner ?? 0));
+  if (fighterOwners.size > 1)
+    throw new Error(
+      'Opposing Fighters require tracking-projectile support; use aircraft on one side only',
+    );
   for (const c of f.commands ?? []) {
     object(c, ['tick', 'id', 'kind', 'x', 'y', 'targetId'], 'command');
     integer(c.tick, start + 1, start + ticks, 'command.tick');
@@ -100,6 +107,8 @@ export function validateFixture(f) {
     if (c.kind === 'attack') {
       integer(c.targetId, 1, f.units?.length ?? 0, 'command.targetId');
       if (c.targetId === c.id) throw new Error('Cannot attack self');
+      if (f.units[c.id - 1].type === 4 && f.units[c.targetId - 1].type !== 10)
+        throw new Error('Rocket Launchers can attack only aircraft');
       if ((f.units[c.id - 1].owner ?? 0) === (f.units[c.targetId - 1].owner ?? 0))
         throw new Error('Attack target must belong to the opposing player');
     } else if (c.targetId !== undefined) throw new Error('Only attack takes targetId');

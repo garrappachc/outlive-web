@@ -5,8 +5,8 @@ The tick probe executes original Outlive machine code and compares its result wi
 state throughout the run. The port is never copied back into the native process
 between ticks.
 
-This deliberately limited scenario runner supports small worlds of Builders, Tanks, and
-Heavy Tanks, movement, idle turning, cooldowns, paralysis, regeneration, and two-player
+This deliberately limited scenario runner supports small worlds of Builders, Rocket Launchers, Tanks, Heavy Tanks, and
+airborne Fighters, movement, idle turning, cooldowns, paralysis, regeneration, and two-player
 mixed battles through acquisition, firing, projectile flight, delayed impacts, splash
 damage, death, and scraps. It is not yet an arbitrary native save loader or a complete skirmish
 oracle.
@@ -40,12 +40,14 @@ From the worktree root:
 node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe
 ```
 
-This builds the C worker in a temporary directory and runs 39 scenarios, totaling
-28,702 ticks. There are single-tick cases and longer runs for movement, detours,
+This builds the C worker in a temporary directory and runs 50 scenarios, totaling
+37,402 ticks. There are single-tick cases and longer runs for movement, detours,
 crossing units, redirects, Stop, paralysis, regeneration, and idle RNG/wind. Combat
 cases cover several RNG seeds, angled fire, movement, paralysis, low HP, three-
 to six-unit battles, chosen attack targets, retargeting, Stop, and pursuit. Mixed
-cases include Heavy Tank shells, Builder shots, splash damage, and salvage.
+cases include Heavy Tank shells, Builder shots, splash damage, and salvage. Aircraft
+cases cover rocket flight, trails, moving targets, pursuit, group fights, and Fighters
+firing ground missiles at Tanks.
 
 Run one scenario:
 
@@ -100,13 +102,18 @@ Fixture fields:
 | `commands` | Move/Stop/Attack commands applied immediately before the specified absolute tick. Same-tick commands retain array order. |
 | `wind` | Optional initial `dir`, `speed`, `dirTarget`, `speedTarget`, `dirWait`, `speedWait`. Defaults: directions 0, speeds 50, waits 0. |
 
-A unit accepts `type` (0 Builder, 6 Tank, or 7 Heavy Tank; default 6), `owner` (0 or 1, enemies), `x`, `y`, `dir` (default 0),
+A unit accepts `type` (0 Builder, 4 Rocket Launcher, 6 Tank, 7 Heavy Tank, or
+10 Fighter; default 6), `owner` (0 or 1, enemies), `x`, `y`, `dir` (default 0),
 an optional initial `move: [x,y]`, and an optional `state` object. Supported state
 fields are `hp`, `hpFrac` (the 16-bit regeneration fraction), `dir1`, `wantDir`,
 `wantDir1`, `turnWait`, `turnWait1`, `paralysis`, and `cooldowns: [primary,secondary]`.
 HP must be positive and no greater than the type's maximum. Use turret fields for
 Tanks. Builders lack that turret behavior; Heavy Tank part 1 starts with the hull
 facing but has independent turning disabled, as in native creation.
+Fighters start airborne at altitude offset zero; takeoff, landing, and special
+abilities are outside this contract. Fighters may belong to only one side in a
+fixture: opposing Fighters use tracking projectiles that are not yet supported.
+Explicit Rocket Launcher attacks must target aircraft.
 
 Commands are either `{ "tick": 60, "id": 1, "kind": "move", "x": 18, "y": 8 }`
 or `{ "tick": 140, "id": 1, "kind": "stop" }`. Attack uses
@@ -165,6 +172,28 @@ Heavy Tank and Builder shots have no flight time, but they apply damage in the
 to the centre cell and a quarter to neighboring occupied cells, subject to armor
 and hostility. Visual footprint cells do not count as occupants.
 
+For rockets against aircraft, run:
+
+```sh
+node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe \
+  --scenario rocket-moving-aircraft
+```
+
+A minimal fixture is:
+
+```json
+{
+  "ticks": 900,
+  "units": [
+    { "type": 4, "x": 10, "y": 10, "dir": 4 },
+    { "type": 10, "owner": 1, "x": 14, "y": 10, "dir": 12 }
+  ]
+}
+```
+
+Use `fighter-attacks-tank` to exercise ground missiles and idle victims fleeing.
+Use `rocket-aircraft-group` for multiple launchers and aircraft.
+
 ## Use from tests
 
 ```js
@@ -202,23 +231,32 @@ Use only simulations created from supported fixtures; this API is not a general
 - All six wind state fields, including wait counters.
 - Every unit's integer and fractional HP, pixel position, actual occupied cell,
   reserved destination cell, current/wanted hull and turret facing, turn counters,
-  weapon cooldowns, paralysis counter, path status, and active movement phase.
+  weapon cooldowns, paralysis counter, path status, active movement phase, and
+  Fighter altitude offset.
 - Orders and their goals/targets, acquisition target, ordered candidate lists,
   waypoint queues, and pathfinding budget.
 - Active ordinary projectiles: type, owner, source/target, damage, aim, facing,
-  logical and sprite pixel positions, line-stepping accumulators, and distance.
+  logical and sprite pixel positions, line-stepping accumulators, distance, and
+  trail countdown (the final, 21st field of each projectile row).
+- Active trails in `trails`, sorted `[type, pixelX, pixelY]` rows for types 101,
+  102, and 159. Their presence across ticks also checks their lifetime.
 - Pending non-travelling impacts (Builder type 64 and Heavy Tank type 81), as
   `[type, owner, sourceId, targetId, attack, targetX, targetY]` rows in
   `pendingImpacts`. These remain in the snapshot until the next effect pass.
 - Deaths and spawned scraps, including resource amount and HP.
-- Ground occupancy IDs and reservation bits across the map interior, independently
-  of the per-unit coordinates.
+- Ground (`occupancy`) and air (`airOccupancy`) occupancy IDs and reservation
+  bits across the map interior, independently of per-unit coordinates. Both use
+  `[x, y, unitId, reserved]` rows.
 
 These are exact comparisons, without floating-point tolerances. The port's cell
 coordinates are converted to the original integer sprite pixel coordinates.
 Pointers, rendering dirty bits, and unused bytes are not compared. Native movement
 phase `+0x91` can retain a stale value after movement ends; both snapshots normalize
 that field to zero unless path status is 3. This does not reset native memory.
+The native 0/1 idle hover animation shares the altitude byte; snapshots normalize
+that visual offset to zero. Takeoff/landing offsets remain outside the fixture contract.
+An active flee order is normalized to 24; a completed flee is normalized to idle
+order 1 while movement finishes.
 
 Native units and effects share an allocator; the port uses separate IDs. Snapshots
 assign canonical unit IDs in creation order and remap references and occupancy.
@@ -290,9 +328,10 @@ The internal binary fixture format is TCK2; old TCK1 payloads must be regenerate
 from their JSON fixtures.
 
 AI, buildings, research, production, market refresh, and scenario events remain
-outside this fixture contract. Combat coverage includes duels and groups of up to six Builders, Tanks, and
-Heavy Tanks, not full armies. Snapshots normalize ordinary Tank projectiles and
-the pending impacts of Builders and Heavy Tanks. Other projectile and unit types
+outside this fixture contract. Combat coverage includes small ground and air battles, not full armies.
+Snapshots normalize ordinary Tank shells, Rocket Launcher rockets (106), Fighter
+ground missiles (104), their trails, and pending Builder/Heavy Tank impacts.
+Tracking/homing projectiles, including Fighter-versus-Fighter shots (74), and other unit types
 remain outside this contract. Subsystem globals use synthetic empty state; market refresh is deferred
 beyond the supported run length. Player economy and complete game initialization
 are not parity claims of this version.
@@ -312,8 +351,12 @@ splash damage, Heavy Tank part initialization, and default help radius (zero for
 Builders, five cells for Tanks). Pending hits survive save/load without becoming
 visible flying projectiles.
 
-For the next expansion, add a moving rocket or homing missile, including its
-steering/trail state in snapshots, then extend to aircraft targets.
+Rocket and aircraft fixtures also protect trail countdowns and six-tick trail
+lifetimes, path-budget decay before impact processing, and idle units remaining at
+their flee destination instead of receiving a manufactured return order.
+
+For the next expansion, add tracking/homing projectiles and their steering state,
+then enable opposing Fighters.
 Do not bypass a new native simulation dependency with a no-op to get a passing
 comparison.
 

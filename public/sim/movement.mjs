@@ -276,19 +276,18 @@ export const movement = {
     return false;
   },
   // Order 0x54 ('T', 0x40d140 → case 0x18): run to a flee cell; 0x4df110 queues the interrupted
-  // order again (an idle unit walks back to where it stood).
+  // order again only when flag 0x2000 is clear; an idle unit stays at the flee cell.
   flee(e, cell) {
     // handleOrder(0x54) does nothing while order 0x18 is already active.
     if (e.order?.kind === 'flee' && !e.order.fleeComplete) return false;
     if (cell === undefined) cell = this.fleeCell(e);
     if (!cell) return false;
-    const home = this.cellOf(e);
     this.cleanupOrder(e);
     e.order = {
       kind: 'flee',
       x: cell.x,
       y: cell.y,
-      resume: e.order ?? { kind: 'attackMove', x: home.x, y: home.y },
+      resume: e.order ?? null,
     };
     this.pathTo(e, cell);
     return true;

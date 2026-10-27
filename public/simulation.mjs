@@ -493,11 +493,11 @@ export class Simulation {
     // regeneration or other slow maintenance until the next slow pass.
     this.refreshUnitCells();
     if (this.tickCount % SLOW_EVERY === 0) this.slowTick();
+    this.pathTick();
     this.moveProjectiles();
     this.beamTick();
     this.driftSmoke();
     this.novaTick();
-    this.pathTick();
     this.refreshUnitCells();
     this.cloudFadeTick();
     this.shieldTick();
