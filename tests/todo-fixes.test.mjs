@@ -1301,6 +1301,16 @@ test('the Attack command takes scraps and mines; mine hits deplete richness down
   ticksUntil(s, () => tank.order === null, 60);
 });
 
+test('the Attack command takes own units but not the attacker itself (0x44db60, 0x407860 case 3)', () => {
+  const s = game(),
+    tank = s.add(6, 0, 10, 10),
+    friend = s.add(6, 0, 12, 10);
+  assert.equal(s.issue([tank.id], 'attack', tank), 0);
+  assert.equal(s.issue([tank.id], 'attack', friend), 1);
+  assert.equal(tank.order.kind, 'attack');
+  ticksUntil(s, () => friend.hp < friend.maxHp);
+});
+
 test('the 5 Hz tick refreshes the market before the Abominable spawner (0x401000)', () => {
   const s = game(),
     calls = [];

@@ -286,8 +286,33 @@ function command(x, y, explicit = null, mods = {}) {
     )
       kind = 'repair';
   }
-  if (kind === 'attackMove' && attackClickTarget(target, game.sim.player))
+  // Attack on an entity of any owner (0x44db60 case 4, HOT 0x14): Boxes and the Flag are
+  // invalid; some selected unit must hit its layer (0x455bc0); a lone tower checks its reach.
+  // A refusal keeps the command pending. An exhausted mine (richness 25) gets a move, anything
+  // else command 3 on the entity.
+  if (kind === 'attackMove' && target) {
+    const sim = game.sim,
+      lone = own.length === 1 && [18, 42, 43].includes(own[0].type) && own[0],
+      refusal =
+        target.type > 53 && target.type < 63
+          ? 440
+          : !own.some(e => sim.weapons(e, target).length)
+            ? (sim.type(target).ground === false ? 364 : 365)
+            : lone && sim.reaches(target, sim.occupiedCell(target), lone.x, lone.y, sim.type(lone).minRange ?? 0)
+              ? 367
+              : lone && !sim.targetInReach(lone, target)
+                ? 366
+                : null;
+    if (refusal) return deny(game.hud.string(refusal));
+    if (target.type === 255 && target.richness === 25) {
+      sim.issue(own.map(e => e.id), 'move', cell, sim.player, false, !!mods.shift);
+      orderFeedback(null, world);
+      game.action = null;
+      voice('order');
+      return updateUI();
+    }
     kind = 'attack';
+  }
   let ids = own.map(e => e.id);
   if (kind === 'repair') ids = own.filter(e => BUILDERS.has(e.type)).map(e => e.id);
   if (kind === 'gather') ids = own.filter(e => GATHERERS.has(e.type)).map(e => e.id);
