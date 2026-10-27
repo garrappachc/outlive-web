@@ -916,12 +916,18 @@ export const specials = {
     if (e.icbmInFlight || (e.icbmCharge ?? 0) < 100 * FIXED) return 'The ICBM is not ready.';
     e.icbmCharge = 0;
     e.icbmInFlight = true;
-    const raw = this.type(e).copies;
+    this.fireIcbm(owner, at, e);
+    return true;
+  },
+  // 0x4d7fe0 itself; with no Headquarters (event action 32) the Headquarters type's damage,
+  // radius and flight time.
+  fireIcbm(owner, at, hq = null) {
+    const raw = (hq ? this.type(hq) : this.types.get(12)).copies;
     const id = (this.icbmSerial = (this.icbmSerial ?? 0) + 1);
     (this.icbms ??= []).push({
       id,
       owner,
-      hqId: e.id,
+      hqId: hq?.id ?? null,
       x: Math.round(at.x),
       y: Math.round(at.y),
       ticks: raw.icbmTime,
@@ -934,7 +940,6 @@ export const specials = {
     this.sound(91);
     // Every player is told (0x45ca60 event 0x10).
     for (const p of this.players) if (p.id !== owner) this.aiEvent(p.id, 0x10, id);
-    return true;
   },
   // Missiles a player's spies can act on: not their own or an ally's (0x5000c0), not already
   // redirected (0x484800 case 5).

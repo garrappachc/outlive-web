@@ -2691,6 +2691,12 @@ test('events create units at a location, kill them, and set credits like the ori
   passes(s, 1);
   assert.ok(tanks.every(e => e.hp <= 0));
 });
+test('event action 32 launches an ICBM from no Headquarters (0x4d7fe0)', () => {
+  const s = eventGame([{ players: 1, conditions: [rec(0xe)], actions: [rec(0x20, { location: 1 })] }]);
+  passes(s, 1);
+  assert.equal(s.icbms.length, 1);
+  assert.deepEqual([s.icbms[0].x, s.icbms[0].y, s.icbms[0].owner, s.icbms[0].hqId], [5, 5, 0, null]);
+});
 test('event action 2 places finished buildings on the nearest clear footprint (0x51ea70)', () => {
   const s = eventGame([{ players: 1, conditions: [rec(0xe)], actions: [rec(2, { location: 1, unit: 22, number: 2 })] }]);
   passes(s, 1);

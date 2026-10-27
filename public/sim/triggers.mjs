@@ -540,6 +540,9 @@ export const triggers = {
         for (const e of matching(a.location, first)) this.triggerOrder(e, a.number, at);
         break;
       }
+      case 0x20:
+        if (first !== 8) this.fireIcbm(first, this.locationCentre(a.location));
+        break;
       case 0x21:
         if (first !== 8) this.triggerTeleport(a, first);
         break;
@@ -610,7 +613,7 @@ export const triggers = {
         break;
     }
     // ponytail: camera 1, next map/animation 11/17, radar sweep 16, sound 18,
-    // communication screens and countdowns 20–25, ICBM 32,
+    // communication screens and countdowns 20–25,
     // flag location 40, flags 43/49/56, selection 48, message box 50 and 51 are not ported; see
     // docs/GAPS.md.
     return false;
