@@ -144,8 +144,8 @@ export const triggers = {
     T.timers = T.timers.map(t => (t === 0 ? -1 : t));
   },
   // 0x51dce0: result 0 won, 1 lost, 2 still playing. Once anybody wins, everyone still playing
-  // loses. A decided player leaves the game (+0xdcd6, AI event 1 with level 0); on a game type
-  // other than "Map defaults" a loser's units stop.
+  // loses. A decided player leaves the game (+0xdcd6, AI event 1 with level 0) and pays no
+  // more upkeep (+0xdcea); on a game type other than "Map defaults" a loser's units stop.
   settleTriggers(result) {
     const n = this.players.length,
       won = result.slice(0, n).includes(0);
