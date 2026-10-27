@@ -13,7 +13,12 @@ import {
   createScenario,
   snapshot,
 } from '../tools/native-tick/harness.mjs';
-import { scenarios, mixedScenarios, rocketScenarios } from '../tools/native-tick/fixtures.mjs';
+import {
+  scenarios,
+  mixedScenarios,
+  rocketScenarios,
+  trackingScenarios,
+} from '../tools/native-tick/fixtures.mjs';
 
 test('native tick fixtures reject unsupported or ambiguous state', () => {
   for (const fixture of scenarios) assert.equal(validateFixture(fixture), fixture);
@@ -44,12 +49,9 @@ test('native tick fixtures reject unsupported or ambiguous state', () => {
       ],
       commands: [{ tick: 1, id: 1, kind: 'attack', targetId: 2, x: 12, y: 8 }],
     },
-    {
-      units: [
-        { type: 10, x: 8, y: 8 },
-        { type: 10, owner: 1, x: 12, y: 8 },
-      ],
-    },
+    { guidedMissiles: true },
+    { guidedMissiles: [2] },
+    { guidedMissiles: ['0'] },
     {
       units: [
         { type: 4, x: 8, y: 8 },
@@ -199,6 +201,56 @@ test('native aircraft impacts schedule flee path work after budget decay and lea
   }
 });
 
+test('native tracking checkpoints follow moving targets and retain the last line after target death', () => {
+  const data = assets();
+  for (const name of ['fighter-guided-moving', 'fighter-guided-target-death']) {
+    const s = createScenario(
+      trackingScenarios.find(f => f.name === name),
+      data,
+    );
+    for (let tick = 1; tick <= 8; tick++) s.tick();
+    const frame = snapshot(s);
+    // Captured directly from native 0x4f1e80 + 0x4f1c30 at tick 8.
+    if (name === 'fighter-guided-moving') {
+      assert.equal(s.seed, 1821886335);
+      assert.deepEqual(frame.projectiles, [
+        [74, 0, 1, 2, 40, 14, 10, 5, 644, 256, 720, 264, 622, 245, 2, 3, -90, 20, -168, 146, 1],
+      ]);
+    } else {
+      assert.equal(s.seed, 1127285865);
+      assert(s.byId(3).hp <= 0);
+      assert.deepEqual(
+        frame.projectiles[0],
+        [74, 0, 1, 0, 40, 14, 10, 4, 650, 252, 696, 252, 628, 241, 2, 1, -86, 0, -172, 146, 1],
+      );
+    }
+  }
+});
+
+test('Fighter fixture research selects guided payloads independently for each owner', () => {
+  const data = assets();
+  for (const guidedMissiles of [[], [0], [1], [0, 1]]) {
+    const s = createScenario(
+      {
+        guidedMissiles,
+        units: [
+          { type: 10, x: 10, y: 10, dir: 4 },
+          { type: 10, owner: 1, x: 14, y: 10, dir: 12 },
+        ],
+      },
+      data,
+    );
+    s.tick();
+    s.tick();
+    assert.equal(s.projectiles.length, 2);
+    for (const p of s.projectiles) {
+      const guided = guidedMissiles.includes(p.owner);
+      assert.equal(p.type, guided ? 74 : 104);
+      assert.equal(p.attack, guided ? 40 : 16);
+    }
+  }
+});
+
 test(
   'original native dispatchers match small scenarios tick by tick',
   {
@@ -219,7 +271,11 @@ test(
             data,
             onSnapshot(frame) {
               if (frame.projectiles.length || frame.pendingImpacts.length) seen.add('projectile');
-              for (const p of frame.projectiles) seen.add(`shot-${p[0]}`);
+              for (const p of frame.projectiles) {
+                seen.add(`shot-${p[0]}`);
+                if (p[0] === 74 && !p[3]) seen.add('released-tracking-target');
+                if (p[0] === 74 && p[7] === 5) seen.add('tracking-turn');
+              }
               for (const trail of frame.trails) seen.add(`trail-${trail[0]}`);
               if (frame.airOccupancy.length) seen.add('air');
               for (const p of frame.pendingImpacts) seen.add(`pending-${p[0]}`);
@@ -255,6 +311,15 @@ test(
                 for (const event of ['shot-106', 'trail-159']) assert(seen.has(event), event);
             }
           }
+          if (trackingScenarios.includes(fixture)) {
+            for (const event of ['air', 'projectile', 'damage']) assert(seen.has(event), event);
+            if (fixture.guidedMissiles?.length) assert(seen.has('shot-74'));
+            if (!fixture.guidedMissiles || fixture.guidedMissiles.length === 1)
+              assert(seen.has('shot-104'));
+          }
+          if (fixture.name === 'fighter-guided-moving') assert(seen.has('tracking-turn'));
+          if (fixture.name === 'fighter-guided-target-death')
+            assert(seen.has('released-tracking-target'));
           if (fixture.name === 'heavy-duel') assert(seen.has('pending-81'));
           if (fixture.name === 'builder-duel') assert(seen.has('pending-64'));
           if (fixture.name === 'tank-duel-seed-1') assert(seen.has('scraps'));

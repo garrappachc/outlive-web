@@ -12,7 +12,19 @@ function integer(value, min, max, label) {
 export function validateFixture(f) {
   object(
     f,
-    ['name', 'width', 'height', 'seed', 'startTick', 'ticks', 'wind', 'walls', 'units', 'commands'],
+    [
+      'name',
+      'width',
+      'height',
+      'seed',
+      'startTick',
+      'ticks',
+      'wind',
+      'walls',
+      'units',
+      'commands',
+      'guidedMissiles',
+    ],
     'fixture',
   );
   if (f.name !== undefined && typeof f.name !== 'string') throw new Error('name must be a string');
@@ -43,6 +55,10 @@ export function validateFixture(f) {
     walls.add(p.join(','));
   }
   if ((f.units?.length ?? 0) > 32) throw new Error('At most 32 units are supported');
+  if (f.guidedMissiles !== undefined) {
+    if (!Array.isArray(f.guidedMissiles)) throw new Error('guidedMissiles: expected owner IDs');
+    for (const owner of f.guidedMissiles) integer(owner, 0, 1, 'guidedMissiles owner');
+  }
   const occupied = new Set();
   for (const u of f.units ?? []) {
     object(u, ['type', 'owner', 'x', 'y', 'dir', 'state', 'move'], 'unit');
@@ -93,11 +109,6 @@ export function validateFixture(f) {
       }
     }
   }
-  const fighterOwners = new Set((f.units ?? []).filter(u => u.type === 10).map(u => u.owner ?? 0));
-  if (fighterOwners.size > 1)
-    throw new Error(
-      'Opposing Fighters require tracking-projectile support; use aircraft on one side only',
-    );
   for (const c of f.commands ?? []) {
     object(c, ['tick', 'id', 'kind', 'x', 'y', 'targetId'], 'command');
     integer(c.tick, start + 1, start + ticks, 'command.tick');

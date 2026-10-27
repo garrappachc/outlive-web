@@ -287,3 +287,124 @@ export const rocketScenarios = [
   },
 ];
 scenarios.push(...rocketScenarios);
+
+export const trackingScenarios = [
+  {
+    name: 'fighter-guided-duel-1',
+    seed: 1,
+    ticks: 900,
+    units: [
+      { type: 10, x: 10, y: 10, dir: 4 },
+      { type: 10, owner: 1, x: 14, y: 10, dir: 12 },
+    ],
+    guidedMissiles: [0, 1],
+  },
+  {
+    name: 'fighter-guided-duel-2',
+    seed: 2,
+    ticks: 900,
+    units: [
+      { type: 10, x: 10, y: 10, dir: 4 },
+      { type: 10, owner: 1, x: 14, y: 10, dir: 12 },
+    ],
+    guidedMissiles: [0, 1],
+  },
+  {
+    name: 'fighter-guided-duel-17',
+    seed: 17,
+    ticks: 900,
+    units: [
+      { type: 10, x: 10, y: 10, dir: 4 },
+      { type: 10, owner: 1, x: 14, y: 10, dir: 12 },
+    ],
+    guidedMissiles: [0, 1],
+  },
+  {
+    name: 'fighter-guided-moving',
+    ticks: 900,
+    units: [
+      { type: 10, x: 10, y: 10, dir: 4 },
+      { type: 10, owner: 1, x: 14, y: 10, move: [20, 17], dir: 5 },
+    ],
+    guidedMissiles: [0, 1],
+  },
+  {
+    name: 'fighter-guided-angle',
+    ticks: 900,
+    units: [
+      { type: 10, x: 10, y: 10 },
+      { type: 10, owner: 1, x: 14, y: 12 },
+    ],
+    guidedMissiles: [0, 1],
+    commands: [{ tick: 1, id: 1, kind: 'attack', targetId: 2 }],
+  },
+  {
+    name: 'fighter-guided-group',
+    ticks: 900,
+    units: [
+      { type: 10, x: 10, y: 10, dir: 4 },
+      { type: 10, x: 10, y: 12, dir: 4 },
+      { type: 10, owner: 1, x: 14, y: 10, dir: 12 },
+      { type: 10, owner: 1, x: 14, y: 12, dir: 12 },
+    ],
+    guidedMissiles: [0, 1],
+  },
+  {
+    name: 'fighter-unguided-duel',
+    ticks: 900,
+    units: [
+      { type: 10, x: 10, y: 10, dir: 4 },
+      { type: 10, owner: 1, x: 14, y: 10, dir: 12 },
+    ],
+  },
+  {
+    name: 'fighter-guided-one-side',
+    guidedMissiles: [0],
+    ticks: 900,
+    units: [
+      { type: 10, x: 10, y: 10, dir: 4 },
+      { type: 10, owner: 1, x: 14, y: 10, dir: 12 },
+    ],
+  },
+  {
+    name: 'fighter-guided-redirect',
+    guidedMissiles: [0, 1],
+    ticks: 900,
+    units: [
+      { type: 10, x: 10, y: 10, dir: 4 },
+      { type: 10, owner: 1, x: 14, y: 10, dir: 5, move: [20, 17] },
+    ],
+    commands: [
+      { tick: 15, id: 2, kind: 'move', x: 10, y: 20 },
+      { tick: 45, id: 2, kind: 'stop' },
+    ],
+  },
+  {
+    name: 'fighter-guided-target-death',
+    guidedMissiles: [0, 1],
+    ticks: 900,
+    units: [
+      { type: 10, x: 10, y: 10, dir: 4 },
+      { type: 10, x: 11, y: 10, dir: 4 },
+      {
+        type: 10,
+        owner: 1,
+        x: 14,
+        y: 10,
+        dir: 12,
+        state: { hp: 20 },
+      },
+    ],
+  },
+  {
+    name: 'fighter-guided-pursuit',
+    guidedMissiles: [0, 1],
+    ticks: 900,
+    units: [
+      { type: 10, x: 8, y: 8 },
+      { type: 10, owner: 1, x: 22, y: 17 },
+    ],
+    commands: [{ tick: 1, id: 1, kind: 'attack', targetId: 2 }],
+  },
+];
+scenarios.push(...trackingScenarios);

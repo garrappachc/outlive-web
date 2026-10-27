@@ -177,7 +177,7 @@ static void snapshot(void) {
     if (head >= 4096 || ++steps > 4096)
       fail("invalid effect list");
     unsigned char *e = entities + head * 0xd7;
-    if (e[0x45] != 0x81)
+    if (e[0x45] != 0x81 && e[0x45] != 0x82)
       continue;
     printf("%s[%u,%u,%u,%u,%u,%u,%u,%u,%d,%d,%d,%d,%d,%d,%u,%u,%d,%d,%d,%u,%u]",
            comma++ ? "," : "", U16(e + 0x41), e[0x43], identity(U16(e + 0x51)),
@@ -243,7 +243,7 @@ int main(int argc, char **argv) {
            U32(section + 16));
   }
   unsigned char *input = read_file(argv[2], &n);
-  if (n < 64 || U32(input) != 0x324b4354)
+  if (n < 64 || U32(input) != 0x334b4354)
     fail("invalid tick fixture");
   width = U32(input + 4);
   height = U32(input + 8);
@@ -301,7 +301,11 @@ int main(int argc, char **argv) {
   unsigned char **constants = alloc(4);
   *constants = alloc(0x1000);
   PTR(0x596ed0, constants);
-  PTR(0x596034, alloc(0x10000));
+  unsigned char *research = alloc(0x10000);
+  PTR(0x596034, research);
+  for (unsigned owner = 0; owner < 2; owner++)
+    if (U32(input + 60) & (1U << owner))
+      research[0x4b05 + (owner * 256 + 43) * 6] = 3; // Available + completed.
   PTR(0x597c3c, alloc(0x16268));
   PTR(0x596ed8, alloc(0x70000));
   PTR(0x595bc0, alloc(0x5000));

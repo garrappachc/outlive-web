@@ -3,6 +3,7 @@
 import { BUILDINGS, MINE, maintained } from './rules.mjs';
 import { GAS, LEAK, NO_ARMOR } from './specials.mjs';
 import { projectileLine, advanceProjectile } from './projectile-flight.mjs';
+import { movementFacing } from './movement.mjs';
 import { CARRIED } from './triggers.mjs';
 
 const BEAM = 165,
@@ -13,9 +14,9 @@ const BEAM = 165,
   AIRSTRIKE_BOMB = 0x48,
   INCENDIARY = 0x6c,
   FLAMES = 112;
-// 0x4d53d0: ordinary flight state 0x81. Some sprites are centred using
+// 0x4d53d0: ordinary flight state 0x81 and Fighter tracking state 0x82. Sprites are centred using
 // their hit dimensions; the remaining types use their INFOTIPO draw origin.
-const CENTRED_SHOTS = new Set([0x42, 0x44, 0x80, 0x8c, 0x94, 0x95, 0x97, 0xa0, 0x6c, 0x8a]),
+const CENTRED_SHOTS = new Set([0x4a, 0x42, 0x44, 0x80, 0x8c, 0x94, 0x95, 0x97, 0xa0, 0x6c, 0x8a]),
   LINE_SHOTS = new Set([...CENTRED_SHOTS, 0x46, 0x68, 0x7e, 0xa6, 0x48, 0x6a, 0x82, 0x84, 0xae, 0xb0]);
 // Homing missile 0xa8 (0x4f2090): 32 headings, north first, as 8.8 steps (0x55ee30 / 0x55eeb0);
 // the heading wanted for an offset, by octant and slope bucket (0x55ee08); line steps
@@ -497,6 +498,23 @@ export const projectiles = {
         return true;
       }
       if (p.line) {
+        // 0x4f1e80 (state 0x82) retargets before ordinary line flight.
+        if (p.type === 0x4a && p.targetId) {
+          const target = this.entity(p.targetId);
+          if (!target || this.type(target).kind !== 0 || target.carriedBy ||
+              target.teleportTicks !== undefined || this.hidden(target, p.owner)) p.targetId = 0;
+          else {
+            const t = this.type(target), cell = this.occupiedCell(target);
+            p.tx = cell.x; p.ty = cell.y;
+            p.gx = Math.round(target.x * 48 + t.drawX + t.fireX);
+            p.gy = Math.round(target.y * 24 + t.drawY + t.fireY);
+            const dx = p.gx - p.mx, dy = (p.gy - p.my) * 2;
+            if (dx || dy) {
+              p.dir = movementFacing(dx, dy);
+              projectileLine(p);
+            }
+          }
+        }
         if (this.advanceShot(p, p.speed)) {
           this.impact(p);
           return false;

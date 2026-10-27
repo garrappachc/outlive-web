@@ -37,11 +37,15 @@ export function createScenario(fixture, data = assets()) {
   for (const [x, y] of fixture.walls ?? []) map.tiles[y * width + x] = 0x2000;
   const s = new Simulation(map, data.types, {
     ai: false,
+    research: [],
     fog: false,
     move: data.move,
     rangeMask: data.guard.subarray(0, 16384),
     seed: fixture.seed ?? 1,
   });
+  for (const owner of fixture.guidedMissiles ?? []) {
+    if (s.players[owner]) s.players[owner].research = [43];
+  }
   s.tickCount = fixture.startTick ?? 0;
   s.slowCount = Math.floor(s.tickCount / 3);
   s.time = s.tickCount / 15;
@@ -193,7 +197,7 @@ export function snapshot(s) {
 export function encode(s, data) {
   const header = Buffer.alloc(64);
   [
-    0x324b4354,
+    0x334b4354,
     s.map.width,
     s.map.height,
     s.entities.length,
@@ -204,6 +208,10 @@ export function encode(s, data) {
     ...snapshot(s).wind,
     s.players.length,
   ].forEach((v, i) => header.writeUInt32LE(v, i * 4));
+  header.writeUInt32LE(
+    s.players.reduce((mask, p) => mask | (p.research?.includes(43) ? 1 << p.id : 0), 0),
+    60,
+  );
   const records = s.entities.map(e => {
     const t = s.type(e),
       b = Buffer.alloc(0xd7 + 907),

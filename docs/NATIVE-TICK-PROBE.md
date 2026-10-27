@@ -40,14 +40,15 @@ From the worktree root:
 node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe
 ```
 
-This builds the C worker in a temporary directory and runs 50 scenarios, totaling
-37,402 ticks. There are single-tick cases and longer runs for movement, detours,
+This builds the C worker in a temporary directory and runs 61 scenarios, totaling
+47,302 ticks. There are single-tick cases and longer runs for movement, detours,
 crossing units, redirects, Stop, paralysis, regeneration, and idle RNG/wind. Combat
 cases cover several RNG seeds, angled fire, movement, paralysis, low HP, three-
 to six-unit battles, chosen attack targets, retargeting, Stop, and pursuit. Mixed
 cases include Heavy Tank shells, Builder shots, splash damage, and salvage. Aircraft
 cases cover rocket flight, trails, moving targets, pursuit, group fights, and Fighters
-firing ground missiles at Tanks.
+firing ground missiles at Tanks. Opposing Fighters cover guided and unguided
+shots, research on one side, moving/redirected targets, pursuit, and target death.
 
 Run one scenario:
 
@@ -100,6 +101,7 @@ Fixture fields:
 | `walls` | Interior `[x,y]` cells with cliff terrain. |
 | `units` | Up to 32 units, assigned IDs 1, 2, … in input order, with owner 0 by default. Starts must be distinct clear interior cells. |
 | `commands` | Move/Stop/Attack commands applied immediately before the specified absolute tick. Same-tick commands retain array order. |
+| `guidedMissiles` | Owners with Air-Air Guided Missile research (43) completed, e.g. `[0,1]`; default `[]`. Only this research is supported. |
 | `wind` | Optional initial `dir`, `speed`, `dirTarget`, `speedTarget`, `dirWait`, `speedWait`. Defaults: directions 0, speeds 50, waits 0. |
 
 A unit accepts `type` (0 Builder, 4 Rocket Launcher, 6 Tank, 7 Heavy Tank, or
@@ -111,9 +113,10 @@ HP must be positive and no greater than the type's maximum. Use turret fields fo
 Tanks. Builders lack that turret behavior; Heavy Tank part 1 starts with the hull
 facing but has independent turning disabled, as in native creation.
 Fighters start airborne at altitude offset zero; takeoff, landing, and special
-abilities are outside this contract. Fighters may belong to only one side in a
-fixture: opposing Fighters use tracking projectiles that are not yet supported.
-Explicit Rocket Launcher attacks must target aircraft.
+abilities are outside this contract. Explicit Rocket Launcher attacks must target aircraft.
+Both engines start without completed research unless `guidedMissiles` enables
+research 43 for an owner. Without it, a Fighter still uses its air weapon slot and
+cooldown against aircraft, but fires the first weapon's ordinary missile and damage.
 
 Commands are either `{ "tick": 60, "id": 1, "kind": "move", "x": 18, "y": 8 }`
 or `{ "tick": 140, "id": 1, "kind": "stop" }`. Attack uses
@@ -194,6 +197,24 @@ A minimal fixture is:
 Use `fighter-attacks-tank` to exercise ground missiles and idle victims fleeing.
 Use `rocket-aircraft-group` for multiple launchers and aircraft.
 
+For Fighter-versus-Fighter tracking missiles, use:
+
+```json
+{
+  "ticks": 900,
+  "guidedMissiles": [0, 1],
+  "units": [
+    { "type": 10, "x": 10, "y": 10, "dir": 4 },
+    { "type": 10, "owner": 1, "x": 14, "y": 10, "dir": 5, "move": [20, 17] }
+  ]
+}
+```
+
+The equivalent supplied scenario is `fighter-guided-moving`. Use
+`fighter-guided-target-death` to check missiles releasing a dead target and
+continuing along their last flight line, or `fighter-guided-one-side` to compare
+upgraded and ordinary shots in the same fight.
+
 ## Use from tests
 
 ```js
@@ -235,7 +256,7 @@ Use only simulations created from supported fixtures; this API is not a general
   Fighter altitude offset.
 - Orders and their goals/targets, acquisition target, ordered candidate lists,
   waypoint queues, and pathfinding budget.
-- Active ordinary projectiles: type, owner, source/target, damage, aim, facing,
+- Active ordinary and Fighter tracking projectiles: type, owner, source/target, damage, aim, facing,
   logical and sprite pixel positions, line-stepping accumulators, distance, and
   trail countdown (the final, 21st field of each projectile row).
 - Active trails in `trails`, sorted `[type, pixelX, pixelY]` rows for types 101,
@@ -324,15 +345,17 @@ The executable entry point and Windows APIs are not called. Audio is disabled vi
 native state, but sound-variant selection still consumes the original gameplay RNG.
 The native allocator, targeting manager, full type table, and empty death-related
 bookkeeping are initialized; effects and scraps use real allocation routines.
-The internal binary fixture format is TCK2; old TCK1 payloads must be regenerated
+The internal binary fixture format is TCK3 (including a research-43 owner mask);
+old TCK1/TCK2 payloads must be regenerated
 from their JSON fixtures.
 
-AI, buildings, research, production, market refresh, and scenario events remain
+AI, buildings, research progression, production, market refresh, and scenario events remain
 outside this fixture contract. Combat coverage includes small ground and air battles, not full armies.
 Snapshots normalize ordinary Tank shells, Rocket Launcher rockets (106), Fighter
 ground missiles (104), their trails, and pending Builder/Heavy Tank impacts.
-Tracking/homing projectiles, including Fighter-versus-Fighter shots (74), and other unit types
-remain outside this contract. Subsystem globals use synthetic empty state; market refresh is deferred
+Fighter tracking missiles (74) also compare their updated target cell, aim pixels,
+facing, and rebuilt line accumulators on every tick. The separate 32-heading
+homing-missile system (168) and other unit types remain outside this contract. Subsystem globals use synthetic empty state; market refresh is deferred
 beyond the supported run length. Player economy and complete game initialization
 are not parity claims of this version.
 
@@ -355,8 +378,13 @@ Rocket and aircraft fixtures also protect trail countdowns and six-tick trail
 lifetimes, path-budget decay before impact processing, and idle units remaining at
 their flee destination instead of receiving a manufactured return order.
 
-For the next expansion, add tracking/homing projectiles and their steering state,
-then enable opposing Fighters.
+Tracking fixtures protect the native state-0x82 update: refresh the target's
+fire point, rebuild the line, then advance. These missiles change heading directly;
+they do not use the separate turn-limited homing routine. Frozen checkpoints also
+verify target release and research-dependent payload selection.
+
+For the next expansion, add the separate type-168 homing missiles, including
+32-heading steering, fractional movement, and multi-missile launches.
 Do not bypass a new native simulation dependency with a no-op to get a passing
 comparison.
 
