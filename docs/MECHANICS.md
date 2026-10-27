@@ -141,8 +141,10 @@ Projectile types are INFOTIPO records; fields (payload offsets): 0x16e speed in 
 - Clouds (93/162/171) use two independent animation cursors: sprite sequence 0 loops; transparency sequence 1 fades in and holds, then sequence 2 fades out when pulses expire (0x4d53d0, 0x401000, 0x4d8390). Radioactive Cloud transparency is 7 → 6 → 5 → 4 (1/8 → 1/2 coverage); radiation leaks stay at 7 (1/8). Renderer 0x4d8810 selects the corresponding pre-scaled palette bank, and 0x5344d0 adds the background fraction using RGB565-safe integer shifts. These original banks are extracted as cloud atlases; no guessed global alpha is used. The cloud body stays visible throughout its damaging lifetime, and its frame phase continues through the fade.
 - Electro projectile 138 and impact 139 show **both** parts (0x4d53d0), both at facing zero and animation 0. Payload 0x165 = 2 selects a constant-colour opacity mask for part 0; payload 0x166 = 0x7eff is its RGB565 colour. Part 1 uses its ordinary palette (0x4d8810). The mask sprite bytes are not palette colours: their high three bits select 1/8 through 8/8 coverage. Blitter 0x535d10 uses channel-safe integer shifts (initialised by 0x531020), preserved by the browser's RGB565 compositor. Extraction keeps original byte indices in separate mask atlases.
 
-Not modelled: the flame's muzzle offset (shooter payload 0x223+), hit-box collision with
-units crossing the flight line.
+Flame 0x70 sits at the shooter's extent point and follows it and its part-0 facing every 15 Hz
+tick (0x402730 state 0x8c).
+
+Not modelled: hit-box collision with units crossing the flight line.
 
 ## Research
 

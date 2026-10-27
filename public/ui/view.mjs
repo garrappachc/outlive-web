@@ -705,6 +705,12 @@ export function render() {
       const t = game.sim.type(u);
       fx = { ...fx, x: u.x + (t.drawX + t.fireX) / 48 - 0.5, y: u.y + (t.drawY + t.fireY) / 24 - 0.5 };
     }
+    // A flame follows its shooter's extent point and part-0 facing (0x402730 state 0x8c).
+    const f = fx.flameOf !== undefined && game.sim.entity(fx.flameOf);
+    if (f) {
+      const t = game.sim.type(f);
+      fx = { ...fx, x: f.x + (t.drawX + t.extentX) / 48 - 0.5, y: f.y + (t.drawY + t.extentY) / 24 - 0.5, dir: f.dir ?? fx.dir };
+    }
     if (seen(fx)) lists[Math.min(9, layer(fx.type))].push(() => drawEffect(fx));
   }
   // Own and allied shots draw over fog too (0x52abc0 → 0x4d8ef0), e.g. a falling ICBM.

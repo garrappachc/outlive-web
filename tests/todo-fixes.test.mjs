@@ -1098,6 +1098,9 @@ test('Flamethrower flames hit the cone once per slow tick, payload 0x265 times (
   assert.equal(tank.hp, hp, 'no damage on the firing tick');
   const [flame] = s.beams;
   assert.equal(flame.attack, Math.floor(100 / n));
+  const fx = s.effects.find(f => f.type === 112), t = s.type(ft);
+  assert.equal(fx.flameOf, ft.id, 'the sprite follows its shooter');
+  assert.equal(fx.x, ft.x + (t.drawX + t.extentX) / 48 - 0.5, "at the shooter's extent point");
   const seen = new Set();
   for (let i = 0; i < 3 * n + 3; i++) {
     s.tick();

@@ -220,7 +220,7 @@ export const projectiles = {
   // sentinel reserved. Units and effects share this allocation limit.
   effectSlotAvailable() {
     return this.entities.filter(e => e.hp > 0).length + this.projectiles.length +
-      this.beams.length + this.effects.length + (this.clouds?.length ?? 0) +
+      this.beams.filter(b => !b.flame).length + this.effects.length + (this.clouds?.length ?? 0) +
       (this.mines?.length ?? 0) < 4094;
   },
   // Spawns the weapon's projectile; instant weapons hit now.
@@ -301,7 +301,10 @@ export const projectiles = {
       const d = this.type(e).ability?.data ?? [],
         n = d[0] | (d[1] << 8) || 1;
       if (weapon.projectile === FLAMES) {
-        this.spawnEffect(FLAMES, e.x, e.y, { dir: shot.dir }, false);
+        // 0x4d53d0 anchors the flame at the shooter's extent point; the view keeps it there.
+        const st = this.type(e);
+        this.spawnEffect(FLAMES, e.x + (st.drawX + st.extentX) / 48 - 0.5,
+          e.y + (st.drawY + st.extentY) / 24 - 0.5, { dir: shot.dir, flameOf: e.id }, false);
         return void this.beams.push({ ...shot, attack: Math.floor(attack / n), left: n, flame: true });
       }
       const c = this.types.get(30).ability?.data ?? [];
