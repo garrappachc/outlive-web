@@ -32,13 +32,6 @@ Differences between the original game and the port that are known but not yet fi
 - **Start here:** the head of 0x401000 (the calls before `refreshMarket`: `FUN_0042f5e0`, `announcePowerShortage_42d710`, `FUN_004399b0`, `tickWind`, `FUN_00433770`, `FUN_00435540`) against the start of `slowTick`. Move `marketTick` to just before `spawnAbominable`.
 - **Notes:** small. Check that nothing in the entity loop relies on the market having been refreshed in the same tick. Unverified: whether the other calls at the head of `slowTick` (`tickFadingReveals`, `updatePower`, `cloudTick`, `beamHits`, `icbmTick`) match the native order.
 
-### Game types 1–4: setup other than events and the Abominable spawner
-
-- **Original:** `FUN_00422c70` switches on the game type (`DAT_00593c21`: 0 Map defaults, 1 Conquest, 2 Free for all, 3 Deathmatch, 4 Capture the flag). Types 1–4 call `initializePlayerResearch(research, 1)` (record defaults instead of the map's per-player research), `FUN_00489800(market, 0)` (default Market instead of the header's at 0xe54), `FUN_0041dc40(playerManager)` (players/diplomacy reset) and build their events (`FUN_0051f630`, `FUN_0051fd40`, `FUN_0051f100`, `FUN_00520490`). In 0x51dce0 a loser's units only stop on types 1–4.
-- **Port:** the game type reaches the simulation (`gameType` option, `public/simulation.mjs`); `initTriggers` (`public/sim/triggers.mjs`) builds the events of types 1–3 and their spawner defaults (cap 5, rate index 3, provocation index 0). Map defaults takes research and stances from the map's player records (+0x4c, +0x44) and the Market from header 0xe4c; races are the same for every type. Type 4 (Capture the flag, `0x520490`) isn't offered by the menu nor built.
-- **Start here:** the rest of `FUN_0041dc40`; `0x520490` for CTF once flags exist.
-- **Notes:** medium. CTF needs carried flags (see the events entry on boxes and flags).
-
 ### Explosive barrels are not attack targets
 
 - **Original:** types 0x12b–0x130 (299–304) are attack targets on a right-click: `FUN_00456a10` makes a tree/barrel exception right after the `FUN_004fff50` hostility test. The same exception is in the Attack-button path of `handleTargetOrder` (0x447500).

@@ -2637,6 +2637,8 @@ test('"Map defaults" takes stances and research from the map; action 14 changes 
   s = new Simulation(map, types, { ai: false, move, rangeMask, research: researchRecords, gameType: 3 });
   assert.equal(s.relation(0, 1), 0, 'other game types reset diplomacy (0x41dc40)');
   assert.ok(s.players[0].research.length > 1, 'and use the records’ research');
+  assert.deepEqual(s.players.map(p => p.credits), [5000, 5000], '0x41dc40: 5000 credits each');
+  assert.ok(s.players.every(p => [0, 1, 2, 3, 4, 5, 6, 7].includes(p.color)));
 });
 // A map's own events ("Map defaults"), as tools/maps.mjs reads them.
 const rec = (type, f = {}) => ({

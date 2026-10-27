@@ -111,6 +111,7 @@ export class Simulation {
     this.result = null;
     this.paused = false;
     this.gameType = gameType;
+    if (gameType) this.gameTypePlayers();
     this.initStances();
     this.visible = new Uint8Array(map.width * map.height);
     this.explored = new Uint8Array(map.width * map.height);

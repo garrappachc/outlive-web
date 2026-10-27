@@ -83,6 +83,17 @@ export function gameTypeEvents(gameType, players) {
 }
 
 export const triggers = {
+  // 0x41dc40 (game types 1–4, before the map's objects): colours shuffled with the game's RNG —
+  // all eight for eight players, else 0–5, 7, 6 over seven slots — and 5000 credits each.
+  gameTypePlayers() {
+    const n = this.players.length === 8 ? 8 : 7,
+      colors = n === 8 ? [0, 1, 2, 3, 4, 5, 6, 7] : [0, 1, 2, 3, 4, 5, 7, 6];
+    for (let i = 0; i < n; i++) {
+      const j = this.random(n);
+      [colors[i], colors[j]] = [colors[j], colors[i]];
+    }
+    this.players.forEach((p, i) => Object.assign(p, { color: colors[i], credits: 5000 }));
+  },
   initTriggers(gameType = 0) {
     this.gameType = gameType;
     const all = this.players.reduce((m, p) => m | (1 << p.id), 0);
