@@ -567,6 +567,7 @@ export const specials = {
       else for (const id of [...e.passengers]) {
         const u = this.byId(id);
         if (!u) continue;
+        if (!u.hologram) this.countStat(2, u);
         u.hp = 0;
         this.aiRemoved(u);
       }
@@ -618,6 +619,7 @@ export const specials = {
       m.originalOwner = m.owner;
       this.aiTransfer(m, owner);
     }
+    this.countStat(1, m);
     this.aiEvent(m.owner, 0x11, m.id, b.id);
     b.successor = m.id;
   },
@@ -629,7 +631,9 @@ export const specials = {
     this.issue([e.id], 'corrosiveGas', this.occupiedCell(e), owner);
     return true;
   },
-  burstVampire(e) {
+  // 0x417670 (id, destroyer, cause).
+  burstVampire(e, killer = null) {
+    this.countDeath(e, killer);
     e.hp = 0;
     for (const fx of this.deathEffects(e)) this.spawnEffect(fx, e.x, e.y);
     this.onDeath(e);
@@ -860,6 +864,8 @@ export const specials = {
       spot = this.spawnCell(Math.round(c.x) + (t.spawnX || 0), Math.round(c.y) + (t.spawnY || 0), copyType);
     c[key] -= 100 * FIXED;
     const copy = this.add(copyType, owner, spot.x, spot.y, { maint: u.maint });
+    // createClone 0x4ef0d0 counts the copy as made, hologram or not.
+    this.countStat(1, copy);
     copy.retreatPoint = { ...(c.options?.point ?? c.retreatPoint ?? this.cellOf(c)) };
     if (c.options) this.setAdvancedOptions([copy.id], c.options, owner);
     // 0x4ef400 plays effect 0x7a on the hologram and on the unit it copies, at their height.
@@ -1065,11 +1071,12 @@ export const specials = {
     const { owner } = t.incubation,
       spot = { x: Math.round(t.x), y: Math.round(t.y) };
     delete t.incubation;
+    this.countStat(2, t);
     t.hp = 0;
     this.aiRemoved(t);
     for (const fx of this.deathEffects(t)) this.spawnEffect(fx, t.x, t.y);
     this.refreshUnitCells();
-    this.add(VAMPIRE, owner, spot.x, spot.y);
+    this.countStat(1, this.add(VAMPIRE, owner, spot.x, spot.y));
     if (owner === this.player) this.notify('A Vampire has emerged.');
   },
 };

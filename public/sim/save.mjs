@@ -40,6 +40,7 @@ export const save = {
       neutralAbominables: this.neutralAbominables,
       gameType: this.gameType,
       triggers: this.triggers,
+      stats: this.stats ?? {},
       abominable: this.abominable,
       resultText: this.resultText ?? null,
       powerGrid: this.powerGrid ?? null,
@@ -189,6 +190,7 @@ export const save = {
     this.initTriggers(s.gameType ?? 0);
     if (s.triggers?.fired?.length === this.triggerEvents.length) this.triggers = s.triggers;
     if (s.abominable) this.abominable = s.abominable;
+    this.stats = s.stats ?? {};
     this.applyTriggerMarket();
     // Saves without grid state connect every finished building afresh.
     this.powerGrid = s.powerGrid ?? null;

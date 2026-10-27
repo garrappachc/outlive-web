@@ -125,6 +125,7 @@ export class Simulation {
       if (hero) Object.assign(tag, { hero: h, hp: hero.maxHp, maxHp: hero.maxHp });
       const e = this.add(o.type, o.owner, o.x, o.y, tag),
         hp = o.raw?.[0] + (o.raw?.[1] << 8);
+      this.countStat(1, e);
       if (hp > 0) e.hp = Math.min(hp, e.hp);
       // Mines and the extractors/processors that replace them carry richness (raw[4]) and ore type (raw[8]).
       if (o.type === MINE || EXTRACTORS.has(o.type) || PROCESSORS.has(o.type)) {

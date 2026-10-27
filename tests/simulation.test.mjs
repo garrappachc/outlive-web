@@ -2577,6 +2577,20 @@ test("a hero takes its record's maximum HP, plating, range, sight and name (0x4d
   assert.equal(s.attackRange(king), 2);
   assert.equal(s.sight(king), 9);
 });
+test('player statistics (0x421bd0): made, lost, destroyed by the killer, groups; read by conditions', () => {
+  const map = fixture();
+  map.objects.push({ type: 6, owner: 1, x: 20, y: 20, raw: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xf2] });
+  const s = new Simulation(map, types, { ai: false, move, fog: false, rangeMask }),
+    tank = s.entities.find(e => e.type === 6);
+  assert.deepEqual(s.stats[1][6], [0, 1, 0, 0, 0, 1], 'map objects count as made');
+  assert.deepEqual(s.stats[1][0x3a], [0, 1, 0, 0, 0, 1], 'group 2');
+  assert.deepEqual(s.stats[0][0x36], [0, 1, 0, 0, 0, 1], "player 0's Headquarters");
+  s.applyDamage(tank, 100000, 0);
+  assert.deepEqual(s.stats[1][0x34], [0, 1, 1, 0, 0, 0], 'lost by its owner');
+  assert.deepEqual(s.stats[0][6], [0, 0, 0, 1, 0, 0], 'destroyed, credited to the killer');
+  assert.equal(s.unitStat(3, 0x37, 0), 1);
+  assert.equal(s.condition(rec(0xb, { player: 1, unit: 6, number: 1 }), 0), true, 'condition 11 reads it');
+});
 // A map's own events ("Map defaults"), as tools/maps.mjs reads them.
 const rec = (type, f = {}) => ({
   type, player: 0x100, player2: 0, unit: 0, location: 0, location2: 0, research: 0, value: 0,

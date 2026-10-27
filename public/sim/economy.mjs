@@ -181,6 +181,7 @@ export const economy = {
     // building's occupancy. Clearing their static masks afterwards erases it.
     const morpherHp = builder.hp;
     if (robot) {
+      this.countStat(6, builder);
       builder.hp = 0;
       builder.sold = true;
       builder.order = null;
@@ -209,6 +210,8 @@ export const economy = {
       ...(robot && builder.dominatedBy !== undefined && { morpherOwner: builder.originalOwner }),
       ...(mine &&{ richness: mine.richness, oreType: mine.oreType }),
     });
+    // 0x4e2730 counts a robot site as made at once; a human one is counted when finished.
+    if (robot) this.countStat(1, building);
     // Computer player events 2 (Builder) / 6 (Morpher) hand the request on to the building.
     this.aiEvent(builder.owner, robot ? 6 : 2, building.id, builder.id);
     if (!robot) {
@@ -243,6 +246,8 @@ export const economy = {
       }
       target.demolitionWorkers = 1;
       if (!this.isConstructionSite(target)) {
+        // 0x4e53a0: a finished building being demolished stops counting.
+        this.countStat(6, target);
         for (const item of target.queue) this.players[target.owner].credits += this.types.get(item.type).cost;
         target.queue = [];
         if (target.type === 21) this.cancelMission(target);
@@ -264,6 +269,8 @@ export const economy = {
       target.progress = target.hp / target.maxHp;
       target.demolitionWorkers = 0;
       this.disconnectGrid(target.id);
+      // 0x4e4d50: reconstruction makes it a site again.
+      this.countStat(6, target);
     }
     if (this.isConstructionSite(target))
       target.constructionWorkers = (this.builderCount(target, 'constructionWorkers') + 1) & 255;
@@ -307,6 +314,8 @@ export const economy = {
       e.prepaid = false;
       e.constructionSite = false;
       e.ordersEnabled = true;
+      // 0x4e38c0: a human building counts as made once finished.
+      if (!e.selfBuild) this.countStat(1, e);
       if (!this.grids().of[e.id]) {
         this.connectGrid(e);
         this.gridAnchors.set(e.y * this.map.width + e.x, e);
@@ -362,6 +371,7 @@ export const economy = {
       sy = Math.round(e.y) + (t.spawnY || 0);
     const spawn = this.spawnCell(sx, sy, q.type);
     const unit = this.add(q.type, e.owner, spawn.x, spawn.y, { maint: p.maintenance });
+    this.countStat(1, unit);
     unit.retreatPoint = { ...(e.options?.point ?? e.retreatPoint ?? this.cellOf(e)) };
     if (e.options) this.setAdvancedOptions([unit.id], e.options, e.owner);
     e.queue.shift();
@@ -455,6 +465,8 @@ export const economy = {
     target.progress = target.hp / target.maxHp;
     // 0x417610 then runs the death handler with cause 0 (no salvage).
     if (target.hp <= 0) {
+      // 0x4e1e20: a robot building's own demolition stops counting it at the end.
+      if (!target.workerDemolition) this.countStat(6, target);
       target.sold = true;
       this.onDeath(target);
       this.refreshObstacles();

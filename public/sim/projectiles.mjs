@@ -186,6 +186,7 @@ export const projectiles = {
     }
     // Native statistics (0x421bd0) feed the scientist's research priorities.
     target.killedBy = by;
+    this.countDeath(target, by);
     // Player +0xdd36: who destroyed this player's last building (computer attack choice 0x46ca60).
     if (BUILDINGS.has(target.type) && by !== null && this.players[target.owner])
       this.players[target.owner].lastKiller = by;

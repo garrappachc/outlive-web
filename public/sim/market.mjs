@@ -108,6 +108,7 @@ export const market = {
     m.offers.splice(slot, 1);
     m.count--;
     const unit = this.add(type, owner, spawn.x, spawn.y, { maint: p.maintenance });
+    this.countStat(0, unit);
     unit.retreatPoint = { ...(b.options?.point ?? b.retreatPoint ?? this.cellOf(b)) };
     // The vehicle takes the Market's Advanced Options, heads for its rally point (order 0x83)
     // and, for the player, answers with its ready voice (payload 0x23f).
@@ -151,6 +152,7 @@ export const market = {
     m.selling[e.type]--;
     m.demand[e.type] = Math.min(this.marketInfo.prices.length >> 1, m.demand[e.type] + 1);
     this.players[e.owner].credits += e.order.price;
+    this.countStat(4, e);
     e.hp = 0;
     e.sold = true;
     // Order 4: the death handler 0x403c50 (cause 0, no salvage) also takes a Transporter's cargo.

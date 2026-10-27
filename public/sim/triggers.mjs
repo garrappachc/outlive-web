@@ -12,8 +12,20 @@ import { BUILDINGS } from './rules.mjs';
 const CURRENT = 0x100,
   // 0x562828: the editor's order list (Move, Attack, Patrol, Harass, …) as command codes.
   ORDERS = [2, 3, 0x13, 0x19, 0x1b, 0x3a, 0x1d, 0x4f, 0xe, 0, 0];
-// Player statistics 0–4 of 0x422480 (bought, manufactured, lost, destroyed, sold) aren't kept by
-// the port; category 5 (living objects) is typeCount.
+// Player statistics (0x421bd0 / 0x422480): per row — a type below 0x34 (a camouflaged Raider as
+// Raider), 0x34 ground units, 0x35 aircraft, 0x36 buildings, 0x37 all, 0x38+ groups, 0x40+ heroes
+// — units bought, manufactured, lost, destroyed (credited to the destroyer), sold and in total.
+// Event kinds: 0 bought, 1 made, 2 lost, 3 destroyed, 4 sold, 6 gone otherwise.
+const STAT_DELTA = {
+  0: [1, 1, 0, 0, 0, 1],
+  1: [0, 1, 0, 0, 0, 1],
+  2: [0, 0, 1, 0, 0, -1],
+  3: [0, 0, 0, 1, 0, 0],
+  4: [0, -1, 0, 0, 1, -1],
+  6: [0, -1, 0, 0, 0, -1],
+};
+// ponytail: category 5 reads typeCount (living objects), as the AI does, not the table's total,
+// which leaves out a human building until it is finished.
 const STAT_LIVING = 5;
 
 // STRING 446, given to everyone still playing when somebody wins (0x51dce0).
@@ -289,7 +301,33 @@ export const triggers = {
   },
   // 0x422480.
   unitStat(kind, unit, p) {
-    return kind === STAT_LIVING ? this.typeCount(unit, p) : 0;
+    return kind === STAT_LIVING ? this.typeCount(unit, p) : (this.stats?.[p]?.[unit]?.[kind] ?? 0);
+  },
+  // 0x421bd0: nothing once the player is out of the game, and no credit for destroying one's own.
+  // Group and hero rows count units only, and not purchases.
+  countStat(kind, e, killer = null) {
+    const type = e.type === 51 ? 26 : e.type,
+      p = kind === 3 ? killer : e.owner;
+    if (type >= 0x34 || p === null || p === undefined || (kind === 3 && p === e.owner) ||
+      p >= this.players.length || this.players[p].defeated) return;
+    const unit = this.type(e).kind !== 1,
+      rows = [type, 0x37, unit ? (this.airborne(e) ? 0x35 : 0x34) : 0x36];
+    if (unit && kind !== 0) {
+      if (e.group !== undefined) rows.push(0x38 + e.group);
+      if (e.hero !== undefined) rows.push(0x40 + e.hero);
+    }
+    const table = ((this.stats ??= {})[p] ??= {});
+    for (const r of rows) {
+      const row = (table[r] ??= [0, 0, 0, 0, 0, 0]);
+      STAT_DELTA[kind].forEach((d, i) => (row[i] += d));
+    }
+  },
+  // 0x415270 / 0x417670: a death counts as lost, but not a hologram's or a human building's
+  // still being built or demolished.
+  countDeath(e, killer = null) {
+    if (killer !== null) this.countStat(3, e, killer);
+    if (!e.hologram && !(BUILDINGS.has(e.type) && this.type(e).faction === 0 &&
+      (this.isConstructionSite(e) || e.demolishing))) this.countStat(2, e);
   },
   // 0x42f3f0.
   creditsOf(p) {
@@ -412,7 +450,7 @@ export const triggers = {
       case 5: {
         let died = false;
         everyone(q => {
-          for (const e of matching(a.location, q)) if (e.hp > 0) died = this.burstVampire(e);
+          for (const e of matching(a.location, q)) if (e.hp > 0) died = this.burstVampire(e, 8);
         });
         if (died) this.refreshObstacles();
         break;
@@ -558,7 +596,7 @@ export const triggers = {
     for (let i = 0; i < a.number; i++) {
       if (type < 0x34 && (t.faction > 1 || this.unitLimitReached(q, t.faction))) continue;
       const spot = t.ground === false ? this.freeAir(at.x, at.y) : this.freeGround(at.x, at.y);
-      this.add(type, owner, spot.x, spot.y);
+      this.countStat(1, this.add(type, owner, spot.x, spot.y));
     }
   },
   // Action 26 (changeEntityController 0x4dcd70, for good).
