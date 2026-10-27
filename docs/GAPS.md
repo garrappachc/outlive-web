@@ -4,6 +4,13 @@ Differences between the original game and the port that are known but not yet fi
 
 ## Open
 
+### Flamethrower flame sprite does not follow the shooter
+
+- **Original:** `tickSimulation15Hz` (`0x402730`) case `STATE_0x8C` re-anchors flame 0x70 every tick: cell from the shooter's cellX/Y, pixel position from the shooter's pixelX/Y + type extentX/Y (+ flame drawX/Y), facing from the shooter's part-0 facing (`& 0xf`). Spawn `0x4d53d0` case 0x70 sets the same fields.
+- **Port:** `launch` (`public/sim/projectiles.mjs`) spawns a static effect via `spawnEffect(FLAMES, e.x, e.y, { dir })` at fire time; it doesn't move or turn with the Flamethrower. The damage cone does follow (`beamTick` refreshes `dir`; `impact` reads the shooter's cell).
+- **Start here:** `0x402730` case 0x8C, `0x4d53d0` case 0x70; port `launch`, `beamTick`, the effect renderer in `public/ui/view.mjs`.
+- **Notes:** the effect could carry `sourceId` and be re-positioned each tick, or be drawn from the `beams` flame entry. Also, the flame is counted twice in `effectSlotAvailable` (effect + beams entry); native is one entity. Small.
+
 ### Paralysed entities keep their team colour
 
 - **Original:** `drawGraphicsPart` (`0x4d8810`) draws an entity with paralysis (+0x85 != 0) in palette colour 8 (`+0x8000` on the 0x1000-stride path, `+0x2000` on the 0x400-stride path). An Abominable (0x32) or camouflaged Raider (0x71) gets `+0x2400`, colour 9.
