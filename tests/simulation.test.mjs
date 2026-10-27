@@ -2590,6 +2590,16 @@ test("a hero takes its record's maximum HP, plating, range, sight and name (0x4d
   assert.equal(s.attackRange(king), 2);
   assert.equal(s.sight(king), 9);
 });
+test('a building ignores the hero slot and group in its map record (0x423140)', () => {
+  const map = fixture();
+  map.heroes = [0, 1, 2, 3].map(() => ({ name: '', maxHp: 0 }));
+  map.objects.push({ type: 12, owner: 0, x: 14, y: 14, raw: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x33] });
+  const s = new Simulation(map, types, { ai: false, move, fog: true, rangeMask }),
+    plant = s.entities.find(e => e.type === 12 && e.x === 14 && e.y === 14);
+  assert.equal(plant.hero, undefined);
+  assert.equal(plant.group, undefined);
+  assert.equal(plant.hp, 12000, "the type's full HP");
+});
 test('player statistics (0x421bd0): made, lost, destroyed by the killer, groups; read by conditions', () => {
   const map = fixture();
   map.objects.push({ type: 6, owner: 1, x: 20, y: 20, raw: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xf2] });

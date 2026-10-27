@@ -118,12 +118,14 @@ export class Simulation {
     for (const o of map.objects) {
       if (!this.types.has(o.type)) continue;
       // 0x423140: record byte 0x11 holds the group (low nibble) and hero slot (high), 15 none.
-      // createEntity (0x4d1870) gives a hero its record's maximum HP.
-      const tag = {},
+      // Only units go through createEntity (0x4d1870), which gives a hero its record's maximum
+      // HP; buildings are placed without either.
+      const unit = o.type < 0x34 && o.raw && this.types.get(o.type).kind !== 1,
+        tag = {},
         g = o.raw?.[12] & 15,
         h = o.raw?.[12] >> 4,
-        hero = o.type < 0x34 && o.raw && h !== 15 && map.heroes?.[h];
-      if (o.type < 0x34 && o.raw && g !== 15) tag.group = g;
+        hero = unit && h !== 15 && map.heroes?.[h];
+      if (unit && g !== 15) tag.group = g;
       if (hero) Object.assign(tag, { hero: h, hp: hero.maxHp, maxHp: hero.maxHp });
       const e = this.add(o.type, o.owner, o.x, o.y, tag),
         hp = o.raw?.[0] + (o.raw?.[1] << 8);
