@@ -767,6 +767,18 @@ export const triggers = {
         // No upkeep for the player (+0xdcea, 0x4355e0).
         if (first !== 8) P.noUpkeep = !a.value;
         break;
+      case 0x38: {
+        // The scientist's notices off (+0xdcf6) or on again; on again, an idle laboratory of the
+        // player's own race first, else the other, gets notice kind 3 ("Notice", 0x431d00).
+        if (first === 8) break;
+        P.noAdvice = !a.value;
+        if (first !== this.player || P.noAdvice || !this.researchInfo) break;
+        const order = P.faction === 1 ? [44, 19] : [19, 44],
+          lab = order.map(type => this.owned(first).find(e => e.type === type))
+            .find(e => e && !e.researching && !this.isConstructionSite(e));
+        if (lab) (this.notices ??= []).push({ lab: lab.id, kind: 'notice', suggest: this.suggestResearch(lab) });
+        break;
+      }
       case 0x31:
         // The player may not give orders (+0xdcee, 0x43a000 / 0x456a10 / 0x4cc7d0).
         if (first !== 8) P.ordersLocked = !a.value;
@@ -781,7 +793,7 @@ export const triggers = {
         this.triggerMarket(a);
         break;
     }
-    // ponytail: next map/animation 11/17, sound 18, flag 56 and 51 are
+    // ponytail: next map/animation 11/17, sound 18, and 51 are
     // not ported; see docs/GAPS.md.
     return false;
   },

@@ -17,7 +17,7 @@ export function researchNoticeText(strings, research, notice) {
     suggestion = next
       ? `${strings[309]} \x03${next.name}\x03${next.help ?? ''}`
       : strings[305];
-  if (notice.kind === 'building') return suggestion;
+  if (notice.kind === 'building' || notice.kind === 'notice') return suggestion;
   return `${strings[307]} \x03${research.get(notice.research).name}\x03 ${strings[308]}. ${
     next ? suggestion : strings[306]
   }`;
@@ -2316,7 +2316,8 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       drawTile(ctx, L(0x228) - 0x34 + picture + (robot && picture <= 0x36 ? 0x13 : 0), L(0x220), L(0x222) + d);
     text(
       ctx,
-      n.kind === 'event' ? n.title : strings[n.kind === 'espionage' ? 302 : n.kind === 'building' ? 300 : 299],
+      n.kind === 'event' ? n.title :
+        strings[n.kind === 'espionage' ? 302 : n.kind === 'building' ? 300 : n.kind === 'notice' ? 301 : 299],
       L(0x204),
       L(0x200) + d,
       2,

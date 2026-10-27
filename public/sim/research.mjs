@@ -190,7 +190,7 @@ export const research = {
       if (following) this.notify(done, undefined, true);
       else this.notify(null, undefined, done);
       this.sound(this.type(e).faction ? 420 : 419); // CONST 0x3bc
-      if (!following)
+      if (!following && !this.players[e.owner].noAdvice)
         (this.notices ??= []).push({ lab: e.id, research: r.id, suggest: this.suggestResearch(e) });
     }
   },

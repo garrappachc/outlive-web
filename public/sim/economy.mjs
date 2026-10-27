@@ -323,8 +323,9 @@ export const economy = {
       if ((builder?.owner ?? e.owner) === this.player) {
         this.notify(`${t.name} complete.`);
         this.sound(t.voice?.ready);
-        // Native Builder 0x4e38c0 / Morpher 0x4e1210: communication kind 2.
-        if ([19, 44].includes(e.type) && this.researchInfo)
+        // Native Builder 0x4e38c0 / Morpher 0x4e1210: communication kind 2, unless an event
+        // switched the player's advice off (+0xdcf6).
+        if ([19, 44].includes(e.type) && this.researchInfo && !this.players[this.player].noAdvice)
           (this.notices ??= []).push({
             lab: e.id,
             kind: 'building',

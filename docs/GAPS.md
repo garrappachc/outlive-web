@@ -6,7 +6,7 @@ Differences between the original game and the port that are known but not yet fi
 
 ### Map events: remaining presentation actions
 
-- **Original:** `0x51bca0` (action type = case + 1): 18 play a WAV by name (`0x5028c0`); 51 `0x42c8b0` per unit; 56 player +0xdcf6 with `0x431d00` kind 3; 11/17 next map / next animation (campaign). Event notice pictures 0 (the player's adviser, `0x4229c0`) and 1–0x33 (a unit icon, `0x4b16d0`). The end screen (+0xdcae picture, `0x433290`).
+- **Original:** `0x51bca0` (action type = case + 1): 18 play a WAV by name (`0x5028c0`); 51 `0x42c8b0` per unit (object 0x59598c, a 32-entry list of units with a 0x3c timer: unidentified); 11/17 next map / next animation (campaign). Event notice pictures 0 (the player's adviser, `0x4229c0`) and 1–0x33 (a unit icon, `0x4b16d0`). The end screen (+0xdcae picture, `0x433290`).
 - **Port:** those actions fall through in `action` (`public/sim/triggers.mjs`); the end screen is a banner with the end text. Notices (24/25/50) and the scoreboard (20–23) are drawn (`drawComm`, `drawScoreboard` in `public/hud.mjs`), but the scoreboard's pixel layout and timer format (`0x51e910`) were not checked against the original on screen.
 - **Start here:** 18 (3 maps).
 - **Notes:** each small to medium.
