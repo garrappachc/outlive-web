@@ -11,12 +11,12 @@ Differences between the original game and the port that are known but not yet fi
 - **Start here:** 18 (3 maps).
 - **Notes:** each small to medium.
 
-### Boxes and flags: pickup announcement; Capture the flag
+### Capture the flag (game type 4)
 
-- **Original:** a Flag picked up (`0x4e0120`) is announced with a formatted STRING (format `%s %s %s` at 0x55e9a0 or `%s %s (%s) %s` at 0x55f3a4) and CONST 0x400 (its owner) / 0x404 (others). Game type 4, Capture the flag, builds its events in `0x520490` and resets player +0xdd2e when a Flag dies (`0x403c50`).
-- **Port:** carrying, drops, event filters/counts and flag captures work (`takeLoad`, `carryTick`, `dropCarried`, `flagCaptures` in `public/sim/triggers.mjs`); the announcement isn't shown and the menu offers no Capture the flag.
-- **Start here:** the format arguments at the `0x4e0120` call (disassembly), and `0x520490` with the menu's game type list (`public/ui/menu.mjs`, STRING_MENU 58).
-- **Notes:** small for the message; medium for the game type.
+- **Original:** game type 4 builds its events in `0x520490`, resets player +0xdd2e when a Flag dies (`0x403c50`), and makes a captured player's units burst (`0x51e490`).
+- **Port:** carrying, captures and the burst on type 4 exist (`public/sim/triggers.mjs`), but the menu offers no Capture the flag and `gameTypeEvents` doesn't build its events.
+- **Start here:** `0x520490`, the menu's game type list (`public/ui/menu.mjs`, STRING_MENU 58; the original lists it for multiplayer only?).
+- **Notes:** medium.
 
 ### Heroes: voices
 

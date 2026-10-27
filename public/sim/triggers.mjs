@@ -212,8 +212,8 @@ export const triggers = {
   },
   // 0x4e0120 (Flag) / 0x4e0360 (Box), 5 Hz: the first neighbouring Gatherer or Marauder that
   // carries nothing, isn't a hologram and has no pickup delay takes it — for a Flag, only an
-  // enemy of its owner. ponytail: the pickup announcement (STRING format, CONST 0x400/0x404)
-  // isn't shown.
+  // enemy of its owner, announced to everyone (STRING 438/439, CONST 0x400 for the owner, 0x404
+  // for the others, chat history).
   takeLoad(e) {
     const c = this.cellOf(e),
       w = this.map.width,
@@ -228,6 +228,9 @@ export const triggers = {
       u.carrying = e.id;
       this.refreshUnitCells();
       this.syncTargeting(e);
+      if (e.type === FLAG)
+        this.notify(`The Flag of ${this.playerName(e.owner)} has been captured!`,
+          e.owner === this.player ? 0x400 : 0x404, true);
       return;
     }
   },
