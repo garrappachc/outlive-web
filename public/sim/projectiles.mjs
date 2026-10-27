@@ -296,9 +296,14 @@ export const projectiles = {
     if (kind.speed) { this.projectiles.push(shot); return true; }
     // Beam 0xa5 (0x4d53d0, states 0x92): it lasts the shooter's payload 0x265 slow ticks, each
     // hitting for attack / that (0x4da650), drawn in the colour at the Incinerator's payload 0x267.
-    if (weapon.projectile === BEAM) {
+    // Flames 0x70 (state 0x8c) share that 5 Hz pass, hitting the cone in front of the shooter.
+    if (weapon.projectile === BEAM || weapon.projectile === FLAMES) {
       const d = this.type(e).ability?.data ?? [],
         n = d[0] | (d[1] << 8) || 1;
+      if (weapon.projectile === FLAMES) {
+        this.spawnEffect(FLAMES, e.x, e.y, { dir: shot.dir }, false);
+        return void this.beams.push({ ...shot, attack: Math.floor(attack / n), left: n, flame: true });
+      }
       const c = this.types.get(30).ability?.data ?? [];
       this.beams.push({ ...shot, attack: Math.floor(attack / n), left: n, color: c[2] | (c[3] << 8) });
       return;
@@ -453,10 +458,15 @@ export const projectiles = {
       }
   },
   // 15 Hz (state 0x92): a beam ends once its hits are spent or its target is gone or hidden;
-  // meanwhile both ends follow the shooter and the target.
+  // meanwhile both ends follow the shooter and the target. Flames (0x8c) outlive their target
+  // and turn with the shooter's facing.
   beamTick() {
     this.beams = this.beams.filter(b => {
       const target = this.entity(b.targetId);
+      if (b.flame) {
+        b.dir = this.entity(b.sourceId)?.dir ?? b.dir;
+        return b.left > 0;
+      }
       if (!b.left || !(target?.hp > 0) || target.carriedBy || this.hidden(target, b.owner)) return false;
       [b.tx, b.ty] = [Math.round(target.x), Math.round(target.y)];
       return true;
@@ -604,9 +614,11 @@ export const projectiles = {
             },
             attack = (CONE_MUL[p.dir][k] * p.attack) >> 1;
           damage(cell, attack);
-          // Napalm: flames also set what they hit on fire.
-          if (src.type === 5 && src.active)
-            this.igniteCells([cell], () => attack, { ...p, sourceType: 5 });
+          // Napalm: flames also set what they hit on fire, for payload 0x267 attack.
+          if (src.type === 5 && src.active) {
+            const d = this.types.get(5).ability?.data ?? [];
+            this.igniteCells([cell], () => d[2] | (d[3] << 8), { ...p, sourceType: 5 });
+          }
         }
     } else damage({ x: p.tx, y: p.ty }, p.attack);
     // Fire on an empty mined cell reveals the mine (0x4151b0 sets 0x40000000);

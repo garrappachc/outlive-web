@@ -132,7 +132,9 @@ Projectile types are INFOTIPO records; fields (payload offsets): 0x16e speed in 
 - Impact 0x4127b0: by default only entities in the impact cell (0x4151b0) — enemies, neutrals or
   the intended target, same air/ground layer. Heavy Tank shell 0x51: 3×3, centre full, the other
   eight cells `attack >> 2`, each victim once. Flamethrower 0x70: a 3-cell cone per facing
-  (tables 0x55b088 / 0x55b148 / 0x55b208), damage `mul · attack >> 1`.
+  (tables 0x55b088 / 0x55b148 / 0x55b208), damage `mul · attack >> 1`. Like beam 0xa5 the attack
+  is split by the shooter's payload u16 0x265 (0x4da650) and the flame (state 0x8c) hits once per
+  5 Hz tick that many times (0x401000), its cone following the shooter's cell and facing.
 - Death effects 0x4dc7a0: ground unit 0x55, aircraft 0x56 (robots +0x26), type 11 0x74, 49 0xc4,
   50 0x71, towers (18, 24, 42, 43) 0x8e (+1 robot) and 0x87, other buildings 0x57 (+0x26) and 0x86.
 - Effects play animation 0 of their type once, one frame-table step per tick.
@@ -398,7 +400,7 @@ Burning (0x4127b0 cases 0x6c/0x70, fire object 0x4f1030): a fire on a target dea
 payload 0x267 ticks; re-igniting keeps the longer lifetime. Fire sprites 0x5e/0x5f (weight ≥ 1500)
 or 0x60/0x61, smoke 0x62–0x64 on buildings.
 - Napalm (Flamethrower, research 38, 0x4ea600): toggled, drains payload 0x26b; while on, each cone
-  hit also ignites the target (lifetime payload 0x267 = 5).
+  hit also ignites the target with attack payload 0x267 (5) for payload 0x269 (50) ticks.
 - Incendiary Missile (Chopper, research 40; 0x4e86b0, 0x4e8f20): a full meter fires 0x6c with
   payload 0x265 attack (5); everything in the 3×3 impact cells catches fire for 40 ticks.
   In auto mode it fires only with a hostile ground entity listed (0x4fb450), at the cell in range

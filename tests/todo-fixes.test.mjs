@@ -1087,6 +1087,26 @@ test('the Incinerator beam lasts payload 0x265 slow ticks, hitting for a share e
   assert.ok(!s.beams.includes(beam), 'gone once its hits are spent');
 });
 
+test('Flamethrower flames hit the cone once per slow tick, payload 0x265 times (0x4da650 0x70, 0x401000 0x8c)', () => {
+  const s = game(),
+    ft = s.add(5, 0, 10, 10),
+    tank = s.add(6, 1, 12, 10),
+    n = s.type(ft).ability.data[0];
+  ft.dir = 4;
+  const hp = tank.hp;
+  s.launch(ft, tank, { projectile: 112 }, 100);
+  assert.equal(tank.hp, hp, 'no damage on the firing tick');
+  const [flame] = s.beams;
+  assert.equal(flame.attack, Math.floor(100 / n));
+  const seen = new Set();
+  for (let i = 0; i < 3 * n + 3; i++) {
+    s.tick();
+    seen.add(tank.hp);
+  }
+  assert.equal(seen.size, n + 1, 'one hit per slow tick');
+  assert.ok(!s.beams.includes(flame), 'gone once its hits are spent');
+});
+
 test('the Apocalypse fires four homing missiles that steer onto the target (0x4da650 0xa8, 0x4f2090)', () => {
   const s = game(),
     a = s.add(35, 0, 10, 10),

@@ -197,12 +197,13 @@ export const specials = {
     }
   },
   // Burning (0x4127b0 cases 0x6c / 0x70, fire object 0x4f1030): a fire on the target deals
-  // attack · weight / 3000 per 5 Hz tick, ignoring armor, for the shooter's payload 0x267 ticks.
+  // attack · weight / 3000 per 5 Hz tick, ignoring armor, for the shooter's payload 0x267 ticks
+  // (Napalm: attack payload 0x267, lifetime 0x269).
   // Re-igniting keeps the longer lifetime (fire spots are refreshed, not stacked).
   ignite(target, attack, shooterType, owner) {
     if (target.hp <= 0 || target.carriedBy) return;
     const weight = BUILDINGS.has(target.type) ? 3000 : this.type(target).weight || 3000,
-      ticks = word(this.types.get(shooterType), 0x267),
+      ticks = word(this.types.get(shooterType), shooterType === 5 ? 0x269 : 0x267),
       damage = Math.floor((attack * weight) / 3000);
     if (!ticks) return;
     if (target.burn) target.burn.ticks = Math.max(target.burn.ticks, ticks);

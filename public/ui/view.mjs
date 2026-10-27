@@ -714,7 +714,7 @@ export function render() {
   // A beam is drawn while the player sees the target end (0x4d8ef0 on the beam entity there).
   for (const b of game.sim.beams ?? []) {
     const tg = game.sim.entity(b.targetId);
-    if (tg && seen(tg)) lists[9].push(() => drawBeam(b));
+    if (!b.flame && tg && seen(tg)) lists[9].push(() => drawBeam(b));
   }
   // Land Mines and Freeze Devices as the viewer sees them (sim mineFrame).
   for (const m of game.sim.mines ?? []) {
