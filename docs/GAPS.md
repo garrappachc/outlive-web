@@ -6,17 +6,17 @@ Differences between the original game and the port that are known but not yet fi
 
 ### Map events: remaining presentation actions
 
-- **Original:** `0x51bca0` (action type = case + 1): 18 play a WAV by name (`0x5028c0`); 11/17 next map / next animation (campaign). Event notice pictures 0 (the player's adviser, `0x4229c0`) and 1–0x33 (a unit icon, `0x4b16d0`). The end screen (+0xdcae picture, `0x433290`).
-- **Port:** those actions fall through in `action` (`public/sim/triggers.mjs`); the end screen is a banner with the end text. Notices (24/25/50) and the scoreboard (20–23) are drawn (`drawComm`, `drawScoreboard` in `public/hud.mjs`), but the scoreboard's pixel layout and timer format (`0x51e910`) were not checked against the original on screen.
+- **Original:** `0x51bca0` (action type = case + 1): 18 play a WAV by name (`0x5028c0`); 11/17 next map / next animation (campaign). The end screen (+0xdcae picture, `0x433290`).
+- **Port:** those actions fall through in `action` (`public/sim/triggers.mjs`); the end screen is a banner with the end text. Notices (24/25/50) and the scoreboard (20–23) are drawn (`drawComm`, `drawScoreboard` in `public/hud.mjs`), but none of them (nor the notice picture 0 emblem, CONST 0x380 without its palette 0x181 remap) were checked on screen; the scoreboard's timer format (`0x51e910`) is assumed mm:ss.
 - **Start here:** 18 (3 maps).
 - **Notes:** each small to medium.
 
 ### Capture the flag (game type 4)
 
-- **Original:** game type 4 builds its events in `0x520490`, resets player +0xdd2e when a Flag dies (`0x403c50`), and makes a captured player's units burst (`0x51e490`).
-- **Port:** carrying, captures and the burst on type 4 exist (`public/sim/triggers.mjs`), but the menu offers no Capture the flag and `gameTypeEvents` doesn't build its events.
-- **Start here:** `0x520490`, the menu's game type list (`public/ui/menu.mjs`, STRING_MENU 58; the original lists it for multiplayer only?).
-- **Notes:** medium.
+- **Original:** the multiplayer setup lists it (STRING_MENU 58, CONST 0xe8 at 0x497xxx), single player only 54–57; type 4 builds its events in `0x520490` and resets player +0xdd2e when a Flag dies (`0x403c50`).
+- **Port:** single player only, so it isn't offered; carrying, captures and the burst on type 4 are in `public/sim/triggers.mjs`, `gameTypeEvents` doesn't build type 4.
+- **Start here:** `0x520490`, once the port has multiplayer.
+- **Notes:** medium; blocked on multiplayer.
 
 ### Heroes: voices
 

@@ -2309,11 +2309,16 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     );
     // Notice icon: CONST 0x228 − 0x34 + 0x35 (research/building) or 0x36 (espionage), robots
     // 0x13 further for the three advisers (0x4338e0). An event's picture 0x34 and up is that
-    // tile. ponytail: pictures 0 (the player's adviser, 0x4229c0) and 1–0x33 (a unit's icon,
-    // 0x4b16d0) aren't drawn.
-    const picture = n.kind === 'event' ? n.picture : n.kind === 'espionage' ? 0x36 : 0x35;
+    // tile, 1–0x33 the miniature of type picture − 1 in the player's colour (0x4b16d0), 0 the
+    // player's emblem (CONST 0x380). ponytail: the emblem isn't colour-remapped (palette 0x181);
+    // unchecked on screen.
+    const picture = n.kind === 'event' ? n.picture : n.kind === 'espionage' ? 0x36 : 0x35,
+      mini = picture > 0 && picture < 0x34 &&
+        piece(`mini-${picture - 1}-${state.colorOf({ type: picture - 1, owner: state.sim.player })}`);
     if (picture >= 0x34)
       drawTile(ctx, L(0x228) - 0x34 + picture + (robot && picture <= 0x36 ? 0x13 : 0), L(0x220), L(0x222) + d);
+    else if (mini) blit(ctx, mini, L(0x220), L(0x222) + d);
+    else if (picture === 0) drawTile(ctx, L(0x380), L(0x220), L(0x222) + d);
     text(
       ctx,
       n.kind === 'event' ? n.title :
