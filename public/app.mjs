@@ -167,7 +167,7 @@ async function enter(explore = false, saved = null, setup = null) {
     $('menu').classList.add('hidden');
     $('battle').classList.remove('hidden');
     $('battle-title').textContent = game.map.name.toUpperCase();
-    $('result').classList.add('hidden');
+    game.ended = false;
     $('pause').textContent = 'Pause';
     $('mode-label').textContent = explore ? 'MAP EXPLORATION — all terrain visible' : '';
     resize();
@@ -291,15 +291,13 @@ function frame(now) {
     drawMinimap();
   }
   updateNotice(dt);
-  // The hidden #result doubles as the once-per-battle guard.
-  if (game.sim.result && $('result').classList.contains('hidden')) {
+  // The end screen is the communication display's notice (hud.mjs); this runs once.
+  if (game.sim.result && !game.ended) {
+    game.ended = true;
     report('battle-end', { map: game.mapId, result: game.sim.result, minutes: minutes() });
     // The end of the battle stops the music for its result's sound, CONST 0x4a8 / 0x4ac (0x433290).
     stopMusic();
     uiSound(game.hud.constant(game.sim.result === 'Victory' ? 0x4a8 : 0x4ac));
-    // ponytail: the end screen (0x433290) is a banner; it carries the event's end text.
-    $('result').textContent = game.sim.resultText ? `${game.sim.result}: ${game.sim.resultText}` : game.sim.result;
-    $('result').classList.remove('hidden');
   }
   raf = requestAnimationFrame(frame);
 }

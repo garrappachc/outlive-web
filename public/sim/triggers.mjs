@@ -184,6 +184,10 @@ export const triggers = {
       if (p === this.player) {
         this.result = result[p] === 0 ? 'Victory' : 'Defeat';
         this.resultText = P.endText ?? null;
+        // 0x433290: the end screen is notice kind 0xb — STRING 303/304, the end picture
+        // (+0xdcae) and text, no timeout, Close leaves the battle.
+        (this.notices ??= []).push({ kind: 'event', end: true, title: this.result,
+          picture: P.endScreen ?? 0, text: P.endText ?? '', ticks: 0xffff, yes: 0, no: 0 });
       }
     }
   },

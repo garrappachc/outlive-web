@@ -6,8 +6,8 @@ Differences between the original game and the port that are known but not yet fi
 
 ### Map events: remaining presentation actions
 
-- **Original:** `0x51bca0` (action type = case + 1): 18 play a WAV by name (`0x5028c0`); 11/17 next map / next animation (campaign). The end screen (+0xdcae picture, `0x433290`).
-- **Port:** those actions fall through in `action` (`public/sim/triggers.mjs`); the end screen is a banner with the end text. Notices (24/25/50) and the scoreboard (20–23) are drawn (`drawComm`, `drawScoreboard` in `public/hud.mjs`), but none of them (nor the notice picture 0 emblem, CONST 0x380 without its palette 0x181 remap) were checked on screen; the scoreboard's timer format (`0x51e910`) is assumed mm:ss.
+- **Original:** `0x51bca0` (action type = case + 1): 18 play a WAV by name (`0x5028c0`); 11/17 next map / next animation (campaign).
+- **Port:** those actions fall through in `action` (`public/sim/triggers.mjs`). Notices (24/25/50) and the scoreboard (20–23) are drawn (`drawComm`, `drawScoreboard` in `public/hud.mjs`), but none of them (nor the notice picture 0 emblem, CONST 0x380 without its palette 0x181 remap) were checked on screen; the scoreboard's timer format (`0x51e910`) is assumed mm:ss.
 - **Start here:** 18 (3 maps).
 - **Notes:** each small to medium.
 

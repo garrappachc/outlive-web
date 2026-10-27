@@ -2202,7 +2202,11 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
   }
   function stepComm(sim) {
     if (comm.sim !== sim) Object.assign(comm, { sim, queue: [], state: 0 });
-    for (const n of sim.notices?.splice(0) ?? []) if (comm.queue.length < 16) comm.queue.push(n);
+    for (const n of sim.notices?.splice(0) ?? []) {
+      // The end screen keeps only the notice on show ahead of it (0x433290).
+      if (n.end) comm.queue = [...(comm.state ? comm.queue.slice(0, 1) : []), n];
+      else if (comm.queue.length < 16) comm.queue.push(n);
+    }
     // Starting a research at the lab withdraws its notices (order 0x21 → 0x4335e0).
     comm.queue = comm.queue.filter(
       (n, k) => (k === 0 && comm.state) || !sim.entity(n.lab)?.researching,
@@ -2359,6 +2363,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     if (!i || (i < 355 && !n.suggest)) return i ? null : {};
     closeComm();
     // 0x434ea0: Close turns the notice's first switch on, if any; Yes / No their own.
+    if (n.end) return { notice: 'end' };
     if (n.kind === 'event') return { notice: 'switch', sw: i === 359 ? n.no : n.yes };
     return {
       notice: { 353: 'accept', 354: 'always', 355: 'zoom', 356: 'close', 357: 'zoom' }[i],

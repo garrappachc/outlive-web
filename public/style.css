@@ -517,22 +517,6 @@ input:focus-visible {
   pointer-events: none;
   text-shadow: 1px 1px #000;
 }
-#result {
-  position: absolute;
-  left: 50%;
-  top: 40%;
-  transform: translate(-50%, -50%);
-  background: #152016ee;
-  border: 1px solid #8d9c62;
-  box-shadow: 0 12px 90px #000;
-  color: #e9e3b4;
-  font:
-    36px Georgia,
-    serif;
-  letter-spacing: 4px;
-  padding: 30px 65px;
-  text-align: center;
-}
 dialog {
   background: #172016;
   color: #d4d9c7;
