@@ -18,13 +18,14 @@ function gaussian(sim) {
 
 export const market = {
   initMarket(data) {
-    this.marketInfo = data;
+    // 0x489800: "Map defaults" takes level, offers and weights from the map header.
+    this.marketInfo = !this.gameType && this.map.market ? { ...data, ...this.map.market } : data;
     this.market ??= {
       demand: Array(11).fill(0),
       selling: Array(11).fill(0),
       noise: Array(11).fill(0),
       offers: [],
-      count: data.offers,
+      count: this.marketInfo.offers,
       timer: 0,
       growTimer: 0,
       decayTimer: 0,

@@ -72,6 +72,13 @@ export function parseMap(buffer, filename = '') {
     abominableSpawnRate: buffer.readUInt32LE(0xe44),
     // Header 0xe48: index into 0x55f7c0, the neutral Abominables' provocation rate.
     abominableRate: buffer.readUInt32LE(0xe48),
+    // Header 0xe4c: the Market's activity level, offer count and offer weights of types 0–10,
+    // which "Map defaults" uses instead of the MARKET section's (0x489800).
+    market: {
+      level: buffer.readInt32LE(0xe4c),
+      offers: buffer.readInt32LE(0xe50),
+      weights: Array.from({ length: 11 }, (_, i) => buffer.readInt32LE(0xe54 + i * 4)),
+    },
     width,
     height,
     players,
