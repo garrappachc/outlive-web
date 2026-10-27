@@ -440,6 +440,7 @@ function runHud(r, shift = false) {
   if (r.stopResearch && e) game.sim.stopResearch(e.id);
   // Queue slot click: order 9 cancels that slot with a refund (blocked while paralysed).
   if ('cancelQueue' in r && e && !game.sim.locked(e)) game.sim.cancel(e.id, r.cancelQueue);
+  if (r.notice === 'switch') game.sim.eventSwitch(r.sw);
   if (r.notice) {
     // Communication display (0x434ea0): Accept / Always Accept start the suggested research
     // (commands 0x6c / 0x6d, the latter with Auto-Research); Zoom selects the laboratory.

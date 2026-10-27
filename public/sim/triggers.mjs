@@ -136,7 +136,7 @@ export const triggers = {
       for (let p = 0; p < n; p++) {
         if (!met[i][p] || this.players[p].defeated || result[p] !== 2) continue;
         let keep = false;
-        for (const a of ev.actions) keep = this.action(a, p) || keep;
+        for (const a of ev.actions) keep = this.action(a, p, ev) || keep;
         if (!keep) T.fired[i] |= 1 << p;
       }
     });
@@ -542,7 +542,7 @@ export const triggers = {
   },
 
   // ---- actions (0x51bca0); true preserves the event ---------------------------------------------
-  action(a, p) {
+  action(a, p, ev = null) {
     const T = this.triggers,
       first = this.triggerPlayer(a.player, p),
       mine = first !== 8 && first === this.player,
@@ -619,6 +619,45 @@ export const triggers = {
       }
       case 0xf:
         return true;
+      case 0x14:
+      case 0x15:
+      case 0x16:
+      case 0x17: {
+        // The scoreboard (0x5222b0 title, 0x522370 timer, 0x522300 counter lines for the event's
+        // players, 0x5223a0 off), for the player only.
+        if (!mine) break;
+        const sb = (T.scoreboard ??= {});
+        if (a.type === 0x14) Object.assign(sb, { title: a.text, on: true });
+        else if (a.type === 0x15) sb.timer = a.number;
+        else if (a.type === 0x16)
+          Object.assign(sb, { text: a.text, counter: a.counter, relative: a.relative,
+            players: this.triggerPlayers(ev?.players ?? 0, p) });
+        else T.scoreboard = {};
+        break;
+      }
+      case 0x18:
+      case 0x19:
+        // 0x432ea0: a notice on the communication display — picture (+0xf), text, open for
+        // (min·60 + s)·5 slow ticks (none: 0xffff), with Close or, given a second switch, Yes
+        // and No buttons that turn switches +0x15 / +0x13 on (command 0x6e).
+        if (mine) {
+          (this.notices ??= []).push({
+            kind: 'event',
+            title: T.nextTitle ?? T.title ?? '',
+            picture: a.mode,
+            text: a.text,
+            ticks: (a.minutes * 60 + a.seconds) * 5 || 0xffff,
+            yes: a.number & 255,
+            no: a.counter,
+          });
+          delete T.nextTitle;
+        }
+        break;
+      case 0x32:
+        // 0x431c50: the title of the next notice (value 0) or of every notice.
+        if (a.value) T.title = a.text;
+        else T.nextTitle = a.text;
+        break;
       case 0x1a: {
         const to = this.triggerPlayer(a.player2, p);
         if (first === 8 || to === 8) break;
@@ -722,9 +761,8 @@ export const triggers = {
         this.triggerMarket(a);
         break;
     }
-    // ponytail: camera 1, next map/animation 11/17, radar sweep 16, sound 18,
-    // communication screens and countdowns 20–25, flags 43/49/56, selection 48, message box 50 and 51 are not ported; see
-    // docs/GAPS.md.
+    // ponytail: camera 1, next map/animation 11/17, radar sweep 16, sound 18, flags 43/49/56,
+    // selection 48 and 51 are not ported; see docs/GAPS.md.
     return false;
   },
   // Action 2: `number` objects at a random cell of the location (drawn once per action),
@@ -877,6 +915,10 @@ export const triggers = {
       ...(m.offers !== undefined && { offers: m.offers }),
       weights: this.marketInfo.weights.map((w, type) => m.weights?.[type] ?? w),
     };
+  },
+  // Command 0x6e: a notice button turns its switch on.
+  eventSwitch(sw) {
+    if (sw) this.triggers.switches[sw] = 1;
   },
   // AI event 1 (0x465a50): every module's requests dropped and the module reset, the start-up
   // module enabled; level 0 takes the computer off the player for good.

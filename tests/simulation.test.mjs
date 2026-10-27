@@ -2721,6 +2721,25 @@ test('boxes and flags ride on Gatherers (0x4e0360 / 0x4e0120) and are captured i
   assert.equal(s.players[1].endText, 'Your Flag has been captured!');
   assert.equal(f2.carriedBy, undefined, 'Map defaults sets the Flag down');
 });
+test('event notices (0x432ea0) with titles (0x431c50) and the scoreboard (0x5222b0–0x5223a0)', () => {
+  const s = eventGame([
+    { players: 0x1000, conditions: [rec(0xe)], actions: [
+      rec(0x32, { text: 'Adviser' }),
+      rec(0x18, { mode: 0x34, text: 'Ready?', minutes: 1, number: 4, counter: 5 }),
+      rec(0x14, { text: 'Points' }),
+      rec(0x15, { number: 2 }),
+      rec(0x16, { text: 'pts', counter: 3, relative: 1 }),
+    ] },
+  ]);
+  passes(s, 1);
+  assert.deepEqual(s.notices, [{ kind: 'event', title: 'Adviser', picture: 0x34, text: 'Ready?', ticks: 300, yes: 4, no: 5 }],
+    "the player's own notice only");
+  s.eventSwitch(5);
+  assert.equal(s.triggers.switches[5], 1, 'No turns its switch on');
+  assert.deepEqual(s.triggers.scoreboard, { title: 'Points', on: true, timer: 2, text: 'pts', counter: 3, relative: 1, players: [true, true] });
+  s.action(rec(0x17), 0);
+  assert.deepEqual(s.triggers.scoreboard, {});
+});
 test('event action 32 launches an ICBM from no Headquarters (0x4d7fe0)', () => {
   const s = eventGame([{ players: 1, conditions: [rec(0xe)], actions: [rec(0x20, { location: 1 })] }]);
   passes(s, 1);

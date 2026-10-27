@@ -2197,9 +2197,11 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     comm.queue = comm.queue.filter(
       (n, k) => (k === 0 && comm.state) || !sim.entity(n.lab)?.researching,
     );
+    // An event's notice stays for its own time (0x1852).
     if (
       comm.state === 3 &&
-      (sim.entity(comm.queue[0].lab)?.researching || sim.time - comm.shownAt >= 30)
+      (sim.entity(comm.queue[0].lab)?.researching ||
+        sim.time - comm.shownAt >= (comm.queue[0].ticks ?? 150) / 5)
     )
       closeComm();
     const now = performance.now() / 1000;
@@ -2224,14 +2226,18 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
   }
   // Text width (0x1800): CONST 0x214 for research/building notices, 0x218 for espionage ones.
   const commWidth = n => L(n.kind === 'espionage' ? 0x218 : 0x214);
+  // An event's notice (0x432ea0) has Close, or Yes and No when it names a second switch.
+  const eventButtons = n => (n.no ? [358, 359] : [356]);
   // Buttons (0x1804): Accept, Always Accept, Zoom into Research Building, Close; espionage
   // notices only Zoom into Espionage Building (357) and Close.
-  const commButtons = n => (n.kind === 'espionage' ? [357, 356] : [353, 354, 355, 356]);
+  const commButtons = n =>
+    n.kind === 'event' ? eventButtons(n) : n.kind === 'espionage' ? [357, 356] : [353, 354, 355, 356];
   // "The research \x03Name\x03 has been completed. I suggest that you research \x03Next\x03. The…"
   // (0x431280), wrapped into at most five lines of CONST 0x214 px (0x431a70); \x03 highlights.
   function commLines(sim, n) {
     if (n.lines) return n.lines;
     const raw =
+      n.kind === 'event' ? n.text :
       n.kind === 'espionage' ? espionageNoticeText(strings, n) : researchNoticeText(strings, sim.researchInfo, n),
       lit = raw.replace(/\x03([^\x03]*)\x03/g, (_, m) =>
         [...m].map(c => (c === ' ' ? c : `\x01${c}`)).join(''),
@@ -2292,11 +2298,15 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       col.forEach((id, r) => drawTile(ctx, id, c * 48, comm.y - L(0x1fe) - top + r * 24)),
     );
     // Notice icon: CONST 0x228 − 0x34 + 0x35 (research/building) or 0x36 (espionage), robots
-    // 0x13 further (0x4338e0).
-    drawTile(ctx, L(0x228) + (n.kind === 'espionage' ? 2 : 1) + (robot ? 0x13 : 0), L(0x220), L(0x222) + d);
+    // 0x13 further for the three advisers (0x4338e0). An event's picture 0x34 and up is that
+    // tile. ponytail: pictures 0 (the player's adviser, 0x4229c0) and 1–0x33 (a unit's icon,
+    // 0x4b16d0) aren't drawn.
+    const picture = n.kind === 'event' ? n.picture : n.kind === 'espionage' ? 0x36 : 0x35;
+    if (picture >= 0x34)
+      drawTile(ctx, L(0x228) - 0x34 + picture + (robot && picture <= 0x36 ? 0x13 : 0), L(0x220), L(0x222) + d);
     text(
       ctx,
-      strings[n.kind === 'espionage' ? 302 : n.kind === 'building' ? 300 : 299],
+      n.kind === 'event' ? n.title : strings[n.kind === 'espionage' ? 302 : n.kind === 'building' ? 300 : 299],
       L(0x204),
       L(0x200) + d,
       2,
@@ -2332,11 +2342,61 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       i = commButtons(n).find(k => within(p, commHot(k)));
     if (!i || (i < 355 && !n.suggest)) return i ? null : {};
     closeComm();
+    // 0x434ea0: Close turns the notice's first switch on, if any; Yes / No their own.
+    if (n.kind === 'event') return { notice: 'switch', sw: i === 359 ? n.no : n.yes };
     return {
       notice: { 353: 'accept', 354: 'always', 355: 'zoom', 356: 'close', 357: 'zoom' }[i],
       lab: n.lab,
       suggest: n.suggest,
     };
+  }
+  // Event scoreboard (0x522a70 layout, 0x5231b0 draw): a box of CONST 0x364 px columns (at least
+  // three) at the map view's top-left, below the communication display while it is out. Font 2
+  // title "title (mm:ss)" with the timer; then per player of the counter line (the player alone
+  // unless offset by player) a colour tile (CONST 0x368 + colour + race · 8), the name and
+  // "%5d text" of the counter. Counter 0 shows nothing.
+  function drawScoreboard(ctx, sim) {
+    const sb = sim.triggers?.scoreboard;
+    if (!sb?.on || sim.players[sim.player]?.defeated) return;
+    const timers = sim.triggers.timers,
+      clock = t => (t < 0 ? '00:00' : `${String(Math.floor(t / 300)).padStart(2, '0')}:${String(Math.floor(t / 5) % 60).padStart(2, '0')}`),
+      time = sb.timer ? clock(timers[sb.timer] ?? -1) : null,
+      title = sb.title ? (time ? `${sb.title} (${time})` : sb.title) : time ? `(${time})` : null,
+      who = !sb.counter ? [] : !sb.relative ? [sim.player] :
+        sim.players.filter(q => sb.players?.[q.id] && !q.defeated).map(q => q.id),
+      rows = who.map(q => ({
+        q,
+        name: sim.players[q]?.name ?? '',
+        value: `${String(sim.triggers.counters[sb.counter + (sb.relative ? q : 0)] ?? 0).padStart(5)} ${sb.text ?? ''}`,
+      })),
+      names = Math.max(0, ...rows.map(r => textWidth(r.name))),
+      wide = Math.max(
+        title ? textWidth(title, 2) + 2 * L(0x374) : 0,
+        rows.length ? textWidth(rows[0].value) + L(0x370) + 2 * (L(0x37c) + L(0x374)) + names : 0,
+      ),
+      cols = Math.max(3, Math.ceil(wide / L(0x364))),
+      lines = (title ? 1 : 0) + rows.length;
+    if (!lines) return;
+    const y0 = (comm.state ? comm.y - L(0x1f6) : 0) - top,
+      band = (k, y) => {
+        for (let c = 0; c < cols; c++) drawTile(ctx, L(0x360) + k + (c === 0 ? 0 : c === cols - 1 ? 2 : 1), c * L(0x364), y);
+      };
+    band(0, y0);
+    for (let i = 0; i < lines; i++) band(3, y0 + L(0x378) + i * L(0x366));
+    band(6, y0 + L(0x378) + lines * L(0x366));
+    let y = y0 + L(0x378);
+    if (title) {
+      text(ctx, title, (cols * L(0x364)) >> 1, y, 2, 'center');
+      y += L(0x366);
+    }
+    for (const r of rows) {
+      const p = sim.players[r.q];
+      drawTile(ctx, L(0x368) + ((p?.color ?? 0) % 8) + (p?.faction ?? 0) * 8, L(0x374), y);
+      const x = L(0x374) + L(0x370) + L(0x37c);
+      text(ctx, r.name, x, y);
+      text(ctx, r.value, x + names + L(0x37c), y);
+      y += L(0x366);
+    }
   }
   function drawFrameUnits(ctx, state) {
     buttons = layout(state);
@@ -2345,6 +2405,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     ctx.translate(left, top);
     drawMessages(ctx, state.messages);
     drawComm(ctx, state);
+    drawScoreboard(ctx, state.sim);
     // Minimize Interface (0x45bd80) hides the whole console; only Maximize (HOT 174) stays.
     if (minimized) {
       const h = hot(174);
