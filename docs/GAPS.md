@@ -32,13 +32,6 @@ Differences between the original game and the port that are known but not yet fi
 - **Start here:** extract the directory in `tools/maps.mjs`, then action 18 in `action` (`public/sim/triggers.mjs`) and `playOrderVoice` for heroes.
 - **Notes:** all 39 installed maps have an empty directory (count 0), so nothing installed is affected. Small.
 
-### 5 Hz tick: market refresh runs out of order
-
-- **Original:** `tickSimulation5Hz` (0x401000) calls `refreshMarket` near the start, before `FUN_0041d8c0` (the Abominable spawner), the `updateReconnaissance` loop and the entity loop.
-- **Port:** `slowTick` (`public/simulation.mjs`) calls `marketTick` (`public/sim/market.mjs`) at the end, after the entity loop, `upkeep` and `economyAlert`. The market draws from the shared RNG (`m.timer = … + this.random(…)`), so every later draw in a tick where the market fires is shifted against the original.
-- **Start here:** the head of 0x401000 (the calls before `refreshMarket`: `FUN_0042f5e0`, `announcePowerShortage_42d710`, `FUN_004399b0`, `tickWind`, `FUN_00433770`, `FUN_00435540`) against the start of `slowTick`. Move `marketTick` to just before `spawnAbominable`.
-- **Notes:** small. Check that nothing in the entity loop relies on the market having been refreshed in the same tick. Unverified: whether the other calls at the head of `slowTick` (`tickFadingReveals`, `updatePower`, `cloudTick`, `beamHits`, `icbmTick`) match the native order.
-
 ### Explosive barrels are not attack targets
 
 - **Original:** types 0x12b–0x130 (299–304) are attack targets on a right-click: `FUN_00456a10` makes a tree/barrel exception right after the `FUN_004fff50` hostility test. The same exception is in the Attack-button path of `handleTargetOrder` (0x447500).

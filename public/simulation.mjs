@@ -673,6 +673,8 @@ export class Simulation {
     this.mineBlinkTick();
     this.beamHits();
     this.icbmTick();
+    // 0x401000 refreshes the market just before the Abominable spawner (0x41d8c0).
+    if (this.marketInfo) this.marketTick();
     this.spawnAbominable();
     for (const p of this.players) this.reconTick(p.id);
     this.statsTick();
@@ -784,7 +786,6 @@ export class Simulation {
     }
     this.upkeep();
     this.economyAlert();
-    if (this.marketInfo) this.marketTick();
     this.countDownTimers();
   }
 }

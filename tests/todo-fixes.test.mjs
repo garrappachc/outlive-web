@@ -1277,3 +1277,15 @@ test('the Attack command takes scraps and mines; mine hits deplete richness down
   assert.equal(mine.hp, s.type(mine).hp, 'a mine never loses HP');
   ticksUntil(s, () => tank.order === null, 60);
 });
+
+test('the 5 Hz tick refreshes the market before the Abominable spawner (0x401000)', () => {
+  const s = game(),
+    calls = [];
+  s.marketInfo = {};
+  s.marketTick = () => calls.push('market');
+  for (const name of ['spawnAbominable', 'reconTick', 'upkeep'])
+    s[name] = () => calls.push(name);
+  s.slowTick();
+  assert.deepEqual(calls.slice(0, 2), ['market', 'spawnAbominable']);
+  assert.equal(calls.indexOf('market'), calls.lastIndexOf('market'));
+});
