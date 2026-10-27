@@ -4,6 +4,13 @@ Differences between the original game and the port that are known but not yet fi
 
 ## Open
 
+### Paralysed entities keep their team colour
+
+- **Original:** `drawGraphicsPart` (`0x4d8810`) draws an entity with paralysis (+0x85 != 0) in palette colour 8 (`+0x8000` on the 0x1000-stride path, `+0x2000` on the 0x400-stride path). An Abominable (0x32) or camouflaged Raider (0x71) gets `+0x2400`, colour 9.
+- **Port:** `paletteColor` (`public/ui/assets.mjs`) ignores `e.paralysis`; `tools/extract.mjs` extracts colours 0–8 only.
+- **Start here:** `0x4d8810` switch on type +0x165 case 0; `paletteColor`; the unit loop in `tools/extract.mjs` (type 50's SUBPALETA record has 18 colours, so colour 9 exists; 113 has only 9, so its +0x2400 reads past its bank, which is unverified).
+- **Notes:** Buildings go through the same function for their parts, but not checked whether the building body grid (`drawObject` building branch) takes the bank too. Small.
+
 ### Map events: campaign actions; on-screen check of the event UI
 
 - **Original:** `0x51bca0` actions 11 and 17 set the next map and the next animation of a campaign (DAT_005932bd, DAT_0059333d).
