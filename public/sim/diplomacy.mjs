@@ -46,8 +46,11 @@ export const diplomacy = {
       if (mine) this.notify(DIPLOMACY_STRINGS.insufficient, 0x3a0);
       return false;
     }
-    this.players[from].credits -= amount;
-    this.players[to].credits += amount;
+    this.spend(from, amount);
+    this.earn(to, amount);
+    // Player record +0x24 + to · 4 (read by event condition 20).
+    const sent = (this.players[from].creditsSent ??= {});
+    sent[to] = (sent[to] ?? 0) + amount;
     if (to === this.player)
       this.notify(`${amount} ${DIPLOMACY_STRINGS.received} ${this.playerName(from)}`, 0x3b8, true);
     return true;

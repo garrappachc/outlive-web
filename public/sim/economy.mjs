@@ -50,7 +50,7 @@ export const economy = {
         target.prepaid = false;
         target.buildPaid ??= Math.floor(this.type(target).cost *
           Math.floor((target.buildFixed ?? target.progress * target.maxHp * 256) / 256) / target.maxHp);
-        this.players[target.owner].credits += this.type(target).cost - target.buildPaid;
+        this.earn(target.owner, this.type(target).cost - target.buildPaid, 1);
         if (target.owner === this.player) {
           this.notify('Building aborted!');
           this.sound(1);
@@ -194,7 +194,7 @@ export const economy = {
       this.syncUnitCells(mine);
       this.syncTargeting(mine);
     }
-    p.credits -= t.cost;
+    this.spend(p.id, t.cost, 1);
     const building = this.add(type, builder.owner, mine?.x ?? x, mine?.y ?? y, {
       progress: 1 / 8,
       hp: Math.max(1, Math.floor(t.hp / 8)),
@@ -248,7 +248,7 @@ export const economy = {
       if (!this.isConstructionSite(target)) {
         // 0x4e53a0: a finished building being demolished stops counting.
         this.countStat(6, target);
-        for (const item of target.queue) this.players[target.owner].credits += this.types.get(item.type).cost;
+        for (const item of target.queue) this.earn(target.owner, this.types.get(item.type).cost, 0);
         target.queue = [];
         if (target.type === 21) this.cancelMission(target);
         if (target.type === 19) this.stopResearch(target.id, target.owner);
@@ -303,7 +303,7 @@ export const economy = {
       cost = paid - e.buildPaid;
     if (builder) builder.workPaused = !e.selfBuild && e.prepaid === false && p.credits < cost;
     if (builder?.workPaused) return;
-    if (!e.selfBuild && e.prepaid === false) p.credits -= cost;
+    if (!e.selfBuild && e.prepaid === false) this.spend(p.id, cost, 1);
     e.hp += Math.floor(after / 256) - Math.floor(before / 256);
     e.buildFixed = after;
     e.buildPaid = paid;
@@ -343,7 +343,7 @@ export const economy = {
     // Six slots (HOT 159–164); the UI checks them before the price (0x44db60 case 0x2f).
     if (f.queue.length >= 6) return "Can't queue more units";
     if (p.credits < t.cost) return 'Insufficient credits';
-    p.credits -= t.cost;
+    this.spend(p.id, t.cost, 0);
     f.queue.push({ type, progress: 0, cost: t.cost });
     return true;
   },
@@ -353,7 +353,7 @@ export const economy = {
     const f = this.entity(factoryId);
     if (f?.owner !== owner) return;
     const [item] = f.queue.splice(slot ?? f.queue.length - 1, 1);
-    if (item) this.players[owner].credits += this.types.get(item.type).cost;
+    if (item) this.earn(owner, this.types.get(item.type).cost, 0);
   },
   // Native 0x4e0900: progress += maxHP·efficiency/buildTicks; done after buildTicks slow ticks at full power.
   manufacture(e, t, p) {
@@ -396,7 +396,7 @@ export const economy = {
     e.ores[k] -= credits * div;
     e.stock -= credits * div;
     e.refineCarry = total % div;
-    p.credits += credits;
+    this.earn(p.id, credits, 6);
     this.creditIn(e.owner, credits);
   },
   // Native 0x4edbb0/0x4ed6f0: oreRate·richness·efficiency/25600 ore per slow
@@ -421,7 +421,7 @@ export const economy = {
     const { ore, oreType } = this.mine(e, t),
       total = (e.oreCarry || 0) + ore,
       div = ORE_DIVISOR[oreType] ?? 60;
-    p.credits += Math.floor(total / div);
+    this.earn(p.id, Math.floor(total / div), 6);
     this.creditIn(e.owner, Math.floor(total / div));
     e.oreCarry = total % div;
   },
@@ -438,7 +438,7 @@ export const economy = {
       cost = Math.floor(tt.cost * hp / target.maxHp) - Math.floor(tt.cost * target.hp / target.maxHp);
     e.workPaused = cost > p.credits;
     if (e.workPaused) return;
-    p.credits -= cost;
+    this.spend(p.id, cost, 1);
     target.buildFixed = fixed & 255;
     target.hp = hp;
   },
@@ -459,7 +459,7 @@ export const economy = {
   demolishBuildingStep(target, p) {
     const fixed = (target.buildFixed ?? 0) + Math.floor(target.maxHp * 256 / this.buildTicks(target)),
       hp = Math.max(0, target.hp - Math.floor(fixed / 256)), cost = this.type(target).cost;
-    p.credits += Math.floor(cost * target.hp / target.maxHp) - Math.floor(cost * hp / target.maxHp);
+    this.earn(p.id, Math.floor(cost * target.hp / target.maxHp) - Math.floor(cost * hp / target.maxHp), 1);
     target.hp = hp;
     target.buildFixed = fixed & 255;
     target.progress = target.hp / target.maxHp;
@@ -600,11 +600,11 @@ export const economy = {
       p.upkeep = (fixed % 65536) / 65536;
       this.creditOut(p.id, due);
       if (available > 0 && available >= due) {
-        p.credits -= due;
+        this.spend(p.id, due, 2);
         p.maintenance = setting;
       } else {
         p.maintenance = due ? Math.floor(setting * available / due) : 0;
-        p.credits -= available;
+        this.spend(p.id, available, 2);
       }
     }
   },

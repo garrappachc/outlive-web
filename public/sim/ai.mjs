@@ -2016,9 +2016,15 @@ export const ai = {
   aiTransfer(e, owner) {
     this.aiEvent(e.owner, 0xb, e.id);
     // Holograms (flag 0x80000000) aren't counted.
-    if (!e.hologram) this.countStat(6, e);
+    if (!e.hologram) {
+      this.countStat(6, e);
+      this.book(e.owner, 0, -this.type(e).cost);
+    }
     e.owner = owner;
-    if (!e.hologram) this.countStat(1, e);
+    if (!e.hologram) {
+      this.countStat(1, e);
+      this.book(owner, 0, this.type(e).cost);
+    }
     this.aiEvent(owner, 0x13, e.id);
   },
   // 0x4664d0.

@@ -56,7 +56,7 @@ export const orders = {
   refund(e, p, loss) {
     const total = (e.refundCarry ?? 0) + (this.type(e).cost * loss) / e.maxHp,
       whole = Math.floor(total);
-    p.credits += whole;
+    this.earn(p.id, whole, 1);
     e.refundCarry = total - whole;
   },
   // 0x4e20d0: an eighth of the construction rate, scaled by the grid ratio (64–256), with an
@@ -75,7 +75,7 @@ export const orders = {
     if (cost > p.credits) return;
     b.repairCarry = fixed & 0xff;
     b.hp = hp;
-    p.credits -= cost;
+    this.spend(p.id, cost, 1);
   },
   // Units sent to a Recycle Facility are repaired (robots) or recycled for credits.
   sendToFacility(unitIds, facilityId, kind, owner = this.player) {
@@ -153,7 +153,7 @@ export const orders = {
         credits = Math.floor(total / 40);
       f.stock -= credits * 40;
       f.refineCarry = total % 40;
-      p.credits += credits;
+      this.earn(p.id, credits, 0);
       this.creditIn(f.owner, credits);
     }
     for (const id of [...(f.repairSlots ?? [])]) {
@@ -170,7 +170,7 @@ export const orders = {
       if (cost > p.credits) continue;
       u.repairCarry = ((u.repairCarry ?? 0) + step) & 255;
       u.hp = hp;
-      p.credits -= cost;
+      this.spend(p.id, cost, 0);
       if (u.hp === u.maxHp) {
         u.repairCarry = 0;
         this.releaseRepair(f, id);

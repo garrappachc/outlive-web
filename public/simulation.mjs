@@ -126,6 +126,8 @@ export class Simulation {
       const e = this.add(o.type, o.owner, o.x, o.y, tag),
         hp = o.raw?.[0] + (o.raw?.[1] << 8);
       this.countStat(1, e);
+      // 0x423140 books what the player starts with as spent (0 vehicles, 1 buildings).
+      if (o.type < 0x34 && o.owner < 8) this.book(o.owner, this.type(e).kind === 1 ? 1 : 0, this.type(e).cost);
       if (hp > 0) e.hp = Math.min(hp, e.hp);
       // Mines and the extractors/processors that replace them carry richness (raw[4]) and ore type (raw[8]).
       if (o.type === MINE || EXTRACTORS.has(o.type) || PROCESSORS.has(o.type)) {

@@ -149,7 +149,7 @@ export const research = {
       ),
       due = Math.floor(next) - Math.floor(paid);
     if (p.credits < due) return;
-    p.credits -= due;
+    this.spend(p.id, due, 4);
     (p.researchPaid ??= {})[r.id] = next;
     if (next < r.cost) return;
     p.research.push(r.id);

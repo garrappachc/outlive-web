@@ -2591,6 +2591,20 @@ test('player statistics (0x421bd0): made, lost, destroyed by the killer, groups;
   assert.equal(s.unitStat(3, 0x37, 0), 1);
   assert.equal(s.condition(rec(0xb, { player: 1, unit: 6, number: 1 }), 0), true, 'condition 11 reads it');
 });
+test('the spending ledger (+0xdcb6) and credits sent (+0x24) feed event action 31 and condition 20', () => {
+  const s = game(),
+    hq = s.entities.find(e => e.type === 12 && e.owner === 0);
+  assert.equal(s.players[0].ledger[1], s.types.get(12).cost, 'the starting Headquarters booked as buildings');
+  s.transferCredits(0, 1, 500);
+  assert.equal(s.players[0].creditsSent[1], 500);
+  assert.equal(s.condition(rec(0x14, { player: 1, player2: 2, number: 500, compare: 2 }), 0), true);
+  s.produce(hq.id, 0);
+  assert.equal(s.players[0].ledger[0], s.types.get(0).cost + s.types.get(0).cost, 'starting Builder plus the queued one');
+  s.initTriggers(0);
+  s.triggerResult = Array(8).fill(2);
+  s.action(rec(0x1f, { counter: 2, value: 5 }), 0);
+  assert.equal(s.triggers.counters[2], s.players[0].ledger[5]);
+});
 // A map's own events ("Map defaults"), as tools/maps.mjs reads them.
 const rec = (type, f = {}) => ({
   type, player: 0x100, player2: 0, unit: 0, location: 0, location2: 0, research: 0, value: 0,

@@ -322,6 +322,23 @@ export const triggers = {
       STAT_DELTA[kind].forEach((d, i) => (row[i] += d));
     }
   },
+  // 0x42f4e0 / 0x42f430: credits spent or refunded, booked by category in player +0xdcb6 (0
+  // vehicles, 1 buildings, 2 upkeep, 3 intelligence, 4 research) and in all (5); category 6 books
+  // mined income instead; null books nothing.
+  spend(p, amount, category = null) {
+    this.players[p].credits -= amount;
+    this.book(p, category, category === 6 ? -amount : amount);
+  },
+  earn(p, amount, category = null) {
+    this.players[p].credits += amount;
+    this.book(p, category, category === 6 ? amount : -amount);
+  },
+  book(p, category, amount) {
+    if (category === null || !this.players[p]) return;
+    const ledger = (this.players[p].ledger ??= [0, 0, 0, 0, 0, 0, 0]);
+    ledger[category] += amount;
+    if (category !== 6) ledger[5] += amount;
+  },
   // 0x415270 / 0x417670: a death counts as lost, but not a hologram's or a human building's
   // still being built or demolished.
   countDeath(e, killer = null) {
@@ -395,9 +412,11 @@ export const triggers = {
           minutes = Math.floor(s / 60);
         return c.minutes < minutes || (c.minutes === minutes && c.seconds <= s % 60);
       }
-      case 0x14:
-        // ponytail: player record +0x24 (per other player) isn't kept; it reads zero.
-        return first !== 8 && this.triggerPlayer(c.player2, p) !== 8 && compare(0);
+      case 0x14: {
+        // Player record +0x24: credits sent to the other player (0x4ce290).
+        const to = this.triggerPlayer(c.player2, p);
+        return first !== 8 && to !== 8 && compare(this.players[first].creditsSent?.[to] ?? 0);
+      }
       case 0x15:
         return first !== 8 && compare(this.unitStat(4, c.unit, first));
       case 0x16:
@@ -467,7 +486,7 @@ export const triggers = {
       case 8:
         // Add, subtract, or "change to" — which 0x51bca0 also does by subtracting the difference.
         if (first !== 8 && a.mode <= 2)
-          P.credits += [a.number, -a.number, -Math.abs(a.number - this.creditsOf(first))][a.mode];
+          this.spend(first, [-a.number, a.number, Math.abs(a.number - this.creditsOf(first))][a.mode]);
         break;
       case 9:
       case 0xa:
@@ -554,6 +573,10 @@ export const triggers = {
       case 0x2a:
         if (first !== 8) this.triggerReveal(a, first);
         break;
+      case 0x1f:
+        // A spending category (player +0xdcb6).
+        if (first !== 8) T.counters[counter] = this.players[first].ledger?.[a.value] ?? 0;
+        break;
       case 0x2c:
         if (first !== 8) T.counters[counter] = this.unitStat(a.value, a.unit, first);
         break;
@@ -578,7 +601,7 @@ export const triggers = {
         break;
     }
     // ponytail: camera 1, next map/animation 11/17, research state 14, radar sweep 16, sound 18,
-    // communication screens and countdowns 20–25, score counters 31, ICBM 32,
+    // communication screens and countdowns 20–25, ICBM 32,
     // flag location 40, flags 43/49/56, selection 48, message box 50 and 51 are not ported; see
     // docs/GAPS.md.
     return false;
@@ -596,7 +619,9 @@ export const triggers = {
     for (let i = 0; i < a.number; i++) {
       if (type < 0x34 && (t.faction > 1 || this.unitLimitReached(q, t.faction))) continue;
       const spot = t.ground === false ? this.freeAir(at.x, at.y) : this.freeGround(at.x, at.y);
-      this.countStat(1, this.add(type, owner, spot.x, spot.y));
+      const e = this.add(type, owner, spot.x, spot.y);
+      this.countStat(1, e);
+      if (type < 0x34) this.book(q, 0, t.cost);
     }
   },
   // Action 26 (changeEntityController 0x4dcd70, for good).

@@ -48,7 +48,7 @@ export const freezeDevices = {
         this.stopOrder(e);
         return;
       }
-      p.credits -= cost;
+      this.spend(p.id, cost, 1);
       o.freezeState = 0x54;
       o.animation = 2;
     } else if (state === 0x55) {
@@ -122,7 +122,7 @@ export const freezeDevices = {
     if (o?.kind !== 'freezeDevices') return;
     if (!dying && (o.freezeState === 0x54 || o.freezeState === 0x55)) {
       const data = this.type(e).ability.data;
-      this.players[e.owner].credits += data[0] | (data[1] << 8);
+      this.earn(e.owner, data[0] | (data[1] << 8), 1);
       o.progress = 0;
     }
     o.freezeState = 0x53;

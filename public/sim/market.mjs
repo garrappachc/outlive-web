@@ -103,7 +103,7 @@ export const market = {
       return 'Unit limit reached.';
     const t = this.type(b),
       spawn = this.spawnCell(Math.round(b.x) + (t.spawnX || 0), Math.round(b.y) + (t.spawnY || 0), type);
-    p.credits -= price;
+    this.spend(p.id, price, 0);
     m.demand[type] = Math.max(-(this.marketInfo.prices.length >> 1), m.demand[type] - 1);
     m.offers.splice(slot, 1);
     m.count--;
@@ -151,7 +151,7 @@ export const market = {
     const m = this.market;
     m.selling[e.type]--;
     m.demand[e.type] = Math.min(this.marketInfo.prices.length >> 1, m.demand[e.type] + 1);
-    this.players[e.owner].credits += e.order.price;
+    this.earn(e.owner, e.order.price, 0);
     this.countStat(4, e);
     e.hp = 0;
     e.sold = true;

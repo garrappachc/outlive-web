@@ -115,7 +115,7 @@ export const intelligence = {
     if (robot ? (c.viruses ?? 0) < info.cost : p.credits < info.cost)
       return robot ? 'Viruses not available' : 'Insufficient credits';
     if (robot) c.viruses -= info.cost;
-    else p.credits -= info.cost;
+    else this.spend(p.id, info.cost, 3);
     // One state byte (work +0x1d): a new mission replaces spy training or a stolen list.
     delete c.training;
     c.stolen = null;
@@ -134,7 +134,7 @@ export const intelligence = {
   // Native 0x484790 (order 0x37): a mission under way is called off and its cost refunded.
   cancelMission(c) {
     if (!c.spy) return;
-    this.players[c.owner].credits += this.intelInfo.missions[c.spy.mission].cost;
+    this.earn(c.owner, this.intelInfo.missions[c.spy.mission].cost, 3);
     c.spy = null;
   },
   createVirus(centerId, owner = this.player) {
@@ -143,7 +143,7 @@ export const intelligence = {
     if (!c || c.owner !== owner || c.type !== 46 || this.isConstructionSite(c)) return 'Select an Information Center.';
     if ((c.viruses ?? 0) + (c.virusQueue ?? 0) >= MAX_VIRUSES) return "Can't create any more viruses";
     if (p.credits < this.intelInfo.virusCost) return 'Insufficient credits';
-    p.credits -= this.intelInfo.virusCost;
+    this.spend(p.id, this.intelInfo.virusCost, 3);
     if (!c.virusQueue) c.virusProgress = 0;
     c.virusQueue = (c.virusQueue ?? 0) + 1;
     return true;
@@ -153,7 +153,7 @@ export const intelligence = {
   cancelVirus(centerId, slot, owner = this.player) {
     const c = this.entity(centerId);
     if (!c || c.owner !== owner || !(c.virusQueue > 0)) return;
-    this.players[owner].credits += this.intelInfo.virusCost;
+    this.earn(owner, this.intelInfo.virusCost, 3);
     if (slot === 0) c.virusProgress = 0;
     c.virusQueue--;
   },
@@ -174,7 +174,7 @@ export const intelligence = {
       const { mission, target } = c.spy;
       // Missions against a player are refunded and called off once that player is eliminated.
       if ((mission === 0 || mission === 2 || mission === 3) && this.players[target]?.defeated) {
-        this.players[c.owner].credits += info.missions[mission].cost;
+        this.earn(c.owner, info.missions[mission].cost, 3);
         c.spy = null;
         if (c.owner === this.player) (this.notices ??= []).push({ kind: 'espionage', lab: c.id, aborted: true });
         return;

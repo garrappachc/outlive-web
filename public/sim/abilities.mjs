@@ -430,7 +430,7 @@ export const abilities = {
   cleanupMineOrder(e, dying = false) {
     const o = e.order;
     if (o?.kind !== 'layMine' || !o.progress || dying || o.progress >= this.mineDuration(e)) return;
-    this.players[e.owner].credits += byte(this.type(e), 0x265) | (byte(this.type(e), 0x266) << 8);
+    this.earn(e.owner, byte(this.type(e), 0x265) | (byte(this.type(e), 0x266) << 8), 1);
     o.progress = 0;
   },
   mineTick(e) {
@@ -446,7 +446,7 @@ export const abilities = {
         this.stopOrder(e);
         return;
       }
-      p.credits -= cost;
+      this.spend(p.id, cost, 1);
     }
     o.progress = (o.progress + 1) & 0xffff;
     if (o.progress !== this.mineDuration(e)) return;
