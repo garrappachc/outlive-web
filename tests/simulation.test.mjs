@@ -1281,6 +1281,15 @@ test('Domination destroys holograms, takes Abominables for good and unmasks camo
   assert.equal(linked.owner, 1, 'only unmasked');
   assert.ok(!linked.active);
   assert.equal(s.dominate(d.id, tank.id), 'Domination is not charged.');
+
+  charge();
+  s.effectSlotAvailable = () => false;
+  s.sounds = [];
+  s.applyDomination(d, tank);
+  assert.equal(tank.owner, 1, 'no slot for the link effect: no control');
+  assert.equal(tank.dominatedBy, undefined);
+  assert.equal(s.energy(d), s.energyMax(d), 'and no charge spent');
+  assert.equal(s.sounds.at(-1).id, 61, 'the sound still plays (0x4ea153)');
 });
 test('domination lasts until the dominating or the original player is eliminated', () => {
   const s = duel(3, 6),

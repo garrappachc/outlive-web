@@ -268,6 +268,8 @@ export const abilities = {
       this.aiTransfer(u, owner);
       this.controllerChanged(u);
     } else if (u.dominatedBy === undefined) {
+      // 0x4d53d0 found no slot for the link effect: no control, no charge.
+      if (!this.effectSlotAvailable()) return this.sound(61, d);
       u.dominatedBy = owner;
       u.originalOwner = u.owner;
       this.aiTransfer(u, owner);
