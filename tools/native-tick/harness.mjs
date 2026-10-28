@@ -78,6 +78,7 @@ function nativeSnapshot(line) {
   s.projectiles.sort(compareRows);
   s.pendingImpacts.sort(compareRows);
   s.trails.sort(compareRows);
+  s.beams.sort(compareRows);
   s.homingMissiles.sort(compareRows);
   return s;
 }
@@ -107,6 +108,26 @@ export function snapshot(s) {
       .map(e => {
         const t = s.types.get(e.type);
         return [e.type, Math.round(e.x * 48 + 24 + t.drawX), Math.round(e.y * 24 + 12 + t.drawY)];
+      })
+      .sort(compareRows),
+    beams: s.beams
+      .filter(b => !b.flame)
+      .map(b => {
+        const t = s.types.get(b.type);
+        return [
+          b.type,
+          b.owner,
+          b.sourceId,
+          b.targetId,
+          b.attack,
+          b.left,
+          b.sx,
+          b.sy,
+          b.ex,
+          b.ey,
+          b.ex + t.drawX,
+          b.ey + t.drawY,
+        ];
       })
       .sort(compareRows),
     homingMissiles: s.projectiles

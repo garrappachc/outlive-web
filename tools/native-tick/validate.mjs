@@ -62,9 +62,9 @@ export function validateFixture(f) {
   const occupied = new Set();
   for (const u of f.units ?? []) {
     object(u, ['type', 'owner', 'x', 'y', 'dir', 'state', 'move'], 'unit');
-    if (![0, 4, 6, 7, 10, 35].includes(u.type ?? 6))
+    if (![0, 4, 6, 7, 10, 30, 35].includes(u.type ?? 6))
       throw new Error(
-        'Supported units: Builder (0), Rocket Launcher (4), Tank (6), Heavy Tank (7), Fighter (10), Apocalypse (35)',
+        'Supported units: Builder (0), Rocket Launcher (4), Tank (6), Heavy Tank (7), Fighter (10), Incinerator (30), Apocalypse (35)',
       );
     integer(u.owner ?? 0, 0, 1, 'owner');
     point([u.x, u.y], 'unit');

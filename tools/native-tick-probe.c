@@ -188,6 +188,21 @@ static void snapshot(void) {
            S16(e + 0x2d), S16(e + 0x2f), e[0x63], e[0x64], S16(e + 0x65),
            S16(e + 0x69), S16(e + 0x67), e[0x6d], U32(e + 0x4d));
   }
+  printf("],\"beams\":[");
+  comma = 0;
+  for (unsigned head = U16(pool + 0x2002), steps = 0; head;
+       head = U16(pool + head * 2)) {
+    if (head >= 4096 || ++steps > 4096)
+      fail("invalid effect list");
+    unsigned char *e = entities + head * 0xd7;
+    if (e[0x45] != 0x92)
+      continue;
+    printf("%s[%u,%u,%u,%u,%u,%u,%d,%d,%d,%d,%d,%d]", comma++ ? "," : "",
+           U16(e + 0x41), e[0x43], identity(U16(e + 0x51)),
+           identity(U16(e + 0x53)), U16(e + 0x55), U32(e + 0x4d), S16(e + 0x5a),
+           S16(e + 0x5c), S16(e + 0x5e), S16(e + 0x60), S16(e + 0x2d),
+           S16(e + 0x2f));
+  }
   printf("],\"homingMissiles\":[");
   comma = 0;
   for (unsigned head = U16(pool + 0x2002), steps = 0; head;
@@ -351,7 +366,8 @@ int main(int argc, char **argv) {
     unsigned char *e = entities + id * 0xd7;
     memcpy(e, p, 0xd7);
     if (U16(e + 0x41) != 0 && U16(e + 0x41) != 4 && U16(e + 0x41) != 6 &&
-        U16(e + 0x41) != 7 && U16(e + 0x41) != 10 && U16(e + 0x41) != 35)
+        U16(e + 0x41) != 7 && U16(e + 0x41) != 10 && U16(e + 0x41) != 35 &&
+        U16(e + 0x41) != 30)
       fail("unsupported type");
     unsigned char *type = types + U16(e + 0x41) * 907;
     memcpy(type, p + 0xd7, 907);

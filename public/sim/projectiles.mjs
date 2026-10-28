@@ -176,7 +176,7 @@ export const projectiles = {
       target.resource = Math.max(0, target.resource - damage * this.type(target).scrapPerHp);
     // 0x415270: a victim of a hostile attacker calls for help unless already
     // fighting an armed target (pathStatus 1). Moving victims call too.
-    const source = sourceId !== null && this.entity(sourceId);
+    const source = sourceId !== null && this.byId(sourceId);
     if (target.hp > 0 && target.type === 50 && !target.hatch) this.abominableHit(target, source);
     if (target.hp > 0 && source && this.hostile(target, source)) {
       if (target.pathStatus !== 1) this.callForHelp(target, source);
@@ -308,7 +308,9 @@ export const projectiles = {
         return void this.beams.push({ ...shot, attack: Math.floor(attack / n), left: n, flame: true });
       }
       const c = this.types.get(30).ability?.data ?? [];
-      this.beams.push({ ...shot, attack: Math.floor(attack / n), left: n, color: c[2] | (c[3] << 8) });
+      const beam = { ...shot, attack: Math.floor(attack / n), left: n, color: c[2] | (c[3] << 8) };
+      this.beamEndpoints(beam, e, target);
+      this.beams.push(beam);
       return;
     }
     if (weapon.projectile && !kind.impact) {
@@ -471,6 +473,14 @@ export const projectiles = {
           this.applyDamage(v, ((mul * w.attack) >> 3) - ((had * w.attack) >> 3), w.owner, w.sourceId, w.type);
       }
   },
+  // Native stores the endpoint pixels during the effect pass, before units move.
+  beamEndpoints(b, source, target) {
+    const st = this.type(source), tt = this.type(target);
+    b.sx = Math.round(source.x * 48 + st.drawX + st.extentX);
+    b.sy = Math.round(source.y * 24 + st.drawY + st.extentY);
+    b.ex = Math.round(target.x * 48 + tt.drawX + tt.fireX);
+    b.ey = Math.round(target.y * 24 + tt.drawY + tt.fireY);
+  },
   // 15 Hz (state 0x92): a beam ends once its hits are spent or its target is gone or hidden;
   // meanwhile both ends follow the shooter and the target. Flames (0x8c) outlive their target
   // and turn with the shooter's facing.
@@ -482,13 +492,15 @@ export const projectiles = {
         return b.left > 0;
       }
       if (!b.left || !(target?.hp > 0) || target.carriedBy || this.hidden(target, b.owner)) return false;
+      this.beamEndpoints(b, this.byId(b.sourceId), target);
       [b.tx, b.ty] = [Math.round(target.x), Math.round(target.y)];
       return true;
     });
   },
   // 5 Hz (state 0x92): each slow tick of its life a beam hits once.
   beamHits() {
-    for (const b of this.beams)
+    // The original effect list runs newest beams first.
+    for (const b of this.beams.slice().reverse())
       if (b.left > 0) {
         this.impact(b);
         b.left--;
@@ -591,9 +603,9 @@ export const projectiles = {
     if (p.hologram) {
       return;
     }
-    // 0x4127b0 case 0xa8 hits its retained target directly. A missile
+    // 0x4127b0 cases 0xa5/0xa8 hit their retained target directly. A missile
     // without a target bursts harmlessly; it must not hit replacement scraps.
-    if (p.type === MISSILE) {
+    if (p.type === MISSILE || p.type === BEAM) {
       const target = this.entity(p.targetId);
       if (target) this.applyDamage(target, p.attack, p.owner, p.sourceId, p.type);
       return;

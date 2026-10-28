@@ -220,15 +220,17 @@ const css565 = c => {
 // (payload 0x227/0x229) to the target's fire point (0x22b/0x22d) in the beam colour over a dark
 // 0x4208 one a pixel lower, and the beam's own sprite animating at the target's end.
 export function drawBeam(b) {
-  const sh = game.sim.entity(b.sourceId),
+  const sh = game.sim.byId(b.sourceId),
     tg = game.sim.entity(b.targetId);
   if (!sh || !tg) return;
   const st = game.sim.type(sh),
     tt = game.sim.type(tg),
-    sx = sh.x * 48 + st.drawX + st.extentX,
-    sy = sh.y * 24 + st.drawY + st.extentY,
-    ex = tg.x * 48 + tt.drawX + tt.fireX,
-    ey = tg.y * 24 + tt.drawY + tt.fireY;
+    // Use effect-pass coordinates; both units may have moved later in this tick.
+    // The fallback also supports older saves without stored beam endpoints.
+    sx = b.sx ?? sh.x * 48 + st.drawX + st.extentX,
+    sy = b.sy ?? sh.y * 24 + st.drawY + st.extentY,
+    ex = b.ex ?? tg.x * 48 + tt.drawX + tt.fireX,
+    ey = b.ey ?? tg.y * 24 + tt.drawY + tt.fireY;
   ctx.lineWidth = 1;
   for (const [color, dy] of [
     [css565(0x4208), 1],

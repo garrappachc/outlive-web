@@ -597,3 +597,288 @@ export const homingScenarios = [
   },
 ];
 scenarios.push(...homingScenarios);
+
+export const beamScenarios = [
+  {
+    name: 'incinerator-idle',
+    ticks: 600,
+    units: [{ type: 30, x: 10, y: 10 }],
+  },
+  {
+    name: 'incinerator-move',
+    ticks: 600,
+    units: [{ type: 30, x: 10, y: 10, move: [20, 17] }],
+  },
+  {
+    name: 'beam-tank-1',
+    seed: 1,
+    ticks: 900,
+    units: [
+      {
+        type: 30,
+        x: 10,
+        y: 10,
+        dir: 4,
+        state: { dir1: 4 },
+      },
+      { owner: 1, x: 14, y: 10, dir: 12 },
+    ],
+  },
+  {
+    name: 'beam-tank-2',
+    seed: 2,
+    ticks: 900,
+    units: [
+      {
+        type: 30,
+        x: 10,
+        y: 10,
+        dir: 4,
+        state: { dir1: 4 },
+      },
+      { owner: 1, x: 14, y: 10, dir: 12 },
+    ],
+  },
+  {
+    name: 'beam-tank-17',
+    seed: 17,
+    ticks: 900,
+    units: [
+      {
+        type: 30,
+        x: 10,
+        y: 10,
+        dir: 4,
+        state: { dir1: 4 },
+      },
+      { owner: 1, x: 14, y: 10, dir: 12 },
+    ],
+  },
+  {
+    name: 'beam-moving-target',
+    ticks: 900,
+    units: [
+      {
+        type: 30,
+        x: 10,
+        y: 10,
+        dir: 4,
+        state: { dir1: 4 },
+      },
+      { owner: 1, x: 12, y: 10, dir: 5, move: [20, 17] },
+    ],
+  },
+  {
+    name: 'beam-moving-shooter',
+    ticks: 900,
+    units: [
+      {
+        type: 30,
+        x: 10,
+        y: 10,
+        dir: 4,
+        state: { dir1: 4 },
+        move: [20, 17],
+      },
+      { owner: 1, x: 14, y: 10 },
+    ],
+  },
+  {
+    name: 'beam-target-death',
+    ticks: 900,
+    units: [
+      {
+        type: 30,
+        x: 10,
+        y: 10,
+        dir: 4,
+        state: { dir1: 4 },
+      },
+      {
+        owner: 1,
+        x: 14,
+        y: 10,
+        state: { hp: 20 },
+      },
+    ],
+  },
+  {
+    name: 'beam-shooter-death',
+    ticks: 900,
+    units: [
+      {
+        type: 30,
+        x: 10,
+        y: 10,
+        dir: 4,
+        state: { dir1: 4, hp: 70 },
+      },
+      { owner: 1, x: 14, y: 10, dir: 12 },
+    ],
+  },
+  {
+    name: 'beam-duel',
+    ticks: 900,
+    units: [
+      {
+        type: 30,
+        x: 10,
+        y: 10,
+        dir: 4,
+        state: { dir1: 4 },
+      },
+      {
+        type: 30,
+        owner: 1,
+        x: 12,
+        y: 10,
+        dir: 12,
+        state: { dir1: 12 },
+      },
+    ],
+  },
+  {
+    name: 'beam-mutual-death',
+    ticks: 900,
+    units: [
+      {
+        type: 30,
+        x: 10,
+        y: 10,
+        dir: 4,
+        state: { dir1: 4, hp: 20 },
+      },
+      {
+        type: 30,
+        owner: 1,
+        x: 12,
+        y: 10,
+        dir: 12,
+        state: { dir1: 12, hp: 20 },
+      },
+    ],
+  },
+  {
+    name: 'beam-crossing-0',
+    ticks: 600,
+    units: [
+      {
+        type: 30,
+        x: 10,
+        y: 10,
+        dir: 4,
+        state: { dir1: 4, cooldowns: [0, 0] },
+      },
+      { owner: 1, x: 14, y: 10, dir: 12, move: [8, 10] },
+    ],
+  },
+  {
+    name: 'beam-crossing-20',
+    ticks: 600,
+    units: [
+      {
+        type: 30,
+        x: 10,
+        y: 10,
+        dir: 4,
+        state: { dir1: 4, cooldowns: [20, 0] },
+      },
+      { owner: 1, x: 14, y: 10, dir: 12, move: [8, 10] },
+    ],
+  },
+  {
+    name: 'beam-group',
+    ticks: 900,
+    units: [
+      {
+        type: 30,
+        x: 10,
+        y: 10,
+        dir: 4,
+        state: { dir1: 4 },
+      },
+      {
+        type: 30,
+        x: 11,
+        y: 10,
+        dir: 4,
+        state: { dir1: 4 },
+      },
+      {
+        owner: 1,
+        x: 14,
+        y: 10,
+        state: { hp: 60 },
+      },
+      { owner: 1, x: 14, y: 11, dir: 12 },
+    ],
+  },
+  {
+    name: 'beam-shared-target',
+    ticks: 900,
+    units: [
+      {
+        type: 30,
+        x: 10,
+        y: 10,
+        dir: 4,
+        state: { dir1: 4 },
+      },
+      {
+        type: 30,
+        x: 11,
+        y: 10,
+        dir: 4,
+        state: { dir1: 4 },
+      },
+      {
+        owner: 1,
+        x: 14,
+        y: 10,
+        state: { hp: 60 },
+      },
+    ],
+  },
+  {
+    name: 'beam-initial-phase',
+    startTick: 1,
+    ticks: 600,
+    units: [
+      {
+        type: 30,
+        x: 10,
+        y: 10,
+        dir: 4,
+        state: { dir1: 4 },
+      },
+      { owner: 1, x: 14, y: 10, dir: 12 },
+    ],
+  },
+  {
+    name: 'beam-stop-source',
+    ticks: 600,
+    units: [
+      {
+        type: 30,
+        x: 10,
+        y: 10,
+        dir: 4,
+        state: { dir1: 4 },
+      },
+      { owner: 1, x: 14, y: 10, dir: 12 },
+    ],
+    commands: [{ tick: 23, id: 1, kind: 'stop' }],
+  },
+];
+beamScenarios.push(
+  ...[10, 15, 20, 25].map(delay => ({
+    name: `beam-shell-${delay}`,
+    ticks: 300,
+    units: [
+      { type: 30, x: 10, y: 10, dir: 4, state: { dir1: 4 } },
+      { x: 11, y: 10, dir: 4, state: { dir1: 4, cooldowns: [delay, 0] } },
+      { owner: 1, x: 14, y: 10, state: { hp: 60 } },
+    ],
+  })),
+);
+scenarios.push(...beamScenarios);

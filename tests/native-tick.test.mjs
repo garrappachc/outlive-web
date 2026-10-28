@@ -19,6 +19,7 @@ import {
   rocketScenarios,
   trackingScenarios,
   homingScenarios,
+  beamScenarios,
 } from '../tools/native-tick/fixtures.mjs';
 
 test('native tick fixtures reject unsupported or ambiguous state', () => {
@@ -346,6 +347,39 @@ test('native retargeting preserves salvage path blockers and targetless missiles
   assert.equal(last.byId(3).hp, 94);
 });
 
+test('native beam endpoints, direct hits, and pulses after shooter death', () => {
+  const data = assets();
+  const s = createScenario(
+    beamScenarios.find(f => f.name === 'beam-shooter-death'),
+    data,
+  );
+  for (let tick = 0; tick < 29; tick++) s.tick();
+  assert(s.byId(1).hp <= 0);
+  assert.equal(s.byId(2).hp, 408);
+  assert.equal(s.seed, 30766035);
+  assert.deepEqual(snapshot(s).beams, [[165, 0, 1, 2, 50, 1, 544, 239, 696, 240, 670, 214]]);
+  s.tick();
+  assert.equal(s.byId(2).hp, 362);
+  assert.deepEqual(snapshot(s).beams, []);
+  const moving = createScenario(
+    beamScenarios.find(f => f.name === 'beam-crossing-0'),
+    data,
+  );
+  for (let tick = 0; tick < 75; tick++) moving.tick();
+  assert.equal(moving.byId(2).hp, 133);
+  assert.equal(moving.seed, 1445354728);
+  assert.deepEqual(snapshot(moving).beams, [[165, 0, 1, 2, 50, 1, 504, 239, 526, 264, 500, 238]]);
+});
+
+test('a dead shell shooter still triggers help before movement dispatch', () => {
+  const s = createScenario(beamScenarios.find(f => f.name === 'beam-shell-25'));
+  for (let tick = 0; tick < 32; tick++) s.tick();
+  assert(s.byId(3).hp <= 0);
+  assert.deepEqual(snapshot(s).entities[0].pixel, [514, 202]);
+  assert.equal(s.seed, 62192030);
+  assert.equal(s.pathBudget, 0);
+});
+
 test(
   'original native dispatchers match small scenarios tick by tick',
   {
@@ -368,9 +402,13 @@ test(
               if (
                 frame.projectiles.length ||
                 frame.pendingImpacts.length ||
-                frame.homingMissiles.length
+                frame.homingMissiles.length ||
+                frame.beams.length
               )
                 seen.add('projectile');
+              if (frame.beams.length) seen.add('beam');
+              if (frame.beams.some(b => !frame.entities.find(e => e.id === b[2])?.alive))
+                seen.add('beam-after-source-death');
               if (frame.homingMissiles.length === 5) seen.add('five-missile-salvo');
               for (const p of frame.homingMissiles) {
                 if (p[3] === 3) seen.add('homing-target-3');
@@ -388,7 +426,7 @@ test(
                 frame.entities.some(
                   e =>
                     e.alive &&
-                    [0, 4, 6, 7, 10, 35].includes(e.type) &&
+                    [0, 4, 6, 7, 10, 30, 35].includes(e.type) &&
                     e.hp < data.types.find(t => t.id === e.type).hp,
                 )
               )
@@ -430,6 +468,9 @@ test(
               assert(seen.has(event), event);
           if (fixture.name === 'homing-retarget') assert(seen.has('homing-target-3'));
           if (fixture.name === 'homing-last-target-death') assert(seen.has('homing-no-target'));
+          if (beamScenarios.includes(fixture) && fixture.units.length > 1)
+            for (const event of ['beam', 'damage']) assert(seen.has(event), event);
+          if (fixture.name === 'beam-shooter-death') assert(seen.has('beam-after-source-death'));
           if (fixture.name === 'heavy-duel') assert(seen.has('pending-81'));
           if (fixture.name === 'builder-duel') assert(seen.has('pending-64'));
           if (fixture.name === 'tank-duel-seed-1') assert(seen.has('scraps'));

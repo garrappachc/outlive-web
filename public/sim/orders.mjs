@@ -296,8 +296,10 @@ export const orders = {
       if (h.pathStatus === 1 || (h.pathStatus === 4 && !this.weapons(attacker, h).length)) continue;
       if (h.abState === 0x1c || (h.type === 50 && attacker.type === 50) || h.hatch) continue;
       if (h.type === 10 && h.active || this.disguised(h, -1)) continue;
+      // 0x406aa0 tests weapon compatibility even when a retained projectile
+      // source has died. The resulting help order ends during unit dispatch.
       const c = this.occupiedCell(h);
-      if ((c.x === this.occupiedCell(attacker).x && c.y === this.occupiedCell(attacker).y) || !this.canAttack(h, attacker))
+      if ((c.x === this.occupiedCell(attacker).x && c.y === this.occupiedCell(attacker).y) || !this.weapons(h, attacker).length)
         continue;
       if (h.order?.kind === 'escort') {
         const leader = this.entity(h.order.targetId);

@@ -5,7 +5,7 @@ The tick probe executes original Outlive machine code and compares its result wi
 state throughout the run. The port is never copied back into the native process
 between ticks.
 
-This deliberately limited scenario runner supports small worlds of Builders, Rocket Launchers, Tanks, Heavy Tanks, and
+This deliberately limited scenario runner supports small worlds of Builders, Rocket Launchers, Tanks, Heavy Tanks, Incinerators, and
 airborne Fighters and Apocalypses, movement, idle turning, cooldowns, paralysis, regeneration, and two-player
 mixed battles through acquisition, firing, projectile flight, delayed impacts, splash
 damage, death, and scraps. It is not yet an arbitrary native save loader or a complete skirmish
@@ -40,8 +40,8 @@ From the worktree root:
 node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe
 ```
 
-This builds the C worker in a temporary directory and runs 75 scenarios, totaling
-59,002 ticks. There are single-tick cases and longer runs for movement, detours,
+This builds the C worker in a temporary directory and runs 96 scenarios, totaling
+73,702 ticks. There are single-tick cases and longer runs for movement, detours,
 crossing units, redirects, Stop, paralysis, regeneration, and idle RNG/wind. Combat
 cases cover several RNG seeds, angled fire, movement, paralysis, low HP, three-
 to six-unit battles, chosen attack targets, retargeting, Stop, and pursuit. Mixed
@@ -51,6 +51,8 @@ firing ground missiles at Tanks. Opposing Fighters cover guided and unguided
 shots, research on one side, moving/redirected targets, pursuit, and target death.
 Apocalypse cases cover reserve charging, paralysis, five-missile salvos, homing
 flight, moving shooters and targets, retargeting, and targetless impacts.
+Incinerator cases cover beam pulses, moving endpoints, cell crossings, shared targets,
+shooter/target death, Stop, and mixed beam/shell timing.
 
 Run one scenario:
 
@@ -107,14 +109,14 @@ Fixture fields:
 | `wind` | Optional initial `dir`, `speed`, `dirTarget`, `speedTarget`, `dirWait`, `speedWait`. Defaults: directions 0, speeds 50, waits 0. |
 
 A unit accepts `type` (0 Builder, 4 Rocket Launcher, 6 Tank, 7 Heavy Tank,
-10 Fighter, or 35 Apocalypse; default 6), `owner` (0 or 1, enemies), `x`, `y`, `dir` (default 0),
+10 Fighter, 30 Incinerator, or 35 Apocalypse; default 6), `owner` (0 or 1, enemies), `x`, `y`, `dir` (default 0),
 an optional initial `move: [x,y]`, and an optional `state` object. Supported state
 fields are `hp`, `hpFrac` (the 16-bit regeneration fraction), `dir1`, `wantDir`,
 `wantDir1`, `turnWait`, `turnWait1`, `paralysis`, and `cooldowns: [primary,secondary]`.
 Apocalypse also accepts `missileReserve`, an integer 16.16 reserve from 0 to
 655360 (ten salvos). It defaults to zero; 65536 precharges one salvo.
 HP must be positive and no greater than the type's maximum. Use turret fields for
-Tanks. Builders lack that turret behavior; Heavy Tank part 1 starts with the hull
+Tanks and Incinerators. Builders lack that turret behavior; Heavy Tank part 1 starts with the hull
 facing but has independent turning disabled, as in native creation.
 Fighters and Apocalypses start airborne at altitude offset zero; takeoff, landing, and special
 abilities are outside this contract. Explicit Rocket Launcher attacks must target aircraft.
@@ -289,6 +291,11 @@ Use only simulations created from supported fixtures; this API is not a general
   logicalX, logicalY, aimX, aimY, spriteX, spriteY, turnWait, trailCountdown]`.
   Heading uses 32 directions. Native fixed-point direction vectors are truncated
   to integer pixel movement at each step; there is no retained fractional position.
+- Incinerator beams (165), sorted in `beams` as
+  `[type, owner, sourceId, targetId, attackPerPulse, remainingHits,
+  sourcePixelX, sourcePixelY, targetPixelX, targetPixelY, spritePixelX, spritePixelY]`.
+  Endpoints are recorded during the effect pass, before units move. Each beam has
+  three slow-pass pulses; it can finish dealing damage after its shooter dies.
 - Pending non-travelling impacts (Builder type 64 and Heavy Tank type 81), as
   `[type, owner, sourceId, targetId, attack, targetX, targetY]` rows in
   `pendingImpacts`. These remain in the snapshot until the next effect pass.
@@ -418,8 +425,25 @@ target damage (targetless missiles leave replacement scraps intact). Retargeting
 also exposed dead-unit path-blocking bits being cleared after salvage spawned;
 the port now clears those bits first.
 
-For the next expansion, add a beam weapon and compare its persistent attachment,
-slow-pass damage, and target-loss behavior.
+Beam comparisons exposed missed hits on cell-crossing targets: native beams damage
+their linked target directly. They also protect newest-first beam pulses and stored
+endpoint timing, including beams whose shooter has died. A mixed shell case exposed
+help responses being skipped after the shell's shooter died; native retains that
+source and dispatches the help order before movement. Frozen checkpoints cover both
+corrections without requiring the executable.
+
+To reproduce those cases:
+
+```sh
+node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe --scenario beam-crossing-0
+node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe --scenario beam-shooter-death
+node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe --scenario beam-shell-25
+```
+
+This covers the ordinary Incinerator weapon, not its special ability. Beam rendering
+colors/animation and arbitrary mixed effect ordering are not fully compared.
+For the next expansion, add Flamethrower flame effects and compare their attachment,
+area damage, and lifetime.
 Do not bypass a new native simulation dependency with a no-op to get a passing
 comparison.
 
