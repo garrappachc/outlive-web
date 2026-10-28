@@ -118,6 +118,13 @@ function recordCommand(explicit, r, x, y, world, mods) {
   }
   return refuse(440);
 }
+// A tower or cannon is too close when the held cells (+0x62) lie within its minimum range
+// (0x41be30, no footprint: STRING 367), out of range by 0x41bc70 (targetInReach: 366).
+function towerRefusal(sim, tower, target) {
+  if (![18, 42, 43].includes(tower?.type)) return null;
+  if (sim.inRange(sim.cellOf(target), sim.cellOf(tower), sim.type(tower).minRange ?? 0)) return 367;
+  return sim.targetInReach(tower, target) ? null : 366;
+}
 // `mods`: Alt sends a formation move, Shift queues the order (0x44d8d0).
 function command(x, y, explicit = null, mods = {}) {
   // 0x456a10 / 0x4cc7d0: no orders while an event has taken them away (+0xdcee).
@@ -271,10 +278,26 @@ function command(x, y, explicit = null, mods = {}) {
     game.action = null;
     return updateUI();
   }
+  // Command 2 to the clicked cell, aimed at the ground.
+  const moveHere = (formation = false) => {
+    game.sim.issue(own.map(e => e.id), 'move', cell, game.sim.player, formation, !!mods.shift);
+    orderFeedback(null, world);
+    game.action = null;
+    voice('order');
+    return updateUI();
+  };
   let kind = explicit || 'move';
   if (!explicit && target) {
-    if (attackClickTarget(game.sim, target)) kind = 'attack';
-    else if (
+    // 0x456a10: a tower or cannon selected first refuses as on the Attack button; if no
+    // selected unit can hit the target's layer, the click is a move to its cell, and a lone
+    // building does nothing.
+    if (attackClickTarget(game.sim, target)) {
+      const refusal = towerRefusal(game.sim, own[0], target);
+      if (refusal) return deny(game.hud.string(refusal));
+      if (!own.some(e => game.sim.weapons(e, target).length))
+        return own.length === 1 && game.sim.type(own[0]).kind !== 0 ? undefined : moveHere(!!mods.alt);
+      kind = 'attack';
+    } else if (
       (target.type === 256 || [16, 40].includes(target.type)) &&
       own.some(e => GATHERERS.has(e.type))
     )
@@ -287,31 +310,19 @@ function command(x, y, explicit = null, mods = {}) {
       kind = 'repair';
   }
   // Attack on an entity of any owner (0x44db60 case 4, HOT 0x14): Boxes and the Flag are
-  // invalid; some selected unit must hit its layer (0x455bc0). A lone tower is too close when
-  // the held cells (+0x62) lie within its minimum range (0x41be30, no footprint), out of range
-  // by 0x41bc70 (targetInReach). A refusal keeps the command pending. An exhausted mine
-  // (richness 25) gets a move, anything else command 3 on the entity.
+  // invalid; some selected unit must hit its layer (0x455bc0); a lone tower checks its reach.
+  // A refusal keeps the command pending. An exhausted mine (richness 25) gets a move, anything
+  // else command 3 on the entity.
   if (kind === 'attackMove' && target) {
     const sim = game.sim,
-      lone = own.length === 1 && [18, 42, 43].includes(own[0].type) && own[0],
       refusal =
         target.type > 53 && target.type < 63
           ? 440
           : !own.some(e => sim.weapons(e, target).length)
             ? (sim.type(target).ground === false ? 364 : 365)
-            : lone && sim.inRange(sim.cellOf(target), sim.cellOf(lone), sim.type(lone).minRange ?? 0)
-              ? 367
-              : lone && !sim.targetInReach(lone, target)
-                ? 366
-                : null;
+            : own.length === 1 && towerRefusal(sim, own[0], target);
     if (refusal) return deny(game.hud.string(refusal));
-    if (target.type === 255 && target.richness === 25) {
-      sim.issue(own.map(e => e.id), 'move', cell, sim.player, false, !!mods.shift);
-      orderFeedback(null, world);
-      game.action = null;
-      voice('order');
-      return updateUI();
-    }
+    if (target.type === 255 && target.richness === 25) return moveHere();
     kind = 'attack';
   }
   let ids = own.map(e => e.id);
