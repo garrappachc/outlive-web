@@ -4,6 +4,13 @@ Differences between the original game and the port that are known but not yet fi
 
 ## Open
 
+### Entity ids are never reused
+
+- **Original:** entity slots come from a free queue in the manager at `DAT_005962a8`: 0x4d1650 pops its head (+0x2004) and links the slot into the live list (+0x2000); 0x4d17b0 appends a freed slot at the tail (+0x2006). The `u16` next-links before +0x2000 suggest 4096 slots (unverified). Projectiles and effects take slots too, so after enough allocations a new unit gets an old, low index.
+- **Port:** `nextId++` (`public/simulation.mjs`, `add`) only goes up, and projectiles/effects don't take ids. Relative unit order matches the original until its queue wraps, then differs.
+- **Start here:** 0x4d1650, 0x4d17b0, the initial free-queue fill (find the writer of +0x2004/+0x2006). Anything that orders by id is affected, e.g. the Tempest Auto-Tracking pick `autoTrack` (`public/sim/combat.mjs`, 0x4f94b0's lowest id above +0xa1).
+- **Notes:** needs a slot model for projectiles/effects to get right, and saves would have to keep the queue. Large; low priority until a long-game native comparison shows it matters.
+
 ### Pending commands on the minimap
 
 - **Original:** `handleTargetOrder` (0x447500, run every frame from 0x446c60) carries out a pending command clicked on the minimap. The minimap pick 0x444ad0 (via 0x444090) writes its category to `0x596edc+0x5b`: 0/1 entity (id at +0x48), 2/3 remembered record, 4 ground. For example, Attack (HOT 0x14) on an entity sends command 3 with id 0 at the clicked cell, an attack-move. A single selected tower or cannon (18/42/43) gets the entity instead, after a weapon-layer check (STRING 364/365) and range checks (366/367). On the ground it is the same attack-move to the cell.
