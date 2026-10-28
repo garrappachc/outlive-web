@@ -521,6 +521,7 @@ export class Simulation {
       // 0x402730 decrements cooldowns, then skips all mobile state work,
       // movement and graphics turning while the paralysis counter is nonzero.
       if (this.type(e).kind === 0 && this.locked(e)) continue;
+      if (e.type === 28) this.autoTrack(e);
       if (e.owner === 8 && e.type !== 50) {
         if (e.path.length) this.travel(e);
         continue;

@@ -77,6 +77,12 @@ Firing, 0x4da650 (15 Hz path):
 3. Units (not buildings): `maintained(damage, +0x9c)`, where **`maintained(v, m) = ⌊v·25/100⌋ + ⌊(v − ⌊v·25/100⌋)·m/100⌋`** (0x435880).
 4. Ground attacker on low ground vs. ground target on high ground (tile flag 0x8000): damage −25%.
 5. The weapon's projectile (an INFOTIPO type) is spawned by 0x4d53d0; damage lands on impact.
+- Auto-Tracking Gun (0x4eacb0, Tempest only, called by 0x402730 before 0x405700): with research
+  0x72 (114) and the Tempest on an acquisition list (0x4f7fa0), slot 1 fires whenever its
+  cooldown is 0, with no facing check, at 0x4f94b0's pick. That pick is the lowest-id eligible
+  listed entity above the last pick (+0xa1), else the lowest (the main target is not excluded),
+  aimed at its fire point + random(24) − 12, random(12) − 6. Firing first uses up slot 1's
+  cooldown, so while standing the second weapon goes round-robin through everything in reach.
 6. Aim (0x4d9d00, called by 0x4da2a0 before 0x4da650): a weapon fires only once the part it
    aims with (type +0x1e7 + slot; 0xff none) faces the target (16 facings from integer pixel offsets, with doubled y and slope thresholds 52/172). A building uses the reachable footprint cell nearest its anchor, then the shooter. Unit targets use their original fire point; the original source offsets and impact jitter are preserved. Until then the part's wanted facing is set and it turns at its normal rate (0x4d8290),
    even while the weapon is cooling down, so a standing unit first turns, then fires; defensive

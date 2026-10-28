@@ -4,13 +4,6 @@ Differences between the original game and the port that are known but not yet fi
 
 ## Open
 
-### Tempest Auto-Tracking Gun: second target
-
-- **Original:** `tickSimulation15Hz` (0x402730) calls 0x4eacb0 for every Tempest (0x1c) not paralysed, before its order step 0x405700. With research 72 (Auto-Tracking Gun) researched for the unit's research owner and the Tempest on an acquisition list (0x4f7fa0: standing still), it skips while weapon cooldown slot 1 (+0x67) runs or the slot's projectile is 0xa8 without a missile reserve. Then it picks its own target 0x4f94b0 (from its acquisition list, slot-1 target mask, keeping the previous pick at +0xa1). It fires slot 1 at that target through `fireWeapons` (0x4da650) at the target's fire point + random(24) − 12, random(12) − 6. The main target the order step uses is unaffected.
-- **Port:** nothing. Tempests fire slot 1 only at their single `enemy` in the unit loop (`public/simulation.mjs`, the `for (const weapon of this.weapons(e, enemy))` loop calling `shoot`).
-- **Start here:** 0x4eacb0, 0x4f94b0 (selection rule against `acquireTarget` / `listTarget` in `public/sim/combat.mjs`), the call site in 0x402730. Port: fire through `shoot` so the cooldown, the shooter reveal and the projectile launch stay shared; store +0xa1 on the entity and save it.
-- **Notes:** the type 0x1d / 4 returns inside 0x4eacb0 are dead for its only caller. Not verified: whether 0x4f94b0 excludes the main target, how the random aim offset reaches the projectile (`launch` uses `aimPoint`), and the order of the two shots within a tick. Medium.
-
 ### Pending commands on the minimap
 
 - **Original:** `handleTargetOrder` (0x447500, run every frame from 0x446c60) carries out a pending command clicked on the minimap. The minimap pick 0x444ad0 (via 0x444090) writes its category to `0x596edc+0x5b`: 0/1 entity (id at +0x48), 2/3 remembered record, 4 ground. For example, Attack (HOT 0x14) on an entity sends command 3 with id 0 at the clicked cell, an attack-move. A single selected tower or cannon (18/42/43) gets the entity instead, after a weapon-layer check (STRING 364/365) and range checks (366/367). On the ground it is the same attack-move to the cell.

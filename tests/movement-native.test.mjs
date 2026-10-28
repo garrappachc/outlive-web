@@ -2915,3 +2915,25 @@ test('0x4da650: a shooter outside the target sight disc shows its cell to the ta
   for (let i = 0; i < 10; i++) s.tickFadingReveals();
   assert.equal(s.reveals[0].r, 0, 'held 10 slow ticks, then closed by 0x4f1510');
 });
+
+test('0x4eacb0: an Auto-Tracking Tempest cycles slot 1 through its listed targets by id', () => {
+  const s = game(),
+    tempest = s.add(28, 0, 10, 10),
+    a = s.add(9, 1, 13, 10),
+    b = s.add(9, 1, 10, 13);
+  s.players[0].research = [114];
+  a.hp = b.hp = 1e6;
+  s.targetingSweep();
+  const shots = [];
+  for (let i = 0; i < 12; i++) {
+    const before = s.projectiles.length;
+    s.autoTrack(tempest);
+    if (s.projectiles.length > before) shots.push(s.projectiles.at(-1).targetId);
+    tempest.cooldowns = tempest.cooldowns.map(c => Math.max(0, c - 1));
+  }
+  assert.deepEqual(shots, [a.id, b.id, a.id, b.id], 'every 3 ticks, lowest id first, then wrap');
+  assert.equal(tempest.trackId, b.id);
+  s.players[0].research = [];
+  s.autoTrack(tempest);
+  assert.equal(tempest.trackId, 0, 'without Auto-Tracking Gun (114) the pick resets');
+});

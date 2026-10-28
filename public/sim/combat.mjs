@@ -367,6 +367,30 @@ export const combat = {
     while (![0xff, 0xfd, 0xfe, undefined].includes(t.animFrames[at + n])) n++;
     e.fireAnimEnd = this.tickCount + n;
   },
+  // Native 0x4eacb0 (Tempest, before 0x405700): with Auto-Tracking Gun (0x72, its slot-1 research) and registered
+  // (0x4f7fa0), slot 1 fires once its cooldown is out at 0x4f94b0's pick, without turning: the
+  // lowest-id eligible listed entity above the last pick (+0xa1), else the lowest. The aim is
+  // the target's fire point ± random(24) − 12, random(12) − 6.
+  autoTrack(e) {
+    const weapon = e.watch && this.weapons(e).find(w => w.slot === 1);
+    if (!weapon) return void (e.trackId = 0);
+    if (e.cooldowns[1] > 0) return;
+    let next = null, low = null;
+    for (const id of e.cands) {
+      const n = this.byId(id);
+      if (!this.eligible(e, n) || !(weapon.targetMask & this.targetClass(n))) continue;
+      if (id > (e.trackId ?? 0) && (!next || id < next.id)) next = n;
+      if (!low || id < low.id) low = n;
+    }
+    const t = next ?? low;
+    e.trackId = t?.id ?? 0;
+    if (!t) return;
+    const tt = this.type(t), cell = this.occupiedCell(t),
+      px = this.random(24) - 12 + t.x * 48 + tt.drawX + tt.fireX,
+      py = this.random(12) - 6 + t.y * 24 + tt.drawY + tt.fireY;
+    e.aimPoint = { slot: 1, targetId: t.id, ...cell, px, py };
+    this.shoot(e, t, weapon);
+  },
   // Native 0x4da650: fires a weapon (cooldown in 15 Hz ticks) by launching its projectile. The
   // Defense Tower and both cannons wait delay · 256 / efficiency, so damage or a power shortage
   // slows them down to a quarter of their rate (stored as a byte).
