@@ -33,6 +33,15 @@ export const DEPOTS = new Set([12, 15, 36, 39]),
   PROCESSORS = new Set([17, 41]),
   MINE = 255,
   SCRAPS = 256;
+// Scenery created in state 0x46 or 0x57 (0x4d3ce0, by the type's byte 0x36d: 0/4 and 3): the
+// pick (0x444090) skips it and damage (0x415270) leaves it alone. Rocks, Buildings, Joe's, the
+// Warehouse, Houses, the Traffic Light, Clocks, Posts, Airplanes, the ICBM Platform, the Force
+// Field and the Outlive Starships; the other scenery (0x47 / 0x48) can be hit and destroyed.
+export const INERT_SCENERY = new Set([
+  260, 261, 262, 263, 264, 294, 295, 296, 297, 298,
+  ...Array.from({ length: 23 }, (_, i) => 305 + i),
+  337, 340, 341, 342, 343, 345, 346,
+]);
 export const COLORS = [
   '#d5d5d5',
   '#ff6666',

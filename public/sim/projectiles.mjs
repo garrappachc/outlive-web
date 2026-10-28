@@ -1,6 +1,6 @@
 // Projectiles, impacts and visual effects (native 0x4d53d0 spawn, 0x4f1c30 flight,
 // 0x4127b0 impact). Methods of Simulation (mixed into its prototype in simulation.mjs).
-import { BUILDINGS, MINE, maintained } from './rules.mjs';
+import { BUILDINGS, INERT_SCENERY, MINE, maintained } from './rules.mjs';
 import { GAS, LEAK, NO_ARMOR } from './specials.mjs';
 import { projectileLine, advanceProjectile } from './projectile-flight.mjs';
 import { movementFacing } from './movement.mjs';
@@ -120,8 +120,8 @@ export const projectiles = {
   },
   // Native 0x415270: damage = attack − maintained armor, never below 1.
   applyDamage(target, attack, by = null, sourceId = null, sourceType = null) {
-    // 0x415270 leaves Boxes and Flags (states 0x4c / 0x4b) alone.
-    if (target.hp <= 0 || CARRIED.has(target.type)) return;
+    // 0x415270 leaves Boxes and Flags (states 0x4c / 0x4b) and inert scenery (0x46 / 0x57) alone.
+    if (target.hp <= 0 || CARRIED.has(target.type) || INERT_SCENERY.has(target.type)) return;
     // 0x415270 flags the victim early (0x20000, before any per-type no-damage branch): hit
     // since the last slow tick, which is what the automatic Invulnerability reacts to.
     target.underFire = true;

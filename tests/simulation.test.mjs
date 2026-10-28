@@ -2830,3 +2830,19 @@ test('a dead unit leaves its sight disc, which closes one cell per effect 0x54 d
   s.refreshFog();
   assert.ok(!seen(0), 'closed');
 });
+test('Attack takes scenery in state 0x47/0x48; inert scenery (0x46/0x57) is immune (0x4d3ce0, 0x415270)', () => {
+  const map = fixture();
+  map.objects.push({ type: 257, owner: 8, x: 15, y: 15 }, { type: 260, owner: 8, x: 20, y: 15 });
+  const s = new Simulation(map, types, { ai: false, move, rangeMask }),
+    lab = s.entities.find(e => e.type === 257),
+    rock = s.entities.find(e => e.type === 260),
+    tank = s.add(6, 0, 15, 18);
+  assert.equal(s.canAttack(tank, lab, true), true);
+  assert.equal(s.canAttack(tank, rock, true), false);
+  assert.equal(s.canAttack(tank, lab), false, 'not an automatic target');
+  const hp = rock.hp;
+  s.applyDamage(rock, 500, 0);
+  assert.equal(rock.hp, hp);
+  s.applyDamage(lab, 500, 0);
+  assert.equal(lab.hp, type(257).hp - 500);
+});
