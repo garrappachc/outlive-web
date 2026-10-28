@@ -4,6 +4,13 @@ Differences between the original game and the port that are known but not yet fi
 
 ## Open
 
+### Pending commands on the minimap
+
+- **Original:** `handleTargetOrder` (0x447500, run every frame from 0x446c60) carries out a pending command clicked on the minimap. The minimap pick 0x444ad0 (via 0x444090) writes its category to `0x596edc+0x5b`: 0/1 entity (id at +0x48), 2/3 remembered record, 4 ground. For example, Attack (HOT 0x14) on an entity sends command 3 with id 0 at the clicked cell, an attack-move. A single selected tower or cannon (18/42/43) gets the entity instead, after a weapon-layer check (STRING 364/365) and range checks (366/367). On the ground it is the same attack-move to the cell.
+- **Port:** a left click on the minimap only moves the camera (`runHud`, `if (r.minimap)` in `public/ui/input.mjs`) and leaves the pending command as it is. Only a right-click gives orders there (`command()` with `mods.minimap` and no explicit command).
+- **Start here:** the `0x5b` switch in 0x447500 (cases 0/1, 2/3, 4, then the per-HOT switch after them) and 0x444ad0. On the port side, route a minimap left click with `game.action` set through `command()` with `mods.minimap`. Minimap targets need their own rules: Attack there is an attack-move, unlike 0x44db60 on the map.
+- **Notes:** only HOT 0x14 is read closely; the other HOTs (Move 0x11, Patrol 0x15, Escort 0x18, Repair 0x1d, spy missions 0x8c–0x97, …) each have their own branch. Medium.
+
 ### Paralysed entities keep their team colour
 
 - **Original:** `drawGraphicsPart` (`0x4d8810`) draws an entity with paralysis (+0x85 != 0) in palette colour 8 (`+0x8000` on the 0x1000-stride path, `+0x2000` on the 0x400-stride path). An Abominable (0x32) or camouflaged Raider (0x71) gets `+0x2400`, colour 9.
