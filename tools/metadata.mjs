@@ -96,6 +96,17 @@ export function parseUnitMetadata(buffer) {
         hitH: buffer[p + 360],
         sound: buffer.readInt16LE(p + 366),
         soundVariants: buffer[p + 368],
+        // Ticks a blast effect (0xac, 0xbd, 0xd0; state 0x95) waits before it hits (payload 0x174,
+        // 0x4d53d0 → 0x402730).
+        blastDelay: buffer[p + 4 + 0x174],
+      },
+      // Scenery death (0x4dc7a0, types 0x101–0x17f): an effect (0 none), then a second one, both
+      // at the fire point; a blast effect carries the damage and disc radius (payload 0x370–0x376).
+      death: {
+        effect: buffer.readUInt16LE(p + 4 + 0x370),
+        debris: buffer.readUInt16LE(p + 4 + 0x372),
+        attack: buffer.readUInt16LE(p + 4 + 0x374),
+        radius: buffer[p + 4 + 0x376],
       },
       // Control Center charges (0x4eedf0 / 0x4eef60): clone and hologram recharge per 5 Hz tick
       // (payload 0x37d / 0x381, 16.16) and capacity in uses (bytes 0x385 / 0x386, ×100).

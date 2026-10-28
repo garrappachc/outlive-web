@@ -205,6 +205,8 @@ export const projectiles = {
     const t = this.type(e),
       robot = t.faction === 1 ? 0x26 : 0;
     if (e.type === 256) return [0x55];
+    // Scenery plays its own (sceneryDeath, from onDeath).
+    if (e.type > 256) return [];
     if (e.type >= 224 && e.type <= 254) return [0x58];
     if (!BUILDINGS.has(e.type)) {
       if (e.hologram) return [0x7a];

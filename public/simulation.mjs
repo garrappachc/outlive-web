@@ -138,6 +138,8 @@ export class Simulation {
         e.richness = o.raw?.[4] || 45;
         e.oreType = o.raw?.[8] ?? 0;
       }
+      // 0x423140: a scenery record's byte 9 links the object to the map switch in its byte 0xd.
+      if (o.type > SCRAPS && o.type < 0x180 && o.raw?.[4]) e.switch = o.raw[8];
       if (o.type === SCRAPS) {
         // Native map loader 0x423140 passes raw[4..7] as ore and raw[8] as appearance.
         e.resource = o.raw ? new DataView(Uint8Array.from(o.raw).buffer).getUint32(4, true) :
@@ -506,6 +508,7 @@ export class Simulation {
     this.beamTick();
     this.driftSmoke();
     this.novaTick();
+    this.blastTick();
     this.refreshUnitCells();
     this.cloudFadeTick();
     this.shieldTick();
@@ -725,6 +728,7 @@ export class Simulation {
       if (e.hp > 0 && e.owner === 8 && t.fire && e.type >= 224 && e.type <= 254)
         this.treeTick(e);
       if (e.hp > 0 && (BUILDINGS.has(e.type) || e.type === 255)) this.leakTick(e);
+      if (e.hp > 0 && e.switch !== undefined) this.linkedSceneryTick(e);
       if (e.hp <= 0 || e.owner === 8 || e.carriedBy) {
         e.underFire = false;
         continue;

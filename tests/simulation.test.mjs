@@ -2846,3 +2846,32 @@ test('Attack takes scenery in state 0x47/0x48; inert scenery (0x46/0x57) is immu
   s.applyDamage(lab, 500, 0);
   assert.equal(lab.hp, type(257).hp - 500);
 });
+test('scenery dies with its own effects; a barrel blasts its disc after the delay (0x4dc7a0, 0x4127b0 0xbd)', () => {
+  const map = fixture();
+  map.objects.push({ type: 299, owner: 8, x: 15, y: 15 });
+  const s = new Simulation(map, types, { ai: false, move, rangeMask }),
+    barrel = s.entities.find(e => e.type === 299),
+    tank = s.add(6, 1, 16, 15),
+    { attack, radius } = type(299).death;
+  assert.deepEqual([type(299).death.effect, attack, radius], [0xbd, 500, 1]);
+  s.refreshUnitCells();
+  s.applyDamage(barrel, 100, 0);
+  assert.deepEqual(s.effects.slice(-2).map(f => f.type), [0xbd, 0x87]);
+  const hp = tank.hp,
+    delay = type(0xbd).projectile.blastDelay;
+  ticks(s, delay - 1);
+  assert.equal(tank.hp, hp);
+  ticks(s, 1);
+  assert.ok(tank.hp < hp, 'the blast hits the neighbour');
+});
+test('destroying linked scenery turns its switch on; the rest of the link follows (0x401000 0x47)', () => {
+  const map = fixture(),
+    raw = [0, 0, 0, 0, 1, 0, 0, 0, 5, 0, 0, 0, 0];
+  map.objects.push({ type: 291, owner: 1, x: 15, y: 15, raw }, { type: 291, owner: 8, x: 20, y: 15, raw });
+  const s = new Simulation(map, types, { ai: false, move, rangeMask }),
+    [a, b] = s.entities.filter(e => e.type === 291);
+  s.applyDamage(a, 1000, 0);
+  assert.equal(s.triggers.switches[5], 1);
+  ticks(s, SLOW_EVERY);
+  assert.equal(b.hp, 0);
+});

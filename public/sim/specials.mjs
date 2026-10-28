@@ -554,6 +554,7 @@ export const specials = {
     this.syncTargeting(e);
     this.syncUnitCells(e);
     this.leaveScraps(e, sourceType);
+    if (e.type > SCRAPS) this.sceneryDeath(e);
     // Native 0x403c50 restores the neutral mine represented by a destroyed extractor or processor
     // through getPowerSupply(type 0xff, owner 8), preserving ore type and remaining richness.
     if (EXTRACTORS.has(e.type) || PROCESSORS.has(e.type)) {
@@ -1004,44 +1005,91 @@ export const specials = {
       for (let dy = -1; dy <= 1; dy++)
         if (this.inMap(p.tx + dx, p.ty + dy) && this.rough(p.tx + dx, p.ty + dy)) crater = false;
     if (crater) this.spawnEffect(0x86, p.tx, p.ty);
+    this.blastDisc(p.tx, p.ty, p.icbm.radius, p.attack, p.owner);
+    this.fireDisc(p.tx, p.ty, p.attack, p.owner, true);
+    if (p.owner !== 8) this.refreshAround(p.tx, p.ty, p.owner);
+    this.aiEvent(p.owner, 0x14, p.icbm.id, p.tx, p.ty);
+  },
+  // Ground occupants of the disc around the cell, each hit once (0x4127b0 cases 0x6e, 0xac, 0xbd,
+  // 0xd0); `revealMines` reveals the mine of an empty mined cell (0xac, 0xbd).
+  blastDisc(cx, cy, radius, attack, owner, revealMines = false) {
+    const g = this.slots(),
+      w = this.map.width,
+      hit = new Set();
+    for (const [dx, dy] of this.discOffsets(radius)) {
+      const x = cx + dx,
+        y = cy + dy;
+      if (x <= 0 || y <= 0 || x >= w - 1 || y >= this.map.height - 1) continue;
+      const v = this.byId(g[y * w + x]);
+      if (!(v?.hp > 0)) {
+        if (revealMines) this.revealMine(x, y);
+        continue;
+      }
+      if (hit.has(v.id)) continue;
+      hit.add(v.id);
+      this.applyDamage(v, attack, owner);
+    }
+  },
+  // The ICBM's fire disc (0x4127b0 cases 0x6e, 0xd0; Headquarters payload): aircraft take the
+  // blast, ground occupants catch fire (a fire already burning only lasts longer); with
+  // `revealMines` (0x6e only) empty mined cells reveal their mine.
+  fireDisc(cx, cy, attack, owner, revealMines) {
     const { icbmFire, icbmFireTime, icbmFireRadius } = this.types.get(12).copies,
       g = this.slots(),
       w = this.map.width,
       n = w * this.map.height,
-      inner = (x, y) => x > 0 && y > 0 && x < w - 1 && y < this.map.height - 1,
       live = id => {
         const v = id && this.byId(id);
         return v?.hp > 0 ? v : null;
-      },
-      hit = new Set();
-    // Ground occupants of the blast disc, each once.
-    for (const [dx, dy] of this.discOffsets(p.icbm.radius)) {
-      const x = p.tx + dx,
-        y = p.ty + dy,
-        v = inner(x, y) && live(g[y * w + x]);
-      if (!v || hit.has(v.id)) continue;
-      hit.add(v.id);
-      this.applyDamage(v, p.attack, p.owner);
-    }
-    // The fire disc: aircraft take the blast, ground occupants catch fire (a fire already burning
-    // only lasts longer) and empty mined cells reveal their mine.
+      };
     for (const [dx, dy] of this.discOffsets(icbmFireRadius)) {
-      const x = p.tx + dx,
-        y = p.ty + dy;
-      if (!inner(x, y)) continue;
+      const x = cx + dx,
+        y = cy + dy;
+      if (x <= 0 || y <= 0 || x >= w - 1 || y >= this.map.height - 1) continue;
       const air = live(g[n + y * w + x]);
-      if (air) this.applyDamage(air, p.attack, p.owner);
+      if (air) this.applyDamage(air, attack, owner);
       const v = live(g[y * w + x]);
       if (!v) {
-        for (const m of this.mines ?? []) if (m.x === x && m.y === y) m.revealed = true;
+        if (revealMines) for (const m of this.mines ?? []) if (m.x === x && m.y === y) m.revealed = true;
         continue;
       }
       if (v.burn) v.burn.ticks = Math.max(v.burn.ticks, icbmFireTime);
       // Native states 0x4b/0x4c belong to flags and civilian units.
-      else if (!(v.type >= 54 && v.type <= 62)) v.burn = { damage: icbmFire, ticks: icbmFireTime, owner: p.owner };
+      else if (!(v.type >= 54 && v.type <= 62)) v.burn = { damage: icbmFire, ticks: icbmFireTime, owner };
     }
-    if (p.owner !== 8) this.refreshAround(p.tx, p.ty, p.owner);
-    this.aiEvent(p.owner, 0x14, p.icbm.id, p.tx, p.ty);
+  },
+  // Scenery death (0x4dc7a0, types 0x101–0x17f): one linked to a map switch (record byte 9,
+  // work +0x1d; switch +0x1e) turns it on, then the type's effect and second effect play at its
+  // fire point. Effects 0xac/0xbd/0xd0 are blasts on its cell after their delay (state 0x95).
+  sceneryDeath(e) {
+    if (e.switch !== undefined) this.triggers.switches[e.switch] = 1;
+    const t = this.type(e),
+      { effect, debris, attack, radius } = t.death,
+      x = e.x + (t.drawX + t.fireX) / 48 - 0.5,
+      y = e.y + (t.drawY + t.fireY) / 24 - 0.5;
+    if (!effect) return;
+    const blast = [0xac, 0xbd, 0xd0].includes(effect) && {
+      at: this.tickCount + this.types.get(effect).projectile.blastDelay,
+      type: effect, x: Math.round(e.x), y: Math.round(e.y), attack, radius,
+    };
+    this.spawnEffect(effect, x, y, blast ? { blast } : {});
+    if (debris) this.spawnEffect(debris, x, y);
+  },
+  // 0x402730 state 0x95 → 0x4127b0. Blasts are neutral (owner 8).
+  // ponytail: pending blasts live on effects, which saves drop (as they drop novas).
+  blastTick() {
+    for (const f of this.effects) {
+      const b = f.blast;
+      if (b?.at !== this.tickCount) continue;
+      this.blastDisc(b.x, b.y, b.radius, b.attack, 8, b.type !== 0xd0);
+      if (b.type === 0xd0) this.fireDisc(b.x, b.y, b.attack, 8, false);
+    }
+  },
+  // Linked scenery destroys itself once its switch is on (0x401000 cases 0x47/0x48 → 0x417670).
+  linkedSceneryTick(e) {
+    if (e.switch === undefined || !this.triggers.switches[e.switch]) return;
+    this.burstVampire(e, 8);
+    this.refreshObstacles();
   },
   // Incubation (Dominator, research 35; 0x4ea220): payload 0x267 energy plants a parasite (0x5b) in
   // an Abominable; after the Abominable's payload 0x265 ticks (0x4ed1e0) it bursts and a Vampire
