@@ -165,7 +165,8 @@ export const creatures = {
     if (tower ? this.isConstructionSite(e) || e.demolishing : this.type(e).kind !== 0) return;
     const part = tower ? 0 : this.type(e).idlePart;
     if (part === 0) e.wantDir = this.random(16);
-    else if (part === 1 && e.dir1 !== undefined) e.wantDir1 = this.random(16);
+    // Native still writes the unused part's wanted facing (e.g. Flamethrower).
+    else if (part === 1) e.wantDir1 = this.random(16);
   },
   // 0x405700 → 0x4ec220(…, 1): every 32 ticks, when (id ^ slot) & 7 == 0 (slot = 32-tick count & 15),
   // an Abominable or camouflaged Raider standing idle (order 1) with nothing listed walks to a

@@ -5,7 +5,7 @@ The tick probe executes original Outlive machine code and compares its result wi
 state throughout the run. The port is never copied back into the native process
 between ticks.
 
-This deliberately limited scenario runner supports small worlds of Builders, Rocket Launchers, Tanks, Heavy Tanks, Incinerators, and
+This deliberately limited scenario runner supports small worlds of Builders, Rocket Launchers, Flamethrowers, Tanks, Heavy Tanks, Incinerators, and
 airborne Fighters and Apocalypses, movement, idle turning, cooldowns, paralysis, regeneration, and two-player
 mixed battles through acquisition, firing, projectile flight, delayed impacts, splash
 damage, death, and scraps. It is not yet an arbitrary native save loader or a complete skirmish
@@ -40,8 +40,8 @@ From the worktree root:
 node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe
 ```
 
-This builds the C worker in a temporary directory and runs 96 scenarios, totaling
-73,702 ticks. There are single-tick cases and longer runs for movement, detours,
+This builds the C worker in a temporary directory and runs 118 scenarios, totaling
+88,702 ticks. There are single-tick cases and longer runs for movement, detours,
 crossing units, redirects, Stop, paralysis, regeneration, and idle RNG/wind. Combat
 cases cover several RNG seeds, angled fire, movement, paralysis, low HP, three-
 to six-unit battles, chosen attack targets, retargeting, Stop, and pursuit. Mixed
@@ -53,6 +53,8 @@ Apocalypse cases cover reserve charging, paralysis, five-missile salvos, homing
 flight, moving shooters and targets, retargeting, and targetless impacts.
 Incinerator cases cover beam pulses, moving endpoints, cell crossings, shared targets,
 shooter/target death, Stop, and mixed beam/shell timing.
+Flamethrower cases cover idle RNG, eight cone directions, multiple victims, friendly
+occupants, moving shooters/targets, death, Stop, and flame lifetime.
 
 Run one scenario:
 
@@ -108,7 +110,7 @@ Fixture fields:
 | `guidedMissiles` | Owners with Air-Air Guided Missile research (43) completed, e.g. `[0,1]`; default `[]`. Only this research is supported. |
 | `wind` | Optional initial `dir`, `speed`, `dirTarget`, `speedTarget`, `dirWait`, `speedWait`. Defaults: directions 0, speeds 50, waits 0. |
 
-A unit accepts `type` (0 Builder, 4 Rocket Launcher, 6 Tank, 7 Heavy Tank,
+A unit accepts `type` (0 Builder, 4 Rocket Launcher, 5 Flamethrower, 6 Tank, 7 Heavy Tank,
 10 Fighter, 30 Incinerator, or 35 Apocalypse; default 6), `owner` (0 or 1, enemies), `x`, `y`, `dir` (default 0),
 an optional initial `move: [x,y]`, and an optional `state` object. Supported state
 fields are `hp`, `hpFrac` (the 16-bit regeneration fraction), `dir1`, `wantDir`,
@@ -296,6 +298,12 @@ Use only simulations created from supported fixtures; this API is not a general
   sourcePixelX, sourcePixelY, targetPixelX, targetPixelY, spritePixelX, spritePixelY]`.
   Endpoints are recorded during the effect pass, before units move. Each beam has
   three slow-pass pulses; it can finish dealing damage after its shooter dies.
+- Flamethrower flames (112), sorted in `flames` as
+  `[type, owner, sourceId, targetId, attackPerPulse, remainingHits,
+  sourceCellX, sourceCellY, facing, spritePixelX, spritePixelY]`.
+  Source cell and facing are cached in the fast effect pass. The next slow pass
+  uses that cache for cone damage. Flames survive either linked unit's death,
+  and disappear when their animation ends, not immediately after the last pulse.
 - Pending non-travelling impacts (Builder type 64 and Heavy Tank type 81), as
   `[type, owner, sourceId, targetId, attack, targetX, targetY]` rows in
   `pendingImpacts`. These remain in the snapshot until the next effect pass.
@@ -442,8 +450,20 @@ node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe --scenario beam-sh
 
 This covers the ordinary Incinerator weapon, not its special ability. Beam rendering
 colors/animation and arbitrary mixed effect ordering are not fully compared.
-For the next expansion, add Flamethrower flame effects and compare their attachment,
-area damage, and lifetime.
+Flame comparisons exposed a missing idle RNG draw for the Flamethrower's unused
+part, an early flame removal, and attachment/damage using the shooter's latest
+position instead of the cached effect-pass position. Rendering now follows the
+same stored coordinates and facing. The normal flame weapon is covered; Napalm,
+burning status, and frame-by-frame animation are outside this fixture contract.
+
+```sh
+node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe --scenario flame-moving-shooter
+node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe --scenario flame-shooter-death
+node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe --scenario flame-area
+```
+
+For the next expansion, add sonic waves and compare their travel, cone damage,
+and target-loss behavior.
 Do not bypass a new native simulation dependency with a no-op to get a passing
 comparison.
 

@@ -882,3 +882,105 @@ beamScenarios.push(
   })),
 );
 scenarios.push(...beamScenarios);
+
+export const flameScenarios = [
+  { name: 'flamethrower-idle', ticks: 600, units: [{ type: 5, x: 10, y: 10 }] },
+  { name: 'flamethrower-move', ticks: 600, units: [{ type: 5, x: 10, y: 10, move: [20, 17] }] },
+  ...[1, 2, 17].map(seed => ({
+    name: `flame-tank-${seed}`,
+    seed,
+    ticks: 900,
+    units: [
+      { type: 5, x: 10, y: 10, dir: 4 },
+      { owner: 1, x: 11, y: 10, dir: 12, state: { dir1: 12 } },
+    ],
+  })),
+  ...[
+    [0, -1],
+    [1, -1],
+    [1, 0],
+    [1, 1],
+    [0, 1],
+    [-1, 1],
+    [-1, 0],
+    [-1, -1],
+  ].map(([dx, dy], i) => ({
+    name: `flame-cone-${i}`,
+    ticks: 600,
+    units: [
+      { type: 5, x: 10, y: 10, dir: i * 2 },
+      { owner: 1, x: 10 + dx, y: 10 + dy },
+      { owner: 1, x: 10 + dx * 2, y: 10 + dy * 2 },
+    ],
+  })),
+  ...['shooter', 'target'].map(who => ({
+    name: `flame-moving-${who}`,
+    ticks: 900,
+    units: [
+      { type: 5, x: 10, y: 10, dir: 4 },
+      { owner: 1, x: 11, y: 10, dir: 12, state: { dir1: 12 } },
+    ],
+    commands: [{ tick: 5, id: who === 'shooter' ? 1 : 2, kind: 'move', x: 18, y: 15 }],
+  })),
+  {
+    name: 'flame-shooter-death',
+    ticks: 600,
+    units: [
+      { type: 5, x: 10, y: 10, dir: 4, state: { hp: 20 } },
+      { owner: 1, x: 11, y: 10, dir: 12, state: { dir1: 12 } },
+    ],
+  },
+  {
+    name: 'flame-target-death',
+    ticks: 600,
+    units: [
+      { type: 5, x: 10, y: 10, dir: 4 },
+      { owner: 1, x: 11, y: 10, state: { hp: 5 } },
+    ],
+  },
+  {
+    name: 'flame-friendly-cone',
+    ticks: 600,
+    units: [
+      { type: 5, x: 10, y: 10, dir: 4 },
+      { owner: 1, x: 12, y: 10 },
+      { x: 11, y: 10 },
+    ],
+  },
+  {
+    name: 'flame-duel',
+    ticks: 900,
+    units: [
+      { type: 5, x: 10, y: 10, dir: 4 },
+      { type: 5, owner: 1, x: 11, y: 10, dir: 12 },
+    ],
+  },
+  {
+    name: 'flame-stop-source',
+    ticks: 600,
+    units: [
+      { type: 5, x: 10, y: 10, dir: 4 },
+      { owner: 1, x: 11, y: 10, dir: 12, state: { dir1: 12 } },
+    ],
+    commands: [{ tick: 5, id: 1, kind: 'stop' }],
+  },
+  {
+    name: 'flame-initial-phase',
+    startTick: 1,
+    ticks: 600,
+    units: [
+      { type: 5, x: 10, y: 10, dir: 4 },
+      { owner: 1, x: 11, y: 10, dir: 12, state: { dir1: 12 } },
+    ],
+  },
+];
+flameScenarios.push({
+  name: 'flame-area',
+  ticks: 600,
+  units: [
+    { type: 5, x: 10, y: 10, dir: 4 },
+    { owner: 1, x: 12, y: 10, state: { hp: 400 } },
+    { owner: 1, x: 11, y: 10 },
+  ],
+});
+scenarios.push(...flameScenarios);

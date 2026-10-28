@@ -303,11 +303,14 @@ export const projectiles = {
       const d = this.type(e).ability?.data ?? [],
         n = d[0] | (d[1] << 8) || 1;
       if (weapon.projectile === FLAMES) {
-        // 0x4d53d0 anchors the flame at the shooter's extent point; the view keeps it there.
+        // 0x4d53d0 anchors the flame at the shooter's extent point.
         const st = this.type(e);
         this.spawnEffect(FLAMES, e.x + (st.drawX + st.extentX) / 48 - 0.5,
           e.y + (st.drawY + st.extentY) / 24 - 0.5, { dir: shot.dir, flameOf: e.id }, false);
-        return void this.beams.push({ ...shot, attack: Math.floor(attack / n), left: n, flame: true });
+        const flame = { ...shot, attack: Math.floor(attack / n), left: n, flame: true,
+          end: this.effects[this.effects.length - 1].end };
+        this.flamePosition(flame, e);
+        return void this.beams.push(flame);
       }
       const c = this.types.get(30).ability?.data ?? [];
       const beam = { ...shot, attack: Math.floor(attack / n), left: n, color: c[2] | (c[3] << 8) };
@@ -483,15 +486,28 @@ export const projectiles = {
     b.ex = Math.round(target.x * 48 + tt.drawX + tt.fireX);
     b.ey = Math.round(target.y * 24 + tt.drawY + tt.fireY);
   },
-  // 15 Hz (state 0x92): a beam ends once its hits are spent or its target is gone or hidden;
-  // meanwhile both ends follow the shooter and the target. Flames (0x8c) outlive their target
-  // and turn with the shooter's facing.
+  // State 0x8c caches the source cell, facing, and extent point before units move.
+  // The following slow pass uses this cached cell even if the shooter has died.
+  flamePosition(b, source) {
+    const st = this.type(source), t = this.types.get(b.type), cell = this.occupiedCell(source);
+    b.tx = cell.x; b.ty = cell.y; b.dir = source.dir;
+    b.sx = Math.round(source.x * 48 + st.drawX + st.extentX + t.drawX);
+    b.sy = Math.round(source.y * 24 + st.drawY + st.extentY + t.drawY);
+  },
+  // Fast pass: beams end after their pulses; flames end with their animation.
   beamTick() {
     this.beams = this.beams.filter(b => {
       const target = this.entity(b.targetId);
       if (b.flame) {
-        b.dir = this.entity(b.sourceId)?.dir ?? b.dir;
-        return b.left > 0;
+        this.flamePosition(b, this.byId(b.sourceId));
+        const fx = this.effects.find(f => f.flameOf === b.sourceId && f.start === b.start);
+        if (fx) {
+          const t = this.types.get(b.type);
+          fx.x = (b.sx - t.drawX) / 48 - 0.5;
+          fx.y = (b.sy - t.drawY) / 24 - 0.5;
+          fx.dir = b.dir;
+        }
+        return b.end !== undefined ? b.end > this.tickCount : b.left > 0;
       }
       if (!b.left || !(target?.hp > 0) || target.carriedBy || this.hidden(target, b.owner)) return false;
       this.beamEndpoints(b, this.byId(b.sourceId), target);
@@ -640,12 +656,12 @@ export const projectiles = {
         damage({ x: p.tx + dx, y: p.ty + AROUND_DY[i] }, i ? p.attack >> 2 : p.attack),
       );
     else if (p.type === FLAMES) {
-      const src = this.entity(p.sourceId) ?? p;
+      const src = this.byId(p.sourceId) ?? p;
       for (let k = 0; k < 3; k++)
         if (CONE_MUL[p.dir][k]) {
           const cell = {
-              x: Math.round(src.x) + CONE_DX[p.dir][k],
-              y: Math.round(src.y) + CONE_DY[p.dir][k],
+              x: p.tx + CONE_DX[p.dir][k],
+              y: p.ty + CONE_DY[p.dir][k],
             },
             attack = (CONE_MUL[p.dir][k] * p.attack) >> 1;
           damage(cell, attack);
@@ -694,9 +710,9 @@ export const projectiles = {
       x,
       y,
       start: this.tickCount,
-      // Trail animation reaches its stop marker before the following effect
-      // pass removes it (0x402730 states 0x84/0x9f).
-      end: this.tickCount + Math.max(1, length) + ([101, 102, 159].includes(type) ? 1 : 0),
+      // Trail/flame animation reaches its stop marker before the following effect
+      // pass removes it (0x402730 states 0x84/0x8c/0x9f).
+      end: this.tickCount + Math.max(1, length) + ([101, 102, 112, 159].includes(type) ? 1 : 0),
       ...extra,
     });
   },

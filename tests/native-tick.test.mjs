@@ -20,6 +20,7 @@ import {
   trackingScenarios,
   homingScenarios,
   beamScenarios,
+  flameScenarios,
 } from '../tools/native-tick/fixtures.mjs';
 
 test('native tick fixtures reject unsupported or ambiguous state', () => {
@@ -380,6 +381,53 @@ test('a dead shell shooter still triggers help before movement dispatch', () => 
   assert.equal(s.pathBudget, 0);
 });
 
+test('native Flamethrower idle RNG and unused-part facing checkpoint', () => {
+  const s = createScenario(flameScenarios.find(f => f.name === 'flamethrower-idle'));
+  for (let i = 0; i < 32; i++) s.tick();
+  assert.equal(s.seed, 1431453723);
+  assert.deepEqual(snapshot(s).entities[0].facing, [0, 0, 0, 11]);
+});
+
+test('native flames keep pulsing after shooter death and outlive their final pulse', () => {
+  const s = createScenario(flameScenarios.find(f => f.name === 'flame-shooter-death'));
+  for (let i = 0; i < 18; i++) s.tick();
+  assert(s.byId(1).hp <= 0);
+  assert.equal(s.byId(2).hp, 470);
+  assert.equal(s.seed, 863886333);
+  assert.deepEqual(snapshot(s).flames, [[112, 0, 1, 2, 20, 0, 10, 10, 5, 378, 171]]);
+  assert(s.effects.some(f => f.type === 112));
+  s.tick();
+  assert.deepEqual(snapshot(s).flames, []);
+  assert(!s.effects.some(f => f.type === 112));
+});
+
+test('native flame cone damages both occupied enemy cells', () => {
+  const s = createScenario(flameScenarios.find(f => f.name === 'flame-area'));
+  for (let i = 0; i < 3; i++) s.tick();
+  assert.equal(s.byId(2).hp, 384);
+  assert.equal(s.byId(3).hp, 484);
+  assert.equal(s.seed, 1821886335);
+  assert.deepEqual(snapshot(s).flames, [[112, 0, 1, 2, 20, 4, 10, 10, 4, 378, 171]]);
+});
+
+test('native moving flames cache source position and facing before unit movement', () => {
+  const f = flameScenarios.find(f => f.name === 'flame-moving-shooter');
+  const s = createScenario(f);
+  for (let tick = 1; tick <= 18; tick++) {
+    for (const c of f.commands.filter(c => c.tick === tick))
+      s.issue([c.id], c.kind, { x: c.x, y: c.y }, 0);
+    s.tick();
+  }
+  assert.equal(s.byId(2).hp, 494);
+  assert.equal(s.seed, 387930295);
+  assert.deepEqual(snapshot(s).flames, [[112, 0, 1, 2, 20, 0, 11, 11, 6, 408, 186]]);
+  assert.deepEqual(snapshot(s).entities[0].pixel, [513, 236]);
+  assert.equal(s.byId(1).dir, 5);
+  const fx = s.effects.find(f => f.type === 112);
+  assert.equal(fx.dir, 6);
+  assert.deepEqual([Math.round(fx.x * 48 + 24 - 126), Math.round(fx.y * 24 + 12 - 74)], [408, 186]);
+});
+
 test(
   'original native dispatchers match small scenarios tick by tick',
   {
@@ -403,9 +451,17 @@ test(
                 frame.projectiles.length ||
                 frame.pendingImpacts.length ||
                 frame.homingMissiles.length ||
-                frame.beams.length
+                frame.beams.length ||
+                frame.flames.length
               )
                 seen.add('projectile');
+              if (frame.flames.length) seen.add('flame');
+              if (frame.flames.some(b => !frame.entities.find(e => e.id === b[2])?.alive))
+                seen.add('flame-after-source-death');
+              if (frame.flames.some(b => !frame.entities.find(e => e.id === b[3])?.alive))
+                seen.add('flame-after-target-death');
+              if (frame.flames.some(b => frame.entities.find(e => e.id === b[2])?.pathStatus === 3))
+                seen.add('moving-flame');
               if (frame.beams.length) seen.add('beam');
               if (frame.beams.some(b => !frame.entities.find(e => e.id === b[2])?.alive))
                 seen.add('beam-after-source-death');
@@ -426,7 +482,7 @@ test(
                 frame.entities.some(
                   e =>
                     e.alive &&
-                    [0, 4, 6, 7, 10, 30, 35].includes(e.type) &&
+                    [0, 4, 5, 6, 7, 10, 30, 35].includes(e.type) &&
                     e.hp < data.types.find(t => t.id === e.type).hp,
                 )
               )
@@ -471,6 +527,11 @@ test(
           if (beamScenarios.includes(fixture) && fixture.units.length > 1)
             for (const event of ['beam', 'damage']) assert(seen.has(event), event);
           if (fixture.name === 'beam-shooter-death') assert(seen.has('beam-after-source-death'));
+          if (flameScenarios.includes(fixture) && fixture.units.length > 1)
+            for (const event of ['flame', 'damage']) assert(seen.has(event), event);
+          if (fixture.name === 'flame-shooter-death') assert(seen.has('flame-after-source-death'));
+          if (fixture.name === 'flame-target-death') assert(seen.has('flame-after-target-death'));
+          if (fixture.name === 'flame-moving-shooter') assert(seen.has('moving-flame'));
           if (fixture.name === 'heavy-duel') assert(seen.has('pending-81'));
           if (fixture.name === 'builder-duel') assert(seen.has('pending-64'));
           if (fixture.name === 'tank-duel-seed-1') assert(seen.has('scraps'));
