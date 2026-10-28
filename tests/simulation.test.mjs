@@ -467,7 +467,8 @@ function duel(attacker, target) {
   s.issue([s.entities[1].id], 'move', { x: 12, y: 10 }, 1);
   return s;
 }
-test('ground-only and anti-air weapons reject invalid attacks without changing orders', () => {
+// 0x40d140 case 3: units attack-move to the target's cell instead; a tower keeps its order.
+test('ground-only and anti-air weapons never hit an invalid attack target', () => {
   for (const [a, b] of [
     [6, 9],
     [5, 10],
@@ -476,10 +477,11 @@ test('ground-only and anti-air weapons reject invalid attacks without changing o
     [4, 12],
   ]) {
     const s = duel(a, b),
-      [unit, target] = s.entities;
+      [unit, target] = s.entities,
+      tower = s.type(unit).kind !== 0;
     s.issue([unit.id], 'hold');
-    assert.equal(s.issue([unit.id], 'attack', target), 0);
-    assert.equal(unit.order.kind, 'hold');
+    assert.equal(s.issue([unit.id], 'attack', target), tower ? 0 : 1);
+    assert.equal(unit.order.kind, tower ? 'hold' : 'attackMove');
     ticks(s, 30);
     assert.equal(target.hp, target.maxHp, `${a} must not hit ${b}`);
   }

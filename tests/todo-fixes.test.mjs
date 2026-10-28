@@ -1312,6 +1312,17 @@ test('the Attack command takes own units but not the attacker itself (0x44db60, 
   ticksUntil(s, () => friend.hp < friend.maxHp);
 });
 
+test('a unit that cannot hit the attacked layer attack-moves to the target (0x40d140 case 3)', () => {
+  const s = game(),
+    tank = s.add(6, 0, 10, 10),
+    rockets = s.add(4, 0, 11, 10),
+    transporter = s.add(8, 1, 14, 10);
+  assert.equal(s.issue([tank.id, rockets.id], 'attack', transporter), 2);
+  assert.equal(rockets.order.kind, 'attack');
+  assert.deepEqual([tank.order.kind, tank.order.targetId, tank.order.x, tank.order.y],
+    ['attackMove', null, 14, 10]);
+});
+
 test('the 5 Hz tick refreshes the market before the Abominable spawner (0x401000)', () => {
   const s = game(),
     calls = [];

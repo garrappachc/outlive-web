@@ -37,7 +37,9 @@ export const combat = {
         (!target || (w.targetMask & this.targetClass(target)) !== 0),
     );
   },
-  canAttack(e, target, direct = false) {
+  // `armed` false skips the weapon-layer test (0x40d140 case 3 turns that failure into an
+  // attack-move).
+  canAttack(e, target, direct = false, armed = true) {
     return (
       target &&
       target.hp > 0 &&
@@ -48,7 +50,7 @@ export const combat = {
       // (attackClickTarget) leaves mines and scraps alone.
       (target.owner < 8 || (direct && target.type >= 224 && target.type <= SCRAPS)) &&
       (direct ? target !== e : target.owner !== e.owner && !this.disguised(target, e.owner)) &&
-      this.weapons(e, target).length > 0
+      (!armed || this.weapons(e, target).length > 0)
     );
   },
   // Native 0x4f8250 picks from the candidates in reach: first one with an enabled weapon that
