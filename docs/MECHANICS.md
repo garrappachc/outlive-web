@@ -1002,6 +1002,9 @@ Special abilities, research tree effects (RESEARCH section), market, intelligenc
   that sight radius; 0x4f1510 shrinks it by one every type 84 payload 0x169 slow ticks until it
   is gone, so the area closes ring by ring. Every vision source draws GUARD_MSK discs
   (0x4f3400 → 0x4f34e0), and allies' 0x54/0x88 effects are shared like their units (0x4f3830).
+- Every shot (0x4da650) from a cell outside the target's sight disc (GUARD_MSK, target cell and
+  sight) spawns effect 0x54 there for the target's owner: radius 1, held 10 slow ticks, then
+  closed by 0x4f1510, so a side hit from beyond its sight briefly sees the shooter.
 
 ### Fog palette rendering
 

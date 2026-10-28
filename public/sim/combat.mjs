@@ -378,6 +378,11 @@ export const combat = {
     }
     if (e.cooldowns[weapon.slot] > 0) return;
     if (weapon.projectile === 168 && !e.hologram && (e.missileReserve ?? 0) < 65536) return;
+    // A shooter outside the target's sight disc shows its cell to the target's side: effect
+    // 0x54, radius 1, held 10 slow ticks, then closed by 0x4f1510.
+    const from = this.occupiedCell(e);
+    if (target.owner !== 8 && !this.inRange(this.occupiedCell(target), from, this.sight(target)))
+      (this.reveals ??= []).push({ owner: target.owner, ...from, r: 1, ticks: 10 });
     if (e.type === 26 && e.active) this.deactivate(e);
     if (e.type === 50) this.provoke(e);
     const delay = this.abilityDelay(e, this.fireDelay(e, weapon));

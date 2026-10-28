@@ -2902,3 +2902,16 @@ test('0x4e20d0: Self-Repair at an eighth of build rate, cumulative price, switch
   s.selfRepairTick(b, p);
   assert.equal(b.selfRepair, false);
 });
+
+test('0x4da650: a shooter outside the target sight disc shows its cell to the target side', () => {
+  const s = game(),
+    tower = s.add(18, 1, 10, 10),
+    far = s.add(7, 0, 17, 10),
+    near = s.add(7, 0, 15, 10);
+  s.shoot(far, tower, s.weapons(far, tower)[0]);
+  assert.deepEqual(s.reveals, [{ owner: 1, x: 17, y: 10, r: 1, ticks: 10 }]);
+  s.shoot(near, tower, s.weapons(near, tower)[0]);
+  assert.equal(s.reveals.length, 1, 'a shooter in sight reveals nothing');
+  for (let i = 0; i < 10; i++) s.tickFadingReveals();
+  assert.equal(s.reveals[0].r, 0, 'held 10 slow ticks, then closed by 0x4f1510');
+});
