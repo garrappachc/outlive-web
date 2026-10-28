@@ -649,7 +649,7 @@ test('trees accept direct attack commands, use building weapon masks and never a
     const s = game(),
       tank = s.add(6, 0, 10, 10),
       tree = s.add(type, 8, 12, 10);
-    assert.equal(attackClickTarget(tree, 0), true);
+    assert.equal(attackClickTarget(s, tree), true);
     assert.equal(s.targetClass(tree), 4);
     assert.equal(s.canAttack(tank, tree), false);
     assert.equal(s.canAttack(tank, tree, true), true);
@@ -665,7 +665,7 @@ test('trees accept direct attack commands, use building weapon masks and never a
     tank = s.add(6, 0, 10, 10);
   for (const type of [255, 256]) {
     const resource = s.add(type, 8, 12, 10);
-    assert.equal(attackClickTarget(resource, 0), false);
+    assert.equal(attackClickTarget(s, resource), false);
     assert.equal(s.canAttack(tank, resource), false);
     resource.hp = 0;
   }
@@ -1287,7 +1287,7 @@ test('the Attack command takes scraps and mines; mine hits deplete richness down
   const s = game(),
     tank = s.add(6, 0, 10, 10),
     scraps = s.add(256, 8, 12, 10, { resource: 4000, hp: 20 });
-  assert.equal(attackClickTarget(scraps, 0), false, 'a right-click still never attacks them');
+  assert.equal(attackClickTarget(s, scraps), false, 'a right-click still never attacks them');
   assert.equal(s.issue([tank.id], 'attack', scraps), 1);
   ticksUntil(s, () => scraps.hp <= 0);
   assert.equal(scraps.resource, 0);
@@ -1321,6 +1321,24 @@ test('a unit that cannot hit the attacked layer attack-moves to the target (0x40
   assert.equal(rockets.order.kind, 'attack');
   assert.deepEqual([tank.order.kind, tank.order.targetId, tank.order.x, tank.order.y],
     ['attackMove', null, 14, 10]);
+});
+
+test('a right-click attacks enemies and non-allied Abominables, not allies (0x456a10, 0x4fff50)', () => {
+  const s = game(),
+    tank = s.add(6, 0, 10, 10),
+    enemy = s.add(6, 1, 14, 10),
+    abominable = s.add(50, 8, 12, 14),
+    neutralTank = s.add(6, 8, 16, 14);
+  assert.equal(attackClickTarget(s, enemy), true);
+  assert.equal(attackClickTarget(s, abominable), true, 'a calm neutral Abominable too');
+  assert.equal(attackClickTarget(s, neutralTank), false, 'other neutral units are not hostile');
+  assert.equal(attackClickTarget(s, tank), false);
+  s.relation = () => 2;
+  assert.equal(attackClickTarget(s, enemy), false, 'an ally is not attacked');
+  delete s.relation;
+  assert.equal(s.issue([tank.id], 'attack', abominable), 1);
+  assert.equal(tank.order.kind, 'attack');
+  assert.equal(s.issue([tank.id], 'attack', neutralTank), 1, 'the Attack button takes any unit');
 });
 
 test('the 5 Hz tick refreshes the market before the Abominable spawner (0x401000)', () => {

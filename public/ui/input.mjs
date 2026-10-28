@@ -273,7 +273,7 @@ function command(x, y, explicit = null, mods = {}) {
   }
   let kind = explicit || 'move';
   if (!explicit && target) {
-    if (attackClickTarget(target, game.sim.player)) kind = 'attack';
+    if (attackClickTarget(game.sim, target)) kind = 'attack';
     else if (
       (target.type === 256 || [16, 40].includes(target.type)) &&
       own.some(e => GATHERERS.has(e.type))

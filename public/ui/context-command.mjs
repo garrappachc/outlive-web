@@ -1,9 +1,16 @@
 import { CARRIERS } from '../sim/transport.mjs';
+import { hostile } from './cursor-choice.mjs';
 
-// 0x456a10 explicitly includes live and dead trees in click-to-attack dispatch.
-export function attackClickTarget(target, player) {
-  return !!target && ((target.owner < 8 && target.owner !== player) ||
-    (target.type >= 224 && target.type <= 254));
+// Right-click on an entity (0x456a10 state 5): command 3 on what the player may attack
+// (0x4fff50: enemies, provoked Abominables), live and dead trees, and an Abominable or
+// Camouflaged Raider of a non-allied owner (0x422870 ≠ 2; the neutral owner counts as 1).
+// ponytail: barrels (299–304) are on the list too, left out until they are attack targets
+// (GAPS: Explosive barrels).
+export function attackClickTarget(sim, target) {
+  if (!target) return false;
+  const t = target.type;
+  return hostile(sim, target) || (t >= 224 && t <= 254) ||
+    ((t === 50 || t === 51) && sim.relation(target.owner, sim.player) !== 2);
 }
 
 // Native right-click dispatch 0x456a10. Return null for the ordinary map command.

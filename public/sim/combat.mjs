@@ -46,9 +46,10 @@ export const combat = {
       !target.carriedBy &&
       target.teleportTicks === undefined &&
       // The Attack command (0x44db60 case 0x14 → 0x407860 case 3 → 0x40b1a0) also takes trees,
-      // mines and scraps, and any owner's unit but the attacker itself; only the right-click
-      // (attackClickTarget) leaves mines and scraps alone.
-      (target.owner < 8 || (direct && target.type >= 224 && target.type <= SCRAPS)) &&
+      // mines and scraps, and any owner's unit (neutral ones too) but the attacker itself; only
+      // the right-click (attackClickTarget) leaves mines and scraps alone.
+      (target.owner < 8 ||
+        (direct && (this.type(target).kind === 0 || (target.type >= 224 && target.type <= SCRAPS)))) &&
       (direct ? target !== e : target.owner !== e.owner && !this.disguised(target, e.owner)) &&
       (!armed || this.weapons(e, target).length > 0)
     );
