@@ -18,10 +18,20 @@ import {
   mixedScenarios,
   rocketScenarios,
   trackingScenarios,
+  homingScenarios,
 } from '../tools/native-tick/fixtures.mjs';
 
 test('native tick fixtures reject unsupported or ambiguous state', () => {
   for (const fixture of scenarios) assert.equal(validateFixture(fixture), fixture);
+  assert.doesNotThrow(() =>
+    validateFixture({
+      units: [
+        { type: 4, x: 8, y: 8 },
+        { type: 35, owner: 1, x: 12, y: 8 },
+      ],
+      commands: [{ tick: 1, id: 1, kind: 'attack', targetId: 2 }],
+    }),
+  );
   for (const bad of [
     { units: [{ type: 9, x: 8, y: 8 }] },
     { units: [{ x: 8, y: 8, state: { order: 'attack' } }] },
@@ -59,6 +69,9 @@ test('native tick fixtures reject unsupported or ambiguous state', () => {
       ],
       commands: [{ tick: 1, id: 1, kind: 'attack', targetId: 2 }],
     },
+    { units: [{ type: 35, x: 8, y: 8, state: { missileReserve: 655361 } }] },
+    { units: [{ type: 35, x: 8, y: 8, state: { missileReserve: -1 } }] },
+    { units: [{ type: 6, x: 8, y: 8, state: { missileReserve: 65536 } }] },
     { ticks: -1 },
     { startTick: 100 },
     { seed: 0 },
@@ -251,6 +264,88 @@ test('Fighter fixture research selects guided payloads independently for each ow
   }
 });
 
+test('native Apocalypse reserve checkpoints delay firing, pause under paralysis, and cap charge', () => {
+  const data = assets();
+  const s = createScenario(
+    homingScenarios.find(f => f.name === 'apocalypse-tank'),
+    data,
+  );
+  for (let tick = 1; tick <= 303; tick++) {
+    s.tick();
+    if (tick === 300) {
+      assert.equal(s.byId(1).missileReserve, 65500);
+      assert.equal(s.projectiles.length, 0);
+    }
+  }
+  assert.equal(s.byId(1).missileReserve, 619);
+  assert.equal(s.projectiles.length, 5);
+  assert.equal(s.seed, 1949704267);
+  const p = createScenario(
+    homingScenarios.find(f => f.name === 'homing-paralysis'),
+    data,
+  );
+  for (let tick = 1; tick <= 54; tick++) {
+    p.tick();
+    if (tick === 51) assert.equal(p.byId(1).missileReserve, 655260);
+  }
+  assert.equal(p.byId(1).missileReserve, 655360);
+});
+
+test('native homing salvo and moving-target damage checkpoints', () => {
+  const data = assets();
+  const s = createScenario(
+    homingScenarios.find(f => f.name === 'homing-salvo-1'),
+    data,
+  );
+  s.tick();
+  s.tick();
+  assert.equal(s.seed, 430240616);
+  assert.equal(s.byId(1).missileReserve, 0);
+  assert.deepEqual(snapshot(s).homingMissiles, [
+    [168, 0, 1, 2, 60, 14, 10, 2, 509, 234, 696, 240, 489, 224, 0, 1],
+    [168, 0, 1, 2, 60, 14, 10, 8, 518, 241, 696, 240, 498, 231, 0, 1],
+    [168, 0, 1, 2, 60, 14, 10, 14, 509, 247, 696, 240, 489, 237, 0, 1],
+    [168, 0, 1, 2, 60, 14, 10, 19, 496, 246, 696, 240, 476, 236, 0, 1],
+    [168, 0, 1, 2, 60, 14, 10, 29, 496, 235, 696, 240, 476, 225, 0, 1],
+  ]);
+  const moving = createScenario(
+    homingScenarios.find(f => f.name === 'homing-moving-target'),
+    data,
+  );
+  for (let tick = 0; tick < 15; tick++) moving.tick();
+  assert.equal(moving.byId(2).hp, 332);
+  assert.equal(moving.seed, 190582235);
+  assert.deepEqual(
+    snapshot(moving).homingMissiles.map(p => p.slice(5, 7)),
+    [
+      [14, 10],
+      [14, 10],
+    ],
+  );
+});
+
+test('native retargeting preserves salvage path blockers and targetless missiles leave scraps intact', () => {
+  const data = assets();
+  const s = createScenario(
+    homingScenarios.find(f => f.name === 'homing-retarget'),
+    data,
+  );
+  for (let tick = 0; tick < 12; tick++) s.tick();
+  assert.equal(s.seed, 582274636);
+  assert.equal(s.byId(3).hp, 444);
+  assert.deepEqual(snapshot(s).entities[2].order, [24, 16, 10, 0]);
+  assert.equal(s.pathBudget, 24);
+  assert(snapshot(s).homingMissiles.every(p => p[3] === 3));
+  const last = createScenario(
+    homingScenarios.find(f => f.name === 'homing-last-target-death'),
+    data,
+  );
+  for (let tick = 0; tick < 80; tick++) last.tick();
+  assert(last.byId(2).hp <= 0);
+  assert.equal(last.byId(3).type, 256);
+  assert.equal(last.byId(3).hp, 94);
+});
+
 test(
   'original native dispatchers match small scenarios tick by tick',
   {
@@ -270,7 +365,17 @@ test(
             binary,
             data,
             onSnapshot(frame) {
-              if (frame.projectiles.length || frame.pendingImpacts.length) seen.add('projectile');
+              if (
+                frame.projectiles.length ||
+                frame.pendingImpacts.length ||
+                frame.homingMissiles.length
+              )
+                seen.add('projectile');
+              if (frame.homingMissiles.length === 5) seen.add('five-missile-salvo');
+              for (const p of frame.homingMissiles) {
+                if (p[3] === 3) seen.add('homing-target-3');
+                if (p[3] === 0) seen.add('homing-no-target');
+              }
               for (const p of frame.projectiles) {
                 seen.add(`shot-${p[0]}`);
                 if (p[0] === 74 && !p[3]) seen.add('released-tracking-target');
@@ -283,7 +388,7 @@ test(
                 frame.entities.some(
                   e =>
                     e.alive &&
-                    [0, 4, 6, 7, 10].includes(e.type) &&
+                    [0, 4, 6, 7, 10, 35].includes(e.type) &&
                     e.hp < data.types.find(t => t.id === e.type).hp,
                 )
               )
@@ -320,6 +425,11 @@ test(
           if (fixture.name === 'fighter-guided-moving') assert(seen.has('tracking-turn'));
           if (fixture.name === 'fighter-guided-target-death')
             assert(seen.has('released-tracking-target'));
+          if (homingScenarios.includes(fixture) && fixture.units.length > 1)
+            for (const event of ['five-missile-salvo', 'projectile', 'damage', 'trail-102'])
+              assert(seen.has(event), event);
+          if (fixture.name === 'homing-retarget') assert(seen.has('homing-target-3'));
+          if (fixture.name === 'homing-last-target-death') assert(seen.has('homing-no-target'));
           if (fixture.name === 'heavy-duel') assert(seen.has('pending-81'));
           if (fixture.name === 'builder-duel') assert(seen.has('pending-64'));
           if (fixture.name === 'tank-duel-seed-1') assert(seen.has('scraps'));

@@ -408,3 +408,192 @@ export const trackingScenarios = [
   },
 ];
 scenarios.push(...trackingScenarios);
+
+export const homingScenarios = [
+  {
+    name: 'apocalypse-idle',
+    ticks: 600,
+    units: [{ type: 35, x: 10, y: 10 }],
+  },
+  {
+    name: 'apocalypse-move',
+    ticks: 600,
+    units: [{ type: 35, x: 10, y: 10, move: [20, 17] }],
+  },
+  {
+    name: 'apocalypse-tank',
+    ticks: 900,
+    units: [
+      { type: 35, x: 10, y: 10, dir: 4 },
+      { type: 6, owner: 1, x: 14, y: 10, dir: 12 },
+    ],
+  },
+  {
+    name: 'apocalypse-heavy',
+    ticks: 900,
+    units: [
+      { type: 35, x: 10, y: 10, dir: 4 },
+      { type: 7, owner: 1, x: 14, y: 10, dir: 12 },
+    ],
+  },
+  {
+    name: 'homing-salvo-1',
+    seed: 1,
+    ticks: 900,
+    units: [
+      {
+        type: 35,
+        x: 10,
+        y: 10,
+        dir: 4,
+        state: { missileReserve: 65536 },
+      },
+      { owner: 1, x: 14, y: 10 },
+    ],
+  },
+  {
+    name: 'homing-salvo-2',
+    seed: 2,
+    ticks: 900,
+    units: [
+      {
+        type: 35,
+        x: 10,
+        y: 10,
+        dir: 4,
+        state: { missileReserve: 65536 },
+      },
+      { owner: 1, x: 14, y: 10 },
+    ],
+  },
+  {
+    name: 'homing-salvo-17',
+    seed: 17,
+    ticks: 900,
+    units: [
+      {
+        type: 35,
+        x: 10,
+        y: 10,
+        dir: 4,
+        state: { missileReserve: 65536 },
+      },
+      { owner: 1, x: 14, y: 10 },
+    ],
+  },
+  {
+    name: 'homing-moving-target',
+    ticks: 900,
+    units: [
+      {
+        type: 35,
+        x: 10,
+        y: 10,
+        dir: 4,
+        state: { missileReserve: 65536 },
+      },
+      { owner: 1, x: 14, y: 10, dir: 5, move: [20, 17] },
+    ],
+  },
+  {
+    name: 'homing-redirect',
+    ticks: 900,
+    units: [
+      {
+        type: 35,
+        x: 10,
+        y: 10,
+        dir: 4,
+        state: { missileReserve: 65536 },
+      },
+      { owner: 1, x: 14, y: 10, dir: 5, move: [20, 17] },
+    ],
+    commands: [
+      { tick: 15, id: 2, kind: 'move', x: 10, y: 20 },
+      { tick: 45, id: 2, kind: 'stop' },
+    ],
+  },
+  {
+    name: 'homing-retarget',
+    ticks: 900,
+    units: [
+      {
+        type: 35,
+        x: 10,
+        y: 10,
+        dir: 4,
+        state: { missileReserve: 65536 },
+      },
+      {
+        owner: 1,
+        x: 14,
+        y: 10,
+        state: { hp: 10 },
+      },
+      { owner: 1, x: 14, y: 11 },
+    ],
+  },
+  {
+    name: 'homing-shooter-death',
+    ticks: 900,
+    units: [
+      {
+        type: 35,
+        x: 10,
+        y: 10,
+        dir: 4,
+        state: { missileReserve: 65536, hp: 20 },
+      },
+      { owner: 1, x: 14, y: 10 },
+      { type: 4, owner: 1, x: 14, y: 11 },
+    ],
+  },
+  {
+    name: 'homing-moving-shooter',
+    ticks: 900,
+    units: [
+      {
+        type: 35,
+        x: 10,
+        y: 10,
+        dir: 4,
+        state: { missileReserve: 65536 },
+        move: [20, 17],
+      },
+      { owner: 1, x: 14, y: 10 },
+    ],
+  },
+  {
+    name: 'homing-paralysis',
+    ticks: 600,
+    units: [
+      {
+        type: 35,
+        x: 10,
+        y: 10,
+        dir: 4,
+        state: { missileReserve: 655260, paralysis: 17 },
+      },
+    ],
+  },
+  {
+    name: 'homing-last-target-death',
+    ticks: 900,
+    units: [
+      {
+        type: 35,
+        x: 10,
+        y: 10,
+        dir: 4,
+        state: { missileReserve: 65536 },
+      },
+      {
+        owner: 1,
+        x: 14,
+        y: 10,
+        state: { hp: 10 },
+      },
+    ],
+  },
+];
+scenarios.push(...homingScenarios);

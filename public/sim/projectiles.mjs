@@ -249,7 +249,7 @@ export const projectiles = {
         start: this.tickCount,
       };
     // Native 0x4d53d0 plays the spawned type's sound (+ random variant) at its position.
-    if (weapon.projectile && kind.sound >= 0)
+    if (weapon.projectile && weapon.projectile !== MISSILE && kind.sound >= 0)
       this.sound(kind.sound + this.random(kind.soundVariants), e);
     if (weapon.projectile === MISSILE) return this.launchMissiles(e, target, shot);
     if (LINE_SHOTS.has(shot.type)) {
@@ -331,13 +331,23 @@ export const projectiles = {
     p.x = p.mx / 48 - 0.5; p.y = p.my / 24 - 0.5;
     return hit;
   },
-  // 0x4da650 case 0xa8: four missiles leave the shooter's extent point at headings 2f − 12,
-  // −7, 0 and +7 (f its aiming part's facing), each moving out by its payload 0x22f (0x4d53d0).
+  // 0x4ec970: a separate 16.16 reserve, independent of Force Field energy.
+  chargeMissiles(e) {
+    if (e.paralysis) return;
+    const data = this.type(e).ability.data,
+      rate = (data[0] | data[1] << 8 | data[2] << 16 | data[3] << 24) >>> 0,
+      maximum = (data[4] | data[5] << 8) * 65536;
+    e.missileReserve = Math.min(maximum, (e.missileReserve ?? 0) + Math.floor((e.maint ?? 100) * rate / 100));
+  },
+  // 0x4da650 case 0xa8: five missiles leave the shooter's extent point at headings 2f − 12,
+  // −7, 0, +7 and +12 (f its aiming part's facing), each moving out by its payload 0x22f (0x4d53d0).
   launchMissiles(e, target, shot) {
     const t = this.type(e),
       tt = this.type(target),
       f = 2 * (e.dir ?? 0);
-    for (const turn of [-12, -7, 0, 7]) {
+    for (const turn of [-12, -7, 0, 7, 12]) {
+      const kind = this.types.get(MISSILE).projectile;
+      if (kind.sound >= 0) this.sound(kind.sound + this.random(kind.soundVariants), e);
       const m = {
         ...shot,
         homing: true,
@@ -366,7 +376,8 @@ export const projectiles = {
     }
     if (target) {
       const tt = this.type(target);
-      [m.tx, m.ty] = [Math.round(target.x), Math.round(target.y)];
+      const cell = this.occupiedCell(target);
+      [m.tx, m.ty] = [cell.x, cell.y];
       [m.gx, m.gy] = [target.x * 48 + tt.drawX + tt.fireX, target.y * 24 + tt.drawY + tt.fireY];
     }
     const k = this.types.get(m.type),
@@ -578,6 +589,13 @@ export const projectiles = {
     if (effect && !p.cloud && !p.homing) this.spawnEffect(effect, p.tx, p.ty);
     // Holograms fire harmless shots.
     if (p.hologram) {
+      return;
+    }
+    // 0x4127b0 case 0xa8 hits its retained target directly. A missile
+    // without a target bursts harmlessly; it must not hit replacement scraps.
+    if (p.type === MISSILE) {
+      const target = this.entity(p.targetId);
+      if (target) this.applyDamage(target, p.attack, p.owner, p.sourceId, p.type);
       return;
     }
     const target = this.entity(p.targetId),

@@ -106,10 +106,12 @@ static void snapshot(void) {
            ",\"cell\":[%u,%u]",
            U16(e + 0x41), e[0x43], U16(e + 0x5a), U16(e + 0x9d), S16(e + 0x2d),
            S16(e + 0x2f), e[0x60], e[0x61]);
-    if (U16(e + 0x41) == 10)
+    if ((U16(e + 0x41) == 10 || U16(e + 0x41) == 35))
       // 0x402730 reuses offset 0x3f for a 0/1 idle hover animation.
       // The fixture contract starts airborne and excludes takeoff/landing.
       printf(",\"altitude\":%u", e[0x3f] <= 1 ? 0 : e[0x3f]);
+    if (U16(e + 0x41) == 35)
+      printf(",\"missileReserve\":%u", U32(e + 0xa0));
     if (U16(e + 0x41) == 256) {
       printf(",\"resource\":%u}", U32(e + 0xbd));
       continue;
@@ -185,6 +187,21 @@ static void snapshot(void) {
            S16(e + 0x5a), S16(e + 0x5c), S16(e + 0x5e), S16(e + 0x60),
            S16(e + 0x2d), S16(e + 0x2f), e[0x63], e[0x64], S16(e + 0x65),
            S16(e + 0x69), S16(e + 0x67), e[0x6d], U32(e + 0x4d));
+  }
+  printf("],\"homingMissiles\":[");
+  comma = 0;
+  for (unsigned head = U16(pool + 0x2002), steps = 0; head;
+       head = U16(pool + head * 2)) {
+    if (head >= 4096 || ++steps > 4096)
+      fail("invalid effect list");
+    unsigned char *e = entities + head * 0xd7;
+    if (e[0x45] != 0x93)
+      continue;
+    printf("%s[%u,%u,%u,%u,%u,%u,%u,%u,%d,%d,%d,%d,%d,%d,%u,%u]",
+           comma++ ? "," : "", U16(e + 0x41), e[0x43], identity(U16(e + 0x51)),
+           identity(U16(e + 0x53)), U16(e + 0x55), e[0x57], e[0x58], e[0x62],
+           S16(e + 0x5a), S16(e + 0x5c), S16(e + 0x5e), S16(e + 0x60),
+           S16(e + 0x2d), S16(e + 0x2f), e[0x47], U32(e + 0x4d));
   }
   printf("],\"trails\":[");
   comma = 0;
@@ -334,7 +351,7 @@ int main(int argc, char **argv) {
     unsigned char *e = entities + id * 0xd7;
     memcpy(e, p, 0xd7);
     if (U16(e + 0x41) != 0 && U16(e + 0x41) != 4 && U16(e + 0x41) != 6 &&
-        U16(e + 0x41) != 7 && U16(e + 0x41) != 10)
+        U16(e + 0x41) != 7 && U16(e + 0x41) != 10 && U16(e + 0x41) != 35)
       fail("unsupported type");
     unsigned char *type = types + U16(e + 0x41) * 907;
     memcpy(type, p + 0xd7, 907);
@@ -345,7 +362,8 @@ int main(int argc, char **argv) {
   for (unsigned id = 1; id <= count; id++) {
     unsigned char *e = entities + id * 0xd7;
     U32(map + (e[0x60] * 256 + e[0x61]) * 4) |=
-        U16(e + 0x41) == 10 ? (id << 12) | 0xa000000 : id | 0x5000000;
+        (U16(e + 0x41) == 10 || U16(e + 0x41) == 35) ? (id << 12) | 0xa000000
+                                                     : id | 0x5000000;
   }
   ((void(FAST *)(void *))0x4cb810)(movement);
   memcpy(movement + 0x20b00, p, 0x20000);
@@ -368,14 +386,14 @@ int main(int argc, char **argv) {
   for (unsigned id = 1; id <= count; id++) {
     unsigned char *e = entities + id * 0xd7;
     U32(map + (e[0x60] * 256 + e[0x61]) * 4) &=
-        U16(e + 0x41) == 10 ? ~0xfff000U : ~0xfffU;
+        (U16(e + 0x41) == 10 || U16(e + 0x41) == 35) ? ~0xfff000U : ~0xfffU;
   }
   // Register in creation order, as createEntity does; lists retain insertion
   // order.
   for (unsigned id = 1; id <= count; id++) {
     unsigned char *e = entities + id * 0xd7, *t = *(unsigned char **)(e + 0x24);
     U32(map + (e[0x60] * 256 + e[0x61]) * 4) |=
-        U16(e + 0x41) == 10 ? id << 12 : id;
+        (U16(e + 0x41) == 10 || U16(e + 0x41) == 35) ? id << 12 : id;
     ((void(THIS *)(void *, unsigned, unsigned, unsigned))0x4f5730)(
         targeting, id, e[0x60], e[0x61]);
     if (t[0x223])

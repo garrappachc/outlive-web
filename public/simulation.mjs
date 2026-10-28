@@ -707,6 +707,7 @@ export class Simulation {
         if (e.type === 6) this.platingTick(e);
         if (e.type === 2) this.chargeBombs(e);
         if (e.type === 8) this.chargeAirstrike(e);
+        if (e.type === 35) this.chargeMissiles(e);
         if (BUILDINGS.has(e.type) && e.selfRepair) this.selfRepairTick(e, p);
       }
       this.paralysisTick(e);

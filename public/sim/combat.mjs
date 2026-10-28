@@ -311,7 +311,7 @@ export const combat = {
   // Native 0x4d9d00: a weapon fires only once the part it aims with (type +0x1e7 + slot; 0xff
   // none) faces the target, and until then that part is turned toward it — except, on the move
   // (0x4060a0), a hull (part 0), which is left to the route: only turrets (part 1: Tank, Tempest,
-  // Incinerator) turn to fire while travelling. The Apocalypse's beam (projectile 0xa8) fires
+  // Incinerator) turn to fire while travelling. The Apocalypse's homing salvo (projectile 0xa8) fires
   // either way. On the move (0x4da2a0) Morpher, Raider, Electro, Chaos and Soldier never fire.
   // An Abominable neither fires nor turns while its first part plays its fire animation.
   aimed(e, target, weapon, moving) {
@@ -374,6 +374,7 @@ export const combat = {
       return this.holdFire(e);
     }
     if (e.cooldowns[weapon.slot] > 0) return;
+    if (weapon.projectile === 168 && !e.hologram && (e.missileReserve ?? 0) < 65536) return;
     if (e.type === 26 && e.active) this.deactivate(e);
     if (e.type === 50) this.provoke(e);
     const delay = this.abilityDelay(e, this.fireDelay(e, weapon));
@@ -385,5 +386,6 @@ export const combat = {
     if (e.type === 50) this.startFireAnim(e);
     const shot = this.firedWeapon(e, weapon);
     this.launch(e, target, shot, this.attackValue(e, target, shot));
+    if (shot.projectile === 168 && !e.hologram) e.missileReserve -= 65536;
   },
 };

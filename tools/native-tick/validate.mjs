@@ -62,9 +62,9 @@ export function validateFixture(f) {
   const occupied = new Set();
   for (const u of f.units ?? []) {
     object(u, ['type', 'owner', 'x', 'y', 'dir', 'state', 'move'], 'unit');
-    if (![0, 4, 6, 7, 10].includes(u.type ?? 6))
+    if (![0, 4, 6, 7, 10, 35].includes(u.type ?? 6))
       throw new Error(
-        'Supported units: Builder (0), Rocket Launcher (4), Tank (6), Heavy Tank (7), Fighter (10)',
+        'Supported units: Builder (0), Rocket Launcher (4), Tank (6), Heavy Tank (7), Fighter (10), Apocalypse (35)',
       );
     integer(u.owner ?? 0, 0, 1, 'owner');
     point([u.x, u.y], 'unit');
@@ -87,11 +87,15 @@ export function validateFixture(f) {
           'turnWait1',
           'paralysis',
           'cooldowns',
+          'missileReserve',
         ],
         'state',
       );
       for (const [k, v] of Object.entries(u.state)) {
-        if (k === 'cooldowns') {
+        if (k === 'missileReserve') {
+          if (u.type !== 35) throw new Error('missileReserve is only supported for Apocalypse');
+          integer(v, 0, 10 * 65536, k);
+        } else if (k === 'cooldowns') {
           if (!Array.isArray(v) || v.length !== 2)
             throw new Error('cooldowns: expected two counters');
           v.forEach(n => integer(n, 0, 255, k));
@@ -118,7 +122,7 @@ export function validateFixture(f) {
     if (c.kind === 'attack') {
       integer(c.targetId, 1, f.units?.length ?? 0, 'command.targetId');
       if (c.targetId === c.id) throw new Error('Cannot attack self');
-      if (f.units[c.id - 1].type === 4 && f.units[c.targetId - 1].type !== 10)
+      if (f.units[c.id - 1].type === 4 && ![10, 35].includes(f.units[c.targetId - 1].type))
         throw new Error('Rocket Launchers can attack only aircraft');
       if ((f.units[c.id - 1].owner ?? 0) === (f.units[c.targetId - 1].owner ?? 0))
         throw new Error('Attack target must belong to the opposing player');

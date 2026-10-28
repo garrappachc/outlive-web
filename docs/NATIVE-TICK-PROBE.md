@@ -6,7 +6,7 @@ state throughout the run. The port is never copied back into the native process
 between ticks.
 
 This deliberately limited scenario runner supports small worlds of Builders, Rocket Launchers, Tanks, Heavy Tanks, and
-airborne Fighters, movement, idle turning, cooldowns, paralysis, regeneration, and two-player
+airborne Fighters and Apocalypses, movement, idle turning, cooldowns, paralysis, regeneration, and two-player
 mixed battles through acquisition, firing, projectile flight, delayed impacts, splash
 damage, death, and scraps. It is not yet an arbitrary native save loader or a complete skirmish
 oracle.
@@ -40,8 +40,8 @@ From the worktree root:
 node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe
 ```
 
-This builds the C worker in a temporary directory and runs 61 scenarios, totaling
-47,302 ticks. There are single-tick cases and longer runs for movement, detours,
+This builds the C worker in a temporary directory and runs 75 scenarios, totaling
+59,002 ticks. There are single-tick cases and longer runs for movement, detours,
 crossing units, redirects, Stop, paralysis, regeneration, and idle RNG/wind. Combat
 cases cover several RNG seeds, angled fire, movement, paralysis, low HP, three-
 to six-unit battles, chosen attack targets, retargeting, Stop, and pursuit. Mixed
@@ -49,6 +49,8 @@ cases include Heavy Tank shells, Builder shots, splash damage, and salvage. Airc
 cases cover rocket flight, trails, moving targets, pursuit, group fights, and Fighters
 firing ground missiles at Tanks. Opposing Fighters cover guided and unguided
 shots, research on one side, moving/redirected targets, pursuit, and target death.
+Apocalypse cases cover reserve charging, paralysis, five-missile salvos, homing
+flight, moving shooters and targets, retargeting, and targetless impacts.
 
 Run one scenario:
 
@@ -104,15 +106,17 @@ Fixture fields:
 | `guidedMissiles` | Owners with Air-Air Guided Missile research (43) completed, e.g. `[0,1]`; default `[]`. Only this research is supported. |
 | `wind` | Optional initial `dir`, `speed`, `dirTarget`, `speedTarget`, `dirWait`, `speedWait`. Defaults: directions 0, speeds 50, waits 0. |
 
-A unit accepts `type` (0 Builder, 4 Rocket Launcher, 6 Tank, 7 Heavy Tank, or
-10 Fighter; default 6), `owner` (0 or 1, enemies), `x`, `y`, `dir` (default 0),
+A unit accepts `type` (0 Builder, 4 Rocket Launcher, 6 Tank, 7 Heavy Tank,
+10 Fighter, or 35 Apocalypse; default 6), `owner` (0 or 1, enemies), `x`, `y`, `dir` (default 0),
 an optional initial `move: [x,y]`, and an optional `state` object. Supported state
 fields are `hp`, `hpFrac` (the 16-bit regeneration fraction), `dir1`, `wantDir`,
 `wantDir1`, `turnWait`, `turnWait1`, `paralysis`, and `cooldowns: [primary,secondary]`.
+Apocalypse also accepts `missileReserve`, an integer 16.16 reserve from 0 to
+655360 (ten salvos). It defaults to zero; 65536 precharges one salvo.
 HP must be positive and no greater than the type's maximum. Use turret fields for
 Tanks. Builders lack that turret behavior; Heavy Tank part 1 starts with the hull
 facing but has independent turning disabled, as in native creation.
-Fighters start airborne at altitude offset zero; takeoff, landing, and special
+Fighters and Apocalypses start airborne at altitude offset zero; takeoff, landing, and special
 abilities are outside this contract. Explicit Rocket Launcher attacks must target aircraft.
 Both engines start without completed research unless `guidedMissiles` enables
 research 43 for an owner. Without it, a Fighter still uses its air weapon slot and
@@ -215,6 +219,25 @@ The equivalent supplied scenario is `fighter-guided-moving`. Use
 continuing along their last flight line, or `fighter-guided-one-side` to compare
 upgraded and ordinary shots in the same fight.
 
+For an Apocalypse homing salvo, use:
+
+```json
+{
+  "ticks": 900,
+  "units": [
+    { "type": 35, "x": 10, "y": 10, "dir": 4,
+      "state": { "missileReserve": 65536 } },
+    { "type": 6, "owner": 1, "x": 14, "y": 10 }
+  ]
+}
+```
+
+Run `--scenario homing-salvo-1` for this case, `homing-retarget` for replacing a
+dead target, and `homing-last-target-death` for a missile losing its final target.
+Without a precharged reserve, `apocalypse-tank` first fires at tick 303. The reserve
+charges separately from Force Field energy, pauses under paralysis, and spends
+one unit per five-missile salvo.
+
 ## Use from tests
 
 ```js
@@ -253,7 +276,7 @@ Use only simulations created from supported fixtures; this API is not a general
 - Every unit's integer and fractional HP, pixel position, actual occupied cell,
   reserved destination cell, current/wanted hull and turret facing, turn counters,
   weapon cooldowns, paralysis counter, path status, active movement phase, and
-  Fighter altitude offset.
+  aircraft altitude offset and Apocalypse missile reserve.
 - Orders and their goals/targets, acquisition target, ordered candidate lists,
   waypoint queues, and pathfinding budget.
 - Active ordinary and Fighter tracking projectiles: type, owner, source/target, damage, aim, facing,
@@ -261,6 +284,11 @@ Use only simulations created from supported fixtures; this API is not a general
   trail countdown (the final, 21st field of each projectile row).
 - Active trails in `trails`, sorted `[type, pixelX, pixelY]` rows for types 101,
   102, and 159. Their presence across ticks also checks their lifetime.
+- Homing missiles (168), separately sorted in `homingMissiles` as
+  `[type, owner, sourceId, targetId, attack, targetCellX, targetCellY, heading,
+  logicalX, logicalY, aimX, aimY, spriteX, spriteY, turnWait, trailCountdown]`.
+  Heading uses 32 directions. Native fixed-point direction vectors are truncated
+  to integer pixel movement at each step; there is no retained fractional position.
 - Pending non-travelling impacts (Builder type 64 and Heavy Tank type 81), as
   `[type, owner, sourceId, targetId, attack, targetX, targetY]` rows in
   `pendingImpacts`. These remain in the snapshot until the next effect pass.
@@ -354,8 +382,9 @@ outside this fixture contract. Combat coverage includes small ground and air bat
 Snapshots normalize ordinary Tank shells, Rocket Launcher rockets (106), Fighter
 ground missiles (104), their trails, and pending Builder/Heavy Tank impacts.
 Fighter tracking missiles (74) also compare their updated target cell, aim pixels,
-facing, and rebuilt line accumulators on every tick. The separate 32-heading
-homing-missile system (168) and other unit types remain outside this contract. Subsystem globals use synthetic empty state; market refresh is deferred
+facing, and rebuilt line accumulators on every tick. Apocalypse homing missiles
+(168) compare their separate 32-heading flight state and retargeting.
+Other unit types and special abilities remain outside this contract. Subsystem globals use synthetic empty state; market refresh is deferred
 beyond the supported run length. Player economy and complete game initialization
 are not parity claims of this version.
 
@@ -383,8 +412,14 @@ fire point, rebuild the line, then advance. These missiles change heading direct
 they do not use the separate turn-limited homing routine. Frozen checkpoints also
 verify target release and research-dependent payload selection.
 
-For the next expansion, add the separate type-168 homing missiles, including
-32-heading steering, fractional movement, and multi-missile launches.
+Homing comparisons exposed and fixed the missing Apocalypse missile reserve,
+four-versus-five salvo count, per-missile sound RNG, target-cell tracking, and direct
+target damage (targetless missiles leave replacement scraps intact). Retargeting
+also exposed dead-unit path-blocking bits being cleared after salvage spawned;
+the port now clears those bits first.
+
+For the next expansion, add a beam weapon and compare its persistent attachment,
+slow-pass damage, and target-loss behavior.
 Do not bypass a new native simulation dependency with a no-op to get a passing
 comparison.
 

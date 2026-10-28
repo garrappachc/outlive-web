@@ -552,6 +552,7 @@ export const specials = {
     // bits) before creating scraps, restoring a mine or creating the Morpher; clearing them afterwards
     // would erase the successor's slot and hide it from acquisition.
     this.syncTargeting(e);
+    this.syncUnitCells(e);
     this.leaveScraps(e, sourceType);
     // Native 0x403c50 restores the neutral mine represented by a destroyed extractor or processor
     // through getPowerSupply(type 0xff, owner 8), preserving ore type and remaining richness.

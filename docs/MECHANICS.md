@@ -80,7 +80,7 @@ Firing, 0x4da650 (15 Hz path):
 6. Aim (0x4d9d00, called by 0x4da2a0 before 0x4da650): a weapon fires only once the part it
    aims with (type +0x1e7 + slot; 0xff none) faces the target (16 facings from integer pixel offsets, with doubled y and slope thresholds 52/172). A building uses the reachable footprint cell nearest its anchor, then the shooter. Unit targets use their original fire point; the original source offsets and impact jitter are preserved. Until then the part's wanted facing is set and it turns at its normal rate (0x4d8290),
    even while the weapon is cooling down, so a standing unit first turns, then fires; defensive
-   buildings rotate their cannon or tower this way. The Apocalypse's beam (projectile 0xa8) fires
+   buildings rotate their cannon or tower this way. The Apocalypse's homing salvo (projectile 0xa8) fires
    while turning. 0x4da650 itself only switches the parts to their firing animation. An
    Abominable neither fires nor turns while its first part still plays that animation (id at type
    +0x1d8; 13 entries, so 13 ticks), unless starting to move (0x4c7770) or arriving (0x4060a0)

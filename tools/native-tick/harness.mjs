@@ -61,7 +61,7 @@ export function createScenario(fixture, data = assets()) {
   for (const u of fixture.units ?? []) {
     const e = s.add(u.type ?? 6, u.owner ?? 0, u.x, u.y, {
       dir: u.dir ?? 0,
-      ...(u.type === 10 ? { alt: 0, takingOff: false } : {}),
+      ...([10, 35].includes(u.type) ? { alt: 0, takingOff: false } : {}),
       ...u.state,
     });
     if (e.hp > e.maxHp) throw new Error('Initial HP exceeds type maximum');
@@ -78,6 +78,7 @@ function nativeSnapshot(line) {
   s.projectiles.sort(compareRows);
   s.pendingImpacts.sort(compareRows);
   s.trails.sort(compareRows);
+  s.homingMissiles.sort(compareRows);
   return s;
 }
 export function snapshot(s) {
@@ -108,12 +109,36 @@ export function snapshot(s) {
         return [e.type, Math.round(e.x * 48 + 24 + t.drawX), Math.round(e.y * 24 + 12 + t.drawY)];
       })
       .sort(compareRows),
+    homingMissiles: s.projectiles
+      .filter(p => p.homing)
+      .map(p => {
+        const t = s.types.get(p.type);
+        return [
+          p.type,
+          p.owner,
+          p.sourceId,
+          p.targetId ?? 0,
+          p.attack,
+          p.tx,
+          p.ty,
+          p.heading,
+          p.mx,
+          p.my,
+          p.gx,
+          p.gy,
+          p.mx + t.drawX,
+          p.my + t.drawY,
+          p.wait,
+          p.trailIn,
+        ];
+      })
+      .sort(compareRows),
     pendingImpacts: s.projectiles
       .filter(p => p.pendingImpact)
       .map(p => [p.type, p.owner, p.sourceId, p.targetId, p.attack, p.tx, p.ty])
       .sort(compareRows),
     projectiles: s.projectiles
-      .filter(p => !p.pendingImpact)
+      .filter(p => !p.pendingImpact && !p.homing)
       .map(p => [
         p.type,
         p.owner,
@@ -161,7 +186,8 @@ export function snapshot(s) {
         alive: true,
         type: e.type,
         owner: e.owner,
-        ...(e.type === 10 ? { altitude: e.alt ?? 0 } : {}),
+        ...([10, 35].includes(e.type) ? { altitude: e.alt ?? 0 } : {}),
+        ...(e.type === 35 ? { missileReserve: e.missileReserve ?? 0 } : {}),
         order: [
           e.order?.kind === 'attack'
             ? e.order.resume
@@ -246,6 +272,7 @@ export function encode(s, data) {
     b[0x79] = 255;
     b[0x80] = 15;
     b[0x59] = e.pathStatus;
+    if (e.type === 35) b.writeUInt32LE(e.missileReserve ?? 0, 0xa0);
     b.writeUInt16LE(e.hp, 0x5a);
     b[0x60] = a.x;
     b[0x61] = a.y;
