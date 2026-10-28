@@ -4,6 +4,13 @@ Differences between the original game and the port that are known but not yet fi
 
 ## Open
 
+### Scenery death: own effects and map switch
+
+- **Original:** `spawnDeathEffects` (0x4dc7a0) gives scenery 0x101–0x17f its own death: effect u16 at INFOTIPO +0x370 (none if 0), at the entity pixel + type +0x22b/+0x22d, with +0x374 and byte +0x376 in its payload, then a second effect u16 +0x372 (0x86 adds the debris burst 0xc5–0xc8). E.g. Abandoned Lab 257: 0xac then 0x86. A scenery object in state 0x47/0x48 (`'G'`/`'H'`) with a switch byte (work +0x1d, set from the map record at load, 0x423140 → LAB_00424177) sets map switch `DAT_00597b2c+0xafd+work[+0x1e]` when it dies.
+- **Port:** `deathEffects` (`public/sim/projectiles.mjs`) gives scenery the building explosion `[0x57, 0x86]`; `tools/maps.mjs` doesn't keep the switch bytes, and `public/sim/triggers.mjs` has no switch flags.
+- **Start here:** the 0x101–0x17f branch of 0x4dc7a0; export +0x370/+0x372/+0x374/+0x376/+0x22b/+0x22d in `tools/metadata.mjs` (re-extract, then upload assets). For switches, the readers of +0xafd (0x51a6a0's conditions, `0x403c50`).
+- **Notes:** only scenery in states 0x47/0x48 can die (`INERT_SCENERY` in `public/sim/rules.mjs` is the rest). Unverified what +0x374/+0x376 mean in the effect. Medium.
+
 ### Entity ids are never reused
 
 - **Original:** entity slots come from a free queue in the manager at `DAT_005962a8`: 0x4d1650 pops its head (+0x2004) and links the slot into the live list (+0x2000); 0x4d17b0 appends a freed slot at the tail (+0x2006). The `u16` next-links before +0x2000 suggest 4096 slots (unverified). Projectiles and effects take slots too, so after enough allocations a new unit gets an old, low index.
