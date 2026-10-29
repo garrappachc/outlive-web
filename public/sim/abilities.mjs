@@ -259,7 +259,7 @@ export const abilities = {
     const owner = d.owner;
     if (u.hologram) {
       u.hp = 0;
-      for (const fx of this.deathEffects(u)) this.spawnEffect(fx, u.x, u.y);
+      this.spawnDeathEffects(u);
       this.onDeath(u);
       this.refreshObstacles();
     } else if (this.camouflaged(u) && u.dominatedBy !== undefined) this.deactivate(u);

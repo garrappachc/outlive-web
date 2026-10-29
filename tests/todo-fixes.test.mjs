@@ -601,6 +601,8 @@ test('salvage excludes aircraft, buildings, holograms, removed units, mine kills
       e = s.add(type, 0, 10, 10);
     Object.assign(e, extra);
     s.random = () => 0;
+    // A constant roll would keep the debris disc (0x4dc7a0) rejecting forever.
+    s.deathEffects = () => [];
     s.players[0].noScraps = disabled;
     if (blocked) s.add(6, 0, 10, 10);
     s.applyDamage(e, 100000, 1, null, source);
@@ -1351,4 +1353,20 @@ test('the 5 Hz tick refreshes the market before the Abominable spawner (0x401000
   s.slowTick();
   assert.deepEqual(calls.slice(0, 2), ['market', 'spawnAbominable']);
   assert.equal(calls.indexOf('market'), calls.lastIndexOf('market'));
+});
+
+test('a 0x87 death scatters debris 0xc5–0xc8 and re-rolls the count each pass (0x4dc7a0)', () => {
+  const s = game(),
+    // Count 1+1; (19,-20) is outside the 20 px disc, (10,10) lands as 0xc8; count 0+1 ends it.
+    rolls = [1, 39, 0, 30, 30, 3, 0];
+  s.random = n => rolls.shift() % n;
+  s.spawnDebris(0x87, 10, 10);
+  assert.deepEqual(
+    s.effects.map(f => [f.type, f.x, f.y]),
+    [
+      [0x87, 10, 10],
+      [0xc8, 10 + 10 / 48, 10 + 5 / 24],
+    ],
+  );
+  assert.equal(rolls.length, 0);
 });

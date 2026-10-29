@@ -4,13 +4,6 @@ Differences between the original game and the port that are known but not yet fi
 
 ## Open
 
-### Debris burst after explosions 0x86 / 0x87
-
-- **Original:** `spawnDeathEffects` (0x4dc7a0), after a second effect 0x86, spawns 4–9 debris effects 0xc5–0xc8 (`randomBounded(6) + 4` of them, each `0xc5 + randomBounded(4)`) at random offsets inside a 60 px disc, y halved; after 0x87, 1–3 inside a 20 px disc. Every roll uses the shared game RNG.
-- **Port:** `deathEffects` (`public/sim/projectiles.mjs`) and `sceneryDeath` (`public/sim/specials.mjs`) spawn only 0x86/0x87, so building and scenery deaths draw fewer RNG values than the original.
-- **Start here:** the tail of 0x4dc7a0 (the `sVar8 == 0x86` / `0x87` loops). Port side: every caller that spawns `deathEffects`' second entry.
-- **Notes:** the rejection loops (`0xe10 <` and `400 <` on dx²+dy²) also draw from the RNG, so the count of rolls is not fixed. Small, but it moves the RNG stream.
-
 ### Entity ids are never reused
 
 - **Original:** entity slots come from a free queue in the manager at `DAT_005962a8`: 0x4d1650 pops its head (+0x2004) and links the slot into the live list (+0x2000); 0x4d17b0 appends a freed slot at the tail (+0x2006). The `u16` next-links before +0x2000 suggest 4096 slots (unverified). Projectiles and effects take slots too, so after enough allocations a new unit gets an old, low index.

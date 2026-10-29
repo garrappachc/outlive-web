@@ -195,7 +195,7 @@ export const projectiles = {
       this.players[target.owner].lastKiller = by;
     // Native death order 4 creates the explosion (0x4dc7a0) before
     // 0x403c50 rolls for salvage. Sound variants use that same RNG stream.
-    for (const effect of this.deathEffects(target)) this.spawnEffect(effect, target.x, target.y);
+    this.spawnDeathEffects(target);
     this.onDeath(target, sourceType);
     if (target.owner === this.player) this.notify(`${this.type(target).name} lost.`);
     this.refreshObstacles();
@@ -217,6 +217,26 @@ export const projectiles = {
     }
     if ([18, 24, 42, 43].includes(e.type)) return [0x8e + (t.faction === 1 ? 1 : 0), 0x87];
     return [0x57 + robot, 0x86];
+  },
+  spawnDeathEffects(e) {
+    const [effect, debris] = this.deathEffects(e);
+    if (effect) this.spawnEffect(effect, e.x, e.y);
+    if (debris) this.spawnDebris(debris, e.x, e.y);
+  },
+  // Tail of 0x4dc7a0: after a second effect 0x86 (0x87), debris 0xc5–0xc8 lands inside a 60 (20) px
+  // disc, y halved. The count is re-rolled on every pass: while (i < random(6) + 4), or random(3) + 1.
+  spawnDebris(type, x, y) {
+    this.spawnEffect(type, x, y);
+    if (type !== 0x86 && type !== 0x87) return;
+    const [r, n, min] = type === 0x86 ? [60, 6, 4] : [20, 3, 1];
+    for (let i = 0; i < this.random(n) + min; i++) {
+      let dx, dy;
+      do {
+        dx = this.random(2 * r) - r;
+        dy = this.random(2 * r) - r;
+      } while (dx * dx + dy * dy > r * r);
+      this.spawnEffect(0xc5 + this.random(4), x + dx / 48, y + (dy >> 1) / 24);
+    }
   },
   // 0x4d15e0/0x4d16a0: 4094 usable slots, with zero and the free-tail
   // sentinel reserved. Units and effects share this allocation limit.

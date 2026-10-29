@@ -580,7 +580,7 @@ export const specials = {
     // 0x403c50: a Control Center takes every hologram of its owner with it (0x4dc7a0 effects).
     if (e.type === 36)
       for (const h of this.owned(e.owner).filter(u => u.hologram && u.hp > 0)) {
-        for (const fx of this.deathEffects(h)) this.spawnEffect(fx, h.x, h.y);
+        this.spawnDeathEffects(h);
         h.hp = 0;
         h.sold = true;
         this.aiRemoved(h);
@@ -638,7 +638,7 @@ export const specials = {
   burstVampire(e, killer = null) {
     this.countDeath(e, killer);
     e.hp = 0;
-    for (const fx of this.deathEffects(e)) this.spawnEffect(fx, e.x, e.y);
+    this.spawnDeathEffects(e);
     this.onDeath(e);
     return true;
   },
@@ -1073,7 +1073,7 @@ export const specials = {
       type: effect, x: Math.round(e.x), y: Math.round(e.y), attack, radius,
     };
     this.spawnEffect(effect, x, y, blast ? { blast } : {});
-    if (debris) this.spawnEffect(debris, x, y);
+    if (debris) this.spawnDebris(debris, x, y);
   },
   // 0x402730 state 0x95 → 0x4127b0. Blasts are neutral (owner 8).
   // ponytail: pending blasts live on effects, which saves drop (as they drop novas).
@@ -1129,7 +1129,7 @@ export const specials = {
     this.countStat(2, t);
     t.hp = 0;
     this.aiRemoved(t);
-    for (const fx of this.deathEffects(t)) this.spawnEffect(fx, t.x, t.y);
+    this.spawnDeathEffects(t);
     this.refreshUnitCells();
     this.countStat(1, this.add(VAMPIRE, owner, spot.x, spot.y));
     if (owner === this.player) this.notify('A Vampire has emerged.');
