@@ -21,6 +21,7 @@ import {
   homingScenarios,
   beamScenarios,
   flameScenarios,
+  sonicScenarios,
 } from '../tools/native-tick/fixtures.mjs';
 
 test('native tick fixtures reject unsupported or ambiguous state', () => {
@@ -428,6 +429,42 @@ test('native moving flames cache source position and facing before unit movement
   assert.deepEqual([Math.round(fx.x * 48 + 24 - 126), Math.round(fx.y * 24 + 12 - 74)], [408, 186]);
 });
 
+test('native sonic travel reaches its limit before applying cone damage', () => {
+  const s = createScenario(sonicScenarios.find(f => f.name === 'sonic-tank-1'));
+  for (let i = 0; i < 5; i++) s.tick();
+  assert.equal(s.byId(2).hp, 500);
+  assert.deepEqual(snapshot(s).sonicWaves, [
+    [169, 0, 1, 2, 48, 10, 10, 8, 504, 252, 694, 252, 568, 189, 192, 190],
+  ]);
+  s.tick();
+  assert.deepEqual(snapshot(s).sonicWaves, []);
+  assert.equal(s.byId(2).hp, 456);
+  assert.equal(s.seed, 27766815);
+});
+
+test('native moving sonic launch uses pixel position independently of cone cell', () => {
+  const s = createScenario(sonicScenarios.find(f => f.name === 'sonic-moving-fire'));
+  for (let i = 0; i < 10; i++) s.tick();
+  assert.deepEqual(snapshot(s).sonicWaves, [
+    [169, 0, 1, 2, 48, 11, 10, 8, 532, 252, 542, 252, 416, 189, 192, 10],
+  ]);
+  assert.equal(s.seed, 1431453723);
+  for (let i = 10; i < 14; i++) s.tick();
+  assert.deepEqual([s.byId(2).hp, s.byId(3).hp, s.byId(4).hp], [456, 456, 500]);
+  assert.equal(s.seed, 68435782);
+});
+
+test('native sonic cone still hits after its shooter dies', () => {
+  const s = createScenario(sonicScenarios.find(f => f.name === 'sonic-shooter-death'));
+  for (let i = 0; i < 5; i++) s.tick();
+  assert(s.byId(1).hp <= 0);
+  assert.equal(snapshot(s).sonicWaves.length, 1);
+  s.tick();
+  assert.equal(s.byId(2).hp, 354);
+  assert.equal(s.seed, 1438284281);
+  assert.deepEqual(snapshot(s).sonicWaves, []);
+});
+
 test(
   'original native dispatchers match small scenarios tick by tick',
   {
@@ -452,9 +489,20 @@ test(
                 frame.pendingImpacts.length ||
                 frame.homingMissiles.length ||
                 frame.beams.length ||
-                frame.flames.length
+                frame.flames.length ||
+                frame.sonicWaves.length
               )
                 seen.add('projectile');
+              if (frame.sonicWaves.length) seen.add('sonic-wave');
+              for (const w of frame.sonicWaves) {
+                seen.add(`sonic-facing-${w[7] / 2}`);
+                if (!frame.entities.find(e => e.id === w[2])?.alive)
+                  seen.add('wave-after-source-death');
+                if (!frame.entities.find(e => e.id === w[3])?.alive)
+                  seen.add('wave-after-target-death');
+                if (frame.entities.find(e => e.id === w[2])?.pathStatus === 3)
+                  seen.add('moving-wave');
+              }
               if (frame.flames.length) seen.add('flame');
               if (frame.flames.some(b => !frame.entities.find(e => e.id === b[2])?.alive))
                 seen.add('flame-after-source-death');
@@ -482,7 +530,7 @@ test(
                 frame.entities.some(
                   e =>
                     e.alive &&
-                    [0, 4, 5, 6, 7, 10, 30, 35].includes(e.type) &&
+                    [0, 4, 5, 6, 7, 10, 30, 34, 35].includes(e.type) &&
                     e.hp < data.types.find(t => t.id === e.type).hp,
                 )
               )
@@ -532,6 +580,13 @@ test(
           if (fixture.name === 'flame-shooter-death') assert(seen.has('flame-after-source-death'));
           if (fixture.name === 'flame-target-death') assert(seen.has('flame-after-target-death'));
           if (fixture.name === 'flame-moving-shooter') assert(seen.has('moving-flame'));
+          if (sonicScenarios.includes(fixture) && fixture.units.length > 1)
+            for (const event of ['sonic-wave', 'damage']) assert(seen.has(event), event);
+          if (fixture.name.startsWith('sonic-cone-'))
+            assert(seen.has(`sonic-facing-${fixture.name.split('-').at(-1)}`));
+          if (fixture.name === 'sonic-shooter-death') assert(seen.has('wave-after-source-death'));
+          if (fixture.name === 'sonic-target-death') assert(seen.has('wave-after-target-death'));
+          if (fixture.name === 'sonic-moving-fire') assert(seen.has('moving-wave'));
           if (fixture.name === 'heavy-duel') assert(seen.has('pending-81'));
           if (fixture.name === 'builder-duel') assert(seen.has('pending-64'));
           if (fixture.name === 'tank-duel-seed-1') assert(seen.has('scraps'));

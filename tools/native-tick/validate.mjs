@@ -62,9 +62,9 @@ export function validateFixture(f) {
   const occupied = new Set();
   for (const u of f.units ?? []) {
     object(u, ['type', 'owner', 'x', 'y', 'dir', 'state', 'move'], 'unit');
-    if (![0, 4, 5, 6, 7, 10, 30, 35].includes(u.type ?? 6))
+    if (![0, 4, 5, 6, 7, 10, 30, 34, 35].includes(u.type ?? 6))
       throw new Error(
-        'Supported units: Builder (0), Rocket Launcher (4), Flamethrower (5), Tank (6), Heavy Tank (7), Fighter (10), Incinerator (30), Apocalypse (35)',
+        'Supported units: Builder (0), Rocket Launcher (4), Flamethrower (5), Tank (6), Heavy Tank (7), Fighter (10), Incinerator (30), Thunder (34), Apocalypse (35)',
       );
     integer(u.owner ?? 0, 0, 1, 'owner');
     point([u.x, u.y], 'unit');
@@ -122,7 +122,7 @@ export function validateFixture(f) {
     if (c.kind === 'attack') {
       integer(c.targetId, 1, f.units?.length ?? 0, 'command.targetId');
       if (c.targetId === c.id) throw new Error('Cannot attack self');
-      if (f.units[c.id - 1].type === 4 && ![10, 35].includes(f.units[c.targetId - 1].type))
+      if (f.units[c.id - 1].type === 4 && ![10, 34, 35].includes(f.units[c.targetId - 1].type))
         throw new Error('Rocket Launchers can attack only aircraft');
       if ((f.units[c.id - 1].owner ?? 0) === (f.units[c.targetId - 1].owner ?? 0))
         throw new Error('Attack target must belong to the opposing player');

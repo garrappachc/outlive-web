@@ -267,22 +267,23 @@ export const projectiles = {
       // 0x4d5ff9 advances by the shooter's launch step; the return is ignored.
       this.advanceShot(shot, st.launchStep);
     }
-    // Sonic wave 0xa9 (0xaa with the Amplifier on; 0x4da650 / 0x4d53d0 state 0x94): from the
-    // shooter's cell centre it rolls out along heading 2f for its weapon range, starting at
-    // payload 0x22f, then hits the cone in front of the shooter.
+    // Sonic wave 0xa9 (0xaa with the Amplifier on; 0x4da650 / 0x4d53d0 state 0x94):
+    // travel starts at the shooter's pixel position plus (24,12), independently of
+    // the occupied cell saved for cone damage. Payload 0x22f supplies the launch step.
     if (weapon.projectile === SONIC) {
       const t = this.type(e),
         f = e.dir ?? 0,
+        cell = this.occupiedCell(e),
         w = {
           ...shot,
           type: e.active ? AMPLIFIED_SONIC : SONIC,
           wave: true,
           facing: f,
           heading: 2 * f,
-          sx: Math.round(e.x) * 48 + 24,
-          sy: Math.round(e.y) * 24 + 12,
-          cx: Math.round(e.x),
-          cy: Math.round(e.y),
+          sx: Math.round(e.x * 48) + 24,
+          sy: Math.round(e.y * 24) + 12,
+          cx: cell.x,
+          cy: cell.y,
           reach: this.attackRange(e) * 48,
           travelled: 0,
         };

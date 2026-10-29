@@ -984,3 +984,108 @@ flameScenarios.push({
   ],
 });
 scenarios.push(...flameScenarios);
+
+export const sonicScenarios = [
+  { name: 'thunder-idle', ticks: 600, units: [{ type: 34, x: 10, y: 10 }] },
+  { name: 'thunder-move', ticks: 600, units: [{ type: 34, x: 10, y: 10, move: [20, 17] }] },
+  ...[1, 2, 17].map(seed => ({
+    name: `sonic-tank-${seed}`,
+    seed,
+    ticks: 900,
+    units: [
+      { type: 34, x: 10, y: 10, dir: 4 },
+      { owner: 1, x: 13, y: 10 },
+    ],
+  })),
+  ...[
+    [0, -3],
+    [2, -3],
+    [3, -3],
+    [3, -1],
+    [3, 0],
+    [3, 1],
+    [3, 3],
+    [2, 3],
+    [0, 3],
+    [-2, 3],
+    [-3, 3],
+    [-3, 1],
+    [-3, 0],
+    [-3, -1],
+    [-3, -3],
+    [-2, -3],
+  ].map(([dx, dy], i) => ({
+    name: `sonic-cone-${i}`,
+    ticks: 600,
+    units: [
+      { type: 34, x: 10, y: 10, dir: i },
+      { owner: 1, x: 10 + dx, y: 10 + dy },
+      { owner: 1, x: 10 + dx + 1, y: 10 + dy },
+    ],
+  })),
+  ...['shooter', 'target'].map(who => ({
+    name: `sonic-moving-${who}`,
+    ticks: 900,
+    units: [
+      { type: 34, x: 10, y: 10, dir: 4 },
+      { owner: 1, x: 13, y: 10, dir: 4 },
+    ],
+    commands: [{ tick: 3, id: who === 'shooter' ? 1 : 2, kind: 'move', x: 18, y: 10 }],
+  })),
+  {
+    name: 'sonic-moving-fire',
+    ticks: 900,
+    units: [
+      { type: 34, x: 10, y: 10, dir: 4, move: [20, 10] },
+      { owner: 1, x: 13, y: 10 },
+      { owner: 1, x: 16, y: 10 },
+      { owner: 1, x: 19, y: 10 },
+    ],
+  },
+  {
+    name: 'sonic-shooter-death',
+    ticks: 900,
+    units: [
+      { type: 34, x: 10, y: 10, dir: 4, state: { hp: 20 } },
+      { type: 4, owner: 1, x: 11, y: 10, dir: 12 },
+    ],
+  },
+  {
+    name: 'sonic-target-death',
+    ticks: 900,
+    units: [
+      { type: 34, x: 10, y: 10, dir: 4 },
+      { owner: 1, x: 13, y: 10, state: { hp: 20 } },
+      { x: 12, y: 10, dir: 4, state: { dir1: 4 } },
+      { owner: 1, x: 14, y: 10 },
+    ],
+  },
+  {
+    name: 'sonic-friendly-cone',
+    ticks: 600,
+    units: [
+      { type: 34, x: 10, y: 10, dir: 4 },
+      { owner: 1, x: 13, y: 10 },
+      { x: 12, y: 10 },
+    ],
+  },
+  {
+    name: 'sonic-stop-source',
+    ticks: 600,
+    units: [
+      { type: 34, x: 10, y: 10, dir: 4 },
+      { owner: 1, x: 13, y: 10 },
+    ],
+    commands: [{ tick: 3, id: 1, kind: 'stop' }],
+  },
+  {
+    name: 'sonic-initial-phase',
+    startTick: 1,
+    ticks: 600,
+    units: [
+      { type: 34, x: 10, y: 10, dir: 4 },
+      { owner: 1, x: 13, y: 10 },
+    ],
+  },
+];
+scenarios.push(...sonicScenarios);

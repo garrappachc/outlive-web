@@ -6,7 +6,7 @@ state throughout the run. The port is never copied back into the native process
 between ticks.
 
 This deliberately limited scenario runner supports small worlds of Builders, Rocket Launchers, Flamethrowers, Tanks, Heavy Tanks, Incinerators, and
-airborne Fighters and Apocalypses, movement, idle turning, cooldowns, paralysis, regeneration, and two-player
+airborne Fighters, Thunders, and Apocalypses, movement, idle turning, cooldowns, paralysis, regeneration, and two-player
 mixed battles through acquisition, firing, projectile flight, delayed impacts, splash
 damage, death, and scraps. It is not yet an arbitrary native save loader or a complete skirmish
 oracle.
@@ -40,8 +40,8 @@ From the worktree root:
 node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe
 ```
 
-This builds the C worker in a temporary directory and runs 118 scenarios, totaling
-88,702 ticks. There are single-tick cases and longer runs for movement, detours,
+This builds the C worker in a temporary directory and runs 147 scenarios, totaling
+108,502 ticks. There are single-tick cases and longer runs for movement, detours,
 crossing units, redirects, Stop, paralysis, regeneration, and idle RNG/wind. Combat
 cases cover several RNG seeds, angled fire, movement, paralysis, low HP, three-
 to six-unit battles, chosen attack targets, retargeting, Stop, and pursuit. Mixed
@@ -55,6 +55,8 @@ Incinerator cases cover beam pulses, moving endpoints, cell crossings, shared ta
 shooter/target death, Stop, and mixed beam/shell timing.
 Flamethrower cases cover idle RNG, eight cone directions, multiple victims, friendly
 occupants, moving shooters/targets, death, Stop, and flame lifetime.
+Thunder cases cover sonic-wave flight, all 16 cone facings, multiple victims,
+friendly occupants, moving launches, shooter/target death, and Stop.
 
 Run one scenario:
 
@@ -111,7 +113,7 @@ Fixture fields:
 | `wind` | Optional initial `dir`, `speed`, `dirTarget`, `speedTarget`, `dirWait`, `speedWait`. Defaults: directions 0, speeds 50, waits 0. |
 
 A unit accepts `type` (0 Builder, 4 Rocket Launcher, 5 Flamethrower, 6 Tank, 7 Heavy Tank,
-10 Fighter, 30 Incinerator, or 35 Apocalypse; default 6), `owner` (0 or 1, enemies), `x`, `y`, `dir` (default 0),
+10 Fighter, 30 Incinerator, 34 Thunder, or 35 Apocalypse; default 6), `owner` (0 or 1, enemies), `x`, `y`, `dir` (default 0),
 an optional initial `move: [x,y]`, and an optional `state` object. Supported state
 fields are `hp`, `hpFrac` (the 16-bit regeneration fraction), `dir1`, `wantDir`,
 `wantDir1`, `turnWait`, `turnWait1`, `paralysis`, and `cooldowns: [primary,secondary]`.
@@ -120,7 +122,7 @@ Apocalypse also accepts `missileReserve`, an integer 16.16 reserve from 0 to
 HP must be positive and no greater than the type's maximum. Use turret fields for
 Tanks and Incinerators. Builders lack that turret behavior; Heavy Tank part 1 starts with the hull
 facing but has independent turning disabled, as in native creation.
-Fighters and Apocalypses start airborne at altitude offset zero; takeoff, landing, and special
+Fighters, Thunders, and Apocalypses start airborne at altitude offset zero; takeoff, landing, and special
 abilities are outside this contract. Explicit Rocket Launcher attacks must target aircraft.
 Both engines start without completed research unless `guidedMissiles` enables
 research 43 for an owner. Without it, a Fighter still uses its air weapon slot and
@@ -304,6 +306,14 @@ Use only simulations created from supported fixtures; this API is not a general
   Source cell and facing are cached in the fast effect pass. The next slow pass
   uses that cache for cone damage. Flames survive either linked unit's death,
   and disappear when their animation ends, not immediately after the last pulse.
+- Sonic waves (169), sorted in `sonicWaves` as
+  `[type, owner, sourceId, targetId, attack, sourceCellX, sourceCellY, heading,
+  originPixelX, originPixelY, logicalPixelX, logicalPixelY, spritePixelX, spritePixelY,
+  reach, travelled]`.
+  Heading uses 32 directions (even headings for the 16 cone facings). The wave
+  starts at the shooter's pixel position plus `(24,12)`; its cone separately uses
+  the occupied cell captured at launch. Damage happens only after travel exceeds
+  reach, even if the shooter or original target has died.
 - Pending non-travelling impacts (Builder type 64 and Heavy Tank type 81), as
   `[type, owner, sourceId, targetId, attack, targetX, targetY]` rows in
   `pendingImpacts`. These remain in the snapshot until the next effect pass.
@@ -462,8 +472,20 @@ node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe --scenario flame-s
 node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe --scenario flame-area
 ```
 
-For the next expansion, add sonic waves and compare their travel, cone damage,
-and target-loss behavior.
+Sonic comparisons exposed a moving-launch discrepancy: the port rounded the
+shooter to a cell center, shifting the wave's origin. The port now preserves the
+pixel launch position independently of the occupied cell used for cone damage.
+Frozen checkpoints also cover travel/impact timing and damage after shooter death.
+The ordinary Thunder weapon is covered; the Sonic Amplifier ability and multi-cell
+building victims remain outside this fixture contract.
+
+```sh
+node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe --scenario sonic-moving-fire
+node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe --scenario sonic-shooter-death
+node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe --scenario sonic-target-death
+```
+
+For the next expansion, add Napalm ignition and compare burning damage and lifetime.
 Do not bypass a new native simulation dependency with a no-op to get a passing
 comparison.
 

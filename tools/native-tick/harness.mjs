@@ -61,7 +61,7 @@ export function createScenario(fixture, data = assets()) {
   for (const u of fixture.units ?? []) {
     const e = s.add(u.type ?? 6, u.owner ?? 0, u.x, u.y, {
       dir: u.dir ?? 0,
-      ...([10, 35].includes(u.type) ? { alt: 0, takingOff: false } : {}),
+      ...([10, 34, 35].includes(u.type) ? { alt: 0, takingOff: false } : {}),
       ...u.state,
     });
     if (e.hp > e.maxHp) throw new Error('Initial HP exceeds type maximum');
@@ -80,6 +80,7 @@ function nativeSnapshot(line) {
   s.trails.sort(compareRows);
   s.beams.sort(compareRows);
   s.flames.sort(compareRows);
+  s.sonicWaves.sort(compareRows);
   s.homingMissiles.sort(compareRows);
   return s;
 }
@@ -109,6 +110,32 @@ export function snapshot(s) {
       .map(e => {
         const t = s.types.get(e.type);
         return [e.type, Math.round(e.x * 48 + 24 + t.drawX), Math.round(e.y * 24 + 12 + t.drawY)];
+      })
+      .sort(compareRows),
+    sonicWaves: s.projectiles
+      .filter(p => p.wave)
+      .map(p => {
+        const t = s.types.get(p.type),
+          mx = Math.round(p.x * 48 + 24),
+          my = Math.round(p.y * 24 + 12);
+        return [
+          p.type,
+          p.owner,
+          p.sourceId,
+          p.targetId,
+          p.attack,
+          p.cx,
+          p.cy,
+          p.heading,
+          p.sx,
+          p.sy,
+          mx,
+          my,
+          mx + t.drawX,
+          my + t.drawY,
+          p.reach,
+          p.travelled,
+        ];
       })
       .sort(compareRows),
     flames: s.beams
@@ -176,7 +203,7 @@ export function snapshot(s) {
       .map(p => [p.type, p.owner, p.sourceId, p.targetId, p.attack, p.tx, p.ty])
       .sort(compareRows),
     projectiles: s.projectiles
-      .filter(p => !p.pendingImpact && !p.homing)
+      .filter(p => !p.pendingImpact && !p.homing && !p.wave)
       .map(p => [
         p.type,
         p.owner,
@@ -224,7 +251,7 @@ export function snapshot(s) {
         alive: true,
         type: e.type,
         owner: e.owner,
-        ...([10, 35].includes(e.type) ? { altitude: e.alt ?? 0 } : {}),
+        ...([10, 34, 35].includes(e.type) ? { altitude: e.alt ?? 0 } : {}),
         ...(e.type === 35 ? { missileReserve: e.missileReserve ?? 0 } : {}),
         order: [
           e.order?.kind === 'attack'
