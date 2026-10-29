@@ -110,6 +110,8 @@ static void snapshot(void) {
       // 0x402730 reuses offset 0x3f for a 0/1 idle hover animation.
       // The fixture contract starts airborne and excludes takeoff/landing.
       printf(",\"altitude\":%u", e[0x3f] <= 1 ? 0 : e[0x3f]);
+    if (U16(e + 0x41) == 5)
+      printf(",\"napalm\":[%u,%u]", e[0xa0], U32(e + 0x5c));
     if (U16(e + 0x41) == 35)
       printf(",\"missileReserve\":%u", U32(e + 0xa0));
     if (U16(e + 0x41) == 256) {
@@ -202,6 +204,19 @@ static void snapshot(void) {
            identity(U16(e + 0x53)), U16(e + 0x55), e[0x57], e[0x58], e[0x62],
            S16(e + 0x5a), S16(e + 0x5c), S16(e + 0x5e), S16(e + 0x60),
            S16(e + 0x2d), S16(e + 0x2f), U16(e + 0x6b), U16(e + 0x6e));
+  }
+  printf("],\"fires\":[");
+  comma = 0;
+  for (unsigned head = U16(pool + 0x2002), steps = 0; head;
+       head = U16(pool + head * 2)) {
+    if (head >= 4096 || ++steps > 4096)
+      fail("invalid effect list");
+    unsigned char *e = entities + head * 0xd7;
+    if (e[0x45] != 0x85)
+      continue;
+    printf("%s[%u,%u,%u,%u,%d,%d]", comma++ ? "," : "", identity(U16(e + 0x51)),
+           U16(e + 0x41), U16(e + 0x53), U16(e + 0x55), S16(e + 0x2d),
+           S16(e + 0x2f));
   }
   printf("],\"flames\":[");
   comma = 0;
@@ -367,6 +382,9 @@ int main(int argc, char **argv) {
   for (unsigned owner = 0; owner < 2; owner++)
     if (U32(input + 60) & (1U << owner))
       research[0x4b05 + (owner * 256 + 43) * 6] = 3; // Available + completed.
+  for (unsigned owner = 0; owner < 2; owner++)
+    if (U32(input + 60) & (1U << (owner + 8)))
+      research[0x4b05 + (owner * 256 + 38) * 6] = 3;
   PTR(0x597c3c, alloc(0x16268));
   PTR(0x596ed8, alloc(0x70000));
   PTR(0x595bc0, alloc(0x5000));

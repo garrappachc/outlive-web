@@ -1089,3 +1089,82 @@ export const sonicScenarios = [
   },
 ];
 scenarios.push(...sonicScenarios);
+
+const napalmFlamer = {
+  type: 5,
+  x: 10,
+  y: 10,
+  dir: 4,
+  state: { active: true, energy: 300 * 65536 },
+};
+export const napalmScenarios = [
+  { name: 'napalm-idle', ticks: 600, units: [napalmFlamer] },
+  {
+    name: 'napalm-recharge',
+    ticks: 600,
+    units: [{ ...napalmFlamer, state: { active: false, energy: 0 } }],
+  },
+  {
+    name: 'napalm-empty',
+    ticks: 600,
+    units: [{ ...napalmFlamer, state: { active: true, energy: 1 } }],
+  },
+  {
+    name: 'napalm-paralysed',
+    ticks: 600,
+    units: [{ ...napalmFlamer, state: { ...napalmFlamer.state, paralysis: 12 } }],
+  },
+  ...[0, 6, 7, 30].map(type => ({
+    name: `napalm-victim-${type}`,
+    ticks: 900,
+    units: [napalmFlamer, { type, owner: 1, x: 12, y: 10 }],
+  })),
+  {
+    name: 'napalm-drain',
+    ticks: 600,
+    units: [
+      { ...napalmFlamer, state: { active: true, energy: 10 * 65536 } },
+      { owner: 1, x: 12, y: 10 },
+    ],
+  },
+  {
+    name: 'napalm-source-death',
+    ticks: 600,
+    units: [
+      { ...napalmFlamer, state: { ...napalmFlamer.state, hp: 20 } },
+      { owner: 1, x: 12, y: 10, dir: 12, state: { dir1: 12 } },
+    ],
+  },
+  {
+    name: 'napalm-target-death',
+    ticks: 600,
+    units: [napalmFlamer, { owner: 1, x: 12, y: 10, state: { hp: 10 } }],
+  },
+  ...['shooter', 'target'].map(who => ({
+    name: `napalm-moving-${who}`,
+    ticks: 900,
+    units: [napalmFlamer, { owner: 1, x: 12, y: 10 }],
+    commands: [{ tick: 5, id: who === 'shooter' ? 1 : 2, kind: 'move', x: 20, y: 17 }],
+  })),
+  {
+    name: 'napalm-area',
+    ticks: 900,
+    units: [
+      napalmFlamer,
+      { owner: 1, x: 12, y: 10, state: { hp: 400 } },
+      { owner: 1, x: 11, y: 10 },
+    ],
+  },
+  {
+    name: 'napalm-two-sources',
+    ticks: 900,
+    units: [napalmFlamer, { ...napalmFlamer, y: 11 }, { owner: 1, x: 12, y: 10 }],
+  },
+  {
+    name: 'napalm-initial-phase',
+    startTick: 1,
+    ticks: 600,
+    units: [napalmFlamer, { owner: 1, x: 12, y: 10 }],
+  },
+].map(f => ({ ...f, napalm: [0] }));
+scenarios.push(...napalmScenarios);

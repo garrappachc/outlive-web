@@ -46,6 +46,9 @@ export function createScenario(fixture, data = assets()) {
   for (const owner of fixture.guidedMissiles ?? []) {
     if (s.players[owner]) s.players[owner].research = [43];
   }
+  for (const owner of fixture.napalm ?? []) {
+    if (s.players[owner]) s.players[owner].research = [...(s.players[owner].research ?? []), 38];
+  }
   s.tickCount = fixture.startTick ?? 0;
   s.slowCount = Math.floor(s.tickCount / 3);
   s.time = s.tickCount / 15;
@@ -63,6 +66,9 @@ export function createScenario(fixture, data = assets()) {
       dir: u.dir ?? 0,
       ...([10, 34, 35].includes(u.type) ? { alt: 0, takingOff: false } : {}),
       ...u.state,
+      ...(u.type === 5 && fixture.napalm?.includes(u.owner ?? 0)
+        ? { options: { auto: false } }
+        : {}),
     });
     if (e.hp > e.maxHp) throw new Error('Initial HP exceeds type maximum');
     if (u.move) s.issue([e.id], 'move', { x: u.move[0], y: u.move[1] }, e.owner);
@@ -80,6 +86,7 @@ function nativeSnapshot(line) {
   s.trails.sort(compareRows);
   s.beams.sort(compareRows);
   s.flames.sort(compareRows);
+  s.fires.sort(compareRows);
   s.sonicWaves.sort(compareRows);
   s.homingMissiles.sort(compareRows);
   return s;
@@ -136,6 +143,13 @@ export function snapshot(s) {
           p.reach,
           p.travelled,
         ];
+      })
+      .sort(compareRows),
+    fires: [...s.idMap.values()]
+      .filter(e => e.burn)
+      .map(e => {
+        const b = e.burn;
+        return [e.id, b.type ?? 0, b.damage, b.ticks, b.px ?? 0, b.py ?? 0];
       })
       .sort(compareRows),
     flames: s.beams
@@ -252,6 +266,7 @@ export function snapshot(s) {
         type: e.type,
         owner: e.owner,
         ...([10, 34, 35].includes(e.type) ? { altitude: e.alt ?? 0 } : {}),
+        ...(e.type === 5 ? { napalm: [+!!e.active, e.energy ?? 0] } : {}),
         ...(e.type === 35 ? { missileReserve: e.missileReserve ?? 0 } : {}),
         order: [
           e.order?.kind === 'attack'
@@ -300,7 +315,13 @@ export function encode(s, data) {
     s.players.length,
   ].forEach((v, i) => header.writeUInt32LE(v, i * 4));
   header.writeUInt32LE(
-    s.players.reduce((mask, p) => mask | (p.research?.includes(43) ? 1 << p.id : 0), 0),
+    s.players.reduce(
+      (mask, p) =>
+        mask |
+        ((p.research?.includes(43) ? 1 << p.id : 0) |
+          (p.research?.includes(38) ? 1 << (p.id + 8) : 0)),
+      0,
+    ),
     60,
   );
   const records = s.entities.map(e => {
@@ -339,6 +360,10 @@ export function encode(s, data) {
     b[0x59] = e.pathStatus;
     if (e.type === 35) b.writeUInt32LE(e.missileReserve ?? 0, 0xa0);
     b.writeUInt16LE(e.hp, 0x5a);
+    if (e.type === 5) {
+      b[0xa0] = +!!e.active;
+      b.writeUInt32LE(e.energy ?? 0, 0x5c);
+    }
     b[0x60] = a.x;
     b[0x61] = a.y;
     b[0x62] = c.x;

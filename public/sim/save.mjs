@@ -16,6 +16,7 @@ export const save = {
       routes: this.routes ?? [],
       projectiles: this.projectiles,
       beams: this.beams,
+      persistentEffectSerial: this.persistentEffectSerial ?? 0,
       stances: this.stances,
       mines: this.mines ?? [],
       reveals: this.reveals ?? [],
@@ -155,6 +156,7 @@ export const save = {
     )
       this.stances = s.stances;
     else this.initStances();
+    this.persistentEffectSerial = s.persistentEffectSerial ?? 0;
     this.beams = Array.isArray(s.beams)
       ? s.beams.filter(b => ['tx', 'ty', 'attack', 'left'].every(k => Number.isFinite(b?.[k])))
       : [];

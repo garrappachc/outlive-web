@@ -40,8 +40,8 @@ From the worktree root:
 node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe
 ```
 
-This builds the C worker in a temporary directory and runs 147 scenarios, totaling
-108,502 ticks. There are single-tick cases and longer runs for movement, detours,
+This builds the C worker in a temporary directory and runs 163 scenarios, totaling
+120,502 ticks. There are single-tick cases and longer runs for movement, detours,
 crossing units, redirects, Stop, paralysis, regeneration, and idle RNG/wind. Combat
 cases cover several RNG seeds, angled fire, movement, paralysis, low HP, three-
 to six-unit battles, chosen attack targets, retargeting, Stop, and pursuit. Mixed
@@ -57,6 +57,8 @@ Flamethrower cases cover idle RNG, eight cone directions, multiple victims, frie
 occupants, moving shooters/targets, death, Stop, and flame lifetime.
 Thunder cases cover sonic-wave flight, all 16 cone facings, multiple victims,
 friendly occupants, moving launches, shooter/target death, and Stop.
+Napalm cases cover charging/draining, paralysis, ignition, weight-scaled damage,
+reignition, moving attachments, shooter/target death, burning salvage, and expiry.
 
 Run one scenario:
 
@@ -109,7 +111,8 @@ Fixture fields:
 | `walls` | Interior `[x,y]` cells with cliff terrain. |
 | `units` | Up to 32 units, assigned IDs 1, 2, … in input order, with owner 0 by default. Starts must be distinct clear interior cells. |
 | `commands` | Move/Stop/Attack commands applied immediately before the specified absolute tick. Same-tick commands retain array order. |
-| `guidedMissiles` | Owners with Air-Air Guided Missile research (43) completed, e.g. `[0,1]`; default `[]`. Only this research is supported. |
+| `guidedMissiles` | Owners with Air-Air Guided Missile research (43) completed, e.g. `[0,1]`; default `[]`. Research 38 is supported separately by `napalm`. |
+| `napalm` | Owners with Napalm research (38), e.g. `[0]`; default `[]`. Flamethrower automatic activation is disabled in these fixtures. |
 | `wind` | Optional initial `dir`, `speed`, `dirTarget`, `speedTarget`, `dirWait`, `speedWait`. Defaults: directions 0, speeds 50, waits 0. |
 
 A unit accepts `type` (0 Builder, 4 Rocket Launcher, 5 Flamethrower, 6 Tank, 7 Heavy Tank,
@@ -117,6 +120,9 @@ A unit accepts `type` (0 Builder, 4 Rocket Launcher, 5 Flamethrower, 6 Tank, 7 H
 an optional initial `move: [x,y]`, and an optional `state` object. Supported state
 fields are `hp`, `hpFrac` (the 16-bit regeneration fraction), `dir1`, `wantDir`,
 `wantDir1`, `turnWait`, `turnWait1`, `paralysis`, and `cooldowns: [primary,secondary]`.
+A Flamethrower whose owner is listed in `napalm` also accepts `active` (boolean)
+and `energy` (integer 16.16 charge, 0–19660800). This initializes the ability state;
+manual toggle commands are not yet part of the protocol.
 Apocalypse also accepts `missileReserve`, an integer 16.16 reserve from 0 to
 655360 (ten salvos). It defaults to zero; 65536 precharges one salvo.
 HP must be positive and no greater than the type's maximum. Use turret fields for
@@ -125,7 +131,7 @@ facing but has independent turning disabled, as in native creation.
 Fighters, Thunders, and Apocalypses start airborne at altitude offset zero; takeoff, landing, and special
 abilities are outside this contract. Explicit Rocket Launcher attacks must target aircraft.
 Both engines start without completed research unless `guidedMissiles` enables
-research 43 for an owner. Without it, a Fighter still uses its air weapon slot and
+research 43 or `napalm` enables research 38 for an owner. Without it, a Fighter still uses its air weapon slot and
 cooldown against aircraft, but fires the first weapon's ordinary missile and damage.
 
 Commands are either `{ "tick": 60, "id": 1, "kind": "move", "x": 18, "y": 8 }`
@@ -314,6 +320,14 @@ Use only simulations created from supported fixtures; this API is not a general
   starts at the shooter's pixel position plus `(24,12)`; its cone separately uses
   the occupied cell captured at launch. Damage happens only after travel exceeds
   reach, even if the shooter or original target has died.
+- Flamethrower ability state in `napalm: [active, energy]` on its unit snapshot.
+- Attached fires in `fires`, sorted `[targetId, type, damagePerSlowTick,
+  remainingSlowTicks, spritePixelX, spritePixelY]` rows. These include fires on
+  dead targets until native removes them and fires on salvage from later pulses.
+  Native uses neutral, armor-compensated damage and processes fires alongside
+  beam/flame effects, newest first. A zero lifetime counter still exists until
+  the following slow pass removes the fire. Attachments follow unit movement in
+  the final fast effect pass; smoke RNG/lifetime is exercised by burning salvage.
 - Pending non-travelling impacts (Builder type 64 and Heavy Tank type 81), as
   `[type, owner, sourceId, targetId, attack, targetX, targetY]` rows in
   `pendingImpacts`. These remain in the snapshot until the next effect pass.
@@ -398,7 +412,7 @@ The executable entry point and Windows APIs are not called. Audio is disabled vi
 native state, but sound-variant selection still consumes the original gameplay RNG.
 The native allocator, targeting manager, full type table, and empty death-related
 bookkeeping are initialized; effects and scraps use real allocation routines.
-The internal binary fixture format is TCK3 (including a research-43 owner mask);
+The internal binary fixture format is TCK3 (research-43 owner bits 0–1 and research-38 owner bits 8–9);
 old TCK1/TCK2 payloads must be regenerated
 from their JSON fixtures.
 
@@ -463,8 +477,8 @@ colors/animation and arbitrary mixed effect ordering are not fully compared.
 Flame comparisons exposed a missing idle RNG draw for the Flamethrower's unused
 part, an early flame removal, and attachment/damage using the shooter's latest
 position instead of the cached effect-pass position. Rendering now follows the
-same stored coordinates and facing. The normal flame weapon is covered; Napalm,
-burning status, and frame-by-frame animation are outside this fixture contract.
+same stored coordinates and facing. Normal flames and Napalm ignition are covered; frame-by-frame animation and
+multi-spot building fires remain outside this fixture contract.
 
 ```sh
 node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe --scenario flame-moving-shooter
@@ -485,7 +499,20 @@ node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe --scenario sonic-s
 node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe --scenario sonic-target-death
 ```
 
-For the next expansion, add Napalm ignition and compare burning damage and lifetime.
+Napalm comparisons corrected premature burning damage/expiry, repeated replacement
+fire sprites, effect-pass ordering, charging while active, silent energy exhaustion,
+ignition of the actual flame victim, and salvage fire anchors. Attached fire now
+persists through save/load, including its ordering relative to flame pulses.
+Regenerate `public/assets/units.json` after updating: the metadata decoder now reads
+attached-fire anchors from the original type records.
+
+```sh
+node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe --scenario napalm-source-death
+node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe --scenario napalm-target-death
+node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe --scenario napalm-moving-target
+```
+
+For the next expansion, add Incendiary Missile launch and compare its splash ignition.
 Do not bypass a new native simulation dependency with a no-op to get a passing
 comparison.
 

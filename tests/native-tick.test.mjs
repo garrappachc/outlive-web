@@ -22,6 +22,7 @@ import {
   beamScenarios,
   flameScenarios,
   sonicScenarios,
+  napalmScenarios,
 } from '../tools/native-tick/fixtures.mjs';
 
 test('native tick fixtures reject unsupported or ambiguous state', () => {
@@ -465,6 +466,55 @@ test('native sonic cone still hits after its shooter dies', () => {
   assert.deepEqual(snapshot(s).sonicWaves, []);
 });
 
+test('native Napalm recharges before draining, except while paralysed', () => {
+  for (const [name, energy] of [
+    ['napalm-idle', 19254477],
+    ['napalm-paralysed', 19241370],
+  ]) {
+    const s = createScenario(napalmScenarios.find(f => f.name === name));
+    for (let i = 0; i < 6; i++) s.tick();
+    assert.equal(s.byId(1).energy, energy);
+  }
+});
+
+test('native attached fire starts next slow pass and expires after its final damage tick', () => {
+  const s = createScenario(napalmScenarios.find(f => f.name === 'napalm-source-death'));
+  for (let i = 0; i < 3; i++) s.tick();
+  assert.equal(s.byId(2).hp, 484);
+  assert.deepEqual(snapshot(s).fires, [[2, 95, 6, 50, 588, 218]]);
+  for (let i = 3; i < 165; i++) s.tick();
+  assert(s.byId(1).hp <= 0);
+  assert.equal(s.byId(2).hp, 101);
+  assert.equal(s.seed, 1530514924);
+  assert.deepEqual(snapshot(s).fires, [[2, 95, 6, 0, 588, 218]]);
+  for (let i = 165; i < 168; i++) s.tick();
+  assert.deepEqual(snapshot(s).fires, []);
+});
+
+test('native Napalm ignites the dead victim first and salvage on a later pulse', () => {
+  const s = createScenario(napalmScenarios.find(f => f.name === 'napalm-target-death'));
+  for (let i = 0; i < 3; i++) s.tick();
+  assert(s.byId(2).hp <= 0);
+  assert.deepEqual(snapshot(s).fires, [[2, 94, 6, 50, 584, 209]]);
+  for (let i = 3; i < 6; i++) s.tick();
+  assert.deepEqual(snapshot(s).fires, [[3, 96, 5, 50, 592, 234]]);
+  for (let i = 6; i < 29; i++) s.tick();
+  assert.equal(s.seed, 1197417796);
+});
+
+test('attached-fire ordering and lifetime survive a save round trip', () => {
+  const f = napalmScenarios.find(f => f.name === 'napalm-area'),
+    s = createScenario(f);
+  for (let i = 0; i < 6; i++) s.tick();
+  const restored = createScenario(f);
+  restored.load(s.save());
+  for (let i = 0; i < 15; i++) {
+    s.tick();
+    restored.tick();
+    assert.deepEqual(snapshot(restored), snapshot(s));
+  }
+});
+
 test(
   'original native dispatchers match small scenarios tick by tick',
   {
@@ -484,6 +534,11 @@ test(
             binary,
             data,
             onSnapshot(frame) {
+              if (frame.fires.length) seen.add('fire');
+              if (seen.has('fire') && !frame.fires.length) seen.add('fire-ended');
+              if (frame.fires.some(f => f[3] === 0)) seen.add('final-fire-tick');
+              if (frame.fires.some(f => frame.entities.find(e => e.id === f[0])?.type === 256))
+                seen.add('burning-scraps');
               if (
                 frame.projectiles.length ||
                 frame.pendingImpacts.length ||
@@ -587,6 +642,10 @@ test(
           if (fixture.name === 'sonic-shooter-death') assert(seen.has('wave-after-source-death'));
           if (fixture.name === 'sonic-target-death') assert(seen.has('wave-after-target-death'));
           if (fixture.name === 'sonic-moving-fire') assert(seen.has('moving-wave'));
+          if (napalmScenarios.includes(fixture) && fixture.units.length > 1)
+            for (const event of ['fire', 'fire-ended']) assert(seen.has(event), event);
+          if (fixture.name === 'napalm-source-death') assert(seen.has('final-fire-tick'));
+          if (fixture.name === 'napalm-target-death') assert(seen.has('burning-scraps'));
           if (fixture.name === 'heavy-duel') assert(seen.has('pending-81'));
           if (fixture.name === 'builder-duel') assert(seen.has('pending-64'));
           if (fixture.name === 'tank-duel-seed-1') assert(seen.has('scraps'));

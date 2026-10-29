@@ -308,13 +308,13 @@ export const projectiles = {
         const st = this.type(e);
         this.spawnEffect(FLAMES, e.x + (st.drawX + st.extentX) / 48 - 0.5,
           e.y + (st.drawY + st.extentY) / 24 - 0.5, { dir: shot.dir, flameOf: e.id }, false);
-        const flame = { ...shot, attack: Math.floor(attack / n), left: n, flame: true,
+        const flame = { ...shot, effectOrder: this.nextPersistentEffect(), attack: Math.floor(attack / n), left: n, flame: true,
           end: this.effects[this.effects.length - 1].end };
         this.flamePosition(flame, e);
         return void this.beams.push(flame);
       }
       const c = this.types.get(30).ability?.data ?? [];
-      const beam = { ...shot, attack: Math.floor(attack / n), left: n, color: c[2] | (c[3] << 8) };
+      const beam = { ...shot, effectOrder: this.nextPersistentEffect(), attack: Math.floor(attack / n), left: n, color: c[2] | (c[3] << 8) };
       this.beamEndpoints(beam, e, target);
       this.beams.push(beam);
       return;
@@ -516,14 +516,18 @@ export const projectiles = {
       return true;
     });
   },
-  // 5 Hz (state 0x92): each slow tick of its life a beam hits once.
+  nextPersistentEffect() {
+    return this.persistentEffectSerial = (this.persistentEffectSerial ?? 0) + 1;
+  },
+  // Native slow effects share one newest-first list. New fires wait for the next pass.
   beamHits() {
-    // The original effect list runs newest beams first.
-    for (const b of this.beams.slice().reverse())
-      if (b.left > 0) {
-        this.impact(b);
-        b.left--;
-      }
+    const effects = this.beams.map(b => ({ order: b.effectOrder ?? b.start ?? 0, beam: b }));
+    for (const e of this.idMap.values()) if (e.burn?.type)
+      effects.push({ order: e.burn.effectOrder, burning: e });
+    for (const f of effects.sort((a,b) => b.order - a.order)) {
+      if (f.burning) this.burnTick(f.burning);
+      else if (f.beam.left > 0) { this.impact(f.beam); f.beam.left--; }
+    }
   },
   // Native 0x4f1c30: speed is spent in half pixels per tick along the pixel line.
   moveProjectiles() {
@@ -631,11 +635,12 @@ export const projectiles = {
     }
     const target = this.entity(p.targetId),
       hit = new Set(),
-      damage = (cell, attack) => {
+      damage = (cell, attack, ignite = null) => {
         for (const v of this.victimsAt(cell.x, cell.y, p, target)) {
           if (hit.has(v.id)) continue;
           hit.add(v.id);
           this.applyDamage(v, attack, p.owner, p.sourceId, p.type);
+          if (ignite) ignite(v);
         }
       };
     const around = AROUND_DX.map((dx, i) => ({
@@ -665,12 +670,11 @@ export const projectiles = {
               y: p.ty + CONE_DY[p.dir][k],
             },
             attack = (CONE_MUL[p.dir][k] * p.attack) >> 1;
-          damage(cell, attack);
-          // Napalm: flames also set what they hit on fire, for payload 0x267 attack.
-          if (src.type === 5 && src.active) {
+          // Ignite the hit occupant, not a fresh lookup after damage spawns scraps.
+          damage(cell, attack, src.type === 5 && src.active ? v => {
             const d = this.types.get(5).ability?.data ?? [];
-            this.igniteCells([cell], () => d[2] | (d[3] << 8), { ...p, sourceType: 5 });
-          }
+            this.ignite(v, d[2] | (d[3] << 8), 5, p.owner, true);
+          } : null);
         }
     } else damage({ x: p.tx, y: p.ty }, p.attack);
     // Fire on an empty mined cell reveals the mine (0x4151b0 sets 0x40000000);
@@ -713,7 +717,7 @@ export const projectiles = {
       start: this.tickCount,
       // Trail/flame animation reaches its stop marker before the following effect
       // pass removes it (0x402730 states 0x84/0x8c/0x9f).
-      end: this.tickCount + Math.max(1, length) + ([101, 102, 112, 159].includes(type) ? 1 : 0),
+      end: this.tickCount + Math.max(1, length) + ([98, 99, 100, 101, 102, 112, 159].includes(type) ? 1 : 0),
       ...extra,
     });
   },

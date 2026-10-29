@@ -135,6 +135,11 @@ export function parseUnitMetadata(buffer) {
       // Trees (0x401000 states 4–8): burn below u16 0x36d, turn into one of the u16 types at 0x371
       // (count 0x379) below 0x36f, then smoulder 0x37a ticks; flames sit at (0x22b, 0x22d).
       fire: {
+        // Attached-fire anchors (0x4127b0): count +0x350, five-byte records +0x33c.
+        spots: Array.from({ length: Math.min(4, buffer[p + 4 + 0x350]) }, (_, k) => ({
+          x: buffer[p + 4 + 0x33c + k * 5], y: buffer[p + 4 + 0x33d + k * 5],
+          always: !!buffer[p + 4 + 0x33e + k * 5], type: buffer.readUInt16LE(p + 4 + 0x33f + k * 5),
+        })),
         burnAt: buffer.readUInt16LE(p + 4 + 0x36d),
         burntAt: buffer.readUInt16LE(p + 4 + 0x36f),
         deadTypes: Array.from({ length: Math.min(4, buffer[p + 4 + 0x379]) }, (_, k) =>

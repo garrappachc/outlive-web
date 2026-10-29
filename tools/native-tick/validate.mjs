@@ -24,6 +24,7 @@ export function validateFixture(f) {
       'units',
       'commands',
       'guidedMissiles',
+      'napalm',
     ],
     'fixture',
   );
@@ -59,6 +60,10 @@ export function validateFixture(f) {
     if (!Array.isArray(f.guidedMissiles)) throw new Error('guidedMissiles: expected owner IDs');
     for (const owner of f.guidedMissiles) integer(owner, 0, 1, 'guidedMissiles owner');
   }
+  if (f.napalm !== undefined) {
+    if (!Array.isArray(f.napalm)) throw new Error('napalm: expected owner IDs');
+    for (const owner of f.napalm) integer(owner, 0, 1, 'napalm owner');
+  }
   const occupied = new Set();
   for (const u of f.units ?? []) {
     object(u, ['type', 'owner', 'x', 'y', 'dir', 'state', 'move'], 'unit');
@@ -88,11 +93,19 @@ export function validateFixture(f) {
           'paralysis',
           'cooldowns',
           'missileReserve',
+          'active',
+          'energy',
         ],
         'state',
       );
       for (const [k, v] of Object.entries(u.state)) {
-        if (k === 'missileReserve') {
+        if (k === 'active' || k === 'energy') {
+          if (u.type !== 5 || !f.napalm?.includes(u.owner ?? 0))
+            throw new Error('Napalm state requires a researched Flamethrower');
+          if (k === 'active') {
+            if (typeof v !== 'boolean') throw new Error('active: expected boolean');
+          } else integer(v, 0, 300 * 65536, k);
+        } else if (k === 'missileReserve') {
           if (u.type !== 35) throw new Error('missileReserve is only supported for Apocalypse');
           integer(v, 0, 10 * 65536, k);
         } else if (k === 'cooldowns') {

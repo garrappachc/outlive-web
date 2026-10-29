@@ -200,17 +200,40 @@ export const specials = {
   // attack · weight / 3000 per 5 Hz tick, ignoring armor, for the shooter's payload 0x267 ticks
   // (Napalm: attack payload 0x267, lifetime 0x269).
   // Re-igniting keeps the longer lifetime (fire spots are refreshed, not stacked).
-  ignite(target, attack, shooterType, owner) {
-    if (target.hp <= 0 || target.carriedBy) return;
+  ignite(target, attack, shooterType, owner, allowDead = false) {
+    if ((!allowDead && target.hp <= 0) || target.carriedBy) return;
     const weight = BUILDINGS.has(target.type) ? 3000 : this.type(target).weight || 3000,
       ticks = word(this.types.get(shooterType), shooterType === 5 ? 0x269 : 0x267),
       damage = Math.floor((attack * weight) / 3000);
     if (!ticks) return;
     if (target.burn) target.burn.ticks = Math.max(target.burn.ticks, ticks);
-    else target.burn = { damage, ticks, owner };
+    else {
+      target.burn = { damage, ticks, owner };
+      if (!BUILDINGS.has(target.type)) {
+        const spot = target.type === SCRAPS ? this.type(target).fire?.spots?.[0] : null;
+        Object.assign(target.burn, { type: spot ? spot.type : (this.type(target).kind === 0 && (this.type(target).weight ?? 0) < 1500 ? 96 : 94) + this.random(2),
+          start: this.tickCount, effectOrder: this.nextPersistentEffect(), ...(spot ? { spot, smoke: true } : {}) });
+        this.burnPosition(target);
+      }
+    }
+  },
+  burnPosition(e) {
+    const b = e.burn, t = this.type(e), ft = this.types.get(b.type);
+    b.px = Math.round(e.x * 48 + t.drawX + (b.spot?.x ?? t.fireX) + ft.drawX);
+    b.py = Math.round(e.y * 24 + t.drawY + (b.spot?.y ?? t.fireY) + (e.alt || e.hoverOffset || 0) + ft.drawY);
   },
   burnTick(e) {
     const b = e.burn;
+    if (b.type) {
+      // 0x4f1030 tests expiry before decrementing; the zero-counter fire remains
+      // attached until the next slow pass. Fire damage has no attacking entity.
+      if (e.hp <= 0 || b.ticks === 0) return delete e.burn;
+      b.ticks--;
+      if (b.damage) this.applyDamage(e, b.damage + this.armorOf(e), null);
+      if (b.smoke) this.spawnEffect(98 + this.random(3),
+        (b.px - this.types.get(b.type).drawX) / 48 - 0.5, b.py / 24 - 0.5);
+      return;
+    }
     if (--b.ticks <= 0) return delete e.burn;
     if (b.damage) this.applyDamage(e, b.damage + this.armorOf(e), b.owner);
     // Fire sprites: 0x5e/0x5f on heavy units (weight ≥ 1500), 0x60/0x61 on light ones,

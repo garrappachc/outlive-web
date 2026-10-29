@@ -652,9 +652,14 @@ export class Simulation {
       }
       // 0x402730 turns graphics after order/movement/firing, so an aiming request
       // takes effect on this tick and firing observes that facing on the next.
+      // 0x402730 alternates idle hover displacement in staggered two-tick slots.
+      if (this.tickCount % 2 === 0 && (e.id & 15) === ((this.tickCount / 2) & 15) &&
+          e.pathStatus !== 3 && !e.takingOff && [8,9,10,30,31,32,33,34,35].includes(e.type))
+        e.hoverOffset = e.hoverOffset ? 0 : 1;
       this.turn(e);
       this.freezeAnimationTick(e);
     }
+    for (const e of this.idMap.values()) if (e.burn?.type && this.type(e).kind === 0) this.burnPosition(e);
     this.targetingSweep();
     this.pruneDead();
   }
@@ -722,7 +727,7 @@ export class Simulation {
       }
       this.paralysisTick(e);
       if (BUILDINGS.has(e.type)) this.updateLeechDemand(e);
-      if (e.hp > 0 && e.burn) this.burnTick(e);
+      if (e.hp > 0 && e.burn && !e.burn.type) this.burnTick(e);
       if (e.hp > 0 && e.incubation) this.incubationTick(e);
       if (e.hp > 0 && e.type === 50) this.calmAbominable(e);
       if (e.hp > 0 && e.owner === 8 && t.fire && e.type >= 224 && e.type <= 254)

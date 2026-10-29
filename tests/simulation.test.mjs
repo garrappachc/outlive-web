@@ -1419,7 +1419,9 @@ test('Incendiary Missile sets the 3×3 cells on fire: attack · weight / 3000 pe
     before = tank.hp,
     ticks = tank.burn.ticks;
   for (let i = 0; i < ticks; i++) s.burnTick(tank);
-  assert.equal(before - tank.hp, perTick * (ticks - 1));
+  assert.equal(before - tank.hp, perTick * ticks);
+  assert.equal(tank.burn.ticks, 0);
+  s.burnTick(tank);
   assert.equal(tank.burn, undefined);
 });
 test('automatic Incendiary Missile ignores aircraft and aims at the best ground cell (0x4fb450 / 0x4e8900)', () => {

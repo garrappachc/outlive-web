@@ -192,10 +192,14 @@ export const abilities = {
       maint = BUILDINGS.has(e.type) ? 100 : (e.maint ?? 100);
     if (e.active) {
       if (a.moving && !e.path?.length) return;
+      // 0x4db5e0 recharges Napalm before 0x4ea590 drains it, even while active.
+      if (e.type === 5 && !this.locked(e)) e.energy = Math.min(
+        this.energyMax(e) * FIXED, (e.energy ?? 0) + Math.floor((maint * t.ability.recharge) / 100));
       const drain = u32(t, a.drain);
       if ((e[this.energyKey(e)] ?? 0) < drain) {
         e[this.energyKey(e)] = 0;
-        this.deactivate(e);
+        if (e.type === 5) e.active = false; // 0x4ea590 expires silently.
+        else this.deactivate(e);
         if (e.type === 10) this.holdFire(e); // 0x4e9480
       } else e[this.energyKey(e)] -= drain;
       return;

@@ -698,7 +698,12 @@ export function render() {
   const lists = Array.from({ length: 10 }, () => []),
     seen = o => game.sim.seen({ owner: 8, x: o.x, y: o.y }),
     layer = type => game.sim.types.get(type)?.drawLayer ?? 9;
-  for (let fx of game.sim.effects) {
+  const attachedFires = [...game.sim.idMap.values()].filter(e => e.hp > 0 && e.burn?.type).map(e => {
+    const b = e.burn, t = game.sim.types.get(b.type);
+    return { type: b.type, start: b.start, loop: true,
+      x: (b.px - t.drawX) / 48 - 0.5, y: (b.py - t.drawY) / 24 - 0.5 };
+  });
+  for (let fx of [...game.sim.effects, ...attachedFires]) {
     // A shield sits on its unit's fire point plus its own draw offset (0x4f0dd0).
     const u = fx.shieldOf !== undefined && game.sim.entity(fx.shieldOf);
     if (u) {
