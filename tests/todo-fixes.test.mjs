@@ -15,6 +15,8 @@ import {
   intelProgress,
 } from '../public/hud.mjs';
 import { researchScore } from '../public/sim/research-choice.mjs';
+import { paletteColor } from '../public/ui/assets.mjs';
+import { game as client } from '../public/ui/state.mjs';
 
 const raw = name => fs.readFileSync(new URL(`../public/assets/raw/${name}.bin`, import.meta.url)),
   types = parseUnitMetadata(raw('INFOTIPO')),
@@ -1381,4 +1383,18 @@ test('a right-click attacks explosive barrels, not other scenery (0x456a10)', ()
   }
   assert.equal(attackClickTarget(s, s.add(298, 8, 14, 10)), false);
   assert.equal(attackClickTarget(s, s.add(305, 8, 16, 10)), false);
+});
+
+test('paralysed entities take colour 8, a paralysed Abominable colour 9 (0x4d8810)', () => {
+  const s = game(),
+    tank = s.add(6, 0, 10, 10),
+    abominable = s.add(50, 0, 12, 10);
+  client.sim = s;
+  assert.equal(paletteColor(tank), s.players[0].color ?? 0);
+  s.setParalysis(tank, 10);
+  s.setParalysis(abominable, 10);
+  assert.equal(paletteColor(tank), 8);
+  assert.equal(paletteColor(abominable), 9);
+  tank.paralysis = 0;
+  assert.equal(paletteColor(tank), s.players[0].color ?? 0);
 });

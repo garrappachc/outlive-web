@@ -160,7 +160,9 @@ for (const side of ['HUM', 'ROB'])
   await json('interface/menu.json', { ...menu, atlas: packed.rects });
 }
 for (const u of units) {
-  const colors = palettes.some(p => p.id === u.id) ? 9 : 1; // 8 is the neutral colour (0x4d8810)
+  // 8 is the neutral colour, 9 a paralysed Abominable's (0x4d8810); only 18-colour banks have 9.
+  const pal = palettes.find(p => p.id === u.id),
+    colors = !pal ? 1 : pal.colors > 9 ? 10 : 9;
   for (let color = 0; color < colors; color++) {
     const { body, parts, masks } = composeAtlas(u, { data, sprites }, palettes, color, span);
     if (!body && !parts) break;
