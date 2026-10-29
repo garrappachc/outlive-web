@@ -253,8 +253,8 @@ function command(x, y, explicit = null, mods = {}) {
     game.action = null;
     return updateUI();
   }
-  const target = hitTest(x, y),
-    cell = cellAt(x, y),
+  let target = hitTest(x, y);
+  const cell = cellAt(x, y),
     own = game.selected.map(id => game.sim.entity(id)).filter(e => e?.owner === game.sim.player);
   if (!own.length) {
     notify('Select your units first.');
@@ -308,6 +308,21 @@ function command(x, y, explicit = null, mods = {}) {
       own.some(e => BUILDERS.has(e.type))
     )
       kind = 'repair';
+  }
+  // Attack on the minimap (0x447500 HOT 0x14) is an attack-move to the cell, on a unit as on the
+  // ground. Only a lone tower or cannon takes the unit (layer 364/365, then 367/366) and refuses
+  // the ground (440).
+  if (kind === 'attackMove' && mods.minimap) {
+    const sim = game.sim;
+    if (own.length !== 1 || ![18, 42, 43].includes(own[0].type)) target = null;
+    else if (!target) return deny(game.hud.string(440));
+    else {
+      const refusal = !sim.weapons(own[0], target).length
+        ? (sim.type(target).ground === false ? 364 : 365)
+        : towerRefusal(sim, own[0], target);
+      if (refusal) return deny(game.hud.string(refusal));
+      kind = 'attack';
+    }
   }
   // Attack on an entity of any owner (0x44db60 case 4, HOT 0x14): Boxes and the Flag are
   // invalid; some selected unit must hit its layer (0x455bc0); a lone tower checks its reach.
@@ -439,6 +454,11 @@ function runHud(r, shift = false) {
   }
   if (r.minimap) {
     const cell = minimapCell(r.minimap.x, r.minimap.y);
+    // 0x447500: a pending command is carried out on the clicked cell; the camera stays.
+    if (cell && game.action && game.selected.length) {
+      const p = screenOf({ x: cell.x - 0.5, y: cell.y - 0.5 });
+      return command(p.x, p.y, game.action, { shift, minimap: cell });
+    }
     if (cell) {
       game.camera.x = cell.x * 48;
       game.camera.y = cell.y * 24;
