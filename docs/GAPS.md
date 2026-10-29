@@ -4,13 +4,6 @@ Differences between the original game and the port that are known but not yet fi
 
 ## Open
 
-### Debris burst after explosions 0x86 / 0x87
-
-- **Original:** `spawnDeathEffects` (0x4dc7a0), after a second effect 0x86, spawns 4–9 debris effects 0xc5–0xc8 (`randomBounded(6) + 4` of them, each `0xc5 + randomBounded(4)`) at random offsets inside a 60 px disc, y halved; after 0x87, 1–3 inside a 20 px disc. Every roll uses the shared game RNG.
-- **Port:** `deathEffects` (`public/sim/projectiles.mjs`) and `sceneryDeath` (`public/sim/specials.mjs`) spawn only 0x86/0x87, so building and scenery deaths draw fewer RNG values than the original.
-- **Start here:** the tail of 0x4dc7a0 (the `sVar8 == 0x86` / `0x87` loops). Port side: every caller that spawns `deathEffects`' second entry.
-- **Notes:** the rejection loops (`0xe10 <` and `400 <` on dx²+dy²) also draw from the RNG, so the count of rolls is not fixed. Small, but it moves the RNG stream.
-
 ### Entity ids are never reused
 
 - **Original:** entity slots come from a free queue in the manager at `DAT_005962a8`: 0x4d1650 pops its head (+0x2004) and links the slot into the live list (+0x2000); 0x4d17b0 appends a freed slot at the tail (+0x2006). The `u16` next-links before +0x2000 suggest 4096 slots (unverified). Projectiles and effects take slots too, so after enough allocations a new unit gets an old, low index.
@@ -24,13 +17,6 @@ Differences between the original game and the port that are known but not yet fi
 - **Port:** a left click on the minimap only moves the camera (`runHud`, `if (r.minimap)` in `public/ui/input.mjs`) and leaves the pending command as it is. Only a right-click gives orders there (`command()` with `mods.minimap` and no explicit command).
 - **Start here:** the `0x5b` switch in 0x447500 (cases 0/1, 2/3, 4, then the per-HOT switch after them) and 0x444ad0. On the port side, route a minimap left click with `game.action` set through `command()` with `mods.minimap`. Minimap targets need their own rules: Attack there is an attack-move, unlike 0x44db60 on the map.
 - **Notes:** only HOT 0x14 is read closely; the other HOTs (Move 0x11, Patrol 0x15, Escort 0x18, Repair 0x1d, spy missions 0x8c–0x97, …) each have their own branch. Medium.
-
-### Paralysed entities keep their team colour
-
-- **Original:** `drawGraphicsPart` (`0x4d8810`) draws an entity with paralysis (+0x85 != 0) in palette colour 8 (`+0x8000` on the 0x1000-stride path, `+0x2000` on the 0x400-stride path). An Abominable (0x32) or camouflaged Raider (0x71) gets `+0x2400`, colour 9.
-- **Port:** `paletteColor` (`public/ui/assets.mjs`) ignores `e.paralysis`; `tools/extract.mjs` extracts colours 0–8 only.
-- **Start here:** `0x4d8810` switch on type +0x165 case 0; `paletteColor`; the unit loop in `tools/extract.mjs` (type 50's SUBPALETA record has 18 colours, so colour 9 exists; 113 has only 9, so its +0x2400 reads past its bank, which is unverified).
-- **Notes:** Buildings go through the same function for their parts, but not checked whether the building body grid (`drawObject` building branch) takes the bank too. Small.
 
 ### Map events: campaign actions; on-screen check of the event UI
 
@@ -52,13 +38,6 @@ Differences between the original game and the port that are known but not yet fi
 - **Port:** neither plays; `tools/maps.mjs` keeps the voice lists.
 - **Start here:** extract the directory in `tools/maps.mjs`, then action 18 in `action` (`public/sim/triggers.mjs`) and `playOrderVoice` for heroes.
 - **Notes:** all 39 installed maps have an empty directory (count 0), so nothing installed is affected. Small.
-
-### Explosive barrels are not attack targets
-
-- **Original:** types 0x12b–0x130 (299–304) are attack targets on a right-click: `FUN_00456a10` makes a tree/barrel exception right after the `FUN_004fff50` hostility test. The same exception is in the Attack-button path of `handleTargetOrder` (0x447500).
-- **Port:** the Attack button takes barrels (`canAttack(…, direct)` in `public/sim/combat.mjs`), but the right-click `attackClickTarget` (`public/ui/context-command.mjs`, which marks where the barrel range goes) doesn't. The port has no barrel-specific behaviour at all; a barrel is static kind-1 scenery.
-- **Start here:** what a barrel does on death in the original (look for 0x12b–0x130 in the death handler 0x403c50 and in `spawnEffectOrProjectile` 0x4d53d0); presumably it explodes and deals area damage (a guess). Port side: `attackClickTarget`, `canAttack`, `onDeath`/`deathEffects` in `public/sim/projectiles.mjs`.
-- **Notes:** medium. Without the explosion, only enabling targeting would be half a feature.
 
 ### Domination link effect (0x59 / 0x5a)
 

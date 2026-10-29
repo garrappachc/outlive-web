@@ -2858,7 +2858,10 @@ test('scenery dies with its own effects; a barrel blasts its disc after the dela
   assert.deepEqual([type(299).death.effect, attack, radius], [0xbd, 500, 1]);
   s.refreshUnitCells();
   s.applyDamage(barrel, 100, 0);
-  assert.deepEqual(s.effects.slice(-2).map(f => f.type), [0xbd, 0x87]);
+  const fx = s.effects.map(f => f.type),
+    at = fx.indexOf(0xbd);
+  assert.deepEqual(fx.slice(at, at + 2), [0xbd, 0x87]);
+  assert.ok(fx.slice(at + 2).length >= 1 && fx.slice(at + 2).every(t => t >= 0xc5 && t <= 0xc8), 'debris follows 0x87');
   const hp = tank.hp,
     delay = type(0xbd).projectile.blastDelay;
   ticks(s, delay - 1);

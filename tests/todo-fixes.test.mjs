@@ -15,6 +15,8 @@ import {
   intelProgress,
 } from '../public/hud.mjs';
 import { researchScore } from '../public/sim/research-choice.mjs';
+import { paletteColor } from '../public/ui/assets.mjs';
+import { game as client } from '../public/ui/state.mjs';
 
 const raw = name => fs.readFileSync(new URL(`../public/assets/raw/${name}.bin`, import.meta.url)),
   types = parseUnitMetadata(raw('INFOTIPO')),
@@ -601,6 +603,8 @@ test('salvage excludes aircraft, buildings, holograms, removed units, mine kills
       e = s.add(type, 0, 10, 10);
     Object.assign(e, extra);
     s.random = () => 0;
+    // A constant roll would keep the debris disc (0x4dc7a0) rejecting forever.
+    s.deathEffects = () => [];
     s.players[0].noScraps = disabled;
     if (blocked) s.add(6, 0, 10, 10);
     s.applyDamage(e, 100000, 1, null, source);
@@ -1351,4 +1355,46 @@ test('the 5 Hz tick refreshes the market before the Abominable spawner (0x401000
   s.slowTick();
   assert.deepEqual(calls.slice(0, 2), ['market', 'spawnAbominable']);
   assert.equal(calls.indexOf('market'), calls.lastIndexOf('market'));
+});
+
+test('a 0x87 death scatters debris 0xc5–0xc8 and re-rolls the count each pass (0x4dc7a0)', () => {
+  const s = game(),
+    // Count 1+1; (19,-20) is outside the 20 px disc, (10,10) lands as 0xc8; count 0+1 ends it.
+    rolls = [1, 39, 0, 30, 30, 3, 0];
+  s.random = n => rolls.shift() % n;
+  s.spawnDebris(0x87, 10, 10);
+  assert.deepEqual(
+    s.effects.map(f => [f.type, f.x, f.y]),
+    [
+      [0x87, 10, 10],
+      [0xc8, 10 + 10 / 48, 10 + 5 / 24],
+    ],
+  );
+  assert.equal(rolls.length, 0);
+});
+
+test('a right-click attacks explosive barrels, not other scenery (0x456a10)', () => {
+  const s = game(),
+    tank = s.add(6, 0, 10, 10);
+  for (const type of [299, 304]) {
+    const barrel = s.add(type, 8, 12, 10);
+    assert.equal(attackClickTarget(s, barrel), true, `type ${type}`);
+    assert.equal(s.issue([tank.id], 'attack', barrel), 1);
+  }
+  assert.equal(attackClickTarget(s, s.add(298, 8, 14, 10)), false);
+  assert.equal(attackClickTarget(s, s.add(305, 8, 16, 10)), false);
+});
+
+test('paralysed entities take colour 8, a paralysed Abominable colour 9 (0x4d8810)', () => {
+  const s = game(),
+    tank = s.add(6, 0, 10, 10),
+    abominable = s.add(50, 0, 12, 10);
+  client.sim = s;
+  assert.equal(paletteColor(tank), s.players[0].color ?? 0);
+  s.setParalysis(tank, 10);
+  s.setParalysis(abominable, 10);
+  assert.equal(paletteColor(tank), 8);
+  assert.equal(paletteColor(abominable), 9);
+  tank.paralysis = 0;
+  assert.equal(paletteColor(tank), s.players[0].color ?? 0);
 });
