@@ -295,6 +295,10 @@ for (const filename of mapFiles.filter(f => f.toLowerCase().endsWith('.map')).so
   const count = manifest.terrain[map.terrain].count;
   if (map.tiles.some(t => (t & 4095) >= count))
     throw new Error(`Tile out of bounds in ${filename}`);
+  for (const [i, s] of map.sounds.entries()) {
+    s.url = `maps/${slug}-sound-${i}.wav`;
+    await write(s.url, wav(bytes.subarray(s.offset, s.offset + s.length), { rate: 22050, bits: 8 }));
+  }
   await json(`maps/${slug}.json`, map);
   await write(`original-maps/${filename}`, bytes);
   manifest.maps.push({

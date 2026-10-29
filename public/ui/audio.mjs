@@ -117,16 +117,50 @@ export function voice(kind) {
     e = units.reduce((best, u) => (count(u.type) > count(best.type) ? u : best), units[0]);
   if (!e) return;
   if (e.owner !== game.sim.player) return kind === 'select' && play(2, volume.voices);
-  const v = game.sim.type(e).voice,
+  // A hero with any voice lines (map record +0x29/+0x31/+0x39, counts +0x41–+0x43) speaks those,
+  // SOUND ids from CONST 0x448, with its own turns (0x520f30 / 0x520fb0 / 0x521080).
+  const hero = game.sim.heroOf(e),
+    [select, order, attack] = hero?.voices ?? [],
+    own = select?.length || order?.length || attack?.length,
+    v = own ? { base: game.hud.constant(0x448), select, order, attack } : game.sim.type(e).voice,
+    key = own ? `hero${e.hero}` : e.type,
     lines = v?.[kind];
   if (!lines?.length || v.base < 0) return kind === 'select' && play(2, volume.voices);
-  const turn = k => (turns.get(`${e.type}:${k}`) ?? 0) % (v[k]?.length || 1),
+  const turn = k => (turns.get(`${key}:${k}`) ?? 0) % (v[k]?.length || 1),
     i = turn(kind),
     other = { order: 'attack', attack: 'order' }[kind];
   if (other && v[other]?.length && v[other][turn(other)] === lines[i])
-    turns.set(`${e.type}:${other}`, turn(other) + 1);
-  turns.set(`${e.type}:${kind}`, i + 1);
+    turns.set(`${key}:${other}`, turn(other) + 1);
+  turns.set(`${key}:${kind}`, i + 1);
   play(v.base + lines[i], volume.voices);
 }
 // Interface sounds the HUD plays by CONST id (playVoice 0x501f40).
 export const uiSound = id => play(id, volume.voices);
+
+// Event action 18 (0x5028c0): one of the map's own sounds, found by name ignoring ASCII case, on
+// the voice stream at the voices volume. It stops the one playing (0x5029e0); an unknown name
+// plays nothing.
+let mapStream = null;
+export async function playMapSound(name) {
+  const s = game.map?.sounds?.find(x => x.name.toLowerCase() === name.toLowerCase());
+  if (!s) return;
+  try {
+    mapStream?.stop();
+  } catch {
+    // already ended
+  }
+  mapStream = null;
+  const ac = audio(),
+    buffer = await fetch(`/assets/${s.url}`)
+      .then(r => r.arrayBuffer())
+      .then(b => ac.decodeAudioData(b))
+      .catch(() => null);
+  if (!buffer) return;
+  const source = ac.createBufferSource(),
+    g = ac.createGain();
+  source.buffer = buffer;
+  g.gain.value = level(volume.voices);
+  source.connect(g).connect(ac.destination);
+  source.start();
+  mapStream = source;
+}

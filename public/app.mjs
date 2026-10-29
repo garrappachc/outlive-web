@@ -6,7 +6,7 @@ import { $, game } from './ui/state.mjs';
 import { canvas } from './ui/canvas.mjs';
 import { loadImage, readyImage, getJSON, atlas, paletteColor, track } from './ui/assets.mjs';
 import { notify, updateNotice, clearNotice, playMusic, stopMusic } from './ui/feedback.mjs';
-import { playQueued, uiSound, preloadSounds } from './ui/audio.mjs';
+import { playQueued, uiSound, preloadSounds, playMapSound } from './ui/audio.mjs';
 import { edgeScroll } from './ui/cursor.mjs';
 import { initSettings, settings, speedFactor, scrollFactor } from './ui/settings.mjs';
 import {
@@ -277,6 +277,10 @@ function frame(now) {
     game.sim.cameraTo = null;
   }
   for (const id of game.sim.blinks?.splice(0) ?? []) blinkUnit(id);
+  if (game.sim.mapSound) {
+    playMapSound(game.sim.mapSound);
+    game.sim.mapSound = null;
+  }
   if (game.sim.selectTo) {
     game.selected = game.sim.selectTo.filter(id => game.sim.entity(id));
     game.hudMenu = null;

@@ -1,4 +1,16 @@
 import { readText } from './metadata.mjs';
+// Header +0x36 (0x422c70 → 0x5027b0): the map's own sound directory, a u32 count then 0xb8-byte
+// entries: name +0x2c, length +0xb0, data offset from the file start +0xb4. The data is 8-bit mono
+// PCM at 22050 Hz (stream channel 0x17f8). Every installed map has an empty one.
+function parseSounds(buffer) {
+  const at = buffer.readUInt32LE(0x36);
+  if (!at || at + 4 > buffer.length) return [];
+  return Array.from({ length: buffer.readUInt32LE(at) }, (_, i) => {
+    const p = at + 4 + i * 0xb8;
+    return { name: readText(buffer, p + 0x2c, 0x84), length: buffer.readUInt32LE(p + 0xb0),
+      offset: buffer.readUInt32LE(p + 0xb4) };
+  });
+}
 export function parseMap(buffer, filename = '') {
   if (buffer.length < 3776 || buffer.readUInt32LE(0) !== 0x4d4f)
     throw new Error('Invalid Outlive map');
@@ -88,6 +100,7 @@ export function parseMap(buffer, filename = '') {
     heroes,
     locations,
     events,
+    sounds: parseSounds(buffer),
     source: {
       filename,
       terrainStart,

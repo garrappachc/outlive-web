@@ -1413,3 +1413,11 @@ test('Incubation fires parasite 0x5b; the incubation starts when it hits (0x4ea2
   assert.equal(abominable.incubation.owner, 0);
   assert.ok(s.effects.some(f => f.type === 0x5c), 'impact 0x5c');
 });
+
+test('event action 18 asks for a map sound only for the executing player (0x51bca0 case 0x11)', () => {
+  const s = game();
+  s.action({ type: 18, player: 0, text: 'Hello.wav' }, 1 - s.player);
+  assert.equal(s.mapSound ?? null, null);
+  s.action({ type: 18, player: 0, text: 'Hello.wav' }, s.player);
+  assert.equal(s.mapSound, 'Hello.wav');
+});

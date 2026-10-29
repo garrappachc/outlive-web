@@ -213,3 +213,19 @@ test('the favicon is the executable icon group; non-PE files have none', () => {
   assert.equal(b.readUInt32LE(18), 22);
   assert.equal(b.length, 22 + b.readUInt32LE(14));
 });
+
+test('a map sound directory (header +0x36, 0x5027b0) lists names, lengths and offsets', () => {
+  const manifest = JSON.parse(fs.readFileSync(new URL('manifest.json', assets))),
+    { source } = JSON.parse(fs.readFileSync(new URL(`maps/${manifest.maps[0].id}.json`, assets))),
+    original = fs.readFileSync(new URL(`original-maps/${source.filename}`, assets)),
+    at = original.readUInt32LE(0x36),
+    pcm = Buffer.from([0x80, 0x90, 0x70]),
+    entry = Buffer.alloc(0xb8);
+  entry.write('Hello.wav', 0x2c);
+  entry.writeUInt32LE(pcm.length, 0xb0);
+  entry.writeUInt32LE(at, 0xb4);
+  // The sound data takes the old directory's place; the new directory follows it.
+  const map = Buffer.concat([original.subarray(0, at), pcm, Buffer.from([1, 0, 0, 0]), entry]);
+  map.writeUInt32LE(at + pcm.length, 0x36);
+  assert.deepEqual(parseMap(map, source.filename).sounds, [{ name: 'Hello.wav', length: 3, offset: at }]);
+});

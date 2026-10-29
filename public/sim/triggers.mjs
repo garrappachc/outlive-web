@@ -598,6 +598,10 @@ export const triggers = {
       case 4:
         T.timers[a.number] = (a.minutes * 60 + a.seconds) * 5;
         break;
+      case 18:
+        // One of the map's own sounds by name, for the executing player (0x5028c0); the client plays it.
+        if (p === this.player) this.mapSound = a.text;
+        break;
       case 5: {
         let died = false;
         everyone(q => {
