@@ -643,6 +643,7 @@ export const specials = {
     if (b.morpherOwner !== undefined && b.morpherOwner !== owner) {
       m.dominatedBy = owner;
       m.originalOwner = m.owner;
+      m.linkStart = this.tickCount;
       this.aiTransfer(m, owner);
     }
     this.countStat(1, m);

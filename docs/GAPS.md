@@ -4,6 +4,13 @@ Differences between the original game and the port that are known but not yet fi
 
 ## Open
 
+### Incubation parasite 0x5b travels to its target
+
+- **Original:** `spawnEffectOrProjectile` (0x4d53d0) case 0x5b sets the owner, target id (+0x51), `domination` (+0x35) from the spawn record, and state 0x82 with the type's projectile `trailEvery` as its order; `incubateTarget` (0x4ea220) spawns it. Unverified: what state 0x82 does each tick (likely a flight to the target, as other state-0x82 effects).
+- **Port:** `applyIncubation` (`public/sim/specials.mjs`) plays 0x5b once on the Abominable (`spawnEffect`) and starts the incubation at once.
+- **Start here:** state 0x82 in 0x402730, and what 0x4ea220 passes in the spawn record (`param_1[0]`, `[5]`, `[0xd]`).
+- **Notes:** if the incubation only starts on arrival, timing changes too. Small to medium.
+
 ### Entity ids are never reused
 
 - **Original:** entity slots come from a free queue in the manager at `DAT_005962a8`: 0x4d1650 pops its head (+0x2004) and links the slot into the live list (+0x2000); 0x4d17b0 appends a freed slot at the tail (+0x2006). The `u16` next-links before +0x2000 suggest 4096 slots (unverified). Projectiles and effects take slots too, so after enough allocations a new unit gets an old, low index.
@@ -38,10 +45,3 @@ Differences between the original game and the port that are known but not yet fi
 - **Port:** neither plays; `tools/maps.mjs` keeps the voice lists.
 - **Start here:** extract the directory in `tools/maps.mjs`, then action 18 in `action` (`public/sim/triggers.mjs`) and `playOrderVoice` for heroes.
 - **Notes:** all 39 installed maps have an empty directory (count 0), so nothing installed is affected. Small.
-
-### Domination link effect (0x59 / 0x5a)
-
-- **Original:** Domination spawns link effect 0x59 (0x5a over an aircraft: `0x5a - ground`) in `domination_4e9d80`. `spawnEffectOrProjectile` (0x4d53d0, case 0x59/0x5a) places it at the target's pixel + type fireX/fireY + the effect's drawX/drawY, in state 0x88, and calls `attachDominationLink` (0x4f0af0): the controller changes, the target's +0x35 holds the link's id, the link's +0x51 the target and +0x53 payload 0x16d (150). The link stays alive in state 0x88 until `0x4f0c60` releases it when either player is eliminated (0x402730 case 0x88). The target's +0x35 is what every "already dominated" check reads.
-- **Port:** no link entity, so nothing is drawn. `applyDomination` / `releaseDomination` (`public/sim/abilities.mjs`) keep `dominatedBy` / `originalOwner` on the unit; `acquireTarget` (`public/sim/combat.mjs`) uses the 150 strength directly. `spawnEffect` (`public/sim/projectiles.mjs:572`) only plays one-shot animations.
-- **Start here:** case 0x59/0x5a in `spawnEffectOrProjectile` (0x4d53d0), `0x4f0c60`, and how state 0x88 is drawn and moved each tick (unverified: whether it follows the unit and loops its animation). Port side: `spawnEffect` and the effect drawing in `public/ui/view.mjs`.
-- **Notes:** medium. Domination already refuses when the 4094-slot limit is full (`effectSlotAvailable` in `applyDomination`), but does the link itself count against it? Does it get saved? Incubation's parasite 0x5b is also spawned with a target (`incubateTarget` 0x4ea220) and may be a similar attached effect; unverified.

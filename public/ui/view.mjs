@@ -703,7 +703,14 @@ export function render() {
     return { type: b.type, start: b.start, loop: true,
       x: (b.px - t.drawX) / 48 - 0.5, y: (b.py - t.drawY) / 24 - 0.5 };
   });
-  for (let fx of [...game.sim.effects, ...attachedFires]) {
+  // A Domination link (0x4d53d0 case 0x59/0x5a, state 0x88) loops on its unit's fire point, lifted
+  // with the unit's altitude +0x3f (0x4f0b80), and hides while the unit is carried.
+  const links = game.sim.entities.filter(e => e.hp > 0 && e.linkStart !== undefined && !e.carriedBy).map(e => {
+    const t = game.sim.type(e);
+    return { type: t.ground === false ? 0x5a : 0x59, start: e.linkStart, loop: true,
+      x: e.x + (t.drawX + t.fireX) / 48 - 0.5, y: e.y + (t.drawY + t.fireY + (e.alt ?? 0)) / 24 - 0.5 };
+  });
+  for (let fx of [...game.sim.effects, ...attachedFires, ...links]) {
     // A shield sits on its unit's fire point plus its own draw offset (0x4f0dd0).
     const u = fx.shieldOf !== undefined && game.sim.entity(fx.shieldOf);
     if (u) {

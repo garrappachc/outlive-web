@@ -1346,10 +1346,13 @@ test('0x402730 state 0x88: original-owner defeat makes domination permanent and 
     u = s.add(6, 1, 12, 10, { dir: 4 });
   d.energy = s.energyMax(d) * 65536;
   s.applyDomination(d, u);
+  // The link (state 0x88) stays attached until the release.
+  assert.equal(u.linkStart, s.tickCount);
   s.issue([u.id], 'move', { x: 22, y: 10 });
   const order = u.order;
   s.players[1].defeated = true;
   s.tick();
+  assert.equal(u.linkStart, undefined);
   assert.equal(u.owner, 0);
   assert.equal(u.originalOwner, undefined);
   assert.equal(u.dominatedBy, undefined);

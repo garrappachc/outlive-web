@@ -239,9 +239,10 @@ export const projectiles = {
     }
   },
   // 0x4d15e0/0x4d16a0: 4094 usable slots, with zero and the free-tail
-  // sentinel reserved. Units and effects share this allocation limit.
+  // sentinel reserved. Units and effects share this allocation limit; a Domination link holds one.
   effectSlotAvailable() {
     return this.entities.filter(e => e.hp > 0).length + this.projectiles.length +
+      this.entities.filter(e => e.linkStart !== undefined).length +
       this.beams.filter(b => !b.flame).length + this.effects.length +
       [...this.idMap.values()].filter(e => e.burn?.type).length + (this.clouds?.length ?? 0) +
       (this.mines?.length ?? 0) < 4094;

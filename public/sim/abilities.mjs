@@ -276,6 +276,8 @@ export const abilities = {
       if (!this.effectSlotAvailable()) return this.sound(61, d);
       u.dominatedBy = owner;
       u.originalOwner = u.owner;
+      // The link effect (0x59, 0x5a over an aircraft) loops on the unit from now on (view.mjs).
+      u.linkStart = this.tickCount;
       this.aiTransfer(u, owner);
       this.controllerChanged(u);
       if (this.camouflaged(u)) this.deactivate(u);
@@ -294,6 +296,7 @@ export const abilities = {
     if (changed) this.aiTransfer(u, owner);
     delete u.dominatedBy;
     delete u.originalOwner;
+    delete u.linkStart;
     if (changed) this.controllerChanged(u);
   },
   // 0x4dcd70 clears queued commands, resets the retreat point and requests
