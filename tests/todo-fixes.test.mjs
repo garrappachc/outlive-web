@@ -1421,3 +1421,10 @@ test('event action 18 asks for a map sound only for the executing player (0x51bc
   s.action({ type: 18, player: 0, text: 'Hello.wav' }, s.player);
   assert.equal(s.mapSound, 'Hello.wav');
 });
+
+test('event actions 11 and 17 record the campaign next map and animation (0x51bca0 cases 10, 0x10)', () => {
+  const s = game();
+  s.action({ type: 11, player: 0, text: 'M2.map' }, 1 - s.player);
+  s.action({ type: 17, player: 0, text: 'intro2' }, 1 - s.player);
+  assert.deepEqual([s.nextMap, s.nextAnimation], ['M2.map', 'intro2']);
+});

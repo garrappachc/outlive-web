@@ -598,6 +598,13 @@ export const triggers = {
       case 4:
         T.timers[a.number] = (a.minutes * 60 + a.seconds) * 5;
         break;
+      case 11:
+      case 17:
+        // A campaign's next map (DAT_005932bd) or next animation (DAT_0059333d), for everyone.
+        // ponytail: nothing reads them until campaigns are ported, and saves drop them.
+        if (a.type === 11) this.nextMap = a.text;
+        else this.nextAnimation = a.text;
+        break;
       case 18:
         // One of the map's own sounds by name, for the executing player (0x5028c0); the client plays it.
         if (p === this.player) this.mapSound = a.text;

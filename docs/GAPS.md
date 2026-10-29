@@ -11,12 +11,12 @@ Differences between the original game and the port that are known but not yet fi
 - **Start here:** 0x4d1650, 0x4d17b0, the initial free-queue fill (find the writer of +0x2004/+0x2006). Anything that orders by id is affected, e.g. the Tempest Auto-Tracking pick `autoTrack` (`public/sim/combat.mjs`, 0x4f94b0's lowest id above +0xa1).
 - **Notes:** needs a slot model for projectiles/effects to get right, and saves would have to keep the queue. Large; low priority until a long-game native comparison shows it matters.
 
-### Map events: campaign actions; on-screen check of the event UI
+### Map events: on-screen check of the event UI
 
-- **Original:** `0x51bca0` actions 11 and 17 set the next map and the next animation of a campaign (DAT_005932bd, DAT_0059333d).
-- **Port:** they fall through in `action` (`public/sim/triggers.mjs`): campaigns aren't ported. The event notices, end screen and scoreboard (`drawComm`, `drawScoreboard` in `public/hud.mjs`) and the notice picture 0 emblem (CONST 0x380, drawn without its palette 0x181 remap) were written from the decompile and never checked on screen; the scoreboard's timer format (`0x51e910`) is assumed mm:ss.
-- **Start here:** a browser run of Radar (scoreboard at once, notices on its events) next to the original.
-- **Notes:** small, once a browser is available; the campaign part waits for campaigns.
+- **Original:** the event notices, end screen and scoreboard as drawn by the original, and the notice picture 0 emblem (CONST 0x380, which the original remaps through palette 0x181).
+- **Port:** `drawComm` and `drawScoreboard` (`public/hud.mjs`) were written from the decompile and never compared on screen; the emblem is drawn without the 0x181 remap. The scoreboard clock matches `0x51e910` (⌊t/5⌋ s as `%02d:%02d`, `00:00` when unset). Actions 11 and 17 store `nextMap` / `nextAnimation` (`action`, `public/sim/triggers.mjs`), unused until campaigns are ported.
+- **Start here:** a run of Radar (scoreboard at once, notices on its events) in the port next to the original under wine.
+- **Notes:** small; needs the original running on a display.
 
 ### Capture the flag (game type 4)
 
