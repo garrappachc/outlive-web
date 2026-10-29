@@ -13,7 +13,7 @@ const KEY_EDGE = [null, 9, 6, 8, 3, null, 5, 6, 0, 11, null, 9, 1];
 // HOT id of the pending command, as 0x3adb holds it. Placement (0x21–0x2e, 0x4f–0x5a, 0x60,
 // 0x9c) reaches no case of 0x444e80, so any of those ids stands for it.
 const ORDER_HOT = { move: 17, attackMove: 20, patrol: 21, repair: 29 };
-function pendingHot() {
+export function pendingHot() {
   if (game.placement) return 0x21;
   if (!game.action) return 0xffff;
   return game.actionHot ?? ORDER_HOT[game.action] ?? 0xffff;

@@ -26,6 +26,7 @@ import { notify, deny } from './feedback.mjs';
 import { voice, uiSound } from './audio.mjs';
 import { updateUI } from './panel.mjs';
 import { regional, spyRefusal } from './spy-target.mjs';
+import { pendingHot } from './cursor.mjs';
 
 const MINE_BUILDINGS = [16, 17, 40, 41]; // must be placed on an ore mine
 
@@ -125,6 +126,18 @@ function towerRefusal(sim, tower, target) {
   if (sim.inRange(sim.cellOf(target), sim.cellOf(tower), sim.type(tower).minRange ?? 0)) return 367;
   return sim.targetInReach(tower, target) ? null : 366;
 }
+// 0x447500 minimap cases by pending HOT. Unit picks: the HOTs with a case, and those that end at
+// the clicked cell with no id (LAB_0044922e / LAB_004492cc). Ground pick: the HOTs with a case
+// and the refusals that aren't 440 (STRING 368 Escort, 398 Repair, 415 Incubation, 430 Energy
+// Steal, 224, 230 spy missions that need a target).
+const MINIMAP_UNIT = new Set([0x11, 0x14, 0x15, 0x18, 0x19, 0x1b, 0x1d, 0x1e, 0x2f, 0x31, 0x34, 0x35,
+    0x37, 0x3b, 0x3c, 0x3d, 0x40, 0x5e, 99, 100, 0x65, 0x67, 0x68, 0x69, 0x70, 0x71, 0x7d, 0x7e, 0x80,
+    0x89, 0x8c, 0x8d, 0x8e, 0x8f, 0x90, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x15d]),
+  MINIMAP_CELL = new Set([0x11, 0x15, 0x19, 0x1b, 0x3c, 0x3d, 0x40, 99, 0x68, 0x69]),
+  MINIMAP_GROUND = new Set([0x11, 0x14, 0x15, 0x19, 0x1b, 0x2f, 0x31, 0x37, 0x3c, 0x3d, 0x40, 99, 0x65,
+    0x68, 0x69, 0x89, 0x8d, 0x90, 0x93, 0x96, 0x97, 0x15d]),
+  MINIMAP_GROUND_REFUSAL = { 0x18: 368, 0x1d: 398, 0x35: 415, 0x5e: 430, 0x80: 224,
+    0x8c: 230, 0x8e: 230, 0x8f: 230, 0x92: 230, 0x94: 230, 0x95: 230 };
 // `mods`: Alt sends a formation move, Shift queues the order (0x44d8d0).
 function command(x, y, explicit = null, mods = {}) {
   // 0x456a10 / 0x4cc7d0: no orders while an event has taken them away (+0xdcee).
@@ -136,23 +149,35 @@ function command(x, y, explicit = null, mods = {}) {
     aimed = target => ({ target, world }),
     record = !explicit?.startsWith('spy:') && pick(x, y)?.record;
   if (record && recordCommand(explicit, record, x, y, world, mods)) return updateUI();
-  if (explicit === 'sell') return sellTo(hitTest(x, y));
+  // A pending command clicked on the minimap (0x447500), by its HOT: on a unit (pick 0/1) some
+  // HOTs aim at the cell instead, on the ground (pick 4) some refuse; HOTs with no case refuse
+  // (440) on either.
+  const hot = mods.minimap && explicit && pendingHot(),
+    onUnit = hot && hitTest(x, y);
+  if (hot) {
+    const refusal = onUnit
+      ? !MINIMAP_UNIT.has(hot) && 440
+      : (MINIMAP_GROUND_REFUSAL[hot] ?? (!MINIMAP_GROUND.has(hot) && 440));
+    if (refusal) return deny(game.hud.string(refusal));
+  }
+  const unitAt = () => (hot && MINIMAP_CELL.has(hot) ? null : hitTest(x, y));
+  if (explicit === 'sell') return sellTo(unitAt());
   if (explicit === 'clone' || explicit === 'hologram') {
-    const target = hitTest(x, y),
+    const target = unitAt(),
       result = target ? game.sim.makeCopy(game.selected[0], target.id, explicit) : 'Choose a unit.';
     if (result !== true) deny(result);
     game.action = null;
     return updateUI();
   }
   if (['incineratorBeam', 'energySteal'].includes(explicit)) {
-    const target = hitTest(x, y),
+    const target = unitAt(),
       result = target ? game.sim[explicit](game.selected[0], target.id, game.sim.player, !!mods.shift) : 'Choose a target.';
     answer(result, 'attack', aimed(target));
     game.action = null;
     return updateUI();
   }
   if (['incendiary', 'airstrike', 'incubate', 'radioactiveCloud'].includes(explicit)) {
-    const target = hitTest(x, y),
+    const target = unitAt(),
       at = target ?? cellAt(x, y),
       id = game.selected[0],
       result =
@@ -198,7 +223,7 @@ function command(x, y, explicit = null, mods = {}) {
     return updateUI();
   }
   if (explicit === 'dominate') {
-    const target = hitTest(x, y),
+    const target = unitAt(),
       result = target
         ? game.sim.dominate(game.selected[0], target.id, game.sim.player, !!mods.shift)
         : 'Choose an enemy unit.';
@@ -207,7 +232,7 @@ function command(x, y, explicit = null, mods = {}) {
     return updateUI();
   }
   if (explicit === 'repairUnit' || explicit === 'recycle') {
-    const target = hitTest(x, y),
+    const target = unitAt(),
       result = target
         ? game.sim.sendToFacility([target.id], game.selected[0], explicit)
         : 'Choose a unit.';
@@ -216,7 +241,7 @@ function command(x, y, explicit = null, mods = {}) {
     return updateUI();
   }
   if (explicit === 'load') {
-    const target = hitTest(x, y),
+    const target = unitAt(),
       result = target
         ? game.sim.pickUp(game.selected[0], target.id)
         : 'Choose a unit to load.';
@@ -247,13 +272,13 @@ function command(x, y, explicit = null, mods = {}) {
     return updateUI();
   }
   if (explicit === 'demolish') {
-    const target = hitTest(x, y),
+    const target = unitAt(),
       result = target ? game.sim.demolishWith(game.selected, target.id) : 'Choose a building.';
     answer(result, 'order', aimed(target));
     game.action = null;
     return updateUI();
   }
-  let target = hitTest(x, y);
+  let target = unitAt();
   const cell = cellAt(x, y),
     own = game.selected.map(id => game.sim.entity(id)).filter(e => e?.owner === game.sim.player);
   if (!own.length) {

@@ -11,13 +11,6 @@ Differences between the original game and the port that are known but not yet fi
 - **Start here:** 0x4d1650, 0x4d17b0, the initial free-queue fill (find the writer of +0x2004/+0x2006). Anything that orders by id is affected, e.g. the Tempest Auto-Tracking pick `autoTrack` (`public/sim/combat.mjs`, 0x4f94b0's lowest id above +0xa1).
 - **Notes:** needs a slot model for projectiles/effects to get right, and saves would have to keep the queue. Large; low priority until a long-game native comparison shows it matters.
 
-### Pending commands on the minimap: HOTs other than Attack
-
-- **Original:** `handleTargetOrder` (0x447500) has its own branch per HOT and per minimap pick category (`0x596edc+0x5b`, written by 0x444ad0: 0/1 entity, 2/3 remembered record, 4 ground). Several differ from a map click: Move (0x11) and Patrol (0x15) on an entity go to its cell with id 0 (`LAB_0044922e`); Escort (0x18) on the ground refuses with STRING 0x5c0/4; Repair (0x1d) on the ground refuses (0x638/4); the spy missions 0x8c–0x97 call 0x482730 / 0x483420 with the pick's cell.
-- **Port:** a minimap left click with a pending command goes through `command()` with `mods.minimap` (`runHud`, `public/ui/input.mjs`), so every HOT but Attack behaves as a map click on the entity or ground under that cell. Attack (0x14) follows 0x447500: an attack-move to the cell, a lone tower or cannon takes the unit or refuses the ground (440).
-- **Start here:** the per-HOT switches in 0x447500 after `case 0: case 1:` (iVar16 ≤ 0x40 continues at the second `switch(iVar16)`), `case 2: case 3:` and `case 4:`; on the port side, `command()` branches on `mods.minimap`.
-- **Notes:** each HOT is a few lines once read; verify the entity pick of 0x444ad0 against `hitTest` at the cell corner too. Medium.
-
 ### Map events: campaign actions; on-screen check of the event UI
 
 - **Original:** `0x51bca0` actions 11 and 17 set the next map and the next animation of a campaign (DAT_005932bd, DAT_0059333d).
