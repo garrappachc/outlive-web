@@ -46,13 +46,6 @@ Differences between the original game and the port that are known but not yet fi
 - **Start here:** extract the directory in `tools/maps.mjs`, then action 18 in `action` (`public/sim/triggers.mjs`) and `playOrderVoice` for heroes.
 - **Notes:** all 39 installed maps have an empty directory (count 0), so nothing installed is affected. Small.
 
-### Explosive barrels are not attack targets
-
-- **Original:** types 0x12b–0x130 (299–304) are attack targets on a right-click: `FUN_00456a10` makes a tree/barrel exception right after the `FUN_004fff50` hostility test. The same exception is in the Attack-button path of `handleTargetOrder` (0x447500).
-- **Port:** the Attack button takes barrels (`canAttack(…, direct)` in `public/sim/combat.mjs`), but the right-click `attackClickTarget` (`public/ui/context-command.mjs`, which marks where the barrel range goes) doesn't. The port has no barrel-specific behaviour at all; a barrel is static kind-1 scenery.
-- **Start here:** what a barrel does on death in the original (look for 0x12b–0x130 in the death handler 0x403c50 and in `spawnEffectOrProjectile` 0x4d53d0); presumably it explodes and deals area damage (a guess). Port side: `attackClickTarget`, `canAttack`, `onDeath`/`deathEffects` in `public/sim/projectiles.mjs`.
-- **Notes:** medium. Without the explosion, only enabling targeting would be half a feature.
-
 ### Domination link effect (0x59 / 0x5a)
 
 - **Original:** Domination spawns link effect 0x59 (0x5a over an aircraft: `0x5a - ground`) in `domination_4e9d80`. `spawnEffectOrProjectile` (0x4d53d0, case 0x59/0x5a) places it at the target's pixel + type fireX/fireY + the effect's drawX/drawY, in state 0x88, and calls `attachDominationLink` (0x4f0af0): the controller changes, the target's +0x35 holds the link's id, the link's +0x51 the target and +0x53 payload 0x16d (150). The link stays alive in state 0x88 until `0x4f0c60` releases it when either player is eliminated (0x402730 case 0x88). The target's +0x35 is what every "already dominated" check reads.

@@ -1370,3 +1370,15 @@ test('a 0x87 death scatters debris 0xc5–0xc8 and re-rolls the count each pass 
   );
   assert.equal(rolls.length, 0);
 });
+
+test('a right-click attacks explosive barrels, not other scenery (0x456a10)', () => {
+  const s = game(),
+    tank = s.add(6, 0, 10, 10);
+  for (const type of [299, 304]) {
+    const barrel = s.add(type, 8, 12, 10);
+    assert.equal(attackClickTarget(s, barrel), true, `type ${type}`);
+    assert.equal(s.issue([tank.id], 'attack', barrel), 1);
+  }
+  assert.equal(attackClickTarget(s, s.add(298, 8, 14, 10)), false);
+  assert.equal(attackClickTarget(s, s.add(305, 8, 16, 10)), false);
+});
