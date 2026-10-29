@@ -15,11 +15,11 @@
 #define THIS __attribute__((thiscall))
 #define FAST __attribute__((fastcall))
 _Static_assert(sizeof(void *) == 4, "Build this probe with gcc -m32");
-// TCK2 input: 64-byte header, count*(215-byte entity + 907-byte type),
+// TCK3 input: 64-byte header, count*(215-byte entity + 907-byte type),
 // 0x60000-byte map, 0x20000-byte path costs, MOVE, GUARD_MSK, 384*907 types.
 // Header u32s: magic,width,height,count,tick,seed,MOVE size,GUARD size,
-// followed by six wind fields, player count, and four reserved bytes. No
-// process pointers.
+// followed by six wind fields, player count, and research owner flags
+// (43 in bits 0-1, 38 in bits 8-9). No process pointers.
 static unsigned tick, count, width, height;
 static unsigned char *entities, *map, *movement, *battle;
 static double random_state[2];

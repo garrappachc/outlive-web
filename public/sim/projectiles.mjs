@@ -242,7 +242,8 @@ export const projectiles = {
   // sentinel reserved. Units and effects share this allocation limit.
   effectSlotAvailable() {
     return this.entities.filter(e => e.hp > 0).length + this.projectiles.length +
-      this.beams.filter(b => !b.flame).length + this.effects.length + (this.clouds?.length ?? 0) +
+      this.beams.filter(b => !b.flame).length + this.effects.length +
+      [...this.idMap.values()].filter(e => e.burn?.type).length + (this.clouds?.length ?? 0) +
       (this.mines?.length ?? 0) < 4094;
   },
   // Spawns the weapon's projectile; instant weapons hit now.
