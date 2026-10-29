@@ -1115,9 +1115,10 @@ export const specials = {
     this.burstVampire(e, 8);
     this.refreshObstacles();
   },
-  // Incubation (Dominator, research 35; 0x4ea220): payload 0x267 energy plants a parasite (0x5b) in
-  // an Abominable; after the Abominable's payload 0x265 ticks (0x4ed1e0) it bursts and a Vampire
-  // emerges for the incubating player. A camouflaged Raider only loses its disguise.
+  // Incubation (Dominator, research 35; 0x4ea220): payload 0x267 energy fires a parasite (0x5b,
+  // a tracking shot like 0x4a, state 0x82) at an Abominable; on the hit (0x4127b0) its payload
+  // 0x265 ticks start (0x4ed1e0), then it bursts and a Vampire emerges for the incubating
+  // player. A camouflaged Raider only loses its disguise; a hologram dies.
   // The command (0x29) walks the Dominator into range; special-orders.mjs runs the action.
   incubate(dominatorId, targetId, owner = this.player, queued = false) {
     const e = this.entity(dominatorId),
@@ -1136,14 +1137,25 @@ export const specials = {
     return word(this.type(e), 0x267);
   },
   applyIncubation(e, t) {
-    const cost = this.incubationCost(e);
-    e.energy -= cost * FIXED;
-    if (t.type === 26 && t.active) {
-      this.deactivate(t);
-      return;
-    }
-    t.incubation = { owner: e.owner, ticks: word(this.type(t), 0x265) };
-    this.spawnEffect(0x5b, t.x, t.y);
+    const parasite = { slot: 0, projectile: 0x5b, aimPart: 0 };
+    // ponytail: the native claim at launch (Abominable work byte = owner) isn't kept, so a second
+    // Dominator may fire at a target whose parasite is still in flight.
+    if (this.launch(e, t, parasite, 0) !== false) e.energy -= this.incubationCost(e) * FIXED;
+  },
+  // 0x402730 state 0x82 hit: the impact (0x5c) shows unless the target is a hologram or a
+  // camouflaged Raider.
+  incubationHit(p) {
+    const t = this.entity(p.targetId);
+    if (!t || t.hp <= 0) return;
+    const raider = this.camouflaged(t);
+    if (!t.hologram && !raider) this.spawnEffect(this.types.get(0x5b).projectile.impact, p.tx, p.ty);
+    if (t.hologram) {
+      t.hp = 0;
+      this.spawnDeathEffects(t);
+      this.onDeath(t);
+      this.refreshObstacles();
+    } else if (raider) this.deactivate(t);
+    else if (!t.incubation) t.incubation = { owner: p.owner, ticks: word(this.type(t), 0x265) };
   },
   incubationTick(t) {
     if (--t.incubation.ticks > 0) return;

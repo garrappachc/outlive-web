@@ -16,7 +16,7 @@ const BEAM = 165,
   FLAMES = 112;
 // 0x4d53d0: ordinary flight state 0x81 and Fighter tracking state 0x82. Sprites are centred using
 // their hit dimensions; the remaining types use their INFOTIPO draw origin.
-const CENTRED_SHOTS = new Set([0x4a, 0x42, 0x44, 0x80, 0x8c, 0x94, 0x95, 0x97, 0xa0, 0x6c, 0x8a]),
+const CENTRED_SHOTS = new Set([0x4a, 0x5b, 0x42, 0x44, 0x80, 0x8c, 0x94, 0x95, 0x97, 0xa0, 0x6c, 0x8a]),
   LINE_SHOTS = new Set([...CENTRED_SHOTS, 0x46, 0x68, 0x7e, 0xa6, 0x48, 0x6a, 0x82, 0x84, 0xae, 0xb0]);
 // Homing missile 0xa8 (0x4f2090): 32 headings, north first, as 8.8 steps (0x55ee30 / 0x55eeb0);
 // the heading wanted for an offset, by octant and slope bucket (0x55ee08); line steps
@@ -580,7 +580,7 @@ export const projectiles = {
       }
       if (p.line) {
         // 0x4f1e80 (state 0x82) retargets before ordinary line flight.
-        if (p.type === 0x4a && p.targetId) {
+        if ((p.type === 0x4a || p.type === 0x5b) && p.targetId) {
           const target = this.entity(p.targetId);
           if (!target || this.type(target).kind !== 0 || target.carriedBy ||
               target.teleportTicks !== undefined || this.hidden(target, p.owner)) p.targetId = 0;
@@ -642,6 +642,7 @@ export const projectiles = {
   impact(p) {
     // 0x402730 spawns the impact effect before 0x4127b0 applies damage.
     // Its sound RNG draw must precede death/salvage randomness.
+    if (p.type === 0x5b) return this.incubationHit(p);
     const effect = this.types.get(p.type)?.projectile?.impact;
     if (effect && !p.cloud && !p.homing) this.spawnEffect(effect, p.tx, p.ty);
     // Holograms fire harmless shots.

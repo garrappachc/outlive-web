@@ -1398,3 +1398,18 @@ test('paralysed entities take colour 8, a paralysed Abominable colour 9 (0x4d881
   tank.paralysis = 0;
   assert.equal(paletteColor(tank), s.players[0].color ?? 0);
 });
+
+test('Incubation fires parasite 0x5b; the incubation starts when it hits (0x4ea220, 0x4127b0)', () => {
+  const s = game(),
+    d = s.add(3, 0, 10, 10),
+    abominable = s.add(50, 8, 13, 10);
+  d.energy = 300 * 65536;
+  s.applyIncubation(d, abominable);
+  assert.equal(s.energy(d), 300 - s.incubationCost(d));
+  assert.deepEqual(s.projectiles.map(p => [p.type, p.targetId]), [[0x5b, abominable.id]]);
+  assert.equal(abominable.incubation, undefined, 'not before the hit');
+  for (let i = 0; i < 60 && s.projectiles.length; i++) s.moveProjectiles();
+  assert.equal(s.projectiles.length, 0);
+  assert.equal(abominable.incubation.owner, 0);
+  assert.ok(s.effects.some(f => f.type === 0x5c), 'impact 0x5c');
+});

@@ -4,13 +4,6 @@ Differences between the original game and the port that are known but not yet fi
 
 ## Open
 
-### Incubation parasite 0x5b travels to its target
-
-- **Original:** `spawnEffectOrProjectile` (0x4d53d0) case 0x5b sets the owner, target id (+0x51), `domination` (+0x35) from the spawn record, and state 0x82 with the type's projectile `trailEvery` as its order; `incubateTarget` (0x4ea220) spawns it. Unverified: what state 0x82 does each tick (likely a flight to the target, as other state-0x82 effects).
-- **Port:** `applyIncubation` (`public/sim/specials.mjs`) plays 0x5b once on the Abominable (`spawnEffect`) and starts the incubation at once.
-- **Start here:** state 0x82 in 0x402730, and what 0x4ea220 passes in the spawn record (`param_1[0]`, `[5]`, `[0xd]`).
-- **Notes:** if the incubation only starts on arrival, timing changes too. Small to medium.
-
 ### Entity ids are never reused
 
 - **Original:** entity slots come from a free queue in the manager at `DAT_005962a8`: 0x4d1650 pops its head (+0x2004) and links the slot into the live list (+0x2000); 0x4d17b0 appends a freed slot at the tail (+0x2006). The `u16` next-links before +0x2000 suggest 4096 slots (unverified). Projectiles and effects take slots too, so after enough allocations a new unit gets an old, low index.
