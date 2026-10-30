@@ -40,8 +40,8 @@ From the worktree root:
 node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe
 ```
 
-This builds the C worker in a temporary directory and runs 183 scenarios, totaling
-141,802 ticks. There are single-tick cases and longer runs for movement, detours,
+This builds the C worker in a temporary directory and runs 203 scenarios, totaling
+163,102 ticks. There are single-tick cases and longer runs for movement, detours,
 crossing units, redirects, Stop, paralysis, regeneration, and idle RNG/wind. Combat
 cases cover several RNG seeds, angled fire, movement, paralysis, low HP, three-
 to six-unit battles, chosen attack targets, retargeting, Stop, and pursuit. Mixed
@@ -113,7 +113,7 @@ Fixture fields:
 | `commands` | Move/Stop/Attack/Incendiary Missile commands applied immediately before the specified absolute tick. Same-tick commands retain array order. |
 | `guidedMissiles` | Owners with Air-Air Guided Missile research (43) completed, e.g. `[0,1]`; default `[]`. Research 38 is supported separately by `napalm`. |
 | `napalm` | Owners with Napalm research (38), e.g. `[0]`; default `[]`. Flamethrower automatic activation is disabled in these fixtures. |
-| `incendiary` | Owners with Incendiary Missile research (40), e.g. `[0]`; default `[]`. Chopper automatic activation is disabled. |
+| `incendiary` | Owners with Incendiary Missile research (40), e.g. `[0]`; default `[]`. Chopper automatic activation defaults off; set its `state.auto` to `true` to enable it. |
 | `wind` | Optional initial `dir`, `speed`, `dirTarget`, `speedTarget`, `dirWait`, `speedWait`. Defaults: directions 0, speeds 50, waits 0. |
 
 A unit accepts `type` (0 Builder, 4 Rocket Launcher, 5 Flamethrower, 6 Tank, 7 Heavy Tank,
@@ -125,13 +125,14 @@ A Flamethrower whose owner is listed in `napalm` also accepts `active` (boolean)
 and `energy` (integer 16.16 charge, 0–19660800). This initializes the ability state;
 manual toggle commands are not yet part of the protocol.
 A researched Chopper accepts `energy` from 0 to 6553600 (100 in 16.16 units).
+Choppers also accept `auto` (boolean) in `state`.
 Apocalypse also accepts `missileReserve`, an integer 16.16 reserve from 0 to
 655360 (ten salvos). It defaults to zero; 65536 precharges one salvo.
 HP must be positive and no greater than the type's maximum. Use turret fields for
 Tanks and Incinerators. Builders lack that turret behavior; Heavy Tank part 1 starts with the hull
 facing but has independent turning disabled, as in native creation.
 Choppers, Fighters, Thunders, and Apocalypses start airborne at altitude offset zero; takeoff, landing, and special
-abilities other than manual Incendiary Missile are outside this contract. Explicit Rocket Launcher attacks must target aircraft.
+abilities other than Incendiary Missile are outside this contract. Explicit Rocket Launcher attacks must target aircraft.
 Both engines start without completed research unless `guidedMissiles` enables
 research 43, `napalm` enables research 38, or `incendiary` enables research 40 for an owner. Without it, a Fighter still uses its air weapon slot and
 cooldown against aircraft, but fires the first weapon's ordinary missile and damage.
@@ -322,6 +323,7 @@ Use only simulations created from supported fixtures; this API is not a general
   starts at the shooter's pixel position plus `(24,12)`; its cone separately uses
   the occupied cell captured at launch. Damage happens only after travel exceeds
   reach, even if the shooter or original target has died.
+- Per-unit `queuedOrders` counts include saved automatic and flee continuations.
 - Chopper Incendiary Missile charge in `incendiaryEnergy`.
 - Flamethrower ability state in `napalm: [active, energy]` on its unit snapshot.
 - Attached fires in `fires`, sorted `[targetId, type, damagePerSlowTick,
@@ -406,7 +408,9 @@ at tick 3 and produces the diagnostic artifacts.
 
 `tools/native-tick-probe.c` loads PE sections at their original addresses, initializes
 synthetic globals, and calls the unchanged native `0x401000` slow dispatcher on
-every third tick, followed by `0x402730` on every tick. The slow-before-fast order
+every third tick, preceded by queued-command dispatch (`0x407780`) and followed
+by `0x402730` on every tick. The original command-pool constructor (`0x4cca00`)
+initializes its free list. The slow-before-fast order
 matches the sync-frame branch of `runMainLoop` (`0x43c920`). Initial scan/turn phases
 are aligned with the port. The native entity list runs newest entities first.
 Move/Stop/Attack/Incendiary Missile use the native cleanup and order handlers (`0x40c550`, `0x40d140`).
@@ -517,7 +521,8 @@ node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe --scenario napalm-
 
 Incendiary Missile comparisons corrected pixel-line launch, friendly splash ignition,
 occupied-cell visitation order, delayed Chopper weapon impacts, and fleeing from a
-move order when unable to retaliate. Twenty cases cover charging, paralysis,
+move order when unable to retaliate. With queued dispatch now included, the victim
+correctly resumes its interrupted move on a later sync tick. Twenty cases cover charging, paralysis,
 cell/entity aim, angled shots, movement, overlapping fires, death, and relaunch.
 Frozen native checkpoints run without the executable.
 
@@ -541,7 +546,27 @@ order handler directly, so UI eligibility checks are not part of this comparison
 Run `--scenario incendiary-area`, `--scenario incendiary-moving-target`, or
 `--scenario incendiary-repeat` for larger examples.
 
-For the next expansion, compare automatic Incendiary Missile target selection.
+Automatic selection is covered by 20 additional scenarios: idle/disabled/uncharged
+states, aircraft exclusion, friendly avoidance, anti-air priority, tie order,
+clusters, map edges, paralysis, movement, explicit attacks, overlapping sources,
+burning targets, and recharge followed by a second launch. Enable it with:
+
+```json
+"state": { "energy": 6553600, "auto": true }
+```
+
+Use this on a type-9 unit with its owner in `incendiary`. Omit the manual command.
+Run `--scenario auto-incendiary-priority`, `--scenario auto-incendiary-burning-priority`,
+or `--scenario auto-incendiary-repeat` for complete examples.
+
+These comparisons exposed missing command-pool initialization and queued dispatch
+in the probe, and early or lost order restoration in the port. Saved continuations
+now dispatch before the slow pass on sync ticks, including the order beneath a help
+response interrupted by an automatic cast. Frozen native checkpoints cover priority,
+restoration and save/load. The earlier conclusion that fleeing discards a move
+was caused by the incomplete probe; the move resumes with queued dispatch enabled.
+
+For the next expansion, add Radioactive Cloud launch and persistent area damage.
 Multi-spot building fires and takeoff/landing remain outside these fixtures.
 Do not bypass a new native simulation dependency with a no-op to get a passing
 comparison.

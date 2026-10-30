@@ -277,17 +277,21 @@ export const movement = {
   },
   // Order 0x54 ('T', 0x40d140 → case 0x18): run to a flee cell; 0x4df110 queues the interrupted
   // order again only when flag 0x2000 is clear; an idle unit stays at the flee cell.
+  // Saved movement/attack orders dispatch at the next sync boundary once the goal is reached.
   flee(e, cell) {
     // handleOrder(0x54) does nothing while order 0x18 is already active.
     if (e.order?.kind === 'flee' && !e.order.fleeComplete) return false;
     if (cell === undefined) cell = this.fleeCell(e);
     if (!cell) return false;
+    const pending = e.order && !e.order.fleeComplete
+      ? this.incineratorContinuation(e).map(c => ({ ...c, syncOnly: true })) : [];
     this.cleanupOrder(e);
+    e.pending = [...pending, ...(e.pending ?? [])];
     e.order = {
       kind: 'flee',
       x: cell.x,
       y: cell.y,
-      resume: e.order ?? null,
+      resume: pending.length ? null : e.order ?? null,
     };
     this.pathTo(e, cell);
     return true;

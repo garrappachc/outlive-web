@@ -964,7 +964,6 @@ test('0x417ca0 / order 0x54: Scatter finishes through WAIT and repeated flee req
   const s = game(),
     e = s.add(6, 0, 10, 10);
   s.issue([e.id], 'move', { x: 20, y: 10 });
-  const interrupted = e.order;
   s.flee(e, { x: 12, y: 10 });
   const fleeing = e.order,
     seed = s.seed;
@@ -978,7 +977,11 @@ test('0x417ca0 / order 0x54: Scatter finishes through WAIT and repeated flee req
   assert.equal(s.orderDecision(e), 1);
   assert.equal(e.order.fleeComplete, true);
   s.tick();
-  assert.equal(e.order, interrupted);
+  assert.equal(e.order, null);
+  assert.equal(e.pending.length, 1);
+  s.tick();
+  s.tick();
+  assert.equal(e.order.kind, 'move');
   assert.deepEqual(e.goal, { x: 20, y: 10 });
 });
 

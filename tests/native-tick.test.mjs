@@ -24,6 +24,7 @@ import {
   sonicScenarios,
   napalmScenarios,
   incendiaryScenarios,
+  autoIncendiaryScenarios,
 } from '../tools/native-tick/fixtures.mjs';
 
 test('native tick fixtures reject unsupported or ambiguous state', () => {
@@ -40,6 +41,8 @@ test('native tick fixtures reject unsupported or ambiguous state', () => {
   for (const bad of [
     { units: [{ type: 11, x: 8, y: 8 }] },
     { incendiary: [2] },
+    { units: [{ type: 6, x: 8, y: 8, state: { auto: true } }] },
+    { units: [{ type: 9, x: 8, y: 8, state: { auto: 1 } }] },
     { units: [{ type: 9, x: 8, y: 8, state: { energy: 1 } }] },
     { incendiary: [0], units: [{ type: 9, x: 8, y: 8, state: { energy: 6553601 } }] },
     { units: [{ x: 8, y: 8, state: { order: 'attack' } }] },
@@ -533,12 +536,17 @@ test(
       for (const fixture of scenarios)
         await t.test(fixture.name, async () => {
           const seen = new Set();
+          let launches = 0,
+            hadMissile = false;
           await compareScenario(fixture, {
             executable,
             binary,
             data,
             onSnapshot(frame) {
-              if (frame.projectiles.some(p => p[0] === 108)) seen.add('incendiary');
+              const hasMissile = frame.projectiles.some(p => p[0] === 108);
+              if (hasMissile && !hadMissile) launches++;
+              hadMissile = hasMissile;
+              if (hasMissile) seen.add('incendiary');
               if (frame.entities[0]?.alive === false) seen.add('source-dead');
               if (frame.fires.length) seen.add('fire');
               if (seen.has('fire') && !frame.fires.length) seen.add('fire-ended');
@@ -655,6 +663,19 @@ test(
           if (incendiaryScenarios.includes(fixture) && fixture.commands?.length)
             assert(seen.has('incendiary'));
           if (fixture.name === 'incendiary-source-death') assert(seen.has('source-dead'));
+          if (autoIncendiaryScenarios.includes(fixture)) {
+            const noLaunch = [
+              'idle',
+              'disabled',
+              'uncharged',
+              'victim-9',
+              'victim-10',
+              'friendly',
+              'attack-order',
+            ].some(n => fixture.name === `auto-incendiary-${n}`);
+            assert.equal(seen.has('incendiary'), !noLaunch, fixture.name);
+            if (fixture.name === 'auto-incendiary-repeat') assert.equal(launches, 2);
+          }
           if (fixture.name === 'heavy-duel') assert(seen.has('pending-81'));
           if (fixture.name === 'builder-duel') assert(seen.has('pending-64'));
           if (fixture.name === 'tank-duel-seed-1') assert(seen.has('scraps'));
@@ -800,9 +821,45 @@ test('native incendiary splash ignites friendly occupants in cell order', () => 
   ]);
   assert.equal(f.seed, 58968032);
 });
-test('native Chopper impact makes a moving victim flee and discard its destination', () => {
+test('native Chopper impact makes a moving victim flee and resume its queued destination', () => {
   const f = runIncendiary('incendiary-moving-target', 59);
-  assert.deepEqual(f.entities[1].order, [1, 16, 12, 0]);
+  assert.deepEqual(f.entities[1].order, [1, 20, 17, 0]);
   assert.equal(f.entities[1].hp, 383);
   assert.equal(f.seed, 1401504019);
+});
+
+test('native automatic incendiary selection prefers anti-air threats over equal-distance tanks', () => {
+  for (const [name, cell, seed] of [
+    ['auto-incendiary-priority', [12, 9], 1822233667],
+    ['auto-incendiary-tie', [6, 9], 1431453723],
+  ]) {
+    const s = createScenario(autoIncendiaryScenarios.find(f => f.name === name));
+    for (let i = 0; i < 3; i++) s.tick();
+    const f = snapshot(s);
+    assert.deepEqual(f.entities[0].order, [85, ...cell, 0]);
+    assert.equal(f.entities[0].queuedOrders, 1);
+    assert.equal(f.seed, seed);
+  }
+});
+test('native automatic casting preserves the order beneath a help response across save/load', () => {
+  const fixture = autoIncendiaryScenarios.find(f => f.name === 'auto-incendiary-burning-priority');
+  const s = createScenario(fixture);
+  for (let i = 0; i < 129; i++) s.tick();
+  const frame = snapshot(s);
+  assert.deepEqual(frame.entities[1].order, [85, 13, 8, 0]);
+  assert.equal(frame.entities[1].queuedOrders, 1);
+  assert.equal(frame.seed, 1404132564);
+  const restored = createScenario(fixture);
+  restored.load(s.save());
+  for (let i = 0; i < 15; i++) {
+    s.tick();
+    restored.tick();
+    assert.deepEqual(snapshot(restored), snapshot(s));
+    if (s.tickCount === 132) {
+      const f = snapshot(s);
+      assert.deepEqual(f.entities[1].order, [1, 10, 11, 0]);
+      assert.equal(f.entities[1].queuedOrders, 0);
+      assert.equal(f.seed, 398422183);
+    }
+  }
 });

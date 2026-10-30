@@ -267,8 +267,7 @@ export const orders = {
         victim.ordersEnabled === false || victim.carriedBy || victim.teleportTicks !== undefined || victim.alt > 0)
       return;
     if (this.listTarget(victim) || !this.hostile(victim, attacker)) return;
-    const moving = victim.order?.kind === 'move';
-    if (this.flee(victim) && moving) victim.order.resume = null;
+    this.flee(victim);
   },
   // Order 6: answering a call for help, with the interrupted order to return to.
   helping(h) {

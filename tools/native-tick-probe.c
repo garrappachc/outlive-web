@@ -113,6 +113,7 @@ static void snapshot(void) {
       printf(",\"altitude\":%u", e[0x3f] <= 1 ? 0 : e[0x3f]);
     if (U16(e + 0x41) == 5)
       printf(",\"napalm\":[%u,%u]", e[0xa0], U32(e + 0x5c));
+    printf(",\"queuedOrders\":%u", e[0x46]);
     if (U16(e + 0x41) == 9)
       printf(",\"incendiaryEnergy\":%u", U32(e + 0x5c));
     if (U16(e + 0x41) == 35)
@@ -391,7 +392,10 @@ int main(int argc, char **argv) {
   for (unsigned owner = 0; owner < 2; owner++)
     if (U32(input + 60) & (1U << (owner + 16)))
       research[0x4b05 + (owner * 256 + 40) * 6] = 3;
-  PTR(0x597c3c, alloc(0x16268));
+  unsigned char *commands = alloc(0x1626c);
+  PTR(0x597c3c, commands);
+  // Initialize the native command free list, including saved automatic orders.
+  ((void(FAST *)(void *))0x4cca00)(commands);
   PTR(0x596ed8, alloc(0x70000));
   PTR(0x595bc0, alloc(0x5000));
   PTR(0x59571c, alloc(0x200));
@@ -522,8 +526,10 @@ int main(int argc, char **argv) {
       fail("unknown request");
     tick++;
     U32(*(unsigned char **)0x597c3c + 0x16264) = tick;
-    if (tick % 3 == 0)
+    if (tick % 3 == 0) {
+      ((void (*)(void))0x407780)();
       ((void (*)(unsigned))0x401000)((tick / 3) & 1);
+    }
     ((void (*)(void))0x402730)();
     snapshot();
     alarm(0);

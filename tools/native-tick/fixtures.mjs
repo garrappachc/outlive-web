@@ -1244,3 +1244,98 @@ export const incendiaryScenarios = [
   },
 ].map(f => ({ ticks: 900, ...f, incendiary: [0] }));
 scenarios.push(...incendiaryScenarios);
+
+const autoChopper = { ...incendiaryChopper, state: { energy: 100 * 65536, auto: true } };
+export const autoIncendiaryScenarios = [
+  { name: 'auto-incendiary-idle', units: [autoChopper] },
+  {
+    name: 'auto-incendiary-disabled',
+    units: [
+      { ...autoChopper, state: { energy: 6553600, auto: false } },
+      { owner: 1, x: 14, y: 10 },
+    ],
+  },
+  {
+    name: 'auto-incendiary-uncharged',
+    units: [
+      { ...autoChopper, state: { energy: 0, auto: true } },
+      { owner: 1, x: 14, y: 10 },
+    ],
+  },
+  ...[0, 4, 6, 9, 10, 30].map(type => ({
+    name: `auto-incendiary-victim-${type}`,
+    units: [autoChopper, { type, owner: 1, x: 14, y: 10 }],
+  })),
+  {
+    name: 'auto-incendiary-cluster',
+    units: [
+      autoChopper,
+      { owner: 1, x: 14, y: 10 },
+      { owner: 1, x: 14, y: 11 },
+      { owner: 1, x: 13, y: 9 },
+    ],
+  },
+  {
+    name: 'auto-incendiary-friendly',
+    units: [autoChopper, { owner: 1, x: 14, y: 10 }, { x: 13, y: 10 }],
+  },
+  {
+    name: 'auto-incendiary-priority',
+    units: [autoChopper, { type: 4, owner: 1, x: 13, y: 10 }, { owner: 1, x: 7, y: 10 }],
+  },
+  {
+    name: 'auto-incendiary-tie',
+    units: [autoChopper, { owner: 1, x: 7, y: 10 }, { owner: 1, x: 13, y: 10 }],
+  },
+  {
+    name: 'auto-incendiary-edge',
+    units: [
+      { ...autoChopper, x: 2, y: 2 },
+      { owner: 1, x: 1, y: 1 },
+    ],
+  },
+  {
+    name: 'auto-incendiary-paralysed',
+    units: [
+      { ...autoChopper, state: { ...autoChopper.state, paralysis: 12 } },
+      { owner: 1, x: 14, y: 10 },
+    ],
+  },
+  {
+    name: 'auto-incendiary-moving',
+    units: [
+      { ...autoChopper, move: [18, 10] },
+      { owner: 1, x: 14, y: 10 },
+    ],
+  },
+  {
+    name: 'auto-incendiary-attack-order',
+    units: [autoChopper, { owner: 1, x: 14, y: 10 }],
+    commands: [{ tick: 1, id: 1, kind: 'attack', targetId: 2 }],
+  },
+  {
+    name: 'auto-incendiary-two-sources',
+    units: [
+      autoChopper,
+      { ...autoChopper, y: 11 },
+      { owner: 1, x: 14, y: 10 },
+      { owner: 1, x: 13, y: 8 },
+    ],
+  },
+  {
+    name: 'auto-incendiary-burning-priority',
+    units: [
+      autoChopper,
+      { ...autoChopper, y: 11, state: { energy: 6500000, auto: true } },
+      { owner: 1, x: 14, y: 10 },
+      { owner: 1, x: 13, y: 8 },
+    ],
+  },
+  {
+    name: 'auto-incendiary-repeat',
+    ticks: 4200,
+    units: [autoChopper, { owner: 1, x: 14, y: 10 }, { type: 7, owner: 1, x: 25, y: 25 }],
+    commands: [{ tick: 3300, id: 3, kind: 'move', x: 14, y: 10 }],
+  },
+].map(f => ({ ticks: 900, incendiary: [0], ...f }));
+scenarios.push(...autoIncendiaryScenarios);

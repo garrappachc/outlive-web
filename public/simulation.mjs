@@ -502,7 +502,19 @@ export class Simulation {
     // pass, including projectile impacts. A hit on a sync tick must not receive
     // regeneration or other slow maintenance until the next slow pass.
     this.refreshUnitCells();
-    if (this.tickCount % SLOW_EVERY === 0) this.slowTick();
+    if (this.tickCount % SLOW_EVERY === 0) {
+      // 0x407780 dispatches saved commands before the native slow pass.
+      for (const e of this.entities) {
+        if (e.hp <= 0 || e.ordersEnabled === false || !e.pending?.[0]?.syncOnly ||
+            (e.order && !e.order.fleeComplete)) continue;
+        const [p, ...rest] = e.pending;
+        e.pending = [];
+        const target = p.id ? this.entity(p.id) : { x: p.x, y: p.y, routeFlags: p.routeFlags };
+        if (target) this.issue([e.id], p.kind, target, e.owner);
+        e.pending = [...(e.pending ?? []), ...rest];
+      }
+      this.slowTick();
+    }
     this.pathTick();
     this.moveProjectiles();
     this.beamTick();
@@ -534,7 +546,7 @@ export class Simulation {
         if (this.abominableTick(e)) continue;
         if ([0x1a, 0x1b, 0x1c].includes(e.abState)) this.abominableState(e);
       }
-      if (e.ordersEnabled !== false && e.pending?.length && (!e.order || e.pending[0].waitForIdle === false)) {
+      if (e.ordersEnabled !== false && e.pending?.length && !e.pending[0].syncOnly && (!e.order || e.pending[0].waitForIdle === false)) {
         const [p, ...rest] = e.pending;
         e.pending = [];
         const target = p.id

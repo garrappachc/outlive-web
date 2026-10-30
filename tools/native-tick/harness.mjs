@@ -68,9 +68,8 @@ export function createScenario(fixture, data = assets()) {
       dir: u.dir ?? 0,
       ...([9, 10, 34, 35].includes(u.type) ? { alt: 0, takingOff: false } : {}),
       ...u.state,
-      ...((u.type === 5 && fixture.napalm?.includes(u.owner ?? 0)) ||
-      (u.type === 9 && fixture.incendiary?.includes(u.owner ?? 0))
-        ? { options: { auto: false } }
+      ...((u.type === 5 && fixture.napalm?.includes(u.owner ?? 0)) || u.type === 9
+        ? { options: { auto: u.state?.auto ?? false } }
         : {}),
     });
     if (e.hp > e.maxHp) throw new Error('Initial HP exceeds type maximum');
@@ -255,6 +254,7 @@ export function snapshot(s) {
         return {
           id: e.id,
           alive: true,
+          queuedOrders: e.pending?.length ?? 0,
           type: e.type,
           owner: e.owner,
           hp: Math.floor(e.hp),
@@ -266,6 +266,7 @@ export function snapshot(s) {
       return {
         id: e.id,
         alive: true,
+        queuedOrders: e.pending?.length ?? 0,
         type: e.type,
         owner: e.owner,
         ...([9, 10, 34, 35].includes(e.type) ? { altitude: e.alt ?? 0 } : {}),
@@ -274,7 +275,9 @@ export function snapshot(s) {
         ...(e.type === 35 ? { missileReserve: e.missileReserve ?? 0 } : {}),
         order: [
           e.order?.kind === 'incendiary'
-            ? 0x3a
+            ? e.order.automatic
+              ? 0x55
+              : 0x3a
             : e.order?.kind === 'attack'
               ? e.order.resume
                 ? 6
@@ -349,7 +352,11 @@ export function encode(s, data) {
       b.writeUInt16LE(15, i * 6 + 4);
     }
     // Ground unit, order enabled, idle acquisition/help flags (0x4d1870).
-    b.writeUInt32LE(e.order?.kind === 'move' ? 0x9008 : 0xf008, 0x28);
+    b.writeUInt32LE(
+      (e.order?.kind === 'move' ? 0x9008 : 0xf008) |
+        (e.type === 9 && e.options?.auto ? 0x100000 : 0),
+      0x28,
+    );
     b[0x2c] = 8;
     b.writeInt16LE(Math.round(e.x * 48 + t.drawX), 0x2d);
     b.writeInt16LE(Math.round(e.y * 24 + t.drawY), 0x2f);

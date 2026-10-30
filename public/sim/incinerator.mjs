@@ -94,9 +94,11 @@ export const incinerator = {
       });
     if (o?.resume || o?.kind === 'hold') return result;
     if (!o || ['move', 'attackMove'].includes(o.kind)) {
-      const kind = o?.kind === 'attackMove' ? 'attackMove' : 'move';
+      const kind = !o || o.kind === 'attackMove' ? 'attackMove' : 'move';
       result.push(command(kind, e.goal ?? this.cellOf(e)));
       result.push(...this.continueRouteCommands(e, kind, kind, [0, 1, 2]));
+    } else if (o.kind === 'attack') {
+      result.push(command('attack', o, { id: o.targetId }));
     } else if (o.kind === 'patrol') {
       result.push(command('attackMove', o));
       if ((o.routeFlags ?? 255) === 255) result.push(command('patrol', o.origin));

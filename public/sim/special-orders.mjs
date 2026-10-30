@@ -17,7 +17,8 @@ export const specialOrders = {
   },
   // An automatic cast replaces the order after serializing it (0x4df110), as Beam does.
   autoSpecialOrder(e, kind, target) {
-    const pending = [...this.incineratorContinuation(e), ...(e.pending ?? [])];
+    const saved = this.helping(e) ? { ...e, order: e.order.resume, goal: e.order.resume } : e;
+    const pending = [...this.incineratorContinuation(saved).map(c => ({ ...c, syncOnly: true })), ...(e.pending ?? [])];
     this.cleanupOrder(e);
     e.pathInterrupted = false;
     e.movementCheckpoint = false;
@@ -25,6 +26,7 @@ export const specialOrders = {
       ? { kind, targetId: target.id, ...this.occupiedCell(target) }
       : { kind, targetId: null, x: Math.round(target.x), y: Math.round(target.y) };
     this.pathTo(e, e.order);
+    e.order.automatic = true;
     e.pending = pending;
   },
   // 0x41ce50 / 0x41d170 / 0x41b7e0 / 0x41c320 / 0x41bf40.

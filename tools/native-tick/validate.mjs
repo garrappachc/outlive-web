@@ -100,18 +100,25 @@ export function validateFixture(f) {
           'missileReserve',
           'active',
           'energy',
+          'auto',
         ],
         'state',
       );
       for (const [k, v] of Object.entries(u.state)) {
-        if (k === 'active' || k === 'energy') {
+        if (k === 'auto') {
+          if (u.type !== 9 || typeof v !== 'boolean')
+            throw new Error('auto requires a Chopper and a boolean');
+        } else if (k === 'active' || k === 'energy') {
           if (k === 'energy' && u.type === 9 && f.incendiary?.includes(u.owner ?? 0)) {
             integer(v, 0, 100 * 65536, k);
             continue;
           }
           if (u.type !== 5 || !f.napalm?.includes(u.owner ?? 0))
             throw new Error('Napalm state requires a researched Flamethrower');
-          if (k === 'active') {
+          if (k === 'auto') {
+            if (u.type !== 9 || typeof v !== 'boolean')
+              throw new Error('auto requires a Chopper and a boolean');
+          } else if (k === 'active') {
             if (typeof v !== 'boolean') throw new Error('active: expected boolean');
           } else integer(v, 0, 300 * 65536, k);
         } else if (k === 'missileReserve') {
