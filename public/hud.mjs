@@ -2238,8 +2238,9 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       }
     }
   }
-  // Text width (0x1800): CONST 0x214 for research/building notices, 0x218 for espionage ones.
-  const commWidth = n => L(n.kind === 'espionage' ? 0x218 : 0x214);
+  // Text width (0x1800): CONST 0x214 for research/building notices, 0x218 for espionage ones,
+  // 0x21c for event notices and the end screen (0x432ea0, 0x433290).
+  const commWidth = n => L(n.kind === 'espionage' ? 0x218 : n.kind === 'event' ? 0x21c : 0x214);
   // An event's notice (0x432ea0) has Close, or Yes and No when it names a second switch.
   const eventButtons = n => (n.no ? [358, 359] : [356]);
   // Buttons (0x1804): Accept, Always Accept, Zoom into Research Building, Close; espionage
@@ -2314,15 +2315,17 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     // Notice icon: CONST 0x228 − 0x34 + 0x35 (research/building) or 0x36 (espionage), robots
     // 0x13 further for the three advisers (0x4338e0). An event's picture 0x34 and up is that
     // tile, 1–0x33 the miniature of type picture − 1 in the player's colour (0x4b16d0), 0 the
-    // player's emblem (CONST 0x380). ponytail: the emblem isn't colour-remapped (palette 0x181);
-    // unchecked on screen.
+    // viewer's emblem (CONST 0x380 through palette 0x181 in their colour, as the squad's: 0x4338e0).
     const picture = n.kind === 'event' ? n.picture : n.kind === 'espionage' ? 0x36 : 0x35,
       mini = picture > 0 && picture < 0x34 &&
         piece(`mini-${picture - 1}-${state.colorOf({ type: picture - 1, owner: state.sim.player })}`);
     if (picture >= 0x34)
       drawTile(ctx, L(0x228) - 0x34 + picture + (robot && picture <= 0x36 ? 0x13 : 0), L(0x220), L(0x222) + d);
     else if (mini) blit(ctx, mini, L(0x220), L(0x222) + d);
-    else if (picture === 0) drawTile(ctx, L(0x380), L(0x220), L(0x222) + d);
+    else if (picture === 0) {
+      const emblem = piece(`squad-${(state.sim.players[state.sim.player]?.color ?? 0) % 8}`);
+      if (emblem) blit(ctx, emblem, L(0x220), L(0x222) + d);
+    }
     text(
       ctx,
       n.kind === 'event' ? n.title :
@@ -2372,7 +2375,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     };
   }
   // Event scoreboard (0x522a70 layout, 0x5231b0 draw): a box of CONST 0x364 px columns (at least
-  // three) at the map view's top-left, below the communication display while it is out. Font 2
+  // three; GRAPH_SPR sprites from CONST 0x360, checked against the original) at the map view's top-left, below the communication display while it is out. Font 2
   // title "title (mm:ss)" with the timer; then per player of the counter line (the player alone
   // unless offset by player) a colour tile (CONST 0x368 + colour + race · 8), the name and
   // "%5d text" of the counter. Counter 0 shows nothing.
@@ -2400,7 +2403,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     if (!lines) return;
     const y0 = (comm.state ? comm.y - L(0x1f6) : 0) - top,
       band = (k, y) => {
-        for (let c = 0; c < cols; c++) drawTile(ctx, L(0x360) + k + (c === 0 ? 0 : c === cols - 1 ? 2 : 1), c * L(0x364), y);
+        for (let c = 0; c < cols; c++) drawSprite(ctx, sprite(0x360) + k + (c === 0 ? 0 : c === cols - 1 ? 2 : 1), c * L(0x364), y);
       };
     band(0, y0);
     for (let i = 0; i < lines; i++) band(3, y0 + L(0x378) + i * L(0x366));
@@ -2412,7 +2415,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     }
     for (const r of rows) {
       const p = sim.players[r.q];
-      drawTile(ctx, L(0x368) + ((p?.color ?? 0) % 8) + (p?.faction ?? 0) * 8, L(0x374), y);
+      drawSprite(ctx, sprite(0x368) + ((p?.color ?? 0) % 8) + (p?.faction ?? 0) * 8, L(0x374), y);
       const x = L(0x374) + L(0x370) + L(0x37c);
       text(ctx, r.name, x, y);
       text(ctx, r.value, x + names + L(0x37c), y);

@@ -1428,3 +1428,20 @@ test('event actions 11 and 17 record the campaign next map and animation (0x51bc
   s.action({ type: 17, player: 0, text: 'intro2' }, 1 - s.player);
   assert.deepEqual([s.nextMap, s.nextAnimation], ['M2.map', 'intro2']);
 });
+
+test('Capture the flag builds its events: Flags by each start when timer 1 ends (0x520490)', () => {
+  const s = game();
+  s.players.forEach((p, i) => Object.assign(p, { x: 10 + i * 10, y: 10 }));
+  for (const p of s.players) s.add(6, p.id, 10 + p.id * 10, 20);
+  s.initTriggers(4);
+  assert.deepEqual(s.triggers.locations[1], { id: 1, x0: 9, y0: 9, x1: 12, y1: 12 });
+  assert.deepEqual(s.triggers.locations[2], { id: 2, x0: 10, y0: 10, x1: 11, y1: 11 });
+  for (let i = 0; i < 30; i++) s.tick();
+  assert.ok(s.triggers.timers[1] > 0, 'timer 1 runs');
+  assert.equal(s.entities.filter(e => e.type === 62).length, 0);
+  s.triggers.timers[1] = 0;
+  for (let i = 0; i < 15; i++) s.tick();
+  const flags = s.entities.filter(e => e.type === 62);
+  assert.deepEqual(flags.map(f => f.owner).sort(), s.players.map(p => p.id));
+  assert.deepEqual(s.triggers.flags[0], { location: 1, switch: 0 });
+});
