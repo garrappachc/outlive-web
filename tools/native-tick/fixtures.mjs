@@ -1339,3 +1339,61 @@ export const autoIncendiaryScenarios = [
   },
 ].map(f => ({ ticks: 900, incendiary: [0], ...f }));
 scenarios.push(...autoIncendiaryScenarios);
+
+const cloudChaos = { type: 29, x: 10, y: 10, dir: 4, state: { energy: 210 * 65536 } };
+const cloudCommand = { tick: 1, id: 1, kind: 'radioactiveCloud', x: 14, y: 10 };
+export const cloudScenarios = [
+  { name: 'cloud-idle', units: [cloudChaos] },
+  { name: 'cloud-recharge', units: [{ ...cloudChaos, state: { energy: 0 } }] },
+  { name: 'cloud-paralysed', units: [{ ...cloudChaos, state: { energy: 0, paralysis: 12 } }] },
+  { name: 'cloud-empty', units: [cloudChaos], commands: [cloudCommand] },
+  ...[0, 6, 7, 9, 30].map(type => ({
+    name: `cloud-victim-${type}`,
+    units: [cloudChaos, { type, owner: 1, x: 14, y: 10 }],
+    commands: [cloudCommand],
+  })),
+  { name: 'cloud-friendly', units: [cloudChaos, { x: 14, y: 10 }], commands: [cloudCommand] },
+  {
+    name: 'cloud-area',
+    units: [cloudChaos, { owner: 1, x: 15, y: 11 }, { owner: 1, x: 14, y: 10 }, { x: 13, y: 9 }],
+    commands: [cloudCommand],
+  },
+  ...['shooter', 'target'].map(who => ({
+    name: `cloud-moving-${who}`,
+    units: [cloudChaos, { owner: 1, x: 14, y: 10 }],
+    commands: [
+      cloudCommand,
+      { tick: 5, id: who === 'shooter' ? 1 : 2, kind: 'move', x: 20, y: 17 },
+    ],
+  })),
+  {
+    name: 'cloud-source-death',
+    units: [
+      { ...cloudChaos, state: { energy: 210 * 65536, hp: 10 } },
+      { owner: 1, x: 14, y: 10, dir: 12, state: { dir1: 12 } },
+    ],
+    commands: [cloudCommand],
+  },
+  {
+    name: 'cloud-target-death',
+    units: [cloudChaos, { owner: 1, x: 14, y: 10, state: { hp: 10 } }],
+    commands: [cloudCommand],
+  },
+  {
+    name: 'cloud-overlap',
+    units: [cloudChaos, { ...cloudChaos, y: 11 }, { owner: 1, x: 14, y: 10 }],
+    commands: [cloudCommand, { ...cloudCommand, id: 2 }],
+  },
+  {
+    name: 'cloud-edge',
+    units: [{ ...cloudChaos, x: 2, y: 2 }],
+    commands: [{ ...cloudCommand, x: 1, y: 1 }],
+  },
+  {
+    name: 'cloud-repeat',
+    ticks: 4200,
+    units: [cloudChaos],
+    commands: [cloudCommand, { ...cloudCommand, tick: 3300 }],
+  },
+].map(f => ({ ticks: 900, radioactiveCloud: [0], ...f }));
+scenarios.push(...cloudScenarios);

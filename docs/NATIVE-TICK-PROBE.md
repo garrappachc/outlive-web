@@ -5,7 +5,7 @@ The tick probe executes original Outlive machine code and compares its result wi
 state throughout the run. The port is never copied back into the native process
 between ticks.
 
-This deliberately limited scenario runner supports small worlds of Builders, Rocket Launchers, Flamethrowers, Tanks, Heavy Tanks, Incinerators, and
+This deliberately limited scenario runner supports small worlds of Builders, Rocket Launchers, Flamethrowers, Tanks, Heavy Tanks, Chaos units, Incinerators, and
 airborne Choppers, Fighters, Thunders, and Apocalypses, movement, idle turning, cooldowns, paralysis, regeneration, and two-player
 mixed battles through acquisition, firing, projectile flight, delayed impacts, splash
 damage, death, and scraps. It is not yet an arbitrary native save loader or a complete skirmish
@@ -40,8 +40,8 @@ From the worktree root:
 node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe
 ```
 
-This builds the C worker in a temporary directory and runs 203 scenarios, totaling
-163,102 ticks. There are single-tick cases and longer runs for movement, detours,
+This builds the C worker in a temporary directory and runs 221 scenarios, totaling
+182,602 ticks. There are single-tick cases and longer runs for movement, detours,
 crossing units, redirects, Stop, paralysis, regeneration, and idle RNG/wind. Combat
 cases cover several RNG seeds, angled fire, movement, paralysis, low HP, three-
 to six-unit battles, chosen attack targets, retargeting, Stop, and pursuit. Mixed
@@ -110,14 +110,15 @@ Fixture fields:
 | `ticks` | Number of ticks to compare, 0–10000; default 1. Zero compares initialization only. |
 | `walls` | Interior `[x,y]` cells with cliff terrain. |
 | `units` | Up to 32 units, assigned IDs 1, 2, … in input order, with owner 0 by default. Starts must be distinct clear interior cells. |
-| `commands` | Move/Stop/Attack/Incendiary Missile commands applied immediately before the specified absolute tick. Same-tick commands retain array order. |
+| `commands` | Move/Stop/Attack/Incendiary Missile/Radioactive Cloud commands applied immediately before the specified absolute tick. Same-tick commands retain array order. |
 | `guidedMissiles` | Owners with Air-Air Guided Missile research (43) completed, e.g. `[0,1]`; default `[]`. Research 38 is supported separately by `napalm`. |
 | `napalm` | Owners with Napalm research (38), e.g. `[0]`; default `[]`. Flamethrower automatic activation is disabled in these fixtures. |
 | `incendiary` | Owners with Incendiary Missile research (40), e.g. `[0]`; default `[]`. Chopper automatic activation defaults off; set its `state.auto` to `true` to enable it. |
+| `radioactiveCloud` | Owners with Radioactive Cloud research (117), e.g. `[0]`; default `[]`. Chaos automatic activation is disabled. |
 | `wind` | Optional initial `dir`, `speed`, `dirTarget`, `speedTarget`, `dirWait`, `speedWait`. Defaults: directions 0, speeds 50, waits 0. |
 
 A unit accepts `type` (0 Builder, 4 Rocket Launcher, 5 Flamethrower, 6 Tank, 7 Heavy Tank,
-9 Chopper, 10 Fighter, 30 Incinerator, 34 Thunder, or 35 Apocalypse; default 6), `owner` (0 or 1, enemies), `x`, `y`, `dir` (default 0),
+9 Chopper, 10 Fighter, 29 Chaos, 30 Incinerator, 34 Thunder, or 35 Apocalypse; default 6), `owner` (0 or 1, enemies), `x`, `y`, `dir` (default 0),
 an optional initial `move: [x,y]`, and an optional `state` object. Supported state
 fields are `hp`, `hpFrac` (the 16-bit regeneration fraction), `dir1`, `wantDir`,
 `wantDir1`, `turnWait`, `turnWait1`, `paralysis`, and `cooldowns: [primary,secondary]`.
@@ -126,15 +127,16 @@ and `energy` (integer 16.16 charge, 0–19660800). This initializes the ability 
 manual toggle commands are not yet part of the protocol.
 A researched Chopper accepts `energy` from 0 to 6553600 (100 in 16.16 units).
 Choppers also accept `auto` (boolean) in `state`.
+A researched Chaos accepts `energy` from 0 to 13762560 (210 in 16.16 units).
 Apocalypse also accepts `missileReserve`, an integer 16.16 reserve from 0 to
 655360 (ten salvos). It defaults to zero; 65536 precharges one salvo.
 HP must be positive and no greater than the type's maximum. Use turret fields for
 Tanks and Incinerators. Builders lack that turret behavior; Heavy Tank part 1 starts with the hull
 facing but has independent turning disabled, as in native creation.
 Choppers, Fighters, Thunders, and Apocalypses start airborne at altitude offset zero; takeoff, landing, and special
-abilities other than Incendiary Missile are outside this contract. Explicit Rocket Launcher attacks must target aircraft.
+abilities other than Incendiary Missile and manual Radioactive Cloud are outside this contract. Explicit Rocket Launcher attacks must target aircraft.
 Both engines start without completed research unless `guidedMissiles` enables
-research 43, `napalm` enables research 38, or `incendiary` enables research 40 for an owner. Without it, a Fighter still uses its air weapon slot and
+research 43, `napalm` enables research 38, `incendiary` enables research 40, or `radioactiveCloud` enables research 117 for an owner. Without it, a Fighter still uses its air weapon slot and
 cooldown against aircraft, but fires the first weapon's ordinary missile and damage.
 
 Commands are either `{ "tick": 60, "id": 1, "kind": "move", "x": 18, "y": 8 }`
@@ -324,6 +326,9 @@ Use only simulations created from supported fixtures; this API is not a general
   the occupied cell captured at launch. Damage happens only after travel exceeds
   reach, even if the shooter or original target has died.
 - Per-unit `queuedOrders` counts include saved automatic and flee continuations.
+- Chaos Radioactive Cloud charge in `radioactiveEnergy`.
+- Clouds as `[x,y,attack,remainingSlowTicks,radius,state]`, where state is 137 while active and 138 while fading.
+- Sparse `pathCosts` rows `[layer,x,y,cost]` for both layers, including cloud cost increases and removal. Cells costing 1 are omitted.
 - Chopper Incendiary Missile charge in `incendiaryEnergy`.
 - Flamethrower ability state in `napalm: [active, energy]` on its unit snapshot.
 - Attached fires in `fires`, sorted `[targetId, type, damagePerSlowTick,
@@ -413,13 +418,13 @@ by `0x402730` on every tick. The original command-pool constructor (`0x4cca00`)
 initializes its free list. The slow-before-fast order
 matches the sync-frame branch of `runMainLoop` (`0x43c920`). Initial scan/turn phases
 are aligned with the port. The native entity list runs newest entities first.
-Move/Stop/Attack/Incendiary Missile use the native cleanup and order handlers (`0x40c550`, `0x40d140`).
+Move/Stop/Attack/Incendiary Missile/Radioactive Cloud use the native cleanup and order handlers (`0x40c550`, `0x40d140`).
 
 The executable entry point and Windows APIs are not called. Audio is disabled via
 native state, but sound-variant selection still consumes the original gameplay RNG.
 The native allocator, targeting manager, full type table, and empty death-related
 bookkeeping are initialized; effects and scraps use real allocation routines.
-The internal binary fixture format is TCK3 (research-43 owner bits 0–1 and research-38 owner bits 8–9, and research-40 owner bits 16–17);
+The internal binary fixture format is TCK3 (research-43 owner bits 0–1 and research-38 owner bits 8–9, and research-40 owner bits 16–17, and research-117 owner bits 24–25);
 old TCK1/TCK2 payloads must be regenerated
 from their JSON fixtures.
 
@@ -566,7 +571,36 @@ response interrupted by an automatic cast. Frozen native checkpoints cover prior
 restoration and save/load. The earlier conclusion that fleeing discards a move
 was caused by the incomplete probe; the move resumes with queued dispatch enabled.
 
-For the next expansion, add Radioactive Cloud launch and persistent area damage.
+Radioactive Cloud comparisons cover 18 scenarios: charging, paralysis, cell launch,
+ground/air and friendly victims, movement, overlapping clouds, shooter/target death,
+map edges, fade expiry, and relaunch. The probe compares both path-cost layers through
+expiry, as well as cloud lifetime and damage. Chaos ordinary weapon impacts are also
+covered, including their ten scattered projectiles.
+
+```json
+{
+  "ticks": 900,
+  "radioactiveCloud": [0],
+  "units": [
+    { "type": 29, "x": 10, "y": 10, "dir": 4, "state": { "energy": 13762560 } },
+    { "type": 6, "owner": 1, "x": 14, "y": 10 }
+  ],
+  "commands": [{ "tick": 1, "id": 1, "kind": "radioactiveCloud", "x": 14, "y": 10 }]
+}
+```
+
+Radioactive Cloud takes coordinates, not a target ID. Automatic Chaos casting is
+outside this fixture contract. Run `--scenario cloud-overlap`, `--scenario cloud-source-death`,
+or `--scenario cloud-moving-target` for complete examples.
+
+The port now uses native pixel-line flight, launch cooldown and impact sound draws.
+Radiation damages ground occupants only, including friendly units, with neutral damage
+attribution. Each pulse snapshots its victims so scraps created by that pulse are not
+hit again. Chaos scatter shots preserve native cell selection, variants, jitter, damage,
+and next-tick flight. Frozen checkpoints cover cloud fade/cost removal, save/load,
+aircraft exclusion, overlapping damage and scattered projectiles.
+
+For the next expansion, compare automatic Radioactive Cloud target selection.
 Multi-spot building fires and takeoff/landing remain outside these fixtures.
 Do not bypass a new native simulation dependency with a no-op to get a passing
 comparison.

@@ -51,6 +51,8 @@ export function createScenario(fixture, data = assets()) {
   }
   for (const owner of fixture.incendiary ?? [])
     if (s.players[owner]) s.players[owner].research = [...(s.players[owner].research ?? []), 40];
+  for (const owner of fixture.radioactiveCloud ?? [])
+    s.players[owner].research = [...(s.players[owner].research ?? []), 117];
   s.tickCount = fixture.startTick ?? 0;
   s.slowCount = Math.floor(s.tickCount / 3);
   s.time = s.tickCount / 15;
@@ -68,7 +70,7 @@ export function createScenario(fixture, data = assets()) {
       dir: u.dir ?? 0,
       ...([9, 10, 34, 35].includes(u.type) ? { alt: 0, takingOff: false } : {}),
       ...u.state,
-      ...((u.type === 5 && fixture.napalm?.includes(u.owner ?? 0)) || u.type === 9
+      ...((u.type === 5 && fixture.napalm?.includes(u.owner ?? 0)) || u.type === 9 || u.type === 29
         ? { options: { auto: u.state?.auto ?? false } }
         : {}),
     });
@@ -83,6 +85,7 @@ function compareRows(a, b) {
 }
 function nativeSnapshot(line) {
   const s = JSON.parse(line);
+  s.clouds.sort(compareRows);
   s.projectiles.sort(compareRows);
   s.pendingImpacts.sort(compareRows);
   s.trails.sort(compareRows);
@@ -96,7 +99,8 @@ function nativeSnapshot(line) {
 export function snapshot(s) {
   const w = s.wind,
     occupancy = [],
-    airOccupancy = [];
+    airOccupancy = [],
+    pathCosts = [];
   for (let x = 1; x < s.map.width - 1; x++)
     for (let y = 1; y < s.map.height - 1; y++) {
       const key = y * s.map.width + x,
@@ -108,12 +112,29 @@ export function snapshot(s) {
         airReserved = +(s.unitCells?.has(airKey) ?? false);
       if (airId || airReserved) airOccupancy.push([x, y, airId, airReserved]);
     }
+  for (let layer = 0; layer < 2; layer++)
+    for (let x = 0; x < s.map.width; x++)
+      for (let y = 0; y < s.map.height; y++) {
+        const cost = s.pathCost(layer, x, y);
+        if (cost !== 1) pathCosts.push([layer, x, y, cost]);
+      }
   return {
+    pathCosts,
     tick: s.tickCount,
     seed: s.seed,
     occupancy,
     airOccupancy,
     pathBudget: s.pathBudget ?? 0,
+    clouds: (s.clouds ?? [])
+      .map(c => [
+        c.x,
+        c.y,
+        c.attack,
+        c.ticks,
+        c.radius,
+        c.fadeAnimation === undefined ? 0x89 : 0x8a,
+      ])
+      .sort(compareRows),
     trails: s.effects
       .filter(e => [101, 102, 159].includes(e.type))
       .map(e => {
@@ -270,23 +291,26 @@ export function snapshot(s) {
         type: e.type,
         owner: e.owner,
         ...([9, 10, 34, 35].includes(e.type) ? { altitude: e.alt ?? 0 } : {}),
+        ...(e.type === 29 ? { radioactiveEnergy: e.energy ?? 0 } : {}),
         ...(e.type === 9 ? { incendiaryEnergy: e.energy ?? 0 } : {}),
         ...(e.type === 5 ? { napalm: [+!!e.active, e.energy ?? 0] } : {}),
         ...(e.type === 35 ? { missileReserve: e.missileReserve ?? 0 } : {}),
         order: [
-          e.order?.kind === 'incendiary'
-            ? e.order.automatic
-              ? 0x55
-              : 0x3a
-            : e.order?.kind === 'attack'
-              ? e.order.resume
-                ? 6
-                : 3
-              : e.order?.kind === 'hold'
-                ? 7
-                : e.order?.kind === 'flee' && !e.order.fleeComplete
-                  ? 24
-                  : 1,
+          e.order?.kind === 'radioactiveCloud'
+            ? 0x4f
+            : e.order?.kind === 'incendiary'
+              ? e.order.automatic
+                ? 0x55
+                : 0x3a
+              : e.order?.kind === 'attack'
+                ? e.order.resume
+                  ? 6
+                  : 3
+                : e.order?.kind === 'hold'
+                  ? 7
+                  : e.order?.kind === 'flee' && !e.order.fleeComplete
+                    ? 24
+                    : 1,
           e.goal?.x ?? c.x,
           e.goal?.y ?? c.y,
           e.order?.targetId ?? 0,
@@ -329,7 +353,8 @@ export function encode(s, data) {
         mask |
         ((p.research?.includes(43) ? 1 << p.id : 0) |
           (p.research?.includes(38) ? 1 << (p.id + 8) : 0) |
-          (p.research?.includes(40) ? 1 << (p.id + 16) : 0)),
+          (p.research?.includes(40) ? 1 << (p.id + 16) : 0) |
+          (p.research?.includes(117) ? 1 << (p.id + 24) : 0)),
       0,
     ),
     60,
@@ -374,7 +399,7 @@ export function encode(s, data) {
     b[0x59] = e.pathStatus;
     if (e.type === 35) b.writeUInt32LE(e.missileReserve ?? 0, 0xa0);
     b.writeUInt16LE(e.hp, 0x5a);
-    if (e.type === 9) b.writeUInt32LE(e.energy ?? 0, 0x5c);
+    if (e.type === 9 || e.type === 29) b.writeUInt32LE(e.energy ?? 0, 0x5c);
     if (e.type === 5) {
       b[0xa0] = +!!e.active;
       b.writeUInt32LE(e.energy ?? 0, 0x5c);
@@ -494,9 +519,9 @@ export class NativeTick {
     return this.read();
   }
   async command(command) {
-    if (!['move', 'stop', 'attack', 'incendiary'].includes(command.kind))
+    if (!['move', 'stop', 'attack', 'incendiary', 'radioactiveCloud'].includes(command.kind))
       throw new Error('Unsupported native command');
-    const request = `command ${command.id} ${command.kind === 'incendiary' ? (command.targetId ? 4 : 3) : command.kind === 'attack' ? 2 : command.kind === 'move' ? 1 : 0} ${command.targetId ?? command.x ?? 1} ${command.y ?? 1}`;
+    const request = `command ${command.id} ${command.kind === 'radioactiveCloud' ? 5 : command.kind === 'incendiary' ? (command.targetId ? 4 : 3) : command.kind === 'attack' ? 2 : command.kind === 'move' ? 1 : 0} ${command.targetId ?? command.x ?? 1} ${command.y ?? 1}`;
     this.requests.push(request);
     this.child.stdin.write(request + '\n');
     return this.read();
@@ -574,7 +599,7 @@ export async function compareScenario(
               command.kind,
               command.targetId !== undefined
                 ? s.byId(command.targetId)
-                : ['move', 'incendiary'].includes(command.kind)
+                : ['move', 'incendiary', 'radioactiveCloud'].includes(command.kind)
                   ? { x: command.x, y: command.y }
                   : null,
               s.byId(command.id).owner,

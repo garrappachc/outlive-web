@@ -555,7 +555,9 @@ export const projectiles = {
   moveProjectiles() {
     // Native effects are inserted at the list head (0x4d16a0), so the
     // newest projectile resolves first when multiple impacts share a tick.
-    this.projectiles = this.projectiles.slice().reverse().filter(p => {
+    const current = this.projectiles;
+    this.projectiles = [];
+    const surviving = current.slice().reverse().filter(p => {
       if (p.pendingImpact) { this.impact(p); return false; }
       // State 0x93: steer; a hit spawns the impact at the target point, otherwise a trail
       // (payload 0x170) is left every payload 0x16f ticks.
@@ -632,6 +634,7 @@ export const projectiles = {
       }
       return true;
     }).reverse();
+    this.projectiles = [...surviving, ...this.projectiles];
   },
   // Native 0x4127b0: most shots hit only what is in the impact cell; some splash.
   // Armor + research plating, maintained for units (0x415270).
@@ -644,7 +647,7 @@ export const projectiles = {
     // Its sound RNG draw must precede death/salvage randomness.
     if (p.type === 0x5b) return this.incubationHit(p);
     const effect = this.types.get(p.type)?.projectile?.impact;
-    if (effect && !p.cloud && !p.homing) this.spawnEffect(effect, p.tx, p.ty);
+    if (effect && !p.homing) this.spawnEffect(effect, p.tx, p.ty);
     // Holograms fire harmless shots.
     if (p.hologram) {
       return;
@@ -700,6 +703,7 @@ export const projectiles = {
           } : null);
         }
     } else damage({ x: p.tx, y: p.ty }, p.attack);
+    if (p.type === 0x97) this.scatterChaosShot(p);
     // Fire on an empty mined cell reveals the mine (0x4151b0 sets 0x40000000);
     // shots at aircraft check the air slot, so never reveal.
     if (!p.cloud && !p.icbm && !(target && this.airborne(target)))
@@ -711,6 +715,27 @@ export const projectiles = {
     for (const m of this.mines ?? []) if (m.x === x && m.y === y) m.revealed = true;
   },
   // Entities in a cell that a shot can hurt: the intended target, enemies and neutrals.
+  // 0x4127b0 case 0x97: unique scatter cells, then variant and pixel jitter per shard.
+  scatterChaosShot(p) {
+    const packed = this.types.get(p.type).projectile.effectDelay, offsets = this.disc(packed >> 5), used = new Set();
+    for (let i = 0; i < (packed & 31); i++) {
+      let n = this.random(offsets.length);
+      while (used.has(n) || (!offsets[n][0] && !offsets[n][1])) n = (n + 1) % offsets.length;
+      used.add(n);
+      const tx = p.tx + offsets[n][0], ty = p.ty + offsets[n][1];
+      if (!this.inMap(tx, ty) || this.edge(tx, ty)) continue;
+      const type = 0x99 + 2 * this.random(3), t = this.types.get(type), k = t.projectile,
+        gx = tx * 48 + 12 + this.random(24), gy = ty * 24 + 6 + this.random(12),
+        shot = { type, owner: p.owner, sourceId: p.sourceId, sourceType: p.sourceType,
+          targetId: p.targetId, attack: p.attack >> 1, tx, ty, mx: p.gx, my: p.gy, gx, gy,
+          pixelX: p.gx + t.drawX, pixelY: p.gy + t.drawY,
+          dir: movementFacing(gx - p.gx, 2 * (gy - p.gy)), speed: k.speed, travelled: 0,
+          trailIn: k.trailEvery, start: this.tickCount };
+      projectileLine(shot);
+      if (k.sound >= 0) this.sound(k.sound + this.random(k.soundVariants), { x: p.tx, y: p.ty });
+      this.projectiles.push(shot);
+    }
+  },
   victimsAt(x, y, p, target) {
     const air = target ? this.airborne(target) : false;
     if (!this.inMap(x, y)) return [];

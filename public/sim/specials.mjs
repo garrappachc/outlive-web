@@ -385,28 +385,13 @@ export const specials = {
     return true;
   },
   fireRadioactiveCloud(e, at) {
-    const owner = e.owner;
+    if (!this.effectSlotAvailable()) return false;
+    const t = this.type(e), weapon = { ...t.weapons[0], projectile: 0xa0 };
+    if (!this.launch(e, at, weapon, 0)) return false;
+    Object.assign(this.projectiles.at(-1), { targetId: 0,
+      cloud: { attack: word(t, 0x265), ticks: word(t, 0x267), radius: t.ability.data[4] } });
     e.energy = 0;
-    const t = this.type(e),
-      kind = this.types.get(0xa0).projectile;
-    this.projectiles.push({
-      type: 0xa0,
-      owner,
-      sourceId: e.id,
-      sourceType: e.type,
-      targetId: null,
-      attack: word(t, 0x265),
-      x: e.x,
-      y: e.y,
-      tx: Math.round(at.x),
-      ty: Math.round(at.y),
-      dir: e.dir ?? 0,
-      speed: kind.speed,
-      travelled: 0,
-      start: this.tickCount,
-      cloud: { ticks: word(t, 0x267), radius: t.ability.data[0x269 - 0x265] },
-    });
-    this.sound(kind.sound, e, kind.soundVariants);
+    e.cooldowns[0] = this.abilityDelay(e, this.fireDelay(e, t.weapons[0]));
     return true;
   },
   // Clouds (state 0x89, 0x401000): every 5 Hz tick they hit (0x4127b0) and count down, then fade
@@ -440,7 +425,14 @@ export const specials = {
     [...this.clouds].reverse().forEach(c => {
       if (c.fadeAnimation !== undefined) return true;
       c.start ??= this.tickCount;
-      for (const v of this.entities) {
+      // 0x4127b0 case 0xa2 visits ground occupancy once per victim. Snapshot the
+      // victims before damage: a killed unit must not expose its new scraps to this pulse.
+      const radioactive = !c.gas && !c.leak, grid = this.slots(),
+        victims = radioactive ? [...new Set(this.disc(c.radius).map(([dx, dy]) => {
+          const x = c.x + dx, y = c.y + dy;
+          return this.inMap(x, y) && grid[y * this.map.width + x];
+        }))].map(id => this.entity(id)).filter(Boolean) : [...this.entities];
+      for (const v of victims) {
         if (v.hp <= 0 || v.carriedBy || (v.type >= 0xf4 && v.type <= 0xfe)) continue;
         if (c.gas) {
           // Corrosive Gas (0x5d): the 3×3 cells, ground and air alike, Vampires spared.
@@ -454,7 +446,7 @@ export const specials = {
           continue;
         }
         const cells = BUILDINGS.has(v.type) ? this.cells(v.type, v.x, v.y, true) : [v];
-        if (!cells.some(cell => this.inRange(c, cell, c.radius))) continue;
+        if (!radioactive && !cells.some(cell => this.inRange(c, cell, c.radius))) continue;
         if (c.leak) {
           // Radiation leak (0xab): everything in reach but the mine giving it off.
           if (v.id === c.source && v.type === MINE) continue;
@@ -465,7 +457,7 @@ export const specials = {
         this.applyDamage(
           v,
           Math.floor((c.attack * weight) / 3000),
-          c.owner,
+          8,
           null,
           RADIOACTIVE_CLOUD,
         );

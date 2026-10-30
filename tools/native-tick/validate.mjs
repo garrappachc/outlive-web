@@ -26,6 +26,7 @@ export function validateFixture(f) {
       'guidedMissiles',
       'napalm',
       'incendiary',
+      'radioactiveCloud',
     ],
     'fixture',
   );
@@ -69,12 +70,16 @@ export function validateFixture(f) {
     if (!Array.isArray(f.incendiary)) throw new Error('incendiary: expected owner IDs');
     for (const owner of f.incendiary) integer(owner, 0, 1, 'incendiary owner');
   }
+  if (f.radioactiveCloud !== undefined) {
+    if (!Array.isArray(f.radioactiveCloud)) throw new Error('radioactiveCloud: expected owner IDs');
+    for (const owner of f.radioactiveCloud) integer(owner, 0, 1, 'radioactiveCloud owner');
+  }
   const occupied = new Set();
   for (const u of f.units ?? []) {
     object(u, ['type', 'owner', 'x', 'y', 'dir', 'state', 'move'], 'unit');
-    if (![0, 4, 5, 6, 7, 9, 10, 30, 34, 35].includes(u.type ?? 6))
+    if (![0, 4, 5, 6, 7, 9, 10, 29, 30, 34, 35].includes(u.type ?? 6))
       throw new Error(
-        'Supported units: Builder (0), Rocket Launcher (4), Flamethrower (5), Tank (6), Heavy Tank (7), Chopper (9), Fighter (10), Incinerator (30), Thunder (34), Apocalypse (35)',
+        'Supported units: Builder (0), Rocket Launcher (4), Flamethrower (5), Tank (6), Heavy Tank (7), Chopper (9), Fighter (10), Chaos (29), Incinerator (30), Thunder (34), Apocalypse (35)',
       );
     integer(u.owner ?? 0, 0, 1, 'owner');
     point([u.x, u.y], 'unit');
@@ -109,16 +114,17 @@ export function validateFixture(f) {
           if (u.type !== 9 || typeof v !== 'boolean')
             throw new Error('auto requires a Chopper and a boolean');
         } else if (k === 'active' || k === 'energy') {
+          if (k === 'energy' && u.type === 29 && f.radioactiveCloud?.includes(u.owner ?? 0)) {
+            integer(v, 0, 210 * 65536, k);
+            continue;
+          }
           if (k === 'energy' && u.type === 9 && f.incendiary?.includes(u.owner ?? 0)) {
             integer(v, 0, 100 * 65536, k);
             continue;
           }
           if (u.type !== 5 || !f.napalm?.includes(u.owner ?? 0))
             throw new Error('Napalm state requires a researched Flamethrower');
-          if (k === 'auto') {
-            if (u.type !== 9 || typeof v !== 'boolean')
-              throw new Error('auto requires a Chopper and a boolean');
-          } else if (k === 'active') {
+          if (k === 'active') {
             if (typeof v !== 'boolean') throw new Error('active: expected boolean');
           } else integer(v, 0, 300 * 65536, k);
         } else if (k === 'missileReserve') {
@@ -146,13 +152,20 @@ export function validateFixture(f) {
     object(c, ['tick', 'id', 'kind', 'x', 'y', 'targetId'], 'command');
     integer(c.tick, start + 1, start + ticks, 'command.tick');
     integer(c.id, 1, f.units?.length ?? 0, 'command.id');
-    if (!['move', 'stop', 'attack', 'incendiary'].includes(c.kind))
-      throw new Error('Only move, stop, attack and incendiary commands are supported');
+    if (!['move', 'stop', 'attack', 'incendiary', 'radioactiveCloud'].includes(c.kind))
+      throw new Error(
+        'Only move, stop, attack, incendiary and radioactiveCloud commands are supported',
+      );
     if (
       c.kind === 'incendiary' &&
       (f.units[c.id - 1].type !== 9 || !f.incendiary?.includes(f.units[c.id - 1].owner ?? 0))
     )
       throw new Error('incendiary requires a researched Chopper');
+    if (
+      c.kind === 'radioactiveCloud' &&
+      (f.units[c.id - 1].type !== 29 || !f.radioactiveCloud?.includes(f.units[c.id - 1].owner ?? 0))
+    )
+      throw new Error('radioactiveCloud requires a researched Chaos');
     if (c.kind === 'attack' || (c.kind === 'incendiary' && c.targetId !== undefined)) {
       integer(c.targetId, 1, f.units?.length ?? 0, 'command.targetId');
       if (c.targetId === c.id) throw new Error('Cannot attack self');
@@ -161,7 +174,11 @@ export function validateFixture(f) {
       if ((f.units[c.id - 1].owner ?? 0) === (f.units[c.targetId - 1].owner ?? 0))
         throw new Error('Attack target must belong to the opposing player');
     } else if (c.targetId !== undefined) throw new Error('Only attack takes targetId');
-    if (c.kind === 'move' || (c.kind === 'incendiary' && c.targetId === undefined))
+    if (
+      c.kind === 'move' ||
+      c.kind === 'radioactiveCloud' ||
+      (c.kind === 'incendiary' && c.targetId === undefined)
+    )
       point([c.x, c.y], 'command');
     else if (c.x !== undefined || c.y !== undefined)
       throw new Error('Stop and attack do not take coordinates');

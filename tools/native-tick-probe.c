@@ -114,6 +114,8 @@ static void snapshot(void) {
     if (U16(e + 0x41) == 5)
       printf(",\"napalm\":[%u,%u]", e[0xa0], U32(e + 0x5c));
     printf(",\"queuedOrders\":%u", e[0x46]);
+    if (U16(e + 0x41) == 29)
+      printf(",\"radioactiveEnergy\":%u", U32(e + 0x5c));
     if (U16(e + 0x41) == 9)
       printf(",\"incendiaryEnergy\":%u", U32(e + 0x5c));
     if (U16(e + 0x41) == 35)
@@ -177,6 +179,15 @@ static void snapshot(void) {
         printf("%s[%u,%u,%u,%u]", comma++ ? "," : "", x, y, identity(id),
                reserved);
     }
+  printf("],\"pathCosts\":[");
+  comma = 0;
+  for (unsigned layer = 0; layer < 2; layer++)
+    for (unsigned x = 0; x < width; x++)
+      for (unsigned y = 0; y < height; y++) {
+        unsigned cost = movement[0x20b00 + layer * 0x10000 + x * 256 + y];
+        if (cost != 1)
+          printf("%s[%u,%u,%u,%u]", comma++ ? "," : "", layer, x, y, cost);
+      }
   printf("],\"projectiles\":[");
   comma = 0;
   unsigned char *pool = *(unsigned char **)0x5962a8;
@@ -193,6 +204,18 @@ static void snapshot(void) {
            S16(e + 0x5a), S16(e + 0x5c), S16(e + 0x5e), S16(e + 0x60),
            S16(e + 0x2d), S16(e + 0x2f), e[0x63], e[0x64], S16(e + 0x65),
            S16(e + 0x69), S16(e + 0x67), e[0x6d], U32(e + 0x4d));
+  }
+  printf("],\"clouds\":[");
+  comma = 0;
+  for (unsigned head = U16(pool + 0x2002), steps = 0; head;
+       head = U16(pool + head * 2)) {
+    if (head >= 4096 || ++steps > 4096)
+      fail("invalid effect list");
+    unsigned char *e = entities + head * 0xd7;
+    if (U16(e + 0x41) != 162 || (e[0x45] != 0x89 && e[0x45] != 0x8a))
+      continue;
+    printf("%s[%u,%u,%u,%u,%u,%u]", comma++ ? "," : "", e[0x57], e[0x58],
+           U16(e + 0x55), U32(e + 0x4d), U16(e + 0x6b), e[0x45]);
   }
   printf("],\"sonicWaves\":[");
   comma = 0;
@@ -392,6 +415,9 @@ int main(int argc, char **argv) {
   for (unsigned owner = 0; owner < 2; owner++)
     if (U32(input + 60) & (1U << (owner + 16)))
       research[0x4b05 + (owner * 256 + 40) * 6] = 3;
+  for (unsigned owner = 0; owner < 2; owner++)
+    if (U32(input + 60) & (1U << (owner + 24)))
+      research[0x4b05 + (owner * 256 + 117) * 6] = 3;
   unsigned char *commands = alloc(0x1626c);
   PTR(0x597c3c, commands);
   // Initialize the native command free list, including saved automatic orders.
@@ -425,7 +451,7 @@ int main(int argc, char **argv) {
     if (U16(e + 0x41) != 0 && U16(e + 0x41) != 4 && U16(e + 0x41) != 6 &&
         U16(e + 0x41) != 7 && U16(e + 0x41) != 10 && U16(e + 0x41) != 35 &&
         U16(e + 0x41) != 30 && U16(e + 0x41) != 5 && U16(e + 0x41) != 34 &&
-        U16(e + 0x41) != 9)
+        U16(e + 0x41) != 9 && U16(e + 0x41) != 29)
       fail("unsupported type");
     unsigned char *type = types + U16(e + 0x41) * 907;
     memcpy(type, p + 0xd7, 907);
@@ -492,7 +518,7 @@ int main(int argc, char **argv) {
       return 0;
     unsigned id, kind, x, y;
     if (sscanf(line, "command %u %u %u %u", &id, &kind, &x, &y) == 4) {
-      if (!id || id > count || kind > 4 || x < 1 || y < 1 ||
+      if (!id || id > count || kind > 5 || x < 1 || y < 1 ||
           ((kind == 2 || kind == 4) ? x > count : x >= width - 1) ||
           y >= height - 1)
         fail("invalid command");
@@ -506,6 +532,8 @@ int main(int argc, char **argv) {
       unsigned char *e = entities + slots[id] * 0xd7;
       unsigned char order[6] = {
           kind ? 2 : 1, kind ? x : e[0x62], kind ? y : e[0x63], 0, 0, 255};
+      if (kind == 5)
+        order[0] = 0x4f;
       if (kind == 3)
         order[0] = 0x3a;
       if (kind == 2 || kind == 4) {

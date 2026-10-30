@@ -25,6 +25,7 @@ import {
   napalmScenarios,
   incendiaryScenarios,
   autoIncendiaryScenarios,
+  cloudScenarios,
 } from '../tools/native-tick/fixtures.mjs';
 
 test('native tick fixtures reject unsupported or ambiguous state', () => {
@@ -41,6 +42,15 @@ test('native tick fixtures reject unsupported or ambiguous state', () => {
   for (const bad of [
     { units: [{ type: 11, x: 8, y: 8 }] },
     { incendiary: [2] },
+    { radioactiveCloud: [2] },
+    { radioactiveCloud: true },
+    { units: [{ type: 29, x: 8, y: 8, state: { energy: 1 } }] },
+    { radioactiveCloud: [0], units: [{ type: 29, x: 8, y: 8, state: { energy: 13762561 } }] },
+    {
+      radioactiveCloud: [0],
+      units: [{ type: 29, x: 8, y: 8 }],
+      commands: [{ tick: 1, id: 1, kind: 'radioactiveCloud', targetId: 1 }],
+    },
     { units: [{ type: 6, x: 8, y: 8, state: { auto: true } }] },
     { units: [{ type: 9, x: 8, y: 8, state: { auto: 1 } }] },
     { units: [{ type: 9, x: 8, y: 8, state: { energy: 1 } }] },
@@ -548,6 +558,13 @@ test(
               hadMissile = hasMissile;
               if (hasMissile) seen.add('incendiary');
               if (frame.entities[0]?.alive === false) seen.add('source-dead');
+              if (frame.clouds.length) seen.add('cloud');
+              if (frame.clouds.some(c => c[5] === 0x8a)) seen.add('cloud-fade');
+              if (seen.has('cloud') && !frame.clouds.length) seen.add('cloud-ended');
+              if (frame.clouds.length && !frame.entities[0].alive)
+                seen.add('cloud-after-source-death');
+              if (frame.projectiles.some(p => [153, 155, 157].includes(p[0])))
+                seen.add('chaos-scatter');
               if (frame.fires.length) seen.add('fire');
               if (seen.has('fire') && !frame.fires.length) seen.add('fire-ended');
               if (frame.fires.some(f => f[3] === 0)) seen.add('final-fire-tick');
@@ -676,6 +693,11 @@ test(
             assert.equal(seen.has('incendiary'), !noLaunch, fixture.name);
             if (fixture.name === 'auto-incendiary-repeat') assert.equal(launches, 2);
           }
+          if (cloudScenarios.includes(fixture) && fixture.commands?.length)
+            for (const event of ['cloud', 'cloud-fade', 'cloud-ended'])
+              assert(seen.has(event), event);
+          if (fixture.name === 'cloud-source-death') assert(seen.has('cloud-after-source-death'));
+          if (fixture.name === 'cloud-victim-6') assert(seen.has('chaos-scatter'));
           if (fixture.name === 'heavy-duel') assert(seen.has('pending-81'));
           if (fixture.name === 'builder-duel') assert(seen.has('pending-64'));
           if (fixture.name === 'tank-duel-seed-1') assert(seen.has('scraps'));
@@ -862,4 +884,53 @@ test('native automatic casting preserves the order beneath a help response acros
       assert.equal(f.seed, 398422183);
     }
   }
+});
+
+function cloudSimulation(name, ticks) {
+  const f = cloudScenarios.find(f => f.name === name),
+    s = createScenario(f);
+  while (s.tickCount < ticks) {
+    for (const c of f.commands ?? [])
+      if (c.tick === s.tickCount + 1)
+        s.issue([c.id], c.kind, { x: c.x, y: c.y }, s.byId(c.id).owner);
+    s.tick();
+  }
+  return s;
+}
+test('native radiation keeps path costs through fading and removes them at expiry', () => {
+  const s = cloudSimulation('cloud-empty', 7);
+  assert.deepEqual(snapshot(s).clouds, [[14, 10, 40, 5, 2, 137]]);
+  assert.equal(s.seed, 104650363);
+  for (let i = 7; i < 21; i++) s.tick();
+  assert.deepEqual(snapshot(s).clouds, [[14, 10, 40, 0, 2, 138]]);
+  assert.equal(snapshot(s).pathCosts.length, 42);
+  assert(snapshot(s).pathCosts.every(c => c[3] === 11));
+  const restored = createScenario(cloudScenarios.find(f => f.name === 'cloud-empty'));
+  restored.load(s.save());
+  for (let i = 0; i < 6; i++) {
+    s.tick();
+    restored.tick();
+    assert.deepEqual(snapshot(restored), snapshot(s));
+  }
+  assert.deepEqual(snapshot(s).clouds, []);
+  assert.deepEqual(snapshot(s).pathCosts, []);
+});
+test('native radiation spares aircraft and overlapping final pulses do not hit new scraps twice', () => {
+  const aircraft = snapshot(cloudSimulation('cloud-victim-9', 21));
+  assert.equal(aircraft.entities[1].hp, 150);
+  const overlap = snapshot(cloudSimulation('cloud-overlap', 21));
+  assert.equal(overlap.entities[2].alive, false);
+  assert.equal(overlap.entities[3].hp, 88);
+  assert.equal(overlap.entities[3].resource, 17728);
+  assert.equal(overlap.seed, 1801894154);
+});
+test('native Chaos impact creates ten moving scatter projectiles for the next effect pass', () => {
+  const f = snapshot(cloudSimulation('cloud-victim-6', 30));
+  const shards = f.projectiles.filter(p => [153, 155, 157].includes(p[0]));
+  assert.equal(shards.length, 10);
+  assert.deepEqual(
+    shards[0],
+    [153, 0, 1, 2, 25, 12, 10, 11, 691, 239, 596, 250, 681, 234, 6, 5, -73, 22, -168, 0, 0],
+  );
+  assert.equal(f.seed, 1444313927);
 });
