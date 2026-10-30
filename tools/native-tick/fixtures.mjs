@@ -1168,3 +1168,79 @@ export const napalmScenarios = [
   },
 ].map(f => ({ ...f, napalm: [0] }));
 scenarios.push(...napalmScenarios);
+
+const incendiaryChopper = { type: 9, x: 10, y: 10, dir: 4, state: { energy: 100 * 65536 } };
+const incendiaryCommand = { tick: 1, id: 1, kind: 'incendiary', x: 14, y: 10 };
+export const incendiaryScenarios = [
+  { name: 'incendiary-idle', units: [incendiaryChopper] },
+  { name: 'incendiary-recharge', units: [{ ...incendiaryChopper, state: { energy: 0 } }] },
+  {
+    name: 'incendiary-paralysed',
+    units: [{ ...incendiaryChopper, state: { energy: 0, paralysis: 12 } }],
+  },
+  { name: 'incendiary-empty-cell', units: [incendiaryChopper], commands: [incendiaryCommand] },
+  ...[0, 6, 7, 30].map(type => ({
+    name: `incendiary-victim-${type}`,
+    units: [incendiaryChopper, { type, owner: 1, x: 14, y: 10 }],
+    commands: [incendiaryCommand],
+  })),
+  ...[
+    [10, 6],
+    [14, 14],
+    [6, 13],
+    [7, 7],
+  ].map(([x, y], i) => ({
+    name: `incendiary-angle-${i}`,
+    units: [incendiaryChopper, { owner: 1, x, y }],
+    commands: [{ ...incendiaryCommand, x, y }],
+  })),
+  {
+    name: 'incendiary-two-sources',
+    units: [incendiaryChopper, { ...incendiaryChopper, y: 11 }, { owner: 1, x: 14, y: 10 }],
+    commands: [incendiaryCommand, { ...incendiaryCommand, id: 2 }],
+  },
+  {
+    name: 'incendiary-target',
+    units: [incendiaryChopper, { owner: 1, x: 14, y: 10 }],
+    commands: [{ ...incendiaryCommand, x: undefined, y: undefined, targetId: 2 }],
+  },
+  ...['shooter', 'target'].map(who => ({
+    name: `incendiary-moving-${who}`,
+    units: [incendiaryChopper, { owner: 1, x: 14, y: 10 }],
+    commands: [
+      incendiaryCommand,
+      { tick: 5, id: who === 'shooter' ? 1 : 2, kind: 'move', x: 20, y: 17 },
+    ],
+  })),
+  {
+    name: 'incendiary-area',
+    units: [
+      incendiaryChopper,
+      { owner: 1, x: 15, y: 11 },
+      { owner: 1, x: 14, y: 10 },
+      { owner: 1, x: 13, y: 9 },
+      { x: 14, y: 11 },
+    ],
+    commands: [incendiaryCommand],
+  },
+  {
+    name: 'incendiary-target-death',
+    units: [incendiaryChopper, { owner: 1, x: 14, y: 10, state: { hp: 10 } }],
+    commands: [incendiaryCommand],
+  },
+  {
+    name: 'incendiary-source-death',
+    units: [
+      { ...incendiaryChopper, state: { energy: 100 * 65536, hp: 10 } },
+      { type: 4, owner: 1, x: 14, y: 10, dir: 12, state: { dir1: 12 } },
+    ],
+    commands: [incendiaryCommand],
+  },
+  {
+    name: 'incendiary-repeat',
+    ticks: 4200,
+    units: [incendiaryChopper, { owner: 1, x: 14, y: 10 }],
+    commands: [incendiaryCommand, { ...incendiaryCommand, tick: 3300 }],
+  },
+].map(f => ({ ticks: 900, ...f, incendiary: [0] }));
+scenarios.push(...incendiaryScenarios);

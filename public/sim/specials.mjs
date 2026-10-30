@@ -257,26 +257,12 @@ export const specials = {
     return true;
   },
   fireIncendiary(e, at) {
-    const owner = e.owner;
+    if (!this.effectSlotAvailable()) return false;
+    const weapon = { ...this.type(e).weapons[0], projectile: 0x6c };
+    if (!this.launch(e, at, weapon, word(this.type(e), 0x265))) return false;
+    // The native missile keeps its selected aim point, but never tracks a target.
+    this.projectiles[this.projectiles.length - 1].targetId = 0;
     e.energy = 0;
-    const kind = this.types.get(0x6c).projectile;
-    this.projectiles.push({
-      type: 0x6c,
-      owner,
-      sourceId: e.id,
-      sourceType: e.type,
-      targetId: null,
-      attack: word(this.type(e), 0x265),
-      x: e.x,
-      y: e.y,
-      tx: Math.round(at.x),
-      ty: Math.round(at.y),
-      dir: e.dir ?? 0,
-      speed: kind.speed,
-      travelled: 0,
-      start: this.tickCount,
-    });
-    this.sound(kind.sound, e, kind.soundVariants);
     return true;
   },
   // Automatic Incendiary Missile (0x4e86b0): only with a hostile ground entity listed
@@ -328,16 +314,13 @@ export const specials = {
     }
     return best > 0 ? cell : null;
   },
-  // Impact of 0x6c and of Napalm flames: ignite enemies (and neutrals) in the cells.
+  // 0x4127b0 case 0x6c visits ground occupancy in splash order, including friendlies.
   igniteCells(cells, attackOf, p) {
-    for (const v of this.entities) {
-      if (v.hp <= 0 || v.carriedBy || this.airborne(v) || (v.owner === p.owner && v.owner < 8))
-        continue;
-      const own = BUILDINGS.has(v.type)
-        ? this.cells(v.type, v.x, v.y)
-        : [{ x: Math.round(v.x), y: Math.round(v.y) }];
-      const hit = cells.find(c => own.some(o => o.x === c.x && o.y === c.y));
-      if (hit) this.ignite(v, attackOf(hit), p.sourceType, p.owner);
+    const grid = this.slots();
+    for (const cell of cells) {
+      if (!this.inMap(cell.x, cell.y)) continue;
+      const v = this.entity(grid[cell.y * this.map.width + cell.x]);
+      if (v) this.ignite(v, attackOf(cell), p.sourceType, p.owner);
     }
   },
   // Automatic Radioactive Cloud (0x4eb120): with a target acquired, at the cell 0x4eb370 picks.

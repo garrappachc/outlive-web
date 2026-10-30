@@ -25,6 +25,7 @@ export function validateFixture(f) {
       'commands',
       'guidedMissiles',
       'napalm',
+      'incendiary',
     ],
     'fixture',
   );
@@ -64,12 +65,16 @@ export function validateFixture(f) {
     if (!Array.isArray(f.napalm)) throw new Error('napalm: expected owner IDs');
     for (const owner of f.napalm) integer(owner, 0, 1, 'napalm owner');
   }
+  if (f.incendiary !== undefined) {
+    if (!Array.isArray(f.incendiary)) throw new Error('incendiary: expected owner IDs');
+    for (const owner of f.incendiary) integer(owner, 0, 1, 'incendiary owner');
+  }
   const occupied = new Set();
   for (const u of f.units ?? []) {
     object(u, ['type', 'owner', 'x', 'y', 'dir', 'state', 'move'], 'unit');
-    if (![0, 4, 5, 6, 7, 10, 30, 34, 35].includes(u.type ?? 6))
+    if (![0, 4, 5, 6, 7, 9, 10, 30, 34, 35].includes(u.type ?? 6))
       throw new Error(
-        'Supported units: Builder (0), Rocket Launcher (4), Flamethrower (5), Tank (6), Heavy Tank (7), Fighter (10), Incinerator (30), Thunder (34), Apocalypse (35)',
+        'Supported units: Builder (0), Rocket Launcher (4), Flamethrower (5), Tank (6), Heavy Tank (7), Chopper (9), Fighter (10), Incinerator (30), Thunder (34), Apocalypse (35)',
       );
     integer(u.owner ?? 0, 0, 1, 'owner');
     point([u.x, u.y], 'unit');
@@ -100,6 +105,10 @@ export function validateFixture(f) {
       );
       for (const [k, v] of Object.entries(u.state)) {
         if (k === 'active' || k === 'energy') {
+          if (k === 'energy' && u.type === 9 && f.incendiary?.includes(u.owner ?? 0)) {
+            integer(v, 0, 100 * 65536, k);
+            continue;
+          }
           if (u.type !== 5 || !f.napalm?.includes(u.owner ?? 0))
             throw new Error('Napalm state requires a researched Flamethrower');
           if (k === 'active') {
@@ -130,17 +139,23 @@ export function validateFixture(f) {
     object(c, ['tick', 'id', 'kind', 'x', 'y', 'targetId'], 'command');
     integer(c.tick, start + 1, start + ticks, 'command.tick');
     integer(c.id, 1, f.units?.length ?? 0, 'command.id');
-    if (!['move', 'stop', 'attack'].includes(c.kind))
-      throw new Error('Only move, stop and attack commands are supported');
-    if (c.kind === 'attack') {
+    if (!['move', 'stop', 'attack', 'incendiary'].includes(c.kind))
+      throw new Error('Only move, stop, attack and incendiary commands are supported');
+    if (
+      c.kind === 'incendiary' &&
+      (f.units[c.id - 1].type !== 9 || !f.incendiary?.includes(f.units[c.id - 1].owner ?? 0))
+    )
+      throw new Error('incendiary requires a researched Chopper');
+    if (c.kind === 'attack' || (c.kind === 'incendiary' && c.targetId !== undefined)) {
       integer(c.targetId, 1, f.units?.length ?? 0, 'command.targetId');
       if (c.targetId === c.id) throw new Error('Cannot attack self');
-      if (f.units[c.id - 1].type === 4 && ![10, 34, 35].includes(f.units[c.targetId - 1].type))
+      if (f.units[c.id - 1].type === 4 && ![9, 10, 34, 35].includes(f.units[c.targetId - 1].type))
         throw new Error('Rocket Launchers can attack only aircraft');
       if ((f.units[c.id - 1].owner ?? 0) === (f.units[c.targetId - 1].owner ?? 0))
         throw new Error('Attack target must belong to the opposing player');
     } else if (c.targetId !== undefined) throw new Error('Only attack takes targetId');
-    if (c.kind === 'move') point([c.x, c.y], 'command');
+    if (c.kind === 'move' || (c.kind === 'incendiary' && c.targetId === undefined))
+      point([c.x, c.y], 'command');
     else if (c.x !== undefined || c.y !== undefined)
       throw new Error('Stop and attack do not take coordinates');
   }

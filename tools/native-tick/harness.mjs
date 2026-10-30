@@ -49,6 +49,8 @@ export function createScenario(fixture, data = assets()) {
   for (const owner of fixture.napalm ?? []) {
     if (s.players[owner]) s.players[owner].research = [...(s.players[owner].research ?? []), 38];
   }
+  for (const owner of fixture.incendiary ?? [])
+    if (s.players[owner]) s.players[owner].research = [...(s.players[owner].research ?? []), 40];
   s.tickCount = fixture.startTick ?? 0;
   s.slowCount = Math.floor(s.tickCount / 3);
   s.time = s.tickCount / 15;
@@ -64,9 +66,10 @@ export function createScenario(fixture, data = assets()) {
   for (const u of fixture.units ?? []) {
     const e = s.add(u.type ?? 6, u.owner ?? 0, u.x, u.y, {
       dir: u.dir ?? 0,
-      ...([10, 34, 35].includes(u.type) ? { alt: 0, takingOff: false } : {}),
+      ...([9, 10, 34, 35].includes(u.type) ? { alt: 0, takingOff: false } : {}),
       ...u.state,
-      ...(u.type === 5 && fixture.napalm?.includes(u.owner ?? 0)
+      ...((u.type === 5 && fixture.napalm?.includes(u.owner ?? 0)) ||
+      (u.type === 9 && fixture.incendiary?.includes(u.owner ?? 0))
         ? { options: { auto: false } }
         : {}),
     });
@@ -265,19 +268,22 @@ export function snapshot(s) {
         alive: true,
         type: e.type,
         owner: e.owner,
-        ...([10, 34, 35].includes(e.type) ? { altitude: e.alt ?? 0 } : {}),
+        ...([9, 10, 34, 35].includes(e.type) ? { altitude: e.alt ?? 0 } : {}),
+        ...(e.type === 9 ? { incendiaryEnergy: e.energy ?? 0 } : {}),
         ...(e.type === 5 ? { napalm: [+!!e.active, e.energy ?? 0] } : {}),
         ...(e.type === 35 ? { missileReserve: e.missileReserve ?? 0 } : {}),
         order: [
-          e.order?.kind === 'attack'
-            ? e.order.resume
-              ? 6
-              : 3
-            : e.order?.kind === 'hold'
-              ? 7
-              : e.order?.kind === 'flee' && !e.order.fleeComplete
-                ? 24
-                : 1,
+          e.order?.kind === 'incendiary'
+            ? 0x3a
+            : e.order?.kind === 'attack'
+              ? e.order.resume
+                ? 6
+                : 3
+              : e.order?.kind === 'hold'
+                ? 7
+                : e.order?.kind === 'flee' && !e.order.fleeComplete
+                  ? 24
+                  : 1,
           e.goal?.x ?? c.x,
           e.goal?.y ?? c.y,
           e.order?.targetId ?? 0,
@@ -319,7 +325,8 @@ export function encode(s, data) {
       (mask, p) =>
         mask |
         ((p.research?.includes(43) ? 1 << p.id : 0) |
-          (p.research?.includes(38) ? 1 << (p.id + 8) : 0)),
+          (p.research?.includes(38) ? 1 << (p.id + 8) : 0) |
+          (p.research?.includes(40) ? 1 << (p.id + 16) : 0)),
       0,
     ),
     60,
@@ -360,6 +367,7 @@ export function encode(s, data) {
     b[0x59] = e.pathStatus;
     if (e.type === 35) b.writeUInt32LE(e.missileReserve ?? 0, 0xa0);
     b.writeUInt16LE(e.hp, 0x5a);
+    if (e.type === 9) b.writeUInt32LE(e.energy ?? 0, 0x5c);
     if (e.type === 5) {
       b[0xa0] = +!!e.active;
       b.writeUInt32LE(e.energy ?? 0, 0x5c);
@@ -479,9 +487,9 @@ export class NativeTick {
     return this.read();
   }
   async command(command) {
-    if (!['move', 'stop', 'attack'].includes(command.kind))
+    if (!['move', 'stop', 'attack', 'incendiary'].includes(command.kind))
       throw new Error('Unsupported native command');
-    const request = `command ${command.id} ${command.kind === 'attack' ? 2 : command.kind === 'move' ? 1 : 0} ${command.targetId ?? command.x ?? 1} ${command.y ?? 1}`;
+    const request = `command ${command.id} ${command.kind === 'incendiary' ? (command.targetId ? 4 : 3) : command.kind === 'attack' ? 2 : command.kind === 'move' ? 1 : 0} ${command.targetId ?? command.x ?? 1} ${command.y ?? 1}`;
     this.requests.push(request);
     this.child.stdin.write(request + '\n');
     return this.read();
@@ -557,9 +565,9 @@ export async function compareScenario(
             s.issue(
               [command.id],
               command.kind,
-              command.kind === 'attack'
+              command.targetId !== undefined
                 ? s.byId(command.targetId)
-                : command.kind === 'move'
+                : ['move', 'incendiary'].includes(command.kind)
                   ? { x: command.x, y: command.y }
                   : null,
               s.byId(command.id).owner,

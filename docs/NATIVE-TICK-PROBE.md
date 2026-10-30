@@ -6,7 +6,7 @@ state throughout the run. The port is never copied back into the native process
 between ticks.
 
 This deliberately limited scenario runner supports small worlds of Builders, Rocket Launchers, Flamethrowers, Tanks, Heavy Tanks, Incinerators, and
-airborne Fighters, Thunders, and Apocalypses, movement, idle turning, cooldowns, paralysis, regeneration, and two-player
+airborne Choppers, Fighters, Thunders, and Apocalypses, movement, idle turning, cooldowns, paralysis, regeneration, and two-player
 mixed battles through acquisition, firing, projectile flight, delayed impacts, splash
 damage, death, and scraps. It is not yet an arbitrary native save loader or a complete skirmish
 oracle.
@@ -40,8 +40,8 @@ From the worktree root:
 node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe
 ```
 
-This builds the C worker in a temporary directory and runs 163 scenarios, totaling
-120,502 ticks. There are single-tick cases and longer runs for movement, detours,
+This builds the C worker in a temporary directory and runs 183 scenarios, totaling
+141,802 ticks. There are single-tick cases and longer runs for movement, detours,
 crossing units, redirects, Stop, paralysis, regeneration, and idle RNG/wind. Combat
 cases cover several RNG seeds, angled fire, movement, paralysis, low HP, three-
 to six-unit battles, chosen attack targets, retargeting, Stop, and pursuit. Mixed
@@ -110,28 +110,30 @@ Fixture fields:
 | `ticks` | Number of ticks to compare, 0–10000; default 1. Zero compares initialization only. |
 | `walls` | Interior `[x,y]` cells with cliff terrain. |
 | `units` | Up to 32 units, assigned IDs 1, 2, … in input order, with owner 0 by default. Starts must be distinct clear interior cells. |
-| `commands` | Move/Stop/Attack commands applied immediately before the specified absolute tick. Same-tick commands retain array order. |
+| `commands` | Move/Stop/Attack/Incendiary Missile commands applied immediately before the specified absolute tick. Same-tick commands retain array order. |
 | `guidedMissiles` | Owners with Air-Air Guided Missile research (43) completed, e.g. `[0,1]`; default `[]`. Research 38 is supported separately by `napalm`. |
 | `napalm` | Owners with Napalm research (38), e.g. `[0]`; default `[]`. Flamethrower automatic activation is disabled in these fixtures. |
+| `incendiary` | Owners with Incendiary Missile research (40), e.g. `[0]`; default `[]`. Chopper automatic activation is disabled. |
 | `wind` | Optional initial `dir`, `speed`, `dirTarget`, `speedTarget`, `dirWait`, `speedWait`. Defaults: directions 0, speeds 50, waits 0. |
 
 A unit accepts `type` (0 Builder, 4 Rocket Launcher, 5 Flamethrower, 6 Tank, 7 Heavy Tank,
-10 Fighter, 30 Incinerator, 34 Thunder, or 35 Apocalypse; default 6), `owner` (0 or 1, enemies), `x`, `y`, `dir` (default 0),
+9 Chopper, 10 Fighter, 30 Incinerator, 34 Thunder, or 35 Apocalypse; default 6), `owner` (0 or 1, enemies), `x`, `y`, `dir` (default 0),
 an optional initial `move: [x,y]`, and an optional `state` object. Supported state
 fields are `hp`, `hpFrac` (the 16-bit regeneration fraction), `dir1`, `wantDir`,
 `wantDir1`, `turnWait`, `turnWait1`, `paralysis`, and `cooldowns: [primary,secondary]`.
 A Flamethrower whose owner is listed in `napalm` also accepts `active` (boolean)
 and `energy` (integer 16.16 charge, 0–19660800). This initializes the ability state;
 manual toggle commands are not yet part of the protocol.
+A researched Chopper accepts `energy` from 0 to 6553600 (100 in 16.16 units).
 Apocalypse also accepts `missileReserve`, an integer 16.16 reserve from 0 to
 655360 (ten salvos). It defaults to zero; 65536 precharges one salvo.
 HP must be positive and no greater than the type's maximum. Use turret fields for
 Tanks and Incinerators. Builders lack that turret behavior; Heavy Tank part 1 starts with the hull
 facing but has independent turning disabled, as in native creation.
-Fighters, Thunders, and Apocalypses start airborne at altitude offset zero; takeoff, landing, and special
-abilities are outside this contract. Explicit Rocket Launcher attacks must target aircraft.
+Choppers, Fighters, Thunders, and Apocalypses start airborne at altitude offset zero; takeoff, landing, and special
+abilities other than manual Incendiary Missile are outside this contract. Explicit Rocket Launcher attacks must target aircraft.
 Both engines start without completed research unless `guidedMissiles` enables
-research 43 or `napalm` enables research 38 for an owner. Without it, a Fighter still uses its air weapon slot and
+research 43, `napalm` enables research 38, or `incendiary` enables research 40 for an owner. Without it, a Fighter still uses its air weapon slot and
 cooldown against aircraft, but fires the first weapon's ordinary missile and damage.
 
 Commands are either `{ "tick": 60, "id": 1, "kind": "move", "x": 18, "y": 8 }`
@@ -320,6 +322,7 @@ Use only simulations created from supported fixtures; this API is not a general
   starts at the shooter's pixel position plus `(24,12)`; its cone separately uses
   the occupied cell captured at launch. Damage happens only after travel exceeds
   reach, even if the shooter or original target has died.
+- Chopper Incendiary Missile charge in `incendiaryEnergy`.
 - Flamethrower ability state in `napalm: [active, energy]` on its unit snapshot.
 - Attached fires in `fires`, sorted `[targetId, type, damagePerSlowTick,
   remainingSlowTicks, spritePixelX, spritePixelY]` rows. These include fires on
@@ -406,13 +409,13 @@ synthetic globals, and calls the unchanged native `0x401000` slow dispatcher on
 every third tick, followed by `0x402730` on every tick. The slow-before-fast order
 matches the sync-frame branch of `runMainLoop` (`0x43c920`). Initial scan/turn phases
 are aligned with the port. The native entity list runs newest entities first.
-Move/Stop/Attack use the native cleanup and order handlers (`0x40c550`, `0x40d140`).
+Move/Stop/Attack/Incendiary Missile use the native cleanup and order handlers (`0x40c550`, `0x40d140`).
 
 The executable entry point and Windows APIs are not called. Audio is disabled via
 native state, but sound-variant selection still consumes the original gameplay RNG.
 The native allocator, targeting manager, full type table, and empty death-related
 bookkeeping are initialized; effects and scraps use real allocation routines.
-The internal binary fixture format is TCK3 (research-43 owner bits 0–1 and research-38 owner bits 8–9);
+The internal binary fixture format is TCK3 (research-43 owner bits 0–1 and research-38 owner bits 8–9, and research-40 owner bits 16–17);
 old TCK1/TCK2 payloads must be regenerated
 from their JSON fixtures.
 
@@ -512,7 +515,34 @@ node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe --scenario napalm-
 node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe --scenario napalm-moving-target
 ```
 
-For the next expansion, add Incendiary Missile launch and compare its splash ignition.
+Incendiary Missile comparisons corrected pixel-line launch, friendly splash ignition,
+occupied-cell visitation order, delayed Chopper weapon impacts, and fleeing from a
+move order when unable to retaliate. Twenty cases cover charging, paralysis,
+cell/entity aim, angled shots, movement, overlapping fires, death, and relaunch.
+Frozen native checkpoints run without the executable.
+
+A minimal manual launch fixture:
+
+```json
+{
+  "ticks": 900,
+  "incendiary": [0],
+  "units": [
+    { "type": 9, "x": 10, "y": 10, "dir": 4, "state": { "energy": 6553600 } },
+    { "type": 6, "owner": 1, "x": 14, "y": 10 }
+  ],
+  "commands": [{ "tick": 1, "id": 1, "kind": "incendiary", "x": 14, "y": 10 }]
+}
+```
+
+Use `"targetId": 2` instead of `x`/`y` for an entity aim point. The missile retains
+that aim point after launch; it does not track the entity. Commands use the native
+order handler directly, so UI eligibility checks are not part of this comparison.
+Run `--scenario incendiary-area`, `--scenario incendiary-moving-target`, or
+`--scenario incendiary-repeat` for larger examples.
+
+For the next expansion, compare automatic Incendiary Missile target selection.
+Multi-spot building fires and takeoff/landing remain outside these fixtures.
 Do not bypass a new native simulation dependency with a no-op to get a passing
 comparison.
 

@@ -2471,7 +2471,7 @@ test('0x415270: idle unarmed workers and aircraft flee hostile damage without a 
   }
 });
 
-test('0x415270: an unarmed victim calls armed helpers; active orders and takeoff suppress idle fleeing', () => {
+test('0x415270: an unarmed victim calls armed helpers; moving victims flee; Hold and takeoff suppress fleeing', () => {
   const s = game(),
     worker = s.add(0, 0, 10, 10),
     helper = s.add(6, 0, 11, 10),
@@ -2483,7 +2483,8 @@ test('0x415270: an unarmed victim calls armed helpers; active orders and takeoff
     const u = s.add(0, 0, 8, 8);
     s.issue([u.id], kind, { x: 5, y: 5 });
     s.applyDamage(u, 1, 1, attacker.id);
-    assert.equal(u.order.kind, kind);
+    assert.equal(u.order.kind, kind === 'move' ? 'flee' : kind);
+    if (kind === 'move') assert.equal(u.order.resume, null);
   }
   const aircraft = s.add(9, 0, 8, 8);
   s.applyDamage(aircraft, 1, 1, attacker.id);

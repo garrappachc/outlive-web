@@ -23,6 +23,7 @@ import {
   flameScenarios,
   sonicScenarios,
   napalmScenarios,
+  incendiaryScenarios,
 } from '../tools/native-tick/fixtures.mjs';
 
 test('native tick fixtures reject unsupported or ambiguous state', () => {
@@ -37,7 +38,10 @@ test('native tick fixtures reject unsupported or ambiguous state', () => {
     }),
   );
   for (const bad of [
-    { units: [{ type: 9, x: 8, y: 8 }] },
+    { units: [{ type: 11, x: 8, y: 8 }] },
+    { incendiary: [2] },
+    { units: [{ type: 9, x: 8, y: 8, state: { energy: 1 } }] },
+    { incendiary: [0], units: [{ type: 9, x: 8, y: 8, state: { energy: 6553601 } }] },
     { units: [{ x: 8, y: 8, state: { order: 'attack' } }] },
     {
       units: [
@@ -534,6 +538,8 @@ test(
             binary,
             data,
             onSnapshot(frame) {
+              if (frame.projectiles.some(p => p[0] === 108)) seen.add('incendiary');
+              if (frame.entities[0]?.alive === false) seen.add('source-dead');
               if (frame.fires.length) seen.add('fire');
               if (seen.has('fire') && !frame.fires.length) seen.add('fire-ended');
               if (frame.fires.some(f => f[3] === 0)) seen.add('final-fire-tick');
@@ -646,6 +652,9 @@ test(
             for (const event of ['fire', 'fire-ended']) assert(seen.has(event), event);
           if (fixture.name === 'napalm-source-death') assert(seen.has('final-fire-tick'));
           if (fixture.name === 'napalm-target-death') assert(seen.has('burning-scraps'));
+          if (incendiaryScenarios.includes(fixture) && fixture.commands?.length)
+            assert(seen.has('incendiary'));
+          if (fixture.name === 'incendiary-source-death') assert(seen.has('source-dead'));
           if (fixture.name === 'heavy-duel') assert(seen.has('pending-81'));
           if (fixture.name === 'builder-duel') assert(seen.has('pending-64'));
           if (fixture.name === 'tank-duel-seed-1') assert(seen.has('scraps'));
@@ -755,3 +764,45 @@ test(
     }
   },
 );
+
+// Frozen from the original executable; these run without OUTLIVE_EXE.
+function runIncendiary(name, ticks) {
+  const f = incendiaryScenarios.find(f => f.name === name),
+    s = createScenario(f);
+  while (s.tickCount < ticks) {
+    for (const c of f.commands ?? [])
+      if (c.tick === s.tickCount + 1)
+        s.issue(
+          [c.id],
+          c.kind,
+          c.targetId ? s.byId(c.targetId) : { x: c.x, y: c.y },
+          s.byId(c.id).owner,
+        );
+    s.tick();
+  }
+  return snapshot(s);
+}
+test('native Incendiary Missile uses the aimed pixel line without tracking its target', () => {
+  const f = runIncendiary('incendiary-target', 2);
+  assert.deepEqual(f.projectiles, [
+    [108, 0, 1, 0, 5, 14, 10, 4, 557, 244, 695, 235, 531, 231, 2, 1, -41, 24, -358, 56, 1],
+  ]);
+  assert.equal(f.entities[0].incendiaryEnergy, 0);
+  assert.equal(f.seed, 559403150);
+});
+test('native incendiary splash ignites friendly occupants in cell order', () => {
+  const f = runIncendiary('incendiary-area', 6);
+  assert.deepEqual(f.fires, [
+    [2, 95, 6, 40, 732, 242],
+    [3, 94, 6, 40, 680, 209],
+    [4, 95, 6, 40, 636, 194],
+    [5, 94, 6, 40, 680, 233],
+  ]);
+  assert.equal(f.seed, 58968032);
+});
+test('native Chopper impact makes a moving victim flee and discard its destination', () => {
+  const f = runIncendiary('incendiary-moving-target', 59);
+  assert.deepEqual(f.entities[1].order, [1, 16, 12, 0]);
+  assert.equal(f.entities[1].hp, 383);
+  assert.equal(f.seed, 1401504019);
+});

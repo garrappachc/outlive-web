@@ -63,7 +63,7 @@ export const specialOrders = {
     const target = o.targetId ? this.entity(o.targetId) : { x: o.x, y: o.y };
     if (!target || !this.aimed(e, target, this.type(e).weapons[0], false)) return;
     const at = { x: e.aimPoint.x, y: e.aimPoint.y };
-    if (o.kind === 'incendiary') this.fireIncendiary(e, at);
+    if (o.kind === 'incendiary') this.fireIncendiary(e, target);
     else this.fireRadioactiveCloud(e, at);
   },
   // A linked target ends the order, except a camouflaged Raider not allied to the Dominator

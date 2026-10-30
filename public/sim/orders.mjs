@@ -259,14 +259,16 @@ export const orders = {
   // — attack range (+ range research) + help radius — attack it (order 6), keeping their order
   // to return to; an idle unit walks back to where it stood.
   // 0x415270: hostility, not weapon compatibility, gates the damage reaction.
-  // An idle mobile unit with pathStatus 0 and no acquisition flees, including
+  // A mobile unit on native order 1 (idle or moving), with pathStatus 0 and no acquisition, flees, including
   // unarmed workers and aircraft. Removed/recovering/taking-off units lack flag 8.
   fleeAttack(victim, attacker) {
-    if (this.type(victim).kind !== 0 || victim.pathStatus !== 0 || victim.order || victim.hatch ||
+    if (this.type(victim).kind !== 0 || victim.pathStatus !== 0 ||
+        (victim.order && !['move', 'attackMove'].includes(victim.order.kind)) || victim.hatch ||
         victim.ordersEnabled === false || victim.carriedBy || victim.teleportTicks !== undefined || victim.alt > 0)
       return;
     if (this.listTarget(victim) || !this.hostile(victim, attacker)) return;
-    this.flee(victim);
+    const moving = victim.order?.kind === 'move';
+    if (this.flee(victim) && moving) victim.order.resume = null;
   },
   // Order 6: answering a call for help, with the interrupted order to return to.
   helping(h) {

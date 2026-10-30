@@ -314,7 +314,7 @@ export const projectiles = {
     }
     // 0x4d53d0 creates state 0x80 for these non-travelling shots. The
     // effect pass has already run, so impact occurs on the next fast tick.
-    if ([64, HEAVY_TANK_SHELL].includes(shot.type)) {
+    if ([64, HEAVY_TANK_SHELL, 202].includes(shot.type)) {
       this.projectiles.push({ ...shot, pendingImpact: true });
       return true;
     }
