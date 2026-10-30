@@ -2238,8 +2238,9 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       }
     }
   }
-  // Text width (0x1800): CONST 0x214 for research/building notices, 0x218 for espionage ones.
-  const commWidth = n => L(n.kind === 'espionage' ? 0x218 : 0x214);
+  // Text width (0x1800): CONST 0x214 for research/building notices, 0x218 for espionage ones,
+  // 0x21c for event notices and the end screen (0x432ea0, 0x433290).
+  const commWidth = n => L(n.kind === 'espionage' ? 0x218 : n.kind === 'event' ? 0x21c : 0x214);
   // An event's notice (0x432ea0) has Close, or Yes and No when it names a second switch.
   const eventButtons = n => (n.no ? [358, 359] : [356]);
   // Buttons (0x1804): Accept, Always Accept, Zoom into Research Building, Close; espionage
