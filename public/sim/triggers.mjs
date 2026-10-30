@@ -48,12 +48,43 @@ const record = (type, fields = {}) => ({
 
 // Conquest (1, 0x51f630), Free for all (2, 0x51fd40, which also locks diplomacy) and Deathmatch
 // (3, 0x51f100), for every player still in. End reason 0x34; objective 1 opens, succeeds or fails.
-export function gameTypeEvents(gameType, players) {
+export function gameTypeEvents(gameType, players, starts = [], locations = {}) {
   const event = (conditions, actions) => ({ players, conditions, actions }),
     objective = value => record(10, { number: 1, value }),
     end = (type, text) => record(type, { mode: 0x34, text }),
     nothingLeft = record(3, { unit: 0x37, compare: 1 }),
     abominables = event([record(8, { number: 1 })], [record(0x23, { value: 3 })]);
+  // Capture the flag (4, 0x520490): a Flag for each player once timer 1 (10 min) runs out, on a
+  // cell next to the start; its 3×3 around the start is the player's flag location (action 0x28).
+  // Locations come from 0x521390 in order, ids 1, 2, …
+  if (gameType === 4) {
+    let id = 0;
+    return [
+      event([record(0x18)], [end(0x13, 'All the enemy Flags have been captured!'), objective(2)]),
+      event([nothingLeft], [end(3, 'All your units have been destroyed!'), objective(3)]),
+      event([record(0xe)], [
+        record(4, { number: 1, minutes: 10 }),
+        record(0x14, { text: 'Time to the Flag' }),
+        record(0x15, { number: 1 }),
+        record(9, { number: 1, text: 'Capture all enemy Flags' }),
+        objective(1),
+      ]),
+      event([record(8, { number: 1 })], [record(0x17), record(0x23, { value: 3 })]),
+      ...starts.map(p => {
+        const x = Math.max(1, p.x - 1),
+          y = Math.max(1, p.y - 1),
+          area = ++id,
+          spot = ++id;
+        locations[area] = { id: area, x0: x, y0: y, x1: x + 3, y1: y + 3 };
+        locations[spot] = { id: spot, x0: x + 1, y0: y + 1, x1: x + 2, y1: y + 2 };
+        return {
+          players: 1 << p.id,
+          conditions: [record(8, { number: 1 })],
+          actions: [record(0x28, { location: area }), record(2, { location: spot, unit: 0x50, number: 1 })],
+        };
+      }),
+    ];
+  }
   if (gameType === 3)
     return [
       event([record(0x18)], [end(0x13, 'All your enemies have been eliminated!'), objective(2)]),
@@ -96,8 +127,9 @@ export const triggers = {
   },
   initTriggers(gameType = 0) {
     this.gameType = gameType;
-    const all = this.players.reduce((m, p) => m | (1 << p.id), 0);
-    this.triggerEvents = gameType ? gameTypeEvents(gameType, all) : (this.map.events ?? []);
+    const all = this.players.reduce((m, p) => m | (1 << p.id), 0),
+      built = {};
+    this.triggerEvents = gameType ? gameTypeEvents(gameType, all, this.players, built) : (this.map.events ?? []);
     this.triggers = {
       passes: 0,
       fired: this.triggerEvents.map(() => 0),
@@ -105,7 +137,7 @@ export const triggers = {
       counters: Array(32).fill(0),
       switches: Array(256).fill(0),
       // 0x521220: only "Map defaults" reads the map's locations. Action 0x29 moves them.
-      locations: Object.fromEntries((gameType ? [] : (this.map.locations ?? [])).map(l => [l.id, { ...l }])),
+      locations: gameType ? built : Object.fromEntries((this.map.locations ?? []).map(l => [l.id, { ...l }])),
     };
     // 0x422c70: the neutral Abominable spawner from the map header, or cap 5, rate index 3 and
     // provocation index 0 for the other game types; triggers 0x21–0x23 change it.
