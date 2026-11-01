@@ -117,7 +117,8 @@ Impact, 0x415270:
   nothing. Any unit (kind 0, neutrals and aircraft included) hit by Corrosive Gas or a radiation
   leak — the invulnerable Heavy Tank too — flees like from fire (order 0x54) when it has command
   flag 8, is not moving (pathStatus 3) and is idle (1), answering a call (6), roaming (0x11), or
-  attacking (3) a target still in reach from the flee cell; this tail runs after the retreat check.
+  attacking (3) a target still in reach from the flee cell; this tail runs after the retreat check. The damage handler tests one escape cell;
+  order 0x54 then independently selects its destination, consuming a second RNG draw.
 - Radiation leak (0x4e07a0, 5 Hz, buildings and mines): types with payload 0x36b = 0xab (Nuclear
   Power Plant, Radioactive Generator, ore buildings, mines; the mining kinds only on ore type 0) at
   or below HP 0x369 (75% for buildings, always for a mine) give off cloud 0xab at their cell:
@@ -459,7 +460,9 @@ or 0x60/0x61, smoke 0x62–0x64 on buildings.
 - Death handler 0x403c50: a Transporter's cargo dies with it unless Eject System (33) sets it down
   (0x4e7860), scanning the nine southern exit cells in table order; passengers without an exit die. A Vampire with Corrosive Gas (36) leaves gas 0x5d (payload 0x265 = 25 attack, payload
   0x267 = 60 pulses) on the 3×3 cells, hitting ground and air but sparing Vampires; the order ';'
-  (state 0x4e, 0x417670) makes it burst on purpose.
+  (state 0x4e, 0x417670) makes it burst on purpose. Each pulse visits occupied cells
+  center first, then clockwise from north, air before ground; damage is attributed to neutral
+  owner 8. Occupancy, rather than rounded visual position, determines hits during movement.
 
 - ICBM (Headquarters, research 26; order '<', 0x4d7fe0, charge 0x4eeca0): one missile charges by
   payload 0x37d (1092) · efficiency / 256 per 5 Hz tick to 100 (about 20 minutes). Launched (all

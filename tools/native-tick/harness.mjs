@@ -53,6 +53,8 @@ export function createScenario(fixture, data = assets()) {
     if (s.players[owner]) s.players[owner].research = [...(s.players[owner].research ?? []), 40];
   for (const owner of fixture.radioactiveCloud ?? [])
     s.players[owner].research = [...(s.players[owner].research ?? []), 117];
+  for (const owner of fixture.corrosiveGas ?? [])
+    s.players[owner].research = [...(s.players[owner].research ?? []), 36];
   s.tickCount = fixture.startTick ?? 0;
   s.slowCount = Math.floor(s.tickCount / 3);
   s.time = s.tickCount / 15;
@@ -68,7 +70,7 @@ export function createScenario(fixture, data = assets()) {
   for (const u of fixture.units ?? []) {
     const e = s.add(u.type ?? 6, u.owner ?? 0, u.x, u.y, {
       dir: u.dir ?? 0,
-      ...([9, 10, 34, 35].includes(u.type) ? { alt: 0, takingOff: false } : {}),
+      ...([9, 10, 11, 34, 35].includes(u.type) ? { alt: 0, takingOff: false } : {}),
       ...u.state,
       ...((u.type === 5 && fixture.napalm?.includes(u.owner ?? 0)) || u.type === 9 || u.type === 29
         ? { options: { auto: u.state?.auto ?? false } }
@@ -86,6 +88,7 @@ function compareRows(a, b) {
 function nativeSnapshot(line) {
   const s = JSON.parse(line);
   s.clouds.sort(compareRows);
+  s.gasClouds.sort(compareRows);
   s.projectiles.sort(compareRows);
   s.pendingImpacts.sort(compareRows);
   s.trails.sort(compareRows);
@@ -125,7 +128,19 @@ export function snapshot(s) {
     occupancy,
     airOccupancy,
     pathBudget: s.pathBudget ?? 0,
+    gasClouds: (s.clouds ?? [])
+      .filter(c => c.gas)
+      .map(c => [
+        c.x,
+        c.y,
+        c.attack,
+        c.ticks,
+        c.radius ?? 0,
+        c.fadeAnimation === undefined ? 0x89 : 0x8a,
+      ])
+      .sort(compareRows),
     clouds: (s.clouds ?? [])
+      .filter(c => !c.gas)
       .map(c => [
         c.x,
         c.y,
@@ -290,29 +305,31 @@ export function snapshot(s) {
         queuedOrders: e.pending?.length ?? 0,
         type: e.type,
         owner: e.owner,
-        ...([9, 10, 34, 35].includes(e.type) ? { altitude: e.alt ?? 0 } : {}),
+        ...([9, 10, 11, 34, 35].includes(e.type) ? { altitude: e.alt ?? 0 } : {}),
         ...(e.type === 29 ? { radioactiveEnergy: e.energy ?? 0 } : {}),
         ...(e.type === 9 ? { incendiaryEnergy: e.energy ?? 0 } : {}),
         ...(e.type === 5 ? { napalm: [+!!e.active, e.energy ?? 0] } : {}),
         ...(e.type === 35 ? { missileReserve: e.missileReserve ?? 0 } : {}),
         order: [
-          e.order?.kind === 'radioactiveCloud'
-            ? e.order.automatic
-              ? 0x58
-              : 0x4f
-            : e.order?.kind === 'incendiary'
+          e.order?.kind === 'corrosiveGas'
+            ? 0x3b
+            : e.order?.kind === 'radioactiveCloud'
               ? e.order.automatic
-                ? 0x55
-                : 0x3a
-              : e.order?.kind === 'attack'
-                ? e.order.resume
-                  ? 6
-                  : 3
-                : e.order?.kind === 'hold'
-                  ? 7
-                  : e.order?.kind === 'flee' && !e.order.fleeComplete
-                    ? 24
-                    : 1,
+                ? 0x58
+                : 0x4f
+              : e.order?.kind === 'incendiary'
+                ? e.order.automatic
+                  ? 0x55
+                  : 0x3a
+                : e.order?.kind === 'attack'
+                  ? e.order.resume
+                    ? 6
+                    : 3
+                  : e.order?.kind === 'hold'
+                    ? 7
+                    : e.order?.kind === 'flee' && !e.order.fleeComplete
+                      ? 24
+                      : 1,
           e.goal?.x ?? c.x,
           e.goal?.y ?? c.y,
           e.order?.targetId ?? 0,
@@ -353,7 +370,8 @@ export function encode(s, data) {
     s.players.reduce(
       (mask, p) =>
         mask |
-        ((p.research?.includes(43) ? 1 << p.id : 0) |
+        ((p.research?.includes(36) ? 1 << (p.id + 2) : 0) |
+          (p.research?.includes(43) ? 1 << p.id : 0) |
           (p.research?.includes(38) ? 1 << (p.id + 8) : 0) |
           (p.research?.includes(40) ? 1 << (p.id + 16) : 0) |
           (p.research?.includes(117) ? 1 << (p.id + 24) : 0)),
@@ -522,9 +540,13 @@ export class NativeTick {
     return this.read();
   }
   async command(command) {
-    if (!['move', 'stop', 'attack', 'incendiary', 'radioactiveCloud'].includes(command.kind))
+    if (
+      !['move', 'stop', 'attack', 'incendiary', 'radioactiveCloud', 'corrosiveGas'].includes(
+        command.kind,
+      )
+    )
       throw new Error('Unsupported native command');
-    const request = `command ${command.id} ${command.kind === 'radioactiveCloud' ? 5 : command.kind === 'incendiary' ? (command.targetId ? 4 : 3) : command.kind === 'attack' ? 2 : command.kind === 'move' ? 1 : 0} ${command.targetId ?? command.x ?? 1} ${command.y ?? 1}`;
+    const request = `command ${command.id} ${command.kind === 'corrosiveGas' ? 6 : command.kind === 'radioactiveCloud' ? 5 : command.kind === 'incendiary' ? (command.targetId ? 4 : 3) : command.kind === 'attack' ? 2 : command.kind === 'move' ? 1 : 0} ${command.targetId ?? command.x ?? 1} ${command.y ?? 1}`;
     this.requests.push(request);
     this.child.stdin.write(request + '\n');
     return this.read();
@@ -602,9 +624,11 @@ export async function compareScenario(
               command.kind,
               command.targetId !== undefined
                 ? s.byId(command.targetId)
-                : ['move', 'incendiary', 'radioactiveCloud'].includes(command.kind)
-                  ? { x: command.x, y: command.y }
-                  : null,
+                : command.kind === 'corrosiveGas'
+                  ? s.cellOf(s.byId(command.id))
+                  : ['move', 'incendiary', 'radioactiveCloud'].includes(command.kind)
+                    ? { x: command.x, y: command.y }
+                    : null,
               s.byId(command.id).owner,
             );
           }

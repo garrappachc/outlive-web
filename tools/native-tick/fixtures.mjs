@@ -1509,3 +1509,131 @@ export const autoCloudScenarios = [
   },
 ].map(f => ({ ticks: 900, radioactiveCloud: [0], ...f }));
 scenarios.push(...autoCloudScenarios);
+
+// Vampire self-destruction and the persistent Corrosive Gas left on its cell.
+export const gasScenarios = [
+  {
+    name: 'gas-hostile-ground',
+    units: [
+      { type: 11, x: 10, y: 10 },
+      { owner: 1, x: 11, y: 10 },
+    ],
+  },
+  {
+    name: 'gas-hostile-air',
+    units: [
+      { type: 11, x: 10, y: 10 },
+      { type: 10, owner: 1, x: 11, y: 10 },
+    ],
+  },
+  {
+    name: 'gas-diagonal',
+    units: [
+      { type: 11, x: 10, y: 10 },
+      { x: 11, y: 11 },
+    ],
+  },
+  {
+    name: 'gas-outside',
+    units: [
+      { type: 11, x: 10, y: 10 },
+      { x: 12, y: 10 },
+    ],
+  },
+  {
+    name: 'gas-edge',
+    units: [
+      { type: 11, x: 1, y: 1 },
+      { x: 2, y: 1 },
+    ],
+  },
+  {
+    name: 'gas-lethal',
+    units: [
+      { type: 11, x: 10, y: 10 },
+      { x: 11, y: 10, state: { hp: 20 } },
+    ],
+  },
+  {
+    name: 'gas-moving-victim',
+    units: [
+      { type: 11, x: 10, y: 10 },
+      { x: 11, y: 10, move: [18, 10] },
+    ],
+  },
+  {
+    name: 'gas-moving-source',
+    units: [
+      { type: 11, x: 10, y: 10, move: [18, 10] },
+      { x: 11, y: 10 },
+    ],
+    commands: [{ tick: 12, id: 1, kind: 'corrosiveGas' }],
+  },
+  {
+    name: 'gas-multiple-victims',
+    units: [
+      { type: 11, x: 10, y: 10 },
+      { x: 11, y: 11 },
+      { type: 10, x: 10, y: 9 },
+      { x: 9, y: 9 },
+      { type: 11, x: 9, y: 10 },
+    ],
+  },
+  {
+    name: 'gas-overlap',
+    units: [
+      { type: 11, x: 10, y: 10 },
+      { type: 11, x: 11, y: 10 },
+      { x: 10, y: 11 },
+    ],
+    commands: [
+      { tick: 1, id: 1, kind: 'corrosiveGas' },
+      { tick: 4, id: 2, kind: 'corrosiveGas' },
+    ],
+  },
+  {
+    name: 'gas-combat-death',
+    units: [
+      { type: 11, x: 10, y: 10, state: { hp: 10 } },
+      { type: 4, owner: 1, x: 12, y: 10 },
+    ],
+    commands: [{ tick: 1, id: 2, kind: 'attack', targetId: 1 }],
+  },
+  {
+    name: 'gas-unresearched-death',
+    corrosiveGas: [],
+    units: [
+      { type: 11, x: 10, y: 10, state: { hp: 10 } },
+      { type: 4, owner: 1, x: 12, y: 10 },
+    ],
+    commands: [{ tick: 1, id: 2, kind: 'attack', targetId: 1 }],
+  },
+  { name: 'gas-empty', units: [{ type: 11, x: 10, y: 10 }] },
+  {
+    name: 'gas-friendly-ground',
+    units: [
+      { type: 11, x: 10, y: 10 },
+      { x: 11, y: 10 },
+    ],
+  },
+  {
+    name: 'gas-friendly-air',
+    units: [
+      { type: 11, x: 10, y: 10 },
+      { type: 10, x: 11, y: 10 },
+    ],
+  },
+  {
+    name: 'gas-vampire-immunity',
+    units: [
+      { type: 11, x: 10, y: 10 },
+      { type: 11, x: 11, y: 10 },
+    ],
+  },
+].map(f => ({
+  ticks: 900,
+  corrosiveGas: [0],
+  commands: [{ tick: 1, id: 1, kind: 'corrosiveGas' }],
+  ...f,
+}));
+scenarios.push(...gasScenarios);

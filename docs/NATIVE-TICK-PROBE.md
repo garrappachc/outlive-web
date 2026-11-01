@@ -40,8 +40,8 @@ From the worktree root:
 node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe
 ```
 
-This builds the C worker in a temporary directory and runs 242 scenarios, totaling
-204,802 ticks. There are single-tick cases and longer runs for movement, detours,
+This builds the C worker in a temporary directory and runs 258 scenarios, totaling
+219,202 ticks. There are single-tick cases and longer runs for movement, detours,
 crossing units, redirects, Stop, paralysis, regeneration, and idle RNG/wind. Combat
 cases cover several RNG seeds, angled fire, movement, paralysis, low HP, three-
 to six-unit battles, chosen attack targets, retargeting, Stop, and pursuit. Mixed
@@ -110,15 +110,16 @@ Fixture fields:
 | `ticks` | Number of ticks to compare, 0–10000; default 1. Zero compares initialization only. |
 | `walls` | Interior `[x,y]` cells with cliff terrain. |
 | `units` | Up to 32 units, assigned IDs 1, 2, … in input order, with owner 0 by default. Starts must be distinct clear interior cells. |
-| `commands` | Move/Stop/Attack/Incendiary Missile/Radioactive Cloud commands applied immediately before the specified absolute tick. Same-tick commands retain array order. |
+| `commands` | Move/Stop/Attack/Incendiary Missile/Radioactive Cloud/Corrosive Gas commands applied immediately before the specified absolute tick. Same-tick commands retain array order. |
 | `guidedMissiles` | Owners with Air-Air Guided Missile research (43) completed, e.g. `[0,1]`; default `[]`. Research 38 is supported separately by `napalm`. |
 | `napalm` | Owners with Napalm research (38), e.g. `[0]`; default `[]`. Flamethrower automatic activation is disabled in these fixtures. |
 | `incendiary` | Owners with Incendiary Missile research (40), e.g. `[0]`; default `[]`. Chopper automatic activation defaults off; set its `state.auto` to `true` to enable it. |
 | `radioactiveCloud` | Owners with Radioactive Cloud research (117), e.g. `[0]`; default `[]`. Chaos automatic activation defaults off; set its `state.auto` to `true` to enable it. |
+| `corrosiveGas` | Owners with Corrosive Gas research (36), e.g. `[0]`; default `[]`. Researched Vampires leave gas on death. |
 | `wind` | Optional initial `dir`, `speed`, `dirTarget`, `speedTarget`, `dirWait`, `speedWait`. Defaults: directions 0, speeds 50, waits 0. |
 
 A unit accepts `type` (0 Builder, 4 Rocket Launcher, 5 Flamethrower, 6 Tank, 7 Heavy Tank,
-9 Chopper, 10 Fighter, 29 Chaos, 30 Incinerator, 34 Thunder, or 35 Apocalypse; default 6), `owner` (0 or 1, enemies), `x`, `y`, `dir` (default 0),
+9 Chopper, 10 Fighter, 11 Vampire, 29 Chaos, 30 Incinerator, 34 Thunder, or 35 Apocalypse; default 6), `owner` (0 or 1, enemies), `x`, `y`, `dir` (default 0),
 an optional initial `move: [x,y]`, and an optional `state` object. Supported state
 fields are `hp`, `hpFrac` (the 16-bit regeneration fraction), `dir1`, `wantDir`,
 `wantDir1`, `turnWait`, `turnWait1`, `paralysis`, and `cooldowns: [primary,secondary]`.
@@ -136,7 +137,7 @@ facing but has independent turning disabled, as in native creation.
 Choppers, Fighters, Thunders, and Apocalypses start airborne at altitude offset zero; takeoff, landing, and special
 abilities other than Incendiary Missile and Radioactive Cloud are outside this contract. Explicit Rocket Launcher attacks must target aircraft.
 Both engines start without completed research unless `guidedMissiles` enables
-research 43, `napalm` enables research 38, `incendiary` enables research 40, or `radioactiveCloud` enables research 117 for an owner. Without it, a Fighter still uses its air weapon slot and
+research 43, `napalm` enables research 38, `incendiary` enables research 40, `radioactiveCloud` enables research 117, or `corrosiveGas` enables research 36 for an owner. Without it, a Fighter still uses its air weapon slot and
 cooldown against aircraft, but fires the first weapon's ordinary missile and damage.
 
 Commands are either `{ "tick": 60, "id": 1, "kind": "move", "x": 18, "y": 8 }`
@@ -327,7 +328,7 @@ Use only simulations created from supported fixtures; this API is not a general
   reach, even if the shooter or original target has died.
 - Per-unit `queuedOrders` counts include saved automatic and flee continuations.
 - Chaos Radioactive Cloud charge in `radioactiveEnergy`.
-- Clouds as `[x,y,attack,remainingSlowTicks,radius,state]`, where state is 137 while active and 138 while fading.
+- Radioactive `clouds` and Corrosive Gas `gasClouds` as `[x,y,attack,remainingSlowTicks,radius,state]`, where state is 137 while active and 138 while fading.
 - Sparse `pathCosts` rows `[layer,x,y,cost]` for both layers, including cloud cost increases and removal. Cells costing 1 are omitted.
 - Chopper Incendiary Missile charge in `incendiaryEnergy`.
 - Flamethrower ability state in `napalm: [active, energy]` on its unit snapshot.
@@ -424,7 +425,7 @@ The executable entry point and Windows APIs are not called. Audio is disabled vi
 native state, but sound-variant selection still consumes the original gameplay RNG.
 The native allocator, targeting manager, full type table, and empty death-related
 bookkeeping are initialized; effects and scraps use real allocation routines.
-The internal binary fixture format is TCK3 (research-43 owner bits 0–1 and research-38 owner bits 8–9, and research-40 owner bits 16–17, and research-117 owner bits 24–25);
+The internal binary fixture format is TCK3 (research-43 owner bits 0–1, research-36 owner bits 2–3, and research-38 owner bits 8–9, and research-40 owner bits 16–17, and research-117 owner bits 24–25);
 old TCK1/TCK2 payloads must be regenerated
 from their JSON fixtures.
 
@@ -620,7 +621,38 @@ saved-order counts, path search, and save/load while waiting for an existing clo
 Building targets, concealment and defeated-owner scoring remain outside the fixture
 contract.
 
-For the next expansion, add Corrosive Gas burst and persistent area-damage comparisons.
+Corrosive Gas is covered by 16 scenarios, each running 900 ticks: manual bursts,
+combat deaths with and without research, friendly and hostile ground/air victims,
+Vampire immunity, diagonals and outside-range controls, map edges, lethal pulses,
+moving sources and victims, and overlapping clouds.
+
+```json
+{
+  "ticks": 900,
+  "corrosiveGas": [0],
+  "units": [
+    { "type": 11, "x": 10, "y": 10 },
+    { "type": 6, "x": 11, "y": 10 }
+  ],
+  "commands": [{ "tick": 1, "id": 1, "kind": "corrosiveGas" }]
+}
+```
+
+The command takes neither coordinates nor a target ID. Both adapters aim it at the
+Vampire's current movement cell; a moving Vampire finishes travelling to that cell
+before bursting. Use `--scenario gas-moving-source`, `--scenario gas-combat-death`,
+or `--scenario gas-overlap` to exercise these cases.
+
+These comparisons found two behavioral mismatches: gas damage used rounded unit
+positions instead of native occupancy, and fleeing reused the preliminary escape
+cell instead of drawing a second destination in the order handler. Gas pulses now
+visit the center and clockwise neighbors, air before ground, with neutral damage
+attribution. Frozen native checkpoints cover damage, victim order, flee RNG,
+60 slow pulses, and path costs retained through fade until tick 195 for a tick-1
+burst. Save/load tests cover both active damage and fading clouds.
+
+For the next expansion, add radiation-leak comparisons, including the native
+initialization needed for the mine that produces the leak.
 Multi-spot building fires and takeoff/landing remain outside these fixtures.
 Do not bypass a new native simulation dependency with a no-op to get a passing
 comparison.

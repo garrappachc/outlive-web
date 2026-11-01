@@ -180,7 +180,8 @@ export const specials = {
       const target = this.entity(o.targetId);
       if (!target || !this.inRange({ ...u, ...cell }, target, this.attackRange(u))) return;
     }
-    this.flee(u, cell);
+    // The damage handler tests one cell, then order 0x54 rolls its own destination.
+    this.flee(u);
   },
   // Smoke drift (0x417b40, every tick): calm air lifts it, wind carries it.
   driftSmoke() {
@@ -420,31 +421,38 @@ export const specials = {
       return true;
     });
   },
+  // 0x4127b0, type 0x5d: clockwise 3×3 cells, air before ground,
+  // using occupied cells even while a unit is travelling between cells.
+  gasPulse(c) {
+    const grid = this.slots(), n = this.map.width * this.map.height, hit = new Set();
+    const cells = [[0, 0], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]];
+    for (const [dx, dy] of cells) {
+      const x = c.x + dx, y = c.y + dy;
+      if (!this.inMap(x, y)) continue;
+      for (const air of [true, false]) {
+        const v = this.entity(grid[(air ? n : 0) + y * this.map.width + x]);
+        if (!v || hit.has(v.id) || (air && v.type === VAMPIRE) ||
+            (v.type >= 0xf4 && v.type <= 0xfe)) continue;
+        hit.add(v.id);
+        this.applyDamage(v, c.attack, 8, null, GAS);
+      }
+    }
+  },
   cloudTick() {
     if (!this.clouds?.length) return;
     [...this.clouds].reverse().forEach(c => {
       if (c.fadeAnimation !== undefined) return true;
       c.start ??= this.tickCount;
+      if (c.gas) this.gasPulse(c);
       // 0x4127b0 case 0xa2 visits ground occupancy once per victim. Snapshot the
       // victims before damage: a killed unit must not expose its new scraps to this pulse.
       const radioactive = !c.gas && !c.leak, grid = this.slots(),
         victims = radioactive ? [...new Set(this.disc(c.radius).map(([dx, dy]) => {
           const x = c.x + dx, y = c.y + dy;
           return this.inMap(x, y) && grid[y * this.map.width + x];
-        }))].map(id => this.entity(id)).filter(Boolean) : [...this.entities];
+        }))].map(id => this.entity(id)).filter(Boolean) : c.gas ? [] : [...this.entities];
       for (const v of victims) {
         if (v.hp <= 0 || v.carriedBy || (v.type >= 0xf4 && v.type <= 0xfe)) continue;
-        if (c.gas) {
-          // Corrosive Gas (0x5d): the 3×3 cells, ground and air alike, Vampires spared.
-          if (
-            v.type === VAMPIRE ||
-            Math.abs(Math.round(v.x) - c.x) > 1 ||
-            Math.abs(Math.round(v.y) - c.y) > 1
-          )
-            continue;
-          this.applyDamage(v, c.attack, c.owner, null, GAS);
-          continue;
-        }
         const cells = BUILDINGS.has(v.type) ? this.cells(v.type, v.x, v.y, true) : [v];
         if (!radioactive && !cells.some(cell => this.inRange(c, cell, c.radius))) continue;
         if (c.leak) {
@@ -592,6 +600,7 @@ export const specials = {
         attack: word(t, 0x265),
         ticks: word(t, 0x267),
         gas: true,
+        radius: 1,
         start: this.tickCount,
       });
     }

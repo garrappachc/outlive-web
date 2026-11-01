@@ -27,6 +27,7 @@ export function validateFixture(f) {
       'napalm',
       'incendiary',
       'radioactiveCloud',
+      'corrosiveGas',
     ],
     'fixture',
   );
@@ -70,6 +71,10 @@ export function validateFixture(f) {
     if (!Array.isArray(f.incendiary)) throw new Error('incendiary: expected owner IDs');
     for (const owner of f.incendiary) integer(owner, 0, 1, 'incendiary owner');
   }
+  if (f.corrosiveGas !== undefined) {
+    if (!Array.isArray(f.corrosiveGas)) throw new Error('corrosiveGas: expected owner IDs');
+    for (const owner of f.corrosiveGas) integer(owner, 0, 1, 'corrosiveGas owner');
+  }
   if (f.radioactiveCloud !== undefined) {
     if (!Array.isArray(f.radioactiveCloud)) throw new Error('radioactiveCloud: expected owner IDs');
     for (const owner of f.radioactiveCloud) integer(owner, 0, 1, 'radioactiveCloud owner');
@@ -77,9 +82,9 @@ export function validateFixture(f) {
   const occupied = new Set();
   for (const u of f.units ?? []) {
     object(u, ['type', 'owner', 'x', 'y', 'dir', 'state', 'move'], 'unit');
-    if (![0, 4, 5, 6, 7, 9, 10, 29, 30, 34, 35].includes(u.type ?? 6))
+    if (![0, 4, 5, 6, 7, 9, 10, 11, 29, 30, 34, 35].includes(u.type ?? 6))
       throw new Error(
-        'Supported units: Builder (0), Rocket Launcher (4), Flamethrower (5), Tank (6), Heavy Tank (7), Chopper (9), Fighter (10), Chaos (29), Incinerator (30), Thunder (34), Apocalypse (35)',
+        'Supported units: Builder (0), Rocket Launcher (4), Flamethrower (5), Tank (6), Heavy Tank (7), Chopper (9), Fighter (10), Vampire (11), Chaos (29), Incinerator (30), Thunder (34), Apocalypse (35)',
       );
     integer(u.owner ?? 0, 0, 1, 'owner');
     point([u.x, u.y], 'unit');
@@ -152,9 +157,11 @@ export function validateFixture(f) {
     object(c, ['tick', 'id', 'kind', 'x', 'y', 'targetId'], 'command');
     integer(c.tick, start + 1, start + ticks, 'command.tick');
     integer(c.id, 1, f.units?.length ?? 0, 'command.id');
-    if (!['move', 'stop', 'attack', 'incendiary', 'radioactiveCloud'].includes(c.kind))
+    if (
+      !['move', 'stop', 'attack', 'incendiary', 'radioactiveCloud', 'corrosiveGas'].includes(c.kind)
+    )
       throw new Error(
-        'Only move, stop, attack, incendiary and radioactiveCloud commands are supported',
+        'Only move, stop, attack, incendiary, radioactiveCloud and corrosiveGas commands are supported',
       );
     if (
       c.kind === 'incendiary' &&
@@ -166,10 +173,18 @@ export function validateFixture(f) {
       (f.units[c.id - 1].type !== 29 || !f.radioactiveCloud?.includes(f.units[c.id - 1].owner ?? 0))
     )
       throw new Error('radioactiveCloud requires a researched Chaos');
+    if (
+      c.kind === 'corrosiveGas' &&
+      (f.units[c.id - 1].type !== 11 || !f.corrosiveGas?.includes(f.units[c.id - 1].owner ?? 0))
+    )
+      throw new Error('corrosiveGas requires a researched Vampire');
     if (c.kind === 'attack' || (c.kind === 'incendiary' && c.targetId !== undefined)) {
       integer(c.targetId, 1, f.units?.length ?? 0, 'command.targetId');
       if (c.targetId === c.id) throw new Error('Cannot attack self');
-      if (f.units[c.id - 1].type === 4 && ![9, 10, 34, 35].includes(f.units[c.targetId - 1].type))
+      if (
+        f.units[c.id - 1].type === 4 &&
+        ![9, 10, 11, 34, 35].includes(f.units[c.targetId - 1].type)
+      )
         throw new Error('Rocket Launchers can attack only aircraft');
       if ((f.units[c.id - 1].owner ?? 0) === (f.units[c.targetId - 1].owner ?? 0))
         throw new Error('Attack target must belong to the opposing player');
@@ -181,7 +196,7 @@ export function validateFixture(f) {
     )
       point([c.x, c.y], 'command');
     else if (c.x !== undefined || c.y !== undefined)
-      throw new Error('Stop and attack do not take coordinates');
+      throw new Error('Stop, attack and corrosiveGas do not take coordinates');
   }
   return f;
 }

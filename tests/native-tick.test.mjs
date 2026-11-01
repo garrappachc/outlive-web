@@ -27,6 +27,7 @@ import {
   autoIncendiaryScenarios,
   cloudScenarios,
   autoCloudScenarios,
+  gasScenarios,
 } from '../tools/native-tick/fixtures.mjs';
 
 test('native tick fixtures reject unsupported or ambiguous state', () => {
@@ -41,8 +42,21 @@ test('native tick fixtures reject unsupported or ambiguous state', () => {
     }),
   );
   for (const bad of [
-    { units: [{ type: 11, x: 8, y: 8 }] },
+    { units: [{ type: 12, x: 8, y: 8 }] },
     { incendiary: [2] },
+    { corrosiveGas: [2] },
+    { corrosiveGas: true },
+    { units: [{ type: 11, x: 8, y: 8 }], commands: [{ tick: 1, id: 1, kind: 'corrosiveGas' }] },
+    {
+      corrosiveGas: [0],
+      units: [{ type: 6, x: 8, y: 8 }],
+      commands: [{ tick: 1, id: 1, kind: 'corrosiveGas' }],
+    },
+    {
+      corrosiveGas: [0],
+      units: [{ type: 11, x: 8, y: 8 }],
+      commands: [{ tick: 1, id: 1, kind: 'corrosiveGas', x: 8, y: 8 }],
+    },
     { radioactiveCloud: [2] },
     { radioactiveCloud: true },
     { units: [{ type: 29, x: 8, y: 8, state: { energy: 1 } }] },
@@ -556,6 +570,9 @@ test(
             binary,
             data,
             onSnapshot(frame) {
+              if (frame.gasClouds.length) seen.add('gas');
+              if (frame.gasClouds.some(c => c[5] === 138)) seen.add('gas-fade');
+              if (seen.has('gas') && !frame.gasClouds.length) seen.add('gas-ended');
               const hasMissile = frame.projectiles.some(p => p[0] === 108);
               if (hasMissile && !hadMissile) launches++;
               hadMissile = hasMissile;
@@ -717,6 +734,11 @@ test(
               for (const event of ['cloud-fade', 'cloud-ended']) assert(seen.has(event), event);
             if (['auto-cloud-repeat', 'auto-cloud-existing-cloud'].includes(fixture.name))
               assert.equal(cloudLaunches, 2);
+          }
+          if (gasScenarios.includes(fixture)) {
+            const expected = fixture.name !== 'gas-unresearched-death';
+            for (const event of ['gas', 'gas-fade', 'gas-ended'])
+              assert.equal(seen.has(event), expected, event);
           }
           if (fixture.name === 'cloud-source-death') assert(seen.has('cloud-after-source-death'));
           if (fixture.name === 'cloud-victim-6') assert(seen.has('chaos-scatter'));
@@ -1002,4 +1024,69 @@ test('native ordinary movement searches around cloud costs instead of using the 
   assert.equal(f.pathBudget, 6);
   assert.deepEqual(f.entities[1].facing, [0, 14, 0, 0]);
   assert.equal(f.seed, 1590667981);
+});
+
+function gasSimulation(name, ticks) {
+  const f = gasScenarios.find(f => f.name === name),
+    s = createScenario(f);
+  while (s.tickCount < ticks) {
+    for (const c of f.commands ?? [])
+      if (c.tick === s.tickCount + 1)
+        s.issue(
+          [c.id],
+          c.kind,
+          c.targetId ? s.byId(c.targetId) : s.cellOf(s.byId(c.id)),
+          s.byId(c.id).owner,
+        );
+    s.tick();
+  }
+  return s;
+}
+test('native gas rolls the flee destination twice and damages occupied cells during movement', () => {
+  const s = gasSimulation('gas-friendly-ground', 3);
+  assert.equal(s.seed, 430240616);
+  assert.deepEqual(snapshot(s).entities[1].order, [24, 14, 13, 0]);
+  while (s.tickCount < 27) s.tick();
+  assert.equal(s.byId(2).hp, 275);
+  assert.equal(gasSimulation('gas-friendly-air', 15).byId(2).hp, 195);
+});
+test('native gas visits clockwise cells, spares Vampires and damages friendly units', () => {
+  const f = snapshot(gasSimulation('gas-multiple-victims', 3));
+  assert.equal(f.seed, 611311369);
+  assert.deepEqual(
+    f.entities.slice(1).map(e => [e.hp, e.order]),
+    [
+      [475, [24, 13, 12, 0]],
+      [295, [24, 7, 10, 0]],
+      [475, [24, 8, 9, 0]],
+      [250, [1, 9, 10, 0]],
+    ],
+  );
+});
+test('native gas lasts 60 pulses and retains path costs until fade ends at tick 195', () => {
+  const s = gasSimulation('gas-empty', 1);
+  assert.deepEqual(snapshot(s).gasClouds, [[10, 10, 25, 60, 1, 137]]);
+  assert.equal(s.seed, 16307);
+  while (s.tickCount < 180) s.tick();
+  assert.deepEqual(snapshot(s).gasClouds, [[10, 10, 25, 0, 1, 138]]);
+  const restored = gasSimulation('gas-empty', 0);
+  restored.load(s.save());
+  while (s.tickCount < 195) {
+    s.tick();
+    restored.tick();
+    assert.deepEqual(snapshot(restored), snapshot(s));
+    if (s.tickCount < 195) assert.equal(snapshot(s).pathCosts.length, 18);
+  }
+  assert.deepEqual(snapshot(s).gasClouds, []);
+  assert.deepEqual(snapshot(s).pathCosts, []);
+});
+test('gas damage and flee movement survive save/load during an active pulse sequence', () => {
+  const s = gasSimulation('gas-friendly-ground', 3),
+    restored = gasSimulation('gas-friendly-ground', 0);
+  restored.load(s.save());
+  while (s.tickCount < 40) {
+    s.tick();
+    restored.tick();
+    assert.deepEqual(snapshot(restored), snapshot(s));
+  }
 });

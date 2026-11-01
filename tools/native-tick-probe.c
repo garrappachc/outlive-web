@@ -19,7 +19,7 @@ _Static_assert(sizeof(void *) == 4, "Build this probe with gcc -m32");
 // 0x60000-byte map, 0x20000-byte path costs, MOVE, GUARD_MSK, 384*907 types.
 // Header u32s: magic,width,height,count,tick,seed,MOVE size,GUARD size,
 // followed by six wind fields, player count, and research owner flags
-// (43 in bits 0-1, 38 in bits 8-9). No process pointers.
+// (43: bits 0-1, 36: 2-3, 38: 8-9, 40: 16-17, 117: 24-25). No pointers.
 static unsigned tick, count, width, height;
 static unsigned char *entities, *map, *movement, *battle;
 static double random_state[2];
@@ -106,8 +106,8 @@ static void snapshot(void) {
            ",\"cell\":[%u,%u]",
            U16(e + 0x41), e[0x43], U16(e + 0x5a), U16(e + 0x9d), S16(e + 0x2d),
            S16(e + 0x2f), e[0x60], e[0x61]);
-    if ((U16(e + 0x41) == 9 || U16(e + 0x41) == 10 || U16(e + 0x41) == 34 ||
-         U16(e + 0x41) == 35))
+    if ((U16(e + 0x41) == 11 || U16(e + 0x41) == 9 || U16(e + 0x41) == 10 ||
+         U16(e + 0x41) == 34 || U16(e + 0x41) == 35))
       // 0x402730 reuses offset 0x3f for a 0/1 idle hover animation.
       // The fixture contract starts airborne and excludes takeoff/landing.
       printf(",\"altitude\":%u", e[0x3f] <= 1 ? 0 : e[0x3f]);
@@ -213,6 +213,18 @@ static void snapshot(void) {
       fail("invalid effect list");
     unsigned char *e = entities + head * 0xd7;
     if (U16(e + 0x41) != 162 || (e[0x45] != 0x89 && e[0x45] != 0x8a))
+      continue;
+    printf("%s[%u,%u,%u,%u,%u,%u]", comma++ ? "," : "", e[0x57], e[0x58],
+           U16(e + 0x55), U32(e + 0x4d), U16(e + 0x6b), e[0x45]);
+  }
+  printf("],\"gasClouds\":[");
+  comma = 0;
+  for (unsigned head = U16(pool + 0x2002), steps = 0; head;
+       head = U16(pool + head * 2)) {
+    if (head >= 4096 || ++steps > 4096)
+      fail("invalid effect list");
+    unsigned char *e = entities + head * 0xd7;
+    if (U16(e + 0x41) != 93 || (e[0x45] != 0x89 && e[0x45] != 0x8a))
       continue;
     printf("%s[%u,%u,%u,%u,%u,%u]", comma++ ? "," : "", e[0x57], e[0x58],
            U16(e + 0x55), U32(e + 0x4d), U16(e + 0x6b), e[0x45]);
@@ -418,6 +430,9 @@ int main(int argc, char **argv) {
   for (unsigned owner = 0; owner < 2; owner++)
     if (U32(input + 60) & (1U << (owner + 24)))
       research[0x4b05 + (owner * 256 + 117) * 6] = 3;
+  for (unsigned owner = 0; owner < 2; owner++)
+    if (U32(input + 60) & (1u << (owner + 2)))
+      research[0x4b05 + (owner * 256 + 36) * 6] = 3;
   unsigned char *commands = alloc(0x1626c);
   PTR(0x597c3c, commands);
   // Initialize the native command free list, including saved automatic orders.
@@ -451,7 +466,7 @@ int main(int argc, char **argv) {
     if (U16(e + 0x41) != 0 && U16(e + 0x41) != 4 && U16(e + 0x41) != 6 &&
         U16(e + 0x41) != 7 && U16(e + 0x41) != 10 && U16(e + 0x41) != 35 &&
         U16(e + 0x41) != 30 && U16(e + 0x41) != 5 && U16(e + 0x41) != 34 &&
-        U16(e + 0x41) != 9 && U16(e + 0x41) != 29)
+        U16(e + 0x41) != 11 && U16(e + 0x41) != 9 && U16(e + 0x41) != 29)
       fail("unsupported type");
     unsigned char *type = types + U16(e + 0x41) * 907;
     memcpy(type, p + 0xd7, 907);
@@ -462,8 +477,8 @@ int main(int argc, char **argv) {
   for (unsigned id = 1; id <= count; id++) {
     unsigned char *e = entities + id * 0xd7;
     U32(map + (e[0x60] * 256 + e[0x61]) * 4) |=
-        (U16(e + 0x41) == 9 || U16(e + 0x41) == 10 || U16(e + 0x41) == 34 ||
-         U16(e + 0x41) == 35)
+        (U16(e + 0x41) == 11 || U16(e + 0x41) == 9 || U16(e + 0x41) == 10 ||
+         U16(e + 0x41) == 34 || U16(e + 0x41) == 35)
             ? (id << 12) | 0xa000000
             : id | 0x5000000;
   }
@@ -488,8 +503,8 @@ int main(int argc, char **argv) {
   for (unsigned id = 1; id <= count; id++) {
     unsigned char *e = entities + id * 0xd7;
     U32(map + (e[0x60] * 256 + e[0x61]) * 4) &=
-        (U16(e + 0x41) == 9 || U16(e + 0x41) == 10 || U16(e + 0x41) == 34 ||
-         U16(e + 0x41) == 35)
+        (U16(e + 0x41) == 11 || U16(e + 0x41) == 9 || U16(e + 0x41) == 10 ||
+         U16(e + 0x41) == 34 || U16(e + 0x41) == 35)
             ? ~0xfff000U
             : ~0xfffU;
   }
@@ -498,8 +513,8 @@ int main(int argc, char **argv) {
   for (unsigned id = 1; id <= count; id++) {
     unsigned char *e = entities + id * 0xd7, *t = *(unsigned char **)(e + 0x24);
     U32(map + (e[0x60] * 256 + e[0x61]) * 4) |=
-        (U16(e + 0x41) == 9 || U16(e + 0x41) == 10 || U16(e + 0x41) == 34 ||
-         U16(e + 0x41) == 35)
+        (U16(e + 0x41) == 11 || U16(e + 0x41) == 9 || U16(e + 0x41) == 10 ||
+         U16(e + 0x41) == 34 || U16(e + 0x41) == 35)
             ? id << 12
             : id;
     ((void(THIS *)(void *, unsigned, unsigned, unsigned))0x4f5730)(
@@ -518,7 +533,7 @@ int main(int argc, char **argv) {
       return 0;
     unsigned id, kind, x, y;
     if (sscanf(line, "command %u %u %u %u", &id, &kind, &x, &y) == 4) {
-      if (!id || id > count || kind > 5 || x < 1 || y < 1 ||
+      if (!id || id > count || kind > 6 || x < 1 || y < 1 ||
           ((kind == 2 || kind == 4) ? x > count : x >= width - 1) ||
           y >= height - 1)
         fail("invalid command");
@@ -532,6 +547,11 @@ int main(int argc, char **argv) {
       unsigned char *e = entities + slots[id] * 0xd7;
       unsigned char order[6] = {
           kind ? 2 : 1, kind ? x : e[0x62], kind ? y : e[0x63], 0, 0, 255};
+      if (kind == 6) {
+        order[0] = 0x3b;
+        order[1] = e[0x62];
+        order[2] = e[0x63];
+      }
       if (kind == 5)
         order[0] = 0x4f;
       if (kind == 3)
