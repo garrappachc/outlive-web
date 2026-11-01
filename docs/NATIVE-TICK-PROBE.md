@@ -40,8 +40,8 @@ From the worktree root:
 node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe
 ```
 
-This builds the C worker in a temporary directory and runs 221 scenarios, totaling
-182,602 ticks. There are single-tick cases and longer runs for movement, detours,
+This builds the C worker in a temporary directory and runs 242 scenarios, totaling
+204,802 ticks. There are single-tick cases and longer runs for movement, detours,
 crossing units, redirects, Stop, paralysis, regeneration, and idle RNG/wind. Combat
 cases cover several RNG seeds, angled fire, movement, paralysis, low HP, three-
 to six-unit battles, chosen attack targets, retargeting, Stop, and pursuit. Mixed
@@ -114,7 +114,7 @@ Fixture fields:
 | `guidedMissiles` | Owners with Air-Air Guided Missile research (43) completed, e.g. `[0,1]`; default `[]`. Research 38 is supported separately by `napalm`. |
 | `napalm` | Owners with Napalm research (38), e.g. `[0]`; default `[]`. Flamethrower automatic activation is disabled in these fixtures. |
 | `incendiary` | Owners with Incendiary Missile research (40), e.g. `[0]`; default `[]`. Chopper automatic activation defaults off; set its `state.auto` to `true` to enable it. |
-| `radioactiveCloud` | Owners with Radioactive Cloud research (117), e.g. `[0]`; default `[]`. Chaos automatic activation is disabled. |
+| `radioactiveCloud` | Owners with Radioactive Cloud research (117), e.g. `[0]`; default `[]`. Chaos automatic activation defaults off; set its `state.auto` to `true` to enable it. |
 | `wind` | Optional initial `dir`, `speed`, `dirTarget`, `speedTarget`, `dirWait`, `speedWait`. Defaults: directions 0, speeds 50, waits 0. |
 
 A unit accepts `type` (0 Builder, 4 Rocket Launcher, 5 Flamethrower, 6 Tank, 7 Heavy Tank,
@@ -126,7 +126,7 @@ A Flamethrower whose owner is listed in `napalm` also accepts `active` (boolean)
 and `energy` (integer 16.16 charge, 0–19660800). This initializes the ability state;
 manual toggle commands are not yet part of the protocol.
 A researched Chopper accepts `energy` from 0 to 6553600 (100 in 16.16 units).
-Choppers also accept `auto` (boolean) in `state`.
+Choppers and Chaos units also accept `auto` (boolean) in `state`.
 A researched Chaos accepts `energy` from 0 to 13762560 (210 in 16.16 units).
 Apocalypse also accepts `missileReserve`, an integer 16.16 reserve from 0 to
 655360 (ten salvos). It defaults to zero; 65536 precharges one salvo.
@@ -134,7 +134,7 @@ HP must be positive and no greater than the type's maximum. Use turret fields fo
 Tanks and Incinerators. Builders lack that turret behavior; Heavy Tank part 1 starts with the hull
 facing but has independent turning disabled, as in native creation.
 Choppers, Fighters, Thunders, and Apocalypses start airborne at altitude offset zero; takeoff, landing, and special
-abilities other than Incendiary Missile and manual Radioactive Cloud are outside this contract. Explicit Rocket Launcher attacks must target aircraft.
+abilities other than Incendiary Missile and Radioactive Cloud are outside this contract. Explicit Rocket Launcher attacks must target aircraft.
 Both engines start without completed research unless `guidedMissiles` enables
 research 43, `napalm` enables research 38, `incendiary` enables research 40, or `radioactiveCloud` enables research 117 for an owner. Without it, a Fighter still uses its air weapon slot and
 cooldown against aircraft, but fires the first weapon's ordinary missile and damage.
@@ -589,8 +589,7 @@ covered, including their ten scattered projectiles.
 }
 ```
 
-Radioactive Cloud takes coordinates, not a target ID. Automatic Chaos casting is
-outside this fixture contract. Run `--scenario cloud-overlap`, `--scenario cloud-source-death`,
+Radioactive Cloud takes coordinates, not a target ID. Automatic Chaos casting is enabled separately with `state.auto: true`. Run `--scenario cloud-overlap`, `--scenario cloud-source-death`,
 or `--scenario cloud-moving-target` for complete examples.
 
 The port now uses native pixel-line flight, launch cooldown and impact sound draws.
@@ -600,7 +599,28 @@ hit again. Chaos scatter shots preserve native cell selection, variants, jitter,
 and next-tick flight. Frozen checkpoints cover cloud fade/cost removal, save/load,
 aircraft exclusion, overlapping damage and scattered projectiles.
 
-For the next expansion, compare automatic Radioactive Cloud target selection.
+Automatic Radioactive Cloud is covered by 21 additional scenarios. These compare
+charge and order gating, ground/air victims, friendly-safe placement or refusal,
+concentration and scan-order ties, map edges, movement, paralysis, multiple casters,
+existing-cloud costs, and a second launch after recharge. Use the manual example
+above with `"auto": true` added to the Chaos unit's `state` and omit `commands`.
+
+```sh
+node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe --scenario auto-cloud-spread
+node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe --scenario auto-cloud-existing-cloud
+node tools/verify-ticks-native.mjs --exe /path/to/Outlive.exe --scenario auto-cloud-repeat
+```
+
+No target-selection mismatch was found in these cases. The comparisons exposed a
+probe initialization error: entity byte `+0x2c` incorrectly enabled the Airstrike
+path-cost bypass. Fixtures now use the native creation flag, and the regression
+matrix includes ordinary movement through cloud costs. Automatic order `0x58` is
+reported separately from manual order `0x4f`. Frozen checkpoints cover target cells,
+saved-order counts, path search, and save/load while waiting for an existing cloud.
+Building targets, concealment and defeated-owner scoring remain outside the fixture
+contract.
+
+For the next expansion, add Corrosive Gas burst and persistent area-damage comparisons.
 Multi-spot building fires and takeoff/landing remain outside these fixtures.
 Do not bypass a new native simulation dependency with a no-op to get a passing
 comparison.

@@ -111,8 +111,8 @@ export function validateFixture(f) {
       );
       for (const [k, v] of Object.entries(u.state)) {
         if (k === 'auto') {
-          if (u.type !== 9 || typeof v !== 'boolean')
-            throw new Error('auto requires a Chopper and a boolean');
+          if (![9, 29].includes(u.type) || typeof v !== 'boolean')
+            throw new Error('auto requires a Chopper or Chaos and a boolean');
         } else if (k === 'active' || k === 'energy') {
           if (k === 'energy' && u.type === 29 && f.radioactiveCloud?.includes(u.owner ?? 0)) {
             integer(v, 0, 210 * 65536, k);

@@ -26,6 +26,7 @@ import {
   incendiaryScenarios,
   autoIncendiaryScenarios,
   cloudScenarios,
+  autoCloudScenarios,
 } from '../tools/native-tick/fixtures.mjs';
 
 test('native tick fixtures reject unsupported or ambiguous state', () => {
@@ -547,6 +548,8 @@ test(
         await t.test(fixture.name, async () => {
           const seen = new Set();
           let launches = 0,
+            cloudLaunches = 0,
+            hadCloudShot = false,
             hadMissile = false;
           await compareScenario(fixture, {
             executable,
@@ -557,6 +560,9 @@ test(
               if (hasMissile && !hadMissile) launches++;
               hadMissile = hasMissile;
               if (hasMissile) seen.add('incendiary');
+              const hasCloudShot = frame.projectiles.some(p => p[0] === 160);
+              if (hasCloudShot && !hadCloudShot) cloudLaunches++;
+              hadCloudShot = hasCloudShot;
               if (frame.entities[0]?.alive === false) seen.add('source-dead');
               if (frame.clouds.length) seen.add('cloud');
               if (frame.clouds.some(c => c[5] === 0x8a)) seen.add('cloud-fade');
@@ -696,6 +702,22 @@ test(
           if (cloudScenarios.includes(fixture) && fixture.commands?.length)
             for (const event of ['cloud', 'cloud-fade', 'cloud-ended'])
               assert(seen.has(event), event);
+          if (autoCloudScenarios.includes(fixture)) {
+            const noLaunch = [
+              'idle',
+              'disabled',
+              'uncharged',
+              'victim-9',
+              'beyond-range',
+              'blocked-friendly',
+              'attack-order',
+            ].some(n => fixture.name === `auto-cloud-${n}`);
+            assert.equal(seen.has('cloud'), !noLaunch, fixture.name);
+            if (!noLaunch)
+              for (const event of ['cloud-fade', 'cloud-ended']) assert(seen.has(event), event);
+            if (['auto-cloud-repeat', 'auto-cloud-existing-cloud'].includes(fixture.name))
+              assert.equal(cloudLaunches, 2);
+          }
           if (fixture.name === 'cloud-source-death') assert(seen.has('cloud-after-source-death'));
           if (fixture.name === 'cloud-victim-6') assert(seen.has('chaos-scatter'));
           if (fixture.name === 'heavy-duel') assert(seen.has('pending-81'));
@@ -933,4 +955,51 @@ test('native Chaos impact creates ten moving scatter projectiles for the next ef
     [153, 0, 1, 2, 25, 12, 10, 11, 691, 239, 596, 250, 681, 234, 6, 5, -73, 22, -168, 0, 0],
   );
   assert.equal(f.seed, 1444313927);
+});
+
+function automaticCloud(name, ticks) {
+  const s = createScenario(autoCloudScenarios.find(f => f.name === name));
+  for (let i = 0; i < ticks; i++) s.tick();
+  return s;
+}
+test('native automatic radiation selects concentrated targets and avoids friendly splash', () => {
+  for (const [name, order, seed] of [
+    ['spread', [88, 14, 9, 0], 2049191558],
+    ['tie', [88, 7, 10, 0], 27766815],
+    ['friendly', [88, 16, 10, 0], 1211692247],
+    ['blocked-friendly', [1, 10, 10, 0], 1932300325],
+  ]) {
+    const f = snapshot(automaticCloud(`auto-cloud-${name}`, 3));
+    assert.deepEqual(f.entities[0].order, order);
+    assert.equal(f.seed, seed);
+    assert.equal(f.entities[0].queuedOrders, name === 'blocked-friendly' ? 0 : 1);
+  }
+});
+test('native automatic radiation waits for existing cloud costs to clear, including after save/load', () => {
+  const s = automaticCloud('auto-cloud-existing-cloud', 12);
+  const restored = automaticCloud('auto-cloud-existing-cloud', 0);
+  restored.load(s.save());
+  assert.equal(s.byId(2).energy, 210 * 65536);
+  assert.equal(snapshot(s).clouds.length, 1);
+  for (let tick = 13; tick <= 36; tick++) {
+    s.tick();
+    restored.tick();
+    // Save files omit transient projectile trails; compare persistent simulation state.
+    const { trails: restoredTrails, ...actual } = snapshot(restored);
+    const { trails: liveTrails, ...expected } = snapshot(s);
+    assert.deepEqual(actual, expected);
+    if (tick < 30) assert.notEqual(s.byId(2).order?.kind, 'radioactiveCloud');
+    if (tick === 30) {
+      const f = snapshot(s);
+      assert.deepEqual(f.entities[1].order, [88, 13, 8, 0]);
+      assert.equal(f.entities[1].queuedOrders, 1);
+      assert.equal(f.seed, 2524143);
+    }
+  }
+});
+test('native ordinary movement searches around cloud costs instead of using the Airstrike bypass', () => {
+  const f = snapshot(automaticCloud('auto-cloud-victim-30', 9));
+  assert.equal(f.pathBudget, 6);
+  assert.deepEqual(f.entities[1].facing, [0, 14, 0, 0]);
+  assert.equal(f.seed, 1590667981);
 });

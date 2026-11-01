@@ -1397,3 +1397,115 @@ export const cloudScenarios = [
   },
 ].map(f => ({ ticks: 900, radioactiveCloud: [0], ...f }));
 scenarios.push(...cloudScenarios);
+
+const autoChaos = { ...cloudChaos, state: { energy: 210 * 65536, auto: true } };
+export const autoCloudScenarios = [
+  { name: 'auto-cloud-idle', units: [autoChaos] },
+  {
+    name: 'auto-cloud-disabled',
+    units: [
+      { ...autoChaos, state: { energy: 210 * 65536, auto: false } },
+      { owner: 1, x: 14, y: 10 },
+    ],
+  },
+  {
+    name: 'auto-cloud-uncharged',
+    units: [
+      { ...autoChaos, state: { energy: 0, auto: true } },
+      { owner: 1, x: 14, y: 10 },
+    ],
+  },
+  ...[0, 6, 7, 9, 30].map(type => ({
+    name: `auto-cloud-victim-${type}`,
+    units: [autoChaos, { type, owner: 1, x: 14, y: 10 }],
+  })),
+  { name: 'auto-cloud-beyond-range', units: [autoChaos, { owner: 1, x: 18, y: 10 }] },
+  {
+    name: 'auto-cloud-blocked-friendly',
+    units: [
+      autoChaos,
+      { owner: 1, x: 14, y: 10 },
+      ...[
+        [13, 10],
+        [15, 10],
+        [14, 9],
+        [14, 11],
+      ].map(([x, y]) => ({ x, y })),
+    ],
+  },
+  {
+    name: 'auto-cloud-cluster',
+    units: [
+      autoChaos,
+      { owner: 1, x: 14, y: 10 },
+      { owner: 1, x: 14, y: 11 },
+      { owner: 1, x: 13, y: 9 },
+    ],
+  },
+  { name: 'auto-cloud-friendly', units: [autoChaos, { owner: 1, x: 14, y: 10 }, { x: 13, y: 10 }] },
+  {
+    name: 'auto-cloud-tie',
+    units: [autoChaos, { owner: 1, x: 7, y: 10 }, { owner: 1, x: 13, y: 10 }],
+  },
+  {
+    name: 'auto-cloud-spread',
+    units: [
+      autoChaos,
+      { owner: 1, x: 6, y: 9 },
+      { owner: 1, x: 6, y: 12 },
+      { owner: 1, x: 14, y: 9 },
+      { owner: 1, x: 14, y: 10 },
+    ],
+  },
+  {
+    name: 'auto-cloud-edge',
+    units: [
+      { ...autoChaos, x: 2, y: 2 },
+      { owner: 1, x: 4, y: 2 },
+    ],
+  },
+  {
+    name: 'auto-cloud-paralysed',
+    units: [
+      { ...autoChaos, state: { ...autoChaos.state, paralysis: 12 } },
+      { owner: 1, x: 14, y: 10 },
+    ],
+  },
+  {
+    name: 'auto-cloud-moving',
+    units: [
+      { ...autoChaos, move: [18, 10] },
+      { owner: 1, x: 14, y: 10 },
+    ],
+  },
+  {
+    name: 'auto-cloud-attack-order',
+    units: [autoChaos, { owner: 1, x: 14, y: 10 }],
+    commands: [{ tick: 1, id: 1, kind: 'attack', targetId: 2 }],
+  },
+  {
+    name: 'auto-cloud-two-sources',
+    units: [
+      autoChaos,
+      { ...autoChaos, y: 11 },
+      { owner: 1, x: 14, y: 10 },
+      { owner: 1, x: 13, y: 8 },
+    ],
+  },
+  {
+    name: 'auto-cloud-existing-cloud',
+    units: [
+      autoChaos,
+      { ...autoChaos, y: 11, state: { energy: 210 * 65536 - 4 * 13107, auto: true } },
+      { owner: 1, x: 14, y: 10 },
+      { owner: 1, x: 13, y: 8 },
+    ],
+  },
+  {
+    name: 'auto-cloud-repeat',
+    ticks: 4200,
+    units: [autoChaos, { owner: 1, x: 14, y: 10 }, { type: 7, owner: 1, x: 25, y: 25 }],
+    commands: [{ tick: 3300, id: 3, kind: 'move', x: 14, y: 10 }],
+  },
+].map(f => ({ ticks: 900, radioactiveCloud: [0], ...f }));
+scenarios.push(...autoCloudScenarios);

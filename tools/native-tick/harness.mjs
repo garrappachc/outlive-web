@@ -297,7 +297,9 @@ export function snapshot(s) {
         ...(e.type === 35 ? { missileReserve: e.missileReserve ?? 0 } : {}),
         order: [
           e.order?.kind === 'radioactiveCloud'
-            ? 0x4f
+            ? e.order.automatic
+              ? 0x58
+              : 0x4f
             : e.order?.kind === 'incendiary'
               ? e.order.automatic
                 ? 0x55
@@ -379,10 +381,11 @@ export function encode(s, data) {
     // Ground unit, order enabled, idle acquisition/help flags (0x4d1870).
     b.writeUInt32LE(
       (e.order?.kind === 'move' ? 0x9008 : 0xf008) |
-        (e.type === 9 && e.options?.auto ? 0x100000 : 0),
+        ([9, 29].includes(e.type) && e.options?.auto ? 0x100000 : 0),
       0x28,
     );
-    b[0x2c] = 8;
+    // createEntity sets graphics-dirty bit 2; bit 8 belongs to Airstrike and bypasses path costs.
+    b[0x2c] = 2;
     b.writeInt16LE(Math.round(e.x * 48 + t.drawX), 0x2d);
     b.writeInt16LE(Math.round(e.y * 24 + t.drawY), 0x2f);
     b[0x40] = t.shadowPart;
