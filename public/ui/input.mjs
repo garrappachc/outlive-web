@@ -833,9 +833,11 @@ export function initInput() {
       runHud(hudRun);
       return;
     }
-    if (/^[1-9]$/.test(e.key)) {
+    // Control groups 0–9: the HOT key map sends Ctrl+digit to HOT 0x11f + d, a digit to 0x129 + d.
+    if (/^[0-9]$/.test(e.key)) {
       e.preventDefault();
-      if (e.ctrlKey) game.groups.set(e.key, [...game.selected]);
+      // An empty selection leaves the group as it was (0x44a002 skips to 0x44a382).
+      if (e.ctrlKey) game.selected.length && game.groups.set(e.key, [...game.selected]);
       else game.selected = (game.groups.get(e.key) || []).filter(id => game.sim.entity(id));
       updateUI();
     }

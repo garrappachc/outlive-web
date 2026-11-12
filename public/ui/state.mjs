@@ -23,7 +23,7 @@ export const game = {
   action: null, // order waiting for a map click, e.g. 'move'
   placement: null, // building being placed: { builder, type }
   hudMenu: null, // open build submenu: 'basic' | 'resource'
-  groups: new Map(), // control groups 1–9
+  groups: new Map(), // control groups 0–9
   keys: new Set(), // keys held down
   pointer: { x: 0, y: 0 },
   pointerOut: true, // pointer off the canvas (no cursor, no edge scrolling)
