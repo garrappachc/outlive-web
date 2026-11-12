@@ -957,14 +957,21 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     if (cost !== undefined) return `${s.split('\x02')[0]}\x02$${cost}`;
     return on ? s.replace('Deactivated', strings[277]) : s;
   }
-  // Disarm ICBM (HOT 145, 0x481170 / 0x481540): while an enemy ICBM flies, a third line with
-  // STRING 240 and the mission's chance clamped to 0–100.
-  // ponytail: native rewrites only on change from a stored 0, so a chance that falls back to 0
-  // keeps "0%" there; here it just drops the line.
+  // Disarm ICBM (HOT 145): 0x481540 keeps the last chance (+0x50ea, 0 from 0x481170 at game
+  // start) and rewrites the text only when it changes: an enemy ICBM in flight adds STRING 240
+  // and the chance clamped to 0–100; none left clears the line unless the stored chance is 0,
+  // so a "0%" line outlives its missile.
+  let icbmTip = {};
   function icbmChance(sim) {
-    if (!sim.enemyIcbm(sim.player)) return '';
-    const chance = Math.max(0, Math.min(100, sim.missionChance(sim.player, 5)));
-    return chance ? `\x02${strings[240]}: ${chance}%` : '';
+    if (icbmTip.sim !== sim) icbmTip = { sim, chance: 0, line: '' };
+    if (!sim.enemyIcbm(sim.player)) {
+      if (icbmTip.chance) icbmTip = { sim, chance: 0, line: '' };
+    } else {
+      const chance = Math.max(0, Math.min(100, sim.missionChance(sim.player, 5)));
+      if (chance !== icbmTip.chance)
+        icbmTip = { sim, chance, line: `\x02${strings[240]}: ${chance}%` };
+    }
+    return icbmTip.line;
   }
   // A command button's tooltip as 0x5061f0 fills it. Not researched yet: the name (an ability's
   // noun, the STRING after its tip) and STRING 363, or 532 on the Advanced Factory. Otherwise the
