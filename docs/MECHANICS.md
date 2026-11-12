@@ -758,7 +758,14 @@ CONST 0x4a0 / 0x4a4 are the Transporter's load / unload sounds (54 / 56).
   leaving), font 0 lines split at `\x02`, `\x03…\x03` and the `\x01` hotkey letter in yellow, white
   1 px border on 0x2104, 3 px padding, centred over the HOT, below it when there is no room. The
   ability buttons' texts come from STRING 481–533 (toggles read "Status: Activated" when on);
-  production and build buttons add "$cost" (`%s\x02$%d`, 0x5061f0).
+  production and build buttons add "$cost" (`%s\x02$%d`, 0x5061f0; the type's payload 0x230 via
+  the SIMBOLO HOT→type map). Other second lines: Install Land Mine "$<Builder 0x265> per Mine",
+  Dominate / Incubate Vampire Dominator 0x265 / 0x267, Release Nova Electro 0x269, Teleport
+  Twister u32 0x268, Install Freeze Devices "$<Morpher 0x265>"; human spy missions (HOT 140–144)
+  "$<intelligence +0xc34[hot−140]>", robot ones (146–151) "<same> Virus", Create Virus
+  "$<+0xc4c>". A button whose RESEARCH_BUTTON gate is not met reads "<name>\x02Not Researched"
+  (STRING 363; abilities use their noun, the STRING after the tip, 485 for the mine; Advanced
+  Factory STRING 532 instead).
 - Credits display (0x42f800 draw, 0x42fe60 states, 0x430720 clicks): Open (HOT 285) slides the
   top-right box down 4 px per 1/120 s from CONST 0x1d6 to 0x1da (group 3 art; closed it is group
   4), revealing Maintenance (STRING 296) and Research (297) in font 2 with −/+ arrows (HOT 280 /

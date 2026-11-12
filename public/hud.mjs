@@ -957,6 +957,39 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     if (cost !== undefined) return `${s.split('\x02')[0]}\x02$${cost}`;
     return on ? s.replace('Deactivated', strings[277]) : s;
   }
+  // A command button's tooltip as 0x5061f0 fills it. Not researched yet: the name (an ability's
+  // noun, the STRING after its tip) and STRING 363, or 532 on the Advanced Factory. Otherwise the
+  // price, spy mission prices (intelligence +0xc34: credits, viruses for robots), the virus price
+  // (+0xc4c) and ability numbers read from the unit type's payload.
+  function buttonTip(sim, h, { active, cost, disabled }) {
+    const i = h.i;
+    if (disabled) {
+      const name =
+        cost !== undefined || i === 84
+          ? h.tip.split('\x02')[0]
+          : TIPS[i] !== undefined && strings[TIPS[i] + (i === 33 ? 2 : 1)];
+      if (name) return `${name}\x02${strings[i === 84 ? 532 : 363]}`;
+    }
+    const w = (type, o) => {
+        const d = sim.types.get(type).ability.data;
+        return d[o - 0x265] | (d[o - 0x264] << 8);
+      },
+      intel = sim.intelInfo,
+      mission = intel?.missions[i - 140]?.cost,
+      value =
+        i === 33 ? `$${w(0, 0x265)} ${strings[484]}`
+        : i === 52 ? w(3, 0x265)
+        : i === 53 ? w(3, 0x267)
+        : i === 93 ? w(27, 0x269)
+        : i === 105 ? w(32, 0x268) + w(32, 0x26a) * 0x10000
+        : i === 156 ? `$${w(25, 0x265)}`
+        : i === 152 && intel ? `$${intel.virusCost}`
+        : i >= 140 && i <= 144 && mission !== undefined ? `$${mission}`
+        : i >= 146 && i <= 151 && mission !== undefined ? `${mission} ${strings[530]}`
+        : undefined;
+    if (value === undefined) return tipOf(h, active, cost);
+    return `${tipOf(h).split('\x02')[0]}\x02${value}`;
+  }
 
   // The open list's visible rows (tooltip: the research description, 0x4893c0), then the arrows
   // and the thumb track when it is longer than five rows.
@@ -997,7 +1030,14 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     const t = sim.type(e),
       list = [],
       add = (h, run, icon, extra = {}) => {
-        if (h) list.push({ h, run, icon: icon ?? sides[side].symbols.commands[h.i], ...extra });
+        if (h)
+          list.push({
+            h,
+            run,
+            icon: icon ?? sides[side].symbols.commands[h.i],
+            tip: buttonTip(sim, h, extra),
+            ...extra,
+          });
       },
       // Research gate (RESEARCH_BUTTON, 0x5061a0 / 0x506150): hidden when a required research
       // is unavailable in this game, disabled until every one is researched. This is the only
