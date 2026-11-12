@@ -1000,7 +1000,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
         : i === 105 ? w(32, 0x268) + w(32, 0x26a) * 0x10000
         : i === 156 ? `$${w(25, 0x265)}`
         : i === 152 && intel ? `$${intel.virusCost}`
-        : i === 145 && mission !== undefined ? `$${mission}${icbmChance(sim)}`
+        : i === 145 && mission !== undefined ? `$${mission}${icbmTip.sim === sim ? icbmTip.line : ''}`
         : i >= 140 && i <= 144 && mission !== undefined ? `$${mission}`
         : i >= 146 && i <= 151 && mission !== undefined ? `${mission} ${strings[530]}`
         : undefined;
@@ -1031,6 +1031,14 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     const { sim, selected, menu } = state,
       own = selected.map(id => sim.entity(id)).filter(e => e?.owner === sim.player),
       e = own[0];
+    // 0x4817f0 refreshes Disarm ICBM's chance whenever one Intelligence Center (any owner) is
+    // selected on panel page 0, whether or not the button shows: not choosing a target, no
+    // submenu, not an own centre's Cancel Espionage (0x15) or stolen-research (0x16) page.
+    const ic = selected.length === 1 ? sim.entity(selected[0]) : null;
+    if (ic?.type === 21 && !state.action && !menu &&
+        !(ic.owner === sim.player && ic.progress >= 1 && sim.intelInfo &&
+          (ic.spy || ic.training !== undefined || ic.stolen)))
+      icbmChance(sim);
     if (state.mode === 'paths' && !state.exploring) {
       const slot = state.routeSlot ?? 0, route = sim.routeList(sim.player, slot);
       return Array.from({ length: 17 }, (_, k) => {
