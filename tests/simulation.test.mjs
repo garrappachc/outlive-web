@@ -2880,3 +2880,21 @@ test('destroying linked scenery turns its switch on; the rest of the link follow
   ticks(s, SLOW_EVERY);
   assert.equal(b.hp, 0);
 });
+test('0x415270: an ally\'s building under attack raises "Allied Base under attack" (0x4287e0)', () => {
+  const map = fixture();
+  map.players.push({ id: 2, name: 'Ally', credits: 10000, color: 2 });
+  map.players[0].stances = [2, 0, 2];
+  map.players[1].stances = [0, 2, 0];
+  map.players[2].stances = [2, 0, 2];
+  const s = new Simulation(map, types, { ai: false, move, rangeMask }),
+    hq = s.add(12, 2, 15, 15);
+  assert.equal(s.relation(2, 0), 2);
+  s.applyDamage(hq, 10, 1);
+  assert.equal(s.events.at(-1).text, 'Allied Base under attack');
+  assert.equal(s.sounds.at(-1).id, 441);
+  const n = s.events.length;
+  s.applyDamage(hq, 10, 1);
+  assert.equal(s.events.length, n, 'at most once per 300 ticks');
+  s.applyDamage(s.entities.find(e => e.type === 12 && e.owner === 0), 10, 1);
+  assert.equal(s.events.at(-1).text, 'Base under attack', 'separate timer for the own base');
+});

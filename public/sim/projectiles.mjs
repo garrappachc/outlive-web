@@ -146,6 +146,21 @@ export const projectiles = {
         this.sound(439);
         this.baseAlertAt = this.tickCount + 300;
       }
+    } else if (
+      // Otherwise an ally's building (relation 2, 0x422870) pings and raises "Allied Base under
+      // attack" (0x4287e0 with 0: sound 441, its own 300-tick timer); a leak does neither.
+      BUILDINGS.has(target.type) &&
+      target.type !== 63 &&
+      by !== null &&
+      sourceType !== LEAK &&
+      this.relation(target.owner, this.player) === 2
+    ) {
+      this.ping(target.x, target.y, false, target.id);
+      if (this.tickCount >= (this.alliedBaseAlertAt ?? 0)) {
+        this.notify('Allied Base under attack');
+        this.sound(441);
+        this.alliedBaseAlertAt = this.tickCount + 300;
+      }
     }
     if (target.type === 26 && target.active && by !== target.owner) this.deactivate(target);
     // State 0x4f remains vulnerable to existing impacts during teleport recovery.

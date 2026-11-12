@@ -817,7 +817,8 @@ CONST 0x4a0 / 0x4a4 are the Transporter's load / unload sounds (54 / 56).
   0x7e0, centred on the unit's dot or the cell. Unforced pings for a unit already pinged or within
   5 cells of a ping are dropped; forced ones replace the least advanced slot. Red: the player's
   unit hit by an attacker (0x415270; buildings also post "Base under attack", sound 439, at most
-  every 300 ticks, 0x4287e0). Green (forced): ICBM / Hologram / Clone ready at the building
+  every 300 ticks, 0x4287e0), and an ally's building hit by one (not a leak): "Allied Base under
+  attack", sound 441, on its own 300-tick timer. Green (forced): ICBM / Hologram / Clone ready at the building
   (STRING 454–456, sounds 429 / 431 / 433), a completed Open Sight or Lock mission at its target
   (0x484800), and each short human grid at the mean cell of its consumers with "Insufficient
   Energy" (sound 427) at most every 900 ticks (0x42d710 / 0x42e750); robots get only the message.
