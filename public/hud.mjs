@@ -957,6 +957,15 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     if (cost !== undefined) return `${s.split('\x02')[0]}\x02$${cost}`;
     return on ? s.replace('Deactivated', strings[277]) : s;
   }
+  // Disarm ICBM (HOT 145, 0x481170 / 0x481540): while an enemy ICBM flies, a third line with
+  // STRING 240 and the mission's chance clamped to 0–100.
+  // ponytail: native rewrites only on change from a stored 0, so a chance that falls back to 0
+  // keeps "0%" there; here it just drops the line.
+  function icbmChance(sim) {
+    if (!sim.enemyIcbm(sim.player)) return '';
+    const chance = Math.max(0, Math.min(100, sim.missionChance(sim.player, 5)));
+    return chance ? `\x02${strings[240]}: ${chance}%` : '';
+  }
   // A command button's tooltip as 0x5061f0 fills it. Not researched yet: the name (an ability's
   // noun, the STRING after its tip) and STRING 363, or 532 on the Advanced Factory. Otherwise the
   // price, spy mission prices (intelligence +0xc34: credits, viruses for robots), the virus price
@@ -984,6 +993,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
         : i === 105 ? w(32, 0x268) + w(32, 0x26a) * 0x10000
         : i === 156 ? `$${w(25, 0x265)}`
         : i === 152 && intel ? `$${intel.virusCost}`
+        : i === 145 && mission !== undefined ? `$${mission}${icbmChance(sim)}`
         : i >= 140 && i <= 144 && mission !== undefined ? `$${mission}`
         : i >= 146 && i <= 151 && mission !== undefined ? `${mission} ${strings[530]}`
         : undefined;

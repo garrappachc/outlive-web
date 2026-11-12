@@ -763,7 +763,9 @@ CONST 0x4a0 / 0x4a4 are the Transporter's load / unload sounds (54 / 56).
   Dominate / Incubate Vampire Dominator 0x265 / 0x267, Release Nova Electro 0x269, Teleport
   Twister u32 0x268, Install Freeze Devices "$<Morpher 0x265>"; human spy missions (HOT 140–144)
   "$<intelligence +0xc34[hot−140]>", robot ones (146–151) "<same> Virus", Create Virus
-  "$<+0xc4c>". A button whose RESEARCH_BUTTON gate is not met reads "<name>\x02Not Researched"
+  "$<+0xc4c>". Disarm ICBM (HOT 145, 0x481170 / 0x481540): "$<+0xc34[5]>", and while an enemy
+  ICBM flies a third line "Success probability: <0x482410 chance, 0–100>%" (STRING 240).
+  A button whose RESEARCH_BUTTON gate is not met reads "<name>\x02Not Researched"
   (STRING 363; abilities use their noun, the STRING after the tip, 485 for the mine; Advanced
   Factory STRING 532 instead).
 - Credits display (0x42f800 draw, 0x42fe60 states, 0x430720 clicks): Open (HOT 285) slides the
