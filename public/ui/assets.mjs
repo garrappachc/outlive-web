@@ -54,9 +54,13 @@ export function atlas(type, color = 4, suffix = '') {
 // Abominable or camouflaged Raider shows its owner's colour only to that owner's side.
 // Paralysis (+0x85, render mode 0) takes colour 8; on the 2-variant palette path, type 50 and
 // 113 take colour 9 (+0x2400). Type 113 has only 9 colours, so atlas() wraps it to colour 0;
-// the native read past its bank is unverified.
+// the native read past its bank is unverified. A camouflaged Raider (51, the Abominable's
+// palette) is paralysed colour 9, else its side's team colour + 10 to that side, 8 to others.
 export const paletteColor = e => {
   const t = game.sim.type(e);
+  if (e.type === 51)
+    return e.paralysis ? 9
+      : game.sim.relation(e.owner, game.sim.player) === 2 ? (game.sim.players[e.owner]?.color ?? 0) + 10 : 8;
   if (e.paralysis && !t.renderMode)
     return (e.type === 50 || e.type === 113) && (t.kind === 2 || t.paletteVariants === 2) ? 9 : 8;
   return e.owner === 8 ||

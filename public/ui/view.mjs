@@ -747,8 +747,8 @@ export function render() {
       lists[2].push(() => drawObject(e, { state: e.anim, fog: true }));
       continue;
     }
-    // A camouflaged Raider looks like a native Abominable to other players.
-    const shown = game.sim.disguised(e, game.sim.player) ? { ...e, type: 50, owner: 8 } : e,
+    // A camouflaged Raider is drawn as type 51, an Abominable in its side's colours (0x4d8810).
+    const shown = game.sim.camouflaged(e) ? { ...e, type: 51 } : e,
       air = game.sim.airborne(e),
       mark = marked(e);
     // A flashing order target draws only its flash ellipse (0x5241d0 → 0x42d260).

@@ -20,7 +20,7 @@ import {
   parseIntelligence,
 } from './metadata.mjs';
 import { encodePNG } from './png.mjs';
-import { parseSubpalettes, composeAtlas, spriteSpans, teamColors } from './unit-images.mjs';
+import { parseSubpalettes, composeAtlas, spriteSpans, teamColors, paletteOf } from './unit-images.mjs';
 import {
   extractInterfaces,
   parseHud,
@@ -161,8 +161,9 @@ for (const side of ['HUM', 'ROB'])
 }
 for (const u of units) {
   // 8 is the neutral colour, 9 a paralysed Abominable's (0x4d8810); only 18-colour banks have 9.
-  const pal = palettes.find(p => p.id === u.id),
-    colors = !pal ? 1 : pal.colors > 9 ? 10 : 9;
+  // A camouflaged Raider seen by its own side takes the team colour + 10 (10–17).
+  const pal = paletteOf(palettes, u.id),
+    colors = !pal ? 1 : u.id === 51 ? pal.colors : pal.colors > 9 ? 10 : 9;
   for (let color = 0; color < colors; color++) {
     const { body, parts, masks } = composeAtlas(u, { data, sprites }, palettes, color, span);
     if (!body && !parts) break;

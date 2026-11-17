@@ -44,8 +44,10 @@ export function spriteSpans(units, spriteCount) {
 
 const GRID_X = 144,
   GRID_Y = 96; // grid cell (3,4) is the object's own map cell (native 0x4d3ec0)
+// The camouflaged Raider (51) shares the Abominable's 18-colour palette (0x440940).
+export const paletteOf = (palettes, id) => palettes.find(p => p.id === (id === 51 ? 50 : id));
 const bankFor = (unit, palettes, color, variant = 0) => {
-  const p = palettes.find(p => p.id === unit.id);
+  const p = paletteOf(palettes, unit.id);
   return p
     ? p.bytes.subarray(
         ((color % p.colors) * p.variants + variant) * 512,
