@@ -1,5 +1,5 @@
 // Camera, battlefield rendering (terrain, fog, units, effects) and the minimap.
-import { BUILDINGS, BUILD_LIST, FACTORIES, GATHERERS, MINE, clamp } from '../simulation.mjs';
+import { BUILDINGS, BUILD_LIST, FACTORIES, GATHERERS, MINE } from '../simulation.mjs';
 import { $, game } from './state.mjs';
 import { canvas, ctx } from './canvas.mjs';
 import { teamColor, paletteColor, loadImage, track } from './assets.mjs';
@@ -47,16 +47,15 @@ export function resize() {
   canvas.width = game.width * dpr;
   canvas.height = game.height * dpr;
   game.hud?.resize(game.width, game.height);
+  // Native has no zoom (no WM_MOUSEWHEEL; 0x538cb0's DirectInput mouse read ignores lZ): the world is
+  // drawn 1:1 with the 640×480 screen, so it scales with the HUD's fit.
+  game.camera.zoom = Math.min(game.width / 640, game.height / 480);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.imageSmoothingEnabled = false;
 }
 
 export function watchViewportSize() {
   new ResizeObserver(resize).observe($('viewport'));
-}
-
-export function zoom(factor) {
-  game.camera.zoom = clamp(game.camera.zoom * factor, 0.45, 3);
 }
 
 // Native minimap (0x426cc0 layout, 0x427530 terrain, 0x427880 dots, 0x427e50 view frame): the

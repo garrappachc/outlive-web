@@ -40,7 +40,7 @@ The battle screen uses the original interface graphics and button layout (HOT/SI
 - Select a Builder/Morpher to place buildings; select a Headquarters/Control Center/factory to queue units. Mining buildings must be placed on a mine. Robot construction consumes the Morpher.
 - Stop suspends construction; right-click the unfinished building with a compatible Builder/Morpher to resume it without paying again.
 - M: move; A: attack-move; S: stop; H: hold; P: patrol; R: repair. Escape cancels placement or selection.
-- Arrow keys or middle-drag pan. Wheel changes zoom. Home returns to your starting base. Click the minimap to navigate.
+- Arrow keys or middle-drag pan. Home returns to your starting base. Click the minimap to navigate.
 - Ctrl+1–9 assigns control groups; 1–9 recalls them. Space pauses.
 - Menu → Save adds a saved game in this browser (IndexedDB), named after the map and game clock; Menu → Load and Single Player → Load list them newest first, with Delete. The single save of earlier builds moves into the list on first start; saves with guessed timings are still rejected. Typed save names and original `.SAV` files are not supported.
 - The music button enables an extracted original track. Weapons, impacts and explosions play their original positional sounds; units answer with their original voices.

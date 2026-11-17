@@ -406,9 +406,8 @@ window.outlive = {
     game.hudMenu = menu;
     if (menu === 'advanced') game.hudOptions = game.sim.advancedOptions(game.selected);
   },
-  view(x, y, zoom = game.camera.zoom) {
+  view(x, y) {
     game.camera.x = x;
     game.camera.y = y;
-    game.camera.zoom = zoom;
   },
 };

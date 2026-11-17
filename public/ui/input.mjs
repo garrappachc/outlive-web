@@ -10,7 +10,6 @@ import {
   cellAt,
   screenOf,
   centerBase,
-  zoom,
   hudState,
   minimapCell,
   fitMinimap,
@@ -779,18 +778,6 @@ export function initInput() {
     if (selecting && game.selected.length) voice('select');
   });
   canvas.addEventListener('pointercancel', () => (game.drag = null));
-  canvas.addEventListener(
-    'wheel',
-    e => {
-      e.preventDefault();
-      const before = toWorld(game.pointer.x, game.pointer.y);
-      zoom(e.deltaY < 0 ? 1.1 : 1 / 1.1);
-      const after = toWorld(game.pointer.x, game.pointer.y);
-      game.camera.x += before.x - after.x;
-      game.camera.y += before.y - after.y;
-    },
-    { passive: false },
-  );
 
   document.addEventListener('keydown', e => {
     if ($('battle').classList.contains('hidden') || document.querySelector('dialog[open]')) return;

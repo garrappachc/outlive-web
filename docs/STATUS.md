@@ -22,7 +22,7 @@ The [movement/combat audit](MOVEMENT-AUDIT.md) records the latest original-code 
 | Text | Original help, strings, menu strings and editor strings exported | Original font renderer/control codes not reproduced |
 | Audio | 489 sound + 3 menu entries wrapped as PCM WAV; seven music buffers retained and wrapped | Seven-track PCM settings inferred; gameplay event/voice associations unresolved |
 | Videos | Original six PAF files preserved byte for byte | Decoder and playback not implemented |
-| Browser | Canvas renderer, unit reference, 39-map selector, pan/zoom/minimap, selections, control groups, fullscreen | Original interface graphics are retained raw, but UI is a new implementation |
+| Browser | Canvas renderer, unit reference, 39-map selector, pan/minimap, selections, control groups, fullscreen | Original interface graphics are retained raw, but UI is a new implementation |
 | Saves | Any number of browser saves (IndexedDB) with simulation state, both weapon counters and fixed-step remainder; in-game Save/Load pages scroll past five rows and confirm Delete with Yes/No; Single Player → Load Game (MENU_INFO 4) lists them with the 0x499bc0 description; the earlier localStorage slot migrates once | Names are generated (map + clock), not typed (HOT 185); no overwrite by name; browser confirm box instead of the native message box; no thumb drag in the in-game list; no original SAV interoperability |
 
 ## Recovered from the gameplay executable
