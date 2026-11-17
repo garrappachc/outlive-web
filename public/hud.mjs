@@ -1695,12 +1695,14 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     }
     const types = [...new Set(ents.map(u => u.type))],
       // 0x4bc730: its side calls a hologram "Hologram" (STRING 90); others see what it copies. A
-      // hero goes by its record's name (+0x820).
-      nameOf = u => (u.hologram && sim.relation(u.owner, sim.player) === 2 ? strings[90] : sim.heroOf(u)?.name || sim.type(u).name);
+      // hero goes by its record's name (+0x820). A camouflaged Raider not on the player's side is
+      // named and pictured as an Abominable in colour 8 (0x4b1750); its stat slots stay the Raider's.
+      shownAs = u => (sim.camouflaged(u) && sim.relation(u.owner, sim.player) !== 2 ? { ...u, type: 50 } : u),
+      nameOf = u => (u.hologram && sim.relation(u.owner, sim.player) === 2 ? strings[90] : (shownAs(u) === u && sim.heroOf(u)?.name) || sim.type(shownAs(u)).name);
     if (ents.length > 1) {
       drawFrame(ctx, false);
       text(ctx, strings[91], ...narrowTitle, 2, 'center');
-      if (types.length === 1) miniature(ctx, e, state);
+      if (types.length === 1) miniature(ctx, shownAs(e), state);
       else {
         const emblem = piece(`squad-${(sim.players[sim.player]?.color ?? 0) % 8}`);
         if (emblem) blit(ctx, emblem, L(0xc0), L(0xc2));
@@ -1712,7 +1714,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
         .slice(0, groups.length > 6 ? 5 : 6)
         .forEach(({ t, units }, k) => {
           const name = nameOf(units[0]);
-          drawSlot(ctx, k, null, String(units.length), name, units[0], state.colorOf(units[0]));
+          drawSlot(ctx, k, null, String(units.length), name, shownAs(units[0]), state.colorOf(shownAs(units[0])));
           buttons.push({ h: hot(312 + k), run: { squadTypes: [t] }, tip: name, drawn: true });
         });
       if (groups.length > 6) {
@@ -1753,7 +1755,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       else drawResearchList(ctx, sim, e);
       return;
     }
-    miniature(ctx, e, state);
+    miniature(ctx, shownAs(e), state);
     text(ctx, `${Math.ceil(e.hp)}/${e.maxHp}`, L(0xd4), L(0xd6), 0, 'center');
     if (building) buildingLine(ctx, sim, e);
     else text(ctx, `${strings[92]} ${e.maint ?? 100}%`, L(0xd0), L(0xca), 0, 'center');
