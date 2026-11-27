@@ -212,6 +212,8 @@ export const economy = {
     });
     // 0x4e2730 counts a robot site as made at once; a human one is counted when finished.
     if (robot) this.countStat(1, building);
+    // 0x4e2730: a Morpher that was the whole selection gives it to the site (pruneSelection).
+    if (robot) builder.morphedInto = building.id;
     // Computer player events 2 (Builder) / 6 (Morpher) hand the request on to the building.
     this.aiEvent(builder.owner, robot ? 6 : 2, building.id, builder.id);
     if (!robot) {

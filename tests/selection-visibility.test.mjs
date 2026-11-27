@@ -55,3 +55,19 @@ test('disabling fog preserves enemy unit and building selections', () => {
   sim.refreshFog();
   assert.deepEqual(pruneSelection(sim, ids), ids);
 });
+
+test('a Morpher that was the whole selection hands it to its site; in a group it is dropped (0x4e2730)', () => {
+  const sim = fixture(), morph = x => {
+    const m = sim.add(25, 0, x, 10);
+    sim.refreshFog();
+    assert.equal(sim.build(m.id, 47, x, 14), true);
+    sim.startConstruction(m, sim.players[0]);
+    const site = sim.byId(m.morphedInto);
+    assert.equal(site.type, 47);
+    return [m, site];
+  };
+  const [alone, site] = morph(5);
+  assert.deepEqual(pruneSelection(sim, [alone.id]), [site.id]);
+  const other = sim.add(26, 0, 20, 20), [grouped] = morph(12);
+  assert.deepEqual(pruneSelection(sim, [grouped.id, other.id]), [other.id]);
+});
