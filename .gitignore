@@ -1,6 +1,7 @@
 public/assets/
 artifacts/
 node_modules/
+.env
 *.log
 .playwright-mcp/
 

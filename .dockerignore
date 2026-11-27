@@ -2,3 +2,4 @@
 !public
 public/assets
 !nginx.conf
+!tools/nginx-umami.sh

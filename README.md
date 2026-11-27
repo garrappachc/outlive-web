@@ -27,6 +27,18 @@ docker run -d --restart unless-stopped -p 8080:80 \
 
 Serve it at a domain root: asset URLs are absolute (`/assets/...`).
 
+## Umami analytics
+
+To enable analytics, copy `.env.example` to `.env` and set these values:
+
+- `UMAMI_SCRIPT_URL` is the URL of your Umami tracking script.
+- `UMAMI_WEBSITE_ID` is the website ID from Umami.
+- `UMAMI_DOMAINS` is an optional comma-separated list of domains to track.
+
+`npm start` loads the project’s `.env` at startup. For Docker, add `--env-file .env` to the
+`docker run` command. Restart the local server or recreate the container to apply edits
+to the file. If either required value is missing or empty, the page omits the analytics tag.
+
 ## Playing this milestone
 
 The game opens on a welcome screen built on the original Player ID screen: the reconstruction's status where the profiles were listed, and the computer difficulty in its box (profiles themselves aren't kept); Ok, or Main Menu → Change Player to return, leads on. Single Player → Custom Map lists the 39 installed maps as the original does; Ok opens Game Configuration, where each team is Computer or Closed and taking your name in another team's box moves you there. Races can be chosen but are not yet applied to battles. Starting units, positions, terrain, and credits come from that map. The map's events (triggers) run as in the original for Map defaults — objectives (shown with nothing selected), notices, the scoreboard, boxes and flags, heroes — and Conquest, Free for all and Deathmatch use the original's built-in events; campaign-only actions and maps' own sounds are not supported (see [GAPS.md](docs/GAPS.md)). “Explore map” (top right of Game Configuration) lets you inspect the recovered terrain and objects without a running simulation.
