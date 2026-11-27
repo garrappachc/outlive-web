@@ -1,17 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Simulation } from '../public/simulation.mjs';
+import { removeGroupMember } from '../public/ui/control-groups.mjs';
 import { serializeBattle, restoreBattle, zip, unzip } from '../public/ui/saves.mjs';
 
-function fixture() {
+function fixture(onEntityRemoved) {
   return new Simulation({
     source: { filename: 'fixture.map' },
     width: 32, height: 32, tiles: Array(1024).fill(0), objects: [],
     players: [{ id: 0 }, { id: 1 }],
-  }, [{ id: 0, ground: true, kind: 0 }], { ai: false, fog: false });
+  }, [{ id: 0, ground: true, kind: 0 }], { ai: false, fog: false, onEntityRemoved });
 }
 
-test('battle saves restore ordered digit groups with only live units from the loaded game', async () => {
+test('battle saves restore ordered live groups and later deaths prune them', async () => {
   const sim = fixture();
   const first = sim.add(0, 0, 5, 5), second = sim.add(0, 0, 6, 5);
   const dead = sim.add(0, 0, 7, 5);
@@ -24,12 +25,19 @@ test('battle saves restore ordered digit groups with only live units from the lo
   ]);
   const saved = JSON.parse(await unzip(await zip(serializeBattle({ mapId: 'fixture', sim, groups }, []))));
 
-  const loaded = fixture();
-  assert.deepEqual([...restoreBattle(loaded, saved)], [
+  let restored = new Map();
+  const loaded = fixture(id => removeGroupMember(restored, id));
+  restored = restoreBattle(loaded, saved);
+  assert.deepEqual([...restored], [
     ['9', [second.id, first.id]],
     ['0', [first.id]],
   ]);
   assert.equal(loaded.byId(dead.id).hp, 0);
+  loaded.setEntityHp(loaded.entity(first.id), 0);
+  assert.deepEqual([...restored], [
+    ['9', [second.id]],
+    ['0', []],
+  ]);
 });
 
 test('older battle saves without control groups restore an empty group map', () => {

@@ -182,7 +182,7 @@ export const economy = {
     const morpherHp = builder.hp;
     if (robot) {
       this.countStat(6, builder);
-      builder.hp = 0;
+      this.setEntityHp(builder, 0);
       builder.sold = true;
       builder.order = null;
       this.aiRemoved(builder);
@@ -190,7 +190,7 @@ export const economy = {
       this.syncTargeting(builder);
     }
     if (mine) {
-      mine.hp = 0;
+      this.setEntityHp(mine, 0);
       this.syncUnitCells(mine);
       this.syncTargeting(mine);
     }
@@ -463,7 +463,7 @@ export const economy = {
     const fixed = (target.buildFixed ?? 0) + Math.floor(target.maxHp * 256 / this.buildTicks(target)),
       hp = Math.max(0, target.hp - Math.floor(fixed / 256)), cost = this.type(target).cost;
     this.earn(p.id, Math.floor(cost * target.hp / target.maxHp) - Math.floor(cost * hp / target.maxHp), 1);
-    target.hp = hp;
+    this.setEntityHp(target, hp);
     target.buildFixed = fixed & 255;
     target.progress = target.hp / target.maxHp;
     // 0x417610 then runs the death handler with cause 0 (no salvage).
@@ -561,7 +561,7 @@ export const economy = {
       e.ores[source.oreType ?? 2] += amount;
       source.resource -= amount;
       if (source.resource <= 0) {
-        source.hp = 0;
+        this.setEntityHp(source, 0);
         this.refreshObstacles();
       } else
         source.hp = Math.max(1, Math.floor(source.resource / (this.type(source).scrapPerHp || 200)));

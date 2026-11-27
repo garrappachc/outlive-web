@@ -3,6 +3,7 @@
 import { Simulation, clamp } from './simulation.mjs';
 import { createHud } from './hud.mjs';
 import { $, game } from './ui/state.mjs';
+import { removeGroupMember } from './ui/control-groups.mjs';
 import { canvas } from './ui/canvas.mjs';
 import { loadImage, readyImage, getJSON, atlas, paletteColor, track } from './ui/assets.mjs';
 import { notify, updateNotice, clearNotice, playMusic, stopMusic } from './ui/feedback.mjs';
@@ -122,6 +123,7 @@ async function enter(explore = false, saved = null, setup = null) {
       research: game.research,
       market: game.market,
       intelligence: game.intelligence,
+      onEntityRemoved: id => removeGroupMember(game.groups, id),
       seed: (Math.random() * 2 ** 32) >>> 0,
       gameType: setup?.gameType ?? 0,
     });

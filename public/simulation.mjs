@@ -64,6 +64,7 @@ export class Simulation {
       research = null,
       market = null,
       intelligence = null,
+      onEntityRemoved = null,
       // Per-player knob overrides (ai-tuning.mjs), for tools/tune.mjs.
       aiParams = null,
       seed = 1,
@@ -76,6 +77,7 @@ export class Simulation {
     this.types = new Map(types.map(t => [t.id, t]));
     this.player = player;
     this.ai = ai;
+    this.onEntityRemoved = onEntityRemoved;
     // Computer difficulty 0 easy, 1 normal, 2 hard (native byte 0x593c33), 3 trained (port only).
     this.difficulty = difficulty;
     this.aiParams = aiParams;
@@ -246,6 +248,11 @@ export class Simulation {
   entity(id) {
     const e = this.idMap.get(id);
     return e?.hp > 0 ? e : undefined;
+  }
+  setEntityHp(e, hp) {
+    const removed = e.hp > 0 && hp <= 0;
+    e.hp = hp;
+    if (removed) this.onEntityRemoved?.(e.id);
   }
   owned(owner = this.player) {
     return this.entities.filter(e => e.owner === owner && e.hp > 0);

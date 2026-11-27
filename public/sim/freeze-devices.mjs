@@ -94,7 +94,7 @@ export const freezeDevices = {
         this.spawnMine({ owner: e.owner, x, y, freeze: true });
       }
       this.countStat(6, e);
-      e.hp = 0;
+      this.setEntityHp(e, 0);
       e.sold = true;
       e.order = null;
       this.aiRemoved(e);

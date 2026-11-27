@@ -154,7 +154,7 @@ export const market = {
     m.demand[e.type] = Math.min(this.marketInfo.prices.length >> 1, m.demand[e.type] + 1);
     this.earn(e.owner, e.order.price, 0);
     this.countStat(4, e);
-    e.hp = 0;
+    this.setEntityHp(e, 0);
     e.sold = true;
     // Order 4: the death handler 0x403c50 (cause 0, no salvage) also takes a Transporter's cargo.
     this.onDeath(e);

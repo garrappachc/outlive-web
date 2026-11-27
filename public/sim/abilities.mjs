@@ -262,7 +262,7 @@ export const abilities = {
   applyDomination(d, u) {
     const owner = d.owner;
     if (u.hologram) {
-      u.hp = 0;
+      this.setEntityHp(u, 0);
       this.spawnDeathEffects(u);
       this.onDeath(u);
       this.refreshObstacles();
@@ -357,7 +357,7 @@ export const abilities = {
               this.applyDamage(v, e.blast, e.owner);
             }
       this.spawnEffect(118, e.x, e.y);
-      e.hp = 0;
+      this.setEntityHp(e, 0);
       e.sold = true;
       this.aiRemoved(e);
     }

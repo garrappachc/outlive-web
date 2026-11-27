@@ -549,6 +549,14 @@ The port prunes selections before rendering each frame using the renderer's curr
 visibility rule; remembered buildings cannot retain live selection information.
 Own entities remain selectable, and removed/contained entities are also pruned.
 
+Control groups use a separate removal path. The death handler `0x403c50` calls
+`0x429560` before marking the entity removed. That routine scans all ten groups,
+decrements each matching group's count and fills the vacated slot with its last
+member. Morpher construction (`0x4e2730` → `0x417610` → death order 4) uses the
+same path. The site can inherit the active selection, but the old id is simply
+removed from its groups. A Morpher emerging from a destroyed building likewise
+receives no group membership from that building.
+
 ## Sounds
 
 - Effects are mono 22050 Hz 16-bit buffers (0x541860). At most 16 sounds are queued per frame,

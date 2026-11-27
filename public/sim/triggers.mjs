@@ -303,7 +303,7 @@ export const triggers = {
     }
     if (!restore) {
       delete b.carriedBy;
-      b.hp = 0;
+      this.setEntityHp(b, 0);
       return;
     }
     this.restoreUnit(b, at.x, at.y);
@@ -825,7 +825,8 @@ export const triggers = {
         if (first === 8) break;
         for (const e of matching(a.location, first)) {
           if (a.mode === 1) this.applyDamage(e, a.number);
-          else if (a.mode === 0 || a.mode === 2) e.hp = Math.min(e.maxHp, a.mode === 0 ? Math.floor(e.hp) + a.number : a.number);
+          else if (a.mode === 0 || a.mode === 2)
+            this.setEntityHp(e, Math.min(e.maxHp, a.mode === 0 ? Math.floor(e.hp) + a.number : a.number));
         }
         break;
       case 0x2b:

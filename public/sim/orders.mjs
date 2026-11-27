@@ -108,7 +108,7 @@ export const orders = {
       f.stock += ore;
       if (u.type === 32 && u.passengers?.length) this.ejectPassengers(u);
       this.countStat(6, u);
-      u.hp = 0;
+      this.setEntityHp(u, 0);
       u.sold = true;
       this.aiRemoved(u);
       u.order = null;

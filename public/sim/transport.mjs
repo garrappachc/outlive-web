@@ -284,7 +284,7 @@ export const transport = {
       if (index === EJECT_CELLS.length) {
         const u = this.entity(id);
         if (u) {
-          u.hp = 0;
+          this.setEntityHp(u, 0);
           this.aiRemoved(u);
           u.order = null;
           u.path = [];

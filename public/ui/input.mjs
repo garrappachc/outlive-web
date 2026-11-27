@@ -820,8 +820,10 @@ export function initInput() {
     if (/^[0-9]$/.test(e.key)) {
       e.preventDefault();
       // An empty selection leaves the group as it was (0x44a002 skips to 0x44a382).
-      if (e.ctrlKey) game.selected.length && game.groups.set(e.key, [...game.selected]);
-      else game.selected = (game.groups.get(e.key) || []).filter(id => game.sim.entity(id));
+      if (e.ctrlKey) {
+        const members = game.selected.filter(id => game.sim.entity(id));
+        if (members.length) game.groups.set(e.key, members);
+      } else game.selected = (game.groups.get(e.key) || []).filter(id => game.sim.entity(id));
       updateUI();
     }
     const order = { m: 'move', a: 'attackMove', s: 'stop', h: 'hold', p: 'patrol', r: 'repair' }[

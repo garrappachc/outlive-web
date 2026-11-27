@@ -577,7 +577,7 @@ export const specials = {
         const u = this.byId(id);
         if (!u) continue;
         if (!u.hologram) this.countStat(2, u);
-        u.hp = 0;
+        this.setEntityHp(u, 0);
         this.aiRemoved(u);
       }
       e.passengers = [];
@@ -587,7 +587,7 @@ export const specials = {
     if (e.type === 36)
       for (const h of this.owned(e.owner).filter(u => u.hologram && u.hp > 0)) {
         this.spawnDeathEffects(h);
-        h.hp = 0;
+        this.setEntityHp(h, 0);
         h.sold = true;
         this.aiRemoved(h);
       }
@@ -645,7 +645,7 @@ export const specials = {
   // 0x417670 (id, destroyer, cause).
   burstVampire(e, killer = null) {
     this.countDeath(e, killer);
-    e.hp = 0;
+    this.setEntityHp(e, 0);
     this.spawnDeathEffects(e);
     this.onDeath(e);
     return true;
@@ -1134,7 +1134,7 @@ export const specials = {
     const raider = this.camouflaged(t);
     if (!t.hologram && !raider) this.spawnEffect(this.types.get(0x5b).projectile.impact, p.tx, p.ty);
     if (t.hologram) {
-      t.hp = 0;
+      this.setEntityHp(t, 0);
       this.spawnDeathEffects(t);
       this.onDeath(t);
       this.refreshObstacles();
@@ -1147,7 +1147,7 @@ export const specials = {
       spot = { x: Math.round(t.x), y: Math.round(t.y) };
     delete t.incubation;
     this.countStat(2, t);
-    t.hp = 0;
+    this.setEntityHp(t, 0);
     this.aiRemoved(t);
     this.spawnDeathEffects(t);
     this.refreshUnitCells();

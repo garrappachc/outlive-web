@@ -4,14 +4,18 @@ import fs from 'node:fs';
 import { Simulation } from '../public/simulation.mjs';
 import { commandPanelUnavailable, refreshCommandPanel } from '../public/ui/command-panel.mjs';
 import { pruneSelection } from '../public/ui/visibility.mjs';
+import { removeGroupMember } from '../public/ui/control-groups.mjs';
 
 const types = JSON.parse(fs.readFileSync(new URL('../public/assets/units.json', import.meta.url)));
 const rangeMask = new Uint8Array(fs.readFileSync(new URL('../public/assets/raw/GUARD_MSK.bin', import.meta.url))).subarray(0, 16384);
-function fixture(fog = true) {
+function fixture(fog = true, groups) {
   return new Simulation({
     width: 32, height: 32, tiles: Array(1024).fill(0), objects: [],
     players: [{ id: 0 }, { id: 1 }],
-  }, types, { ai: false, fog, rangeMask });
+  }, types, {
+    ai: false, fog, rangeMask,
+    onEntityRemoved: groups && (id => removeGroupMember(groups, id)),
+  });
 }
 
 for (const type of [0, 12]) {
@@ -57,9 +61,12 @@ test('disabling fog preserves enemy unit and building selections', () => {
   assert.deepEqual(pruneSelection(sim, ids), ids);
 });
 
-test('a Morpher that was the whole selection hands it to its site; in a group it is dropped (0x4e2730)', () => {
-  const sim = fixture(), morph = x => {
+test('a Morpher hands off a sole selection but leaves its control groups (0x4e2730)', () => {
+  const groups = new Map(), sim = fixture(true, groups), other = sim.add(26, 0, 20, 20);
+  const morph = x => {
     const m = sim.add(25, 0, x, 10);
+    groups.set('0', [m.id]);
+    groups.set('9', [m.id, other.id]);
     sim.refreshFog();
     assert.equal(sim.build(m.id, 47, x, 14), true);
     sim.startConstruction(m, sim.players[0]);
@@ -74,12 +81,14 @@ test('a Morpher that was the whole selection hands it to its site; in a group it
   assert.equal(state.action, null);
   assert.equal(state.actionHot, null);
   assert.equal(commandPanelUnavailable(sim, state.selected), true);
+  assert.deepEqual([...groups.values()], [[], [other.id]]);
 
-  const other = sim.add(26, 0, 20, 20), [grouped] = morph(12);
+  const [grouped] = morph(12);
   Object.assign(state, { selected: [grouped.id, other.id], action: 'move', actionHot: 17 });
   assert.equal(refreshCommandPanel(state), false);
   assert.deepEqual(state.selected, [other.id]);
   assert.equal(state.action, 'move');
+  assert.deepEqual([...groups.values()], [[], [other.id]]);
 });
 
 test('an armed command survives ordinary panel refreshes, even when a selected unit is paralysed (0x439b40)', () => {
@@ -160,4 +169,32 @@ test('a research lab forces its research page when it is the sole selection (0x4
   assert.equal(refreshCommandPanel(state), true);
   assert.equal(state.action, null);
   assert.equal(commandPanelUnavailable(sim, state.selected), false);
+});
+
+test('deaths swap the last member into each affected group in removal order (0x429560)', () => {
+  const groups = new Map(), sim = fixture(true, groups);
+  const [a, b, c, d, e] = [5, 8, 11, 14, 17].map(x => sim.add(0, 0, x, 10));
+  groups.set('0', [a.id, b.id, c.id, d.id, e.id]);
+  groups.set('1', [b.id]);
+  groups.set('2', [b.id, c.id]);
+  groups.set('9', [c.id, d.id]);
+  sim.applyDamage(b, 1);
+  assert.deepEqual(groups.get('1'), [b.id]);
+  sim.applyDamage(b, b.hp + 1000);
+  assert.equal(sim.byId(b.id), b, 'death record still exists when the groups are pruned');
+  assert.deepEqual(groups.get('0'), [a.id, e.id, c.id, d.id]);
+  assert.deepEqual(groups.get('1'), []);
+  assert.deepEqual(groups.get('2'), [c.id]);
+  sim.applyDamage(a, a.hp + 1000);
+  assert.deepEqual(groups.get('0'), [d.id, e.id, c.id]);
+  assert.deepEqual(groups.get('9'), [c.id, d.id]);
+});
+
+test('a Morpher emerging from a destroyed building stays out of the building’s groups (0x403c50)', () => {
+  const groups = new Map(), sim = fixture(true, groups), building = sim.add(47, 0, 10, 10);
+  groups.set('4', [building.id]);
+  sim.applyDamage(building, building.hp + 1000);
+  assert.equal(sim.entity(building.successor)?.type, 25);
+  assert.deepEqual(pruneSelection(sim, [building.id]), [building.successor]);
+  assert.deepEqual(groups.get('4'), []);
 });
