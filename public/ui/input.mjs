@@ -419,11 +419,7 @@ function runHud(r, shift = false) {
   const e = game.sim.entity(game.selected[0]);
   if (r.mode) {
     game.hudMode = game.hudMode === r.mode ? null : r.mode;
-    if (game.hudMode === 'paths') {
-      game.action = null;
-      game.placement = null;
-      game.hudMenu = null;
-    }
+    updateUI();
     return;
   }
   if ('routeSlot' in r) {

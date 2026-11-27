@@ -841,6 +841,16 @@ CONST 0x4a0 / 0x4a4 are the Transporter's load / unload sounds (54 / 56).
   centres switch to their own pages. Buildings 15–17, 19, 22–24 and 44 list nothing (no human
   Demolish); robot buildings list Self-Repair 109 and Demolish 111. Only Explorer, Transporter,
   Chopper, Fighter, Raider, Twister, Avenger, Thunder, Apocalypse and Abominable have Explore (26).
+  - The refresh at 0x439b40 preserves the armed HOT (+0x3adb) on a stable targeting page.
+    In Information, 0x439b7b clears it when the previous page was 1 and the new page differs.
+    The list builder also clears it directly at 0x43a0d0 when orders are locked, the console leaves
+    Information, or there is no selection (except the empty-selection page 4). A sole selection
+    also hits that reset when under construction, demolishing, owned by another player, a paralysed
+    building, or a Market whose allocated energy rounds to zero (0x48a030 → 0x42e690).
+    Research buildings force a research page (0x43a1a4). The intelligence mission, training and
+    stolen-research pages clear the HOT directly (0x43a23c / 0x43a264), while idle intelligence
+    targeting retains it on page 0x14. Sole selection removal clears the HOT at 0x44d23a.
+    Removing a member of a group leaves it armed if the remaining selection keeps its targeting page.
   - A mixed selection keeps the ids every type has, Patrol 21 becomes Scatter 22, and 77, 78, 156
     go.
   - Toggles swap to their "on" id when more than half of the selection has the state (+0x83, the

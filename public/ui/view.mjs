@@ -10,7 +10,7 @@ import { settings } from './settings.mjs';
 import { currentCursor, showCursor } from './cursor.mjs';
 import { spyHint } from './spy-target.mjs';
 import { saves, clock } from './saves.mjs';
-import { inSight as entityInSight, visibleNow as entityVisibleNow, pruneSelection } from './visibility.mjs';
+import { inSight as entityInSight, visibleNow as entityVisibleNow } from './visibility.mjs';
 
 // The minimap is drawn offscreen and copied into the HUD's minimap window (sized by fitMinimap).
 const minimap = document.createElement('canvas');
@@ -601,11 +601,6 @@ export function mineSites() {
 export const onMineSite = (type, x, y) =>
   !MINING.has(type) || mineSites().some(m => Math.round(m.x) === x && Math.round(m.y) === y);
 export function render() {
-  // A site selected after its Morpher's hand-off (pruneSelection) gets panel page 0 with no
-  // buttons, and the pending command is dropped (0x43a0d0: 0x3adb = 0xffff).
-  if (game.selected.length === 1 && game.sim.byId(game.selected[0])?.morphedInto)
-    game.hudMenu = game.action = game.placement = null;
-  game.selected = pruneSelection(game.sim, game.selected);
   ctx.fillStyle = '#050906';
   ctx.fillRect(0, 0, game.width, game.height);
   const { left, right, top, bottom } = screenCells();

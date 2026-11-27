@@ -22,7 +22,8 @@ import {
   blinkUnit,
 } from './ui/view.mjs';
 import { initInput } from './ui/input.mjs';
-import { updateReadouts, updateUI } from './ui/panel.mjs';
+import { updateModeLabel, updateReadouts, updateUI } from './ui/panel.mjs';
+import { refreshCommandPanel } from './ui/command-panel.mjs';
 import { initDialogs } from './ui/reference.mjs';
 import { createMenu } from './ui/menu.mjs';
 import { showLoading, hideLoading, PLATE } from './ui/loading.mjs';
@@ -288,6 +289,7 @@ function frame(now) {
     game.sim.selectTo = null;
   }
   playQueued();
+  if (refreshCommandPanel(game)) updateModeLabel();
   render();
   uiTimer += dt;
   if (uiTimer > 0.2) {

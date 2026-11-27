@@ -3,6 +3,7 @@
 import { maintained, ORE_DIVISOR } from './sim/rules.mjs';
 import { NO_HELP } from './sim/orders.mjs';
 import { TYPE_RESEARCH } from './sim/research.mjs';
+import { commandPanelUnavailable } from './ui/command-panel.mjs';
 
 // In-game resolutions (0x441010): each loads its own CONST/GRAPH_INT/FONT/MAPA_CEL/HOT/SIMBOLO set.
 export const RESOLUTIONS = [
@@ -1050,8 +1051,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       });
     }
     if (state.mode && state.mode !== 'info') return [];
-    // 0x43a000: no command panel while an event has taken the player's orders away (+0xdcee).
-    if (!e || state.exploring || sim.players[sim.player]?.ordersLocked) return [];
+    if (!e || state.exploring || commandPanelUnavailable(sim, selected)) return [];
     const t = sim.type(e),
       list = [],
       add = (h, run, icon, extra = {}) => {

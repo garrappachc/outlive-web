@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Simulation } from '../public/simulation.mjs';
+import { commandPanelUnavailable, refreshCommandPanel } from '../public/ui/command-panel.mjs';
 import { pruneSelection } from '../public/ui/visibility.mjs';
 
 const types = JSON.parse(fs.readFileSync(new URL('../public/assets/units.json', import.meta.url)));
@@ -67,7 +68,96 @@ test('a Morpher that was the whole selection hands it to its site; in a group it
     return [m, site];
   };
   const [alone, site] = morph(5);
-  assert.deepEqual(pruneSelection(sim, [alone.id]), [site.id]);
+  const state = { sim, selected: [alone.id], action: 'move', actionHot: 17 };
+  assert.equal(refreshCommandPanel(state), true);
+  assert.deepEqual(state.selected, [site.id]);
+  assert.equal(state.action, null);
+  assert.equal(state.actionHot, null);
+  assert.equal(commandPanelUnavailable(sim, state.selected), true);
+
   const other = sim.add(26, 0, 20, 20), [grouped] = morph(12);
-  assert.deepEqual(pruneSelection(sim, [grouped.id, other.id]), [other.id]);
+  Object.assign(state, { selected: [grouped.id, other.id], action: 'move', actionHot: 17 });
+  assert.equal(refreshCommandPanel(state), false);
+  assert.deepEqual(state.selected, [other.id]);
+  assert.equal(state.action, 'move');
+});
+
+test('an armed command survives ordinary panel refreshes, even when a selected unit is paralysed (0x439b40)', () => {
+  const sim = fixture(false), unit = sim.add(6, 0, 10, 10),
+    state = { sim, selected: [unit.id], action: 'move', actionHot: 17, hudMode: 'info' };
+  assert.equal(refreshCommandPanel(state), false);
+  sim.setParalysis(unit, 10);
+  assert.equal(refreshCommandPanel(state), false);
+  assert.equal(state.action, 'move');
+  assert.equal(state.actionHot, 17);
+  unit.hp = 0;
+  assert.equal(refreshCommandPanel(state), true);
+  assert.deepEqual(state.selected, []);
+  assert.equal(state.action, null);
+});
+
+test('placement survives an ordinary refresh and clears when an event locks orders (0x43a0d0)', () => {
+  const sim = fixture(false), builder = sim.add(0, 0, 10, 10),
+    placement = { builder: builder.id, type: 22 }, state = { sim, selected: [builder.id], placement };
+  assert.equal(refreshCommandPanel(state), false);
+  assert.equal(state.placement, placement);
+  sim.players[0].ordersLocked = true;
+  assert.equal(refreshCommandPanel(state), true);
+  assert.equal(state.placement, null);
+  sim.players[0].ordersLocked = false;
+  assert.equal(refreshCommandPanel(state), false);
+  assert.equal(state.placement, null);
+});
+
+test('an unfinished, demolishing, foreign or paralysed sole building clears the pending command (0x43a0d0)', () => {
+  for (const fields of [{ constructionSite: true }, { demolishing: true }, { owner: 1 }, { paralysis: 1 }]) {
+    const sim = fixture(false), factory = sim.add(13, 0, 10, 10),
+      state = { sim, selected: [factory.id], action: 'rally' };
+    assert.equal(refreshCommandPanel(state), false);
+    Object.assign(factory, fields);
+    assert.equal(refreshCommandPanel(state), true);
+    assert.equal(state.action, null);
+  }
+});
+
+test('a Market keeps targeting while its grid supplies power, and clears it at zero share (0x48a030)', () => {
+  const sim = fixture(false), market = sim.add(20, 0, 10, 10), plant = sim.add(22, 0, 10, 14),
+    state = { sim, selected: [market.id], action: 'sell' };
+  sim.updatePower();
+  assert.equal(refreshCommandPanel(state), false);
+  plant.hp = 0;
+  sim.updatePower();
+  assert.equal(market.power, 64, 'simulation efficiency still has its floor');
+  assert.equal(refreshCommandPanel(state), true);
+  assert.equal(state.action, null);
+});
+
+test('switching to an intelligence status page clears an armed command (0x43a23c / 0x43a264)', () => {
+  for (const fields of [{ spy: {} }, { training: 0 }, { stolen: [1] }]) {
+    const sim = fixture(false), center = sim.add(21, 0, 10, 10),
+      state = { sim, selected: [center.id], action: 'spy:1' };
+    assert.equal(refreshCommandPanel(state), false);
+    Object.assign(center, fields);
+    assert.equal(refreshCommandPanel(state), true);
+    assert.equal(state.action, null);
+  }
+});
+
+test('the Advanced Options target stays armed until the console leaves Information', () => {
+  const sim = fixture(false), unit = sim.add(6, 0, 10, 10),
+    state = { sim, selected: [unit.id], action: 'retreatPoint', hudMenu: 'advanced' };
+  assert.equal(refreshCommandPanel(state), false);
+  assert.equal(state.action, 'retreatPoint');
+  state.hudMode = 'messages';
+  assert.equal(refreshCommandPanel(state), true);
+  assert.equal(state.action, null);
+  assert.equal(state.hudMenu, null);
+});
+
+test('a research lab forces its research page when it is the sole selection (0x43a1a4)', () => {
+  const sim = fixture(false), lab = sim.add(19, 0, 10, 10),
+    state = { sim, selected: [lab.id], action: 'move' };
+  assert.equal(refreshCommandPanel(state), true);
+  assert.equal(state.action, null);
+  assert.equal(commandPanelUnavailable(sim, state.selected), false);
 });
