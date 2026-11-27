@@ -9,6 +9,27 @@ const DB = 'outlive',
 
 export let saves = [];
 
+// Native saves record unit IDs for each digit slot (0x516620 / 0x5167f0).
+// Keep the browser's group iteration order for units shared between slots.
+export function serializeBattle({ mapId, sim, groups }, memory) {
+  return JSON.stringify({ mapId, state: JSON.parse(sim.save()), memory, groups: [...groups] });
+}
+
+export function restoreBattle(sim, { state, groups }) {
+  sim.load(state);
+  const restored = new Map();
+  if (!Array.isArray(groups)) return restored;
+
+  for (const entry of groups) {
+    if (!Array.isArray(entry)) continue;
+    const [digit, ids] = entry;
+    if (typeof digit !== 'string' || !/^[0-9]$/.test(digit) || !Array.isArray(ids)) continue;
+    const live = ids.filter(id => sim.entity(id));
+    if (live.length) restored.set(digit, live);
+  }
+  return restored;
+}
+
 // The game clock as the HUD shows it (hh:mm:ss).
 export const clock = t =>
   [t / 3600, (t / 60) % 60, t % 60].map(n => String(Math.floor(n)).padStart(2, '0')).join(':');

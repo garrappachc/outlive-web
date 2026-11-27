@@ -26,7 +26,9 @@ import { updateReadouts, updateUI } from './ui/panel.mjs';
 import { initDialogs } from './ui/reference.mjs';
 import { createMenu } from './ui/menu.mjs';
 import { showLoading, hideLoading, PLATE } from './ui/loading.mjs';
-import { saves, clock, zip, initSaves, putSave, readSave, deleteSave } from './ui/saves.mjs';
+import {
+  saves, clock, zip, initSaves, putSave, readSave, deleteSave, serializeBattle, restoreBattle,
+} from './ui/saves.mjs';
 
 let raf = 0,
   last = 0,
@@ -100,8 +102,8 @@ async function enter(explore = false, saved = null, setup = null) {
   stopMusic();
   showLoading('main', PLATE.map);
   try {
-    let id = setup?.map?.manifest.id ?? setup?.mapId ?? menu.current?.id ?? 'duel-map';
-    if (saved) id = JSON.parse(saved).mapId;
+    const battle = saved ? JSON.parse(saved) : null,
+      id = battle ? battle.mapId : setup?.map?.manifest.id ?? setup?.mapId ?? menu.current?.id ?? 'duel-map';
     const record = game.manifest.maps.find(m => m.id === id);
     if (!record) throw new Error('Saved map not found');
     const map = setup?.map ?? (await getJSON(`/assets/maps/${record.id}.json`)),
@@ -122,13 +124,12 @@ async function enter(explore = false, saved = null, setup = null) {
       seed: (Math.random() * 2 ** 32) >>> 0,
       gameType: setup?.gameType ?? 0,
     });
-    if (saved) game.sim.load(JSON.parse(saved).state);
+    game.groups = battle ? restoreBattle(game.sim, battle) : new Map();
     const side = game.sim.players[game.sim.player].faction === 1 ? 'robot' : 'human';
     showLoading(side, PLATE.terrainImages);
     game.selected = [];
     game.routeSlot = 0;
     game.hudMode = null;
-    game.groups.clear();
     game.action = null;
     game.placement = null;
     clearNotice();
@@ -159,7 +160,7 @@ async function enter(explore = false, saved = null, setup = null) {
     const me = game.sim.players[game.sim.player];
     if (!me.defeated) playMusic(me.faction === 1 ? 4 : 1);
     if (!saved) warmUpEffects();
-    if (saved) restoreMemory(JSON.parse(saved).memory);
+    if (battle) restoreMemory(battle.memory);
     centerBase();
     $('battle').classList.remove('menu-open');
     game.hudMenu = null;
@@ -220,7 +221,7 @@ $('save').onclick = async () => {
   try {
     const mapId = game.mapId,
       time = game.sim.time,
-      json = JSON.stringify({ mapId, state: JSON.parse(game.sim.save()), memory: savedMemory() });
+      json = serializeBattle(game, savedMemory());
     await putSave({
       name: `${game.map.name} ${clock(time)}`,
       mapId,
