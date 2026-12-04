@@ -32,5 +32,5 @@ export const game = {
   // Viewport (CSS pixels) and camera (world pixels).
   width: 1,
   height: 1,
-  camera: { x: 0, y: 0, zoom: 1 } // zoom: the 640×480 fit, set by resize(),
+  camera: { x: 0, y: 0, zoom: 1.3 },
 };

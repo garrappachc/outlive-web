@@ -47,9 +47,6 @@ export function resize() {
   canvas.width = game.width * dpr;
   canvas.height = game.height * dpr;
   game.hud?.resize(game.width, game.height);
-  // Native has no zoom (no WM_MOUSEWHEEL; 0x538cb0's DirectInput mouse read ignores lZ): the world is
-  // drawn 1:1 with the 640×480 screen, so it scales with the HUD's fit.
-  game.camera.zoom = Math.min(game.width / 640, game.height / 480);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.imageSmoothingEnabled = false;
 }
