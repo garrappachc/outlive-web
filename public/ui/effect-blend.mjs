@@ -17,52 +17,61 @@ export function blend565(background, color, level) {
 }
 
 const masks = new WeakMap();
-function compositeSprite(ctx, image, sx, sy, w, h, blend) {
-  let mask = masks.get(image);
-  if (!mask) {
-    const canvas = document.createElement('canvas');
-    canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
-    const g = canvas.getContext('2d', { willReadFrequently: true });
-    g.drawImage(image, 0, 0);
-    mask = g.getImageData(0, 0, canvas.width, canvas.height);
-    masks.set(image, mask);
+// Derived sprite sheets are built once and composited on the GPU: reading the main canvas back
+// per sprite (getImageData) stalls the pipeline and drops the frame rate to a few fps.
+// ponytail: GPU blending skips the 565 truncation of blend565 / paletteBlend565 (≤1 LSB off).
+const derived = new WeakMap();
+function derive(image, key, paint) {
+  let byKey = derived.get(image);
+  if (!byKey) derived.set(image, (byKey = new Map()));
+  let canvas = byKey.get(key);
+  if (!canvas) {
+    const w = image.naturalWidth, h = image.naturalHeight, src = document.createElement('canvas');
+    src.width = w; src.height = h;
+    const sg = src.getContext('2d', { willReadFrequently: true });
+    sg.drawImage(image, 0, 0);
+    const pixels = sg.getImageData(0, 0, w, h), d = pixels.data;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3]) paint(d, i); else d[i] = d[i + 1] = d[i + 2] = 0;
+    canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    canvas.getContext('2d').putImageData(pixels, 0, 0);
+    byKey.set(key, canvas);
   }
-  const matrix = ctx.getTransform(), inverse = matrix.inverse(),
-    a = matrix.transformPoint({ x: 0, y: 0 }), b = matrix.transformPoint({ x: w, y: h }),
-    left = Math.max(0, Math.floor(Math.min(a.x, b.x))),
-    top = Math.max(0, Math.floor(Math.min(a.y, b.y))),
-    right = Math.min(ctx.canvas.width, Math.ceil(Math.max(a.x, b.x))),
-    bottom = Math.min(ctx.canvas.height, Math.ceil(Math.max(a.y, b.y)));
-  if (right <= left || bottom <= top) return;
-  const pixels = ctx.getImageData(left, top, right - left, bottom - top), data = pixels.data;
-  for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) {
-    const mx = Math.floor(inverse.a * (x + 0.5) + inverse.c * (y + 0.5) + inverse.e),
-      my = Math.floor(inverse.b * (x + 0.5) + inverse.d * (y + 0.5) + inverse.f);
-    if (mx < 0 || my < 0 || mx >= w || my >= h) continue;
-    const m = ((sy + my) * mask.width + sx + mx) * 4;
-    if (!mask.data[m + 3]) continue;
-    const i = ((y - top) * pixels.width + x - left) * 4,
-      background = (data[i] >> 3) * 2048 + (data[i + 1] >> 2) * 32 + (data[i + 2] >> 3),
-      blended = blend(background, mask.data, m);
-    data[i] = Math.round((blended >> 11 & 31) * 255 / 31);
-    data[i + 1] = Math.round((blended >> 5 & 63) * 255 / 63);
-    data[i + 2] = Math.round((blended & 31) * 255 / 31);
-  }
-  ctx.putImageData(pixels, left, top);
+  return canvas;
 }
 
+// blend565 level n is source-over with alpha (n + 1) / 8.
 export function drawTintedSprite(ctx, image, sx, sy, w, h, color) {
-  compositeSprite(ctx, image, sx, sy, w, h, (background, data, i) =>
-    blend565(background, color, data[i] >> 5));
+  const r = Math.round((color >> 11 & 31) * 255 / 31), g = Math.round((color >> 5 & 63) * 255 / 63),
+    b = Math.round((color & 31) * 255 / 31),
+    sheet = derive(image, `tint${color}`, (d, i) => {
+      d[i + 3] = ((d[i] >> 5) + 1) * 32 - 1;
+      d[i] = r; d[i + 1] = g; d[i + 2] = b;
+    });
+  ctx.save();
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.drawImage(sheet, sx, sy, w, h, 0, 0, w, h);
+  ctx.restore();
 }
 
 // 0x5344d0: the palette has already scaled the foreground by (8-level)/8.
 export function paletteBlend565(background, foreground, level) {
   return foreground + blend565(background, 0, 7 - level);
 }
+// fg + bg * level / 8: darken behind a black silhouette, then add the pre-scaled sprite.
 export function drawTranslucentSprite(ctx, image, sx, sy, w, h, level) {
-  compositeSprite(ctx, image, sx, sy, w, h, (background, data, i) =>
-    paletteBlend565(background, (data[i] >> 3) * 2048 + (data[i + 1] >> 2) * 32 + (data[i + 2] >> 3), level));
+  const silhouette = derive(image, 'silhouette', (d, i) => {
+    d[i] = d[i + 1] = d[i + 2] = 0; d[i + 3] = 255;
+  });
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = (8 - level) / 8;
+  ctx.drawImage(silhouette, sx, sy, w, h, 0, 0, w, h);
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = 1;
+  ctx.drawImage(image, sx, sy, w, h, 0, 0, w, h);
+  ctx.restore();
 }
 
 // Clouds animate sprite frames and transparency independently (0x4d8390).
