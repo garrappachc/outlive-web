@@ -165,7 +165,8 @@ function command(x, y, explicit = null, mods = {}) {
     const target = unitAt(),
       result = target ? game.sim.makeCopy(game.selected[0], target.id, explicit) : 'Choose a unit.';
     if (result !== true) deny(result);
-    game.action = null;
+    // 0x453820 / 0x45364d return before the pending HOT is cleared (+0x3adb), as do the
+    // refusals: the mode stays armed for the next copy.
     return updateUI();
   }
   if (['incineratorBeam', 'energySteal'].includes(explicit)) {
