@@ -1809,7 +1809,10 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     const disguisedHp = e.type === 51 && sim.relation(e.owner, sim.player) !== 2 && sim.types.get(50).hp;
     text(ctx, disguisedHp ? `${disguisedHp}/${disguisedHp}` : `${Math.ceil(e.hp)}/${e.maxHp}`, L(0xd4), L(0xd6), 0, 'center');
     if (building) buildingLine(ctx, sim, e);
-    else text(ctx, `${strings[92]} ${e.maint ?? 100}%`, L(0xd0), L(0xca), 0, 'center');
+    // 0x4b32d0: biological units (Vampire, Soldier, Abominable) have no Maintenance line, nor
+    // a camouflaged Raider for anyone but its side.
+    else if (![11, 49, 50].includes(e.type) && !disguisedHp)
+      text(ctx, `${strings[92]} ${e.maint ?? 100}%`, L(0xd0), L(0xca), 0, 'center');
     if (e.progress < 1) return;
     statSlots(sim, e, building).forEach((s, k) =>
       drawSlot(ctx, k, sides[side].symbols.stats[s.icon], s.value, s.tip),
