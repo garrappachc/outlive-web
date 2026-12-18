@@ -1711,7 +1711,11 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
   function release() {
     listing.held = null;
   }
+  // 0x4b1750 / 0x4b1de0: its side sees a camouflaged Raider's icons as a Raider's (type 0x1a) in
+  // the owner's colour; others get the Abominable through shownAs.
+  const asIcon = u => (u.type === 51 ? { ...u, type: 26 } : u);
   function miniature(ctx, e, state) {
+    e = asIcon(e);
     const mini = piece(`mini-${e.type}-${state.colorOf(e)}`);
     if (mini)
       blit(
@@ -1763,7 +1767,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
         .slice(0, groups.length > 6 ? 5 : 6)
         .forEach(({ t, units }, k) => {
           const name = nameOf(units[0]);
-          drawSlot(ctx, k, null, String(units.length), name, shownAs(units[0]), state.colorOf(shownAs(units[0])));
+          drawSlot(ctx, k, null, String(units.length), name, asIcon(shownAs(units[0])), state.colorOf(asIcon(shownAs(units[0]))));
           buttons.push({ h: hot(312 + k), run: { squadTypes: [t] }, tip: name, drawn: true });
         });
       if (groups.length > 6) {
@@ -1867,7 +1871,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       const h = hot((queue ? 159 : 165) + k),
         name = sim.types.get(unit.type)?.name ?? '';
       drawTile(ctx, h.tiles[0], h.x, h.y);
-      drawSmall(ctx, unit, state.colorOf(unit), h.x, h.y);
+      drawSmall(ctx, asIcon(unit), state.colorOf(asIcon(unit)), h.x, h.y);
       if (queue) buttons.push({ h, run: { cancelQueue: k }, tip: name, drawn: true });
       else buttons.push({ h, run: { unloadPassenger: unit.id }, tip: name, drawn: true });
     });
