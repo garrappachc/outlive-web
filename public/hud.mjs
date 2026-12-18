@@ -411,6 +411,14 @@ export function statSlots(sim, e, isBuilding) {
     allied = sim.relation(e.owner, sim.player) === 2,
     has = r => !sim.researchInfo || sim.researchEnabled(ro, r),
     got = r => sim.researched(ro, r);
+  // 0x4b71e0 / 0x4b77c0: a camouflaged Raider shows others the Abominable's base weapon
+  // damage and armor (type 0x32's own values, no research or maintenance), and nothing else.
+  if (e.type === 51 && !allied) {
+    const a = sim.types.get(50);
+    slot(36, 'Rock Damage', String(a.weapons[0].damage));
+    slot(54, 'Keratin Scales', String(a.armor));
+    return list;
+  }
   if (WEAPON[e.type]) {
     weapon(...WEAPON[e.type]);
     const armor = sim.armorOf(e);
@@ -1797,7 +1805,9 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
       return;
     }
     miniature(ctx, shownAs(e), state);
-    text(ctx, `${Math.ceil(e.hp)}/${e.maxHp}`, L(0xd4), L(0xd6), 0, 'center');
+    // 0x4b4be0: others see a camouflaged Raider at the Abominable's full HP.
+    const disguisedHp = e.type === 51 && sim.relation(e.owner, sim.player) !== 2 && sim.types.get(50).hp;
+    text(ctx, disguisedHp ? `${disguisedHp}/${disguisedHp}` : `${Math.ceil(e.hp)}/${e.maxHp}`, L(0xd4), L(0xd6), 0, 'center');
     if (building) buildingLine(ctx, sim, e);
     else text(ctx, `${strings[92]} ${e.maint ?? 100}%`, L(0xd0), L(0xca), 0, 'center');
     if (e.progress < 1) return;

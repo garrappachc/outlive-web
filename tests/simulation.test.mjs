@@ -1934,6 +1934,11 @@ test('selection stat slots follow 0x4bc730: weapon, armor, then the type extras'
   assert.equal(slots(rockets).at(-1)[1], 'Available');
   rockets.active = true;
   assert.equal(slots(rockets).at(-1)[1], 'Activated');
+  // 0x4b71e0 / 0x4b77c0: others see a camouflaged Raider as an Abominable's base stats.
+  const raider = s.add(51, 1, 18, 10);
+  assert.deepEqual(slots(raider), [[36, '90'], [54, '2']]);
+  s.setStance(0, 1, 2, false);
+  assert.deepEqual(slots(raider).slice(0, 2), [[59, String(slots(raider)[0][1])], [0, '1']]);
 });
 test('the Market shows time until its next stock update (STRING 112, stat slot 0x19)', async () => {
   const { statSlots } = await import('../public/hud.mjs'),

@@ -4,13 +4,6 @@ Differences between the original game and the port that are known but not yet fi
 
 ## Open
 
-### Camouflaged Raider: others see the Raider's own HP, weapon and armor
-
-- **Original:** for a viewer that is not allied (0x422870 ≠ 2), a type 0x33 unit's selection panel shows the Abominable's max HP as both HP values (0x4b4be0, `types[0x32].maxHp`), the Abominable's weapon slot (0x4b71e0: icon 0x24, STRING 0x2a4/4) and Keratin Scales armor (0x4b77c0: icon 0x36, STRING 0x274/4). Allies see the real values.
-- **Port:** `statSlots` in `public/hud.mjs` uses the Raider's own `WEAPON[51]` and `sim.armorOf(e)`. The HP line under the miniature (`${Math.ceil(e.hp)}/${e.maxHp}` in the selection drawing inside `createHud`, `public/hud.mjs`) shows the real HP. The name and miniature already use `shownAs`.
-- **Start here:** 0x4b4be0, 0x4b71e0 (its type 0x33 branch), 0x4b77c0. Port: `statSlots` and the HP text in `public/hud.mjs`.
-- **Notes:** the values printed by the 0x4b71e0 / 0x4b77c0 branches (sprintf args) aren't verified yet: read the disassembly. Small.
-
 ### Recycle Facility accepts Heroes
 
 - **Original:** 0x447500 pending HOT 0x7e (Recycle Unit) refuses a unit with `upgradeSlot != 0xf` with STRING 386 "Can't recycle Heroes" (`*DAT_005970ec + 0x608`), before the hologram check (STRING 382).
