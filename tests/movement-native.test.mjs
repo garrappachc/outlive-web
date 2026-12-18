@@ -2046,6 +2046,24 @@ test('0x4edfc0/0x4ee180: repairs remove occupancy, pause without power, preserve
   assert.equal(s.occupants.get(s.cellKey(u, u.x, u.y)), u.id);
 });
 
+test('0x407860/0x4ee8f0 order 0x48: cancelling a repair slot sends that unit out unrepaired', () => {
+  const s = game(),
+    f = s.add(45, 0, 15, 15),
+    a = s.add(26, 0, 14, 14, { hp: 1 }),
+    b = s.add(26, 0, 16, 14, { hp: 1 });
+  s.sendToFacility([a.id, b.id], f.id, 'repairUnit');
+  s.facilityArrival(a);
+  s.facilityArrival(b);
+  s.cancelRepair(f.id, 5);
+  s.cancelRepair(f.id, 0, 1);
+  assert.deepEqual(f.repairSlots, [a.id, b.id]);
+  s.cancelRepair(f.id, 0);
+  assert.deepEqual(f.repairSlots, [b.id]);
+  assert.equal(a.carriedBy, undefined);
+  assert.equal(a.hp, 1);
+  assert.equal(s.occupants.get(s.cellKey(a, a.x, a.y)), a.id);
+});
+
 test('0x403c50/0x4ee8f0: facility destruction releases its six repair slots with native exit placement', () => {
   const s = game(),
     f = s.add(45, 0, 15, 15),

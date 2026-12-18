@@ -1749,7 +1749,7 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
     const types = [...new Set(ents.map(u => u.type))],
       // 0x4bc730: its side calls a hologram "Hologram" (STRING 90); others see what it copies. A
       // hero goes by its record's name (+0x820). A camouflaged Raider not on the player's side is
-      // named and pictured as an Abominable in colour 8 (0x4b1750); its stat slots stay the Raider's.
+      // named and pictured as an Abominable in colour 8 (0x4b1750).
       shownAs = u => (sim.camouflaged(u) && sim.relation(u.owner, sim.player) !== 2 ? { ...u, type: 50 } : u),
       nameOf = u => (u.hologram && sim.relation(u.owner, sim.player) === 2 ? strings[90] : (shownAs(u) === u && sim.heroOf(u)?.name) || sim.type(shownAs(u)).name);
     if (ents.length > 1) {
@@ -1863,6 +1863,15 @@ export function createHud({ manifest, load, researchButtons = {}, sound = () => 
         drawSprite(ctx, sides[side].symbols.stats[34], h.x, h.y);
         buttons.push({ h, run: { cancelVirus: k }, tip: tipOf(h), drawn: true });
       }
+    // Units under repair (0x4bf950 / 0x4b3da0): HOT 392–397 with their group icons, tip
+    // "Cancel <name> (<hp>%)"; a click sends them out (order 0x48, 0x4ee8f0).
+    if (own && e.type === 45)
+      (e.repairSlots ?? []).map(id => sim.byId(id)).filter(Boolean).forEach((u, k) => {
+        const h = hot(392 + k);
+        drawTile(ctx, h.tiles[0], h.x, h.y);
+        drawSmall(ctx, asIcon(u), state.colorOf(asIcon(u)), h.x, h.y);
+        buttons.push({ h, run: { cancelRepair: k }, tip: `${strings[133]} ${nameOf(u)} (${Math.trunc((Math.floor(u.hp) * 100) / u.maxHp)}%)`, drawn: true });
+      });
     // Production queue (HOT 159–164, a click cancels that slot, 0x4bfa90) or cargo (HOT 165–170).
     const items = queue
       ? queue.map(q => ({ type: q.type, owner: e.owner }))

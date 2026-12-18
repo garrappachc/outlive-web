@@ -137,6 +137,11 @@ export const orders = {
   },
   // 0x4ee8f0 calls 0x4dfc40 even for ground exits. A restored aircraft takes
   // off before consuming the facility's queued rally command.
+  // Order 0x48 (0x407860 / 0x4ee8f0, repair HOT 392–397): the slot's unit leaves unrepaired.
+  cancelRepair(facilityId, slot, owner = this.player) {
+    const f = this.entity(facilityId), id = f?.repairSlots?.[slot];
+    if (f?.owner === owner && f.type === RECYCLE_FACILITY && id !== undefined) this.releaseRepair(f, id);
+  },
   releaseRepair(f, id) {
     const u = this.byId(id), t = this.type(f),
       x = Math.round(f.x) + t.spawnX, y = Math.round(f.y) + t.spawnY;

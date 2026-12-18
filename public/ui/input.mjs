@@ -585,6 +585,7 @@ function runHud(r, shift = false) {
     }
     voice('order');
   }
+  if ('cancelRepair' in r && e) game.sim.cancelRepair(e.id, r.cancelRepair);
   if ('unloadPassenger' in r && e) answer(game.sim.unloadPassenger(e.id, r.unloadPassenger));
   if (r.ability)
     for (const u of game.selected.map(id => game.sim.entity(id)).filter(u => u?.type === e?.type))
