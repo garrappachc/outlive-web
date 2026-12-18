@@ -132,7 +132,7 @@ export const economy = {
     const ids = [builderIds].flat(),
       builders = ids
         .map(id => this.entity(id))
-        .filter(b => b?.owner === owner && BUILD_LIST[b.type]?.includes(type)),
+        .filter(b => b?.owner === owner && !b.hologram && BUILD_LIST[b.type]?.includes(type)),
       p = this.players[owner];
     if (!builders.length) return 'Select a Builder or Morpher.';
     if (!this.unlocked(owner, type)) return 'Research required.';

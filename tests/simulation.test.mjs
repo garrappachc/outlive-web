@@ -1654,6 +1654,31 @@ test('the Control Center clones real units and projects harmless holograms (0x4e
   s.applyDamage(cc, cc.maxHp * 10, 1);
   assert.ok(second.hp <= 0, "the Control Center's death dispels its owner's holograms");
 });
+test('holograms take no work or ability orders, and friendly ones refuse Clone, Incubation and the Recycle Facility (0x407860, 0x447500)', () => {
+  const s = game();
+  (s.players[0].research ??= []).push(105, 106, 35, 44);
+  const cc = s.add(36, 0, 10, 10),
+    gatherer = s.add(1, 0, 20, 20, { hologram: true }),
+    fighter = s.add(10, 0, 22, 20, { hologram: true }),
+    abominable = s.add(50, 0, 24, 20, { hologram: true }),
+    dominator = s.add(3, 0, 24, 22),
+    facility = s.add(45, 0, 30, 30),
+    robot = s.add(26, 0, 26, 20, { hologram: true });
+  cc.cloneCharge = cc.hologramCharge = 100 * 65536;
+  s.issue([gatherer.id], 'gather', { x: 5, y: 5 });
+  assert.equal(gatherer.order, null, 'order 0x0e refused');
+  s.issue([gatherer.id], 'move', { x: 5, y: 5 });
+  assert.equal(gatherer.order?.kind, 'move');
+  fighter.energy = s.energyMax(fighter) * 65536;
+  assert.equal(s.activate(fighter), false, 'the toggle (order 0x1c) refused');
+  assert.equal(s.makeCopy(cc.id, fighter.id, 'clone'), "Can't clone holograms");
+  assert.equal(s.makeCopy(cc.id, fighter.id, 'hologram'), true);
+  dominator.energy = s.energyMax(dominator) * 65536;
+  assert.equal(s.incubate(dominator.id, abominable.id), "Can't incubate holograms");
+  assert.equal(s.sendToFacility([robot.id], facility.id, 'recycle'), "Can't recycle holograms");
+  robot.hp--;
+  assert.equal(s.sendToFacility([robot.id], facility.id, 'repairUnit'), "Can't repair holograms");
+});
 test('a Morpher turns into five Freeze Devices that paralyse an enemy unit', () => {
   const s = duel(25, 6),
     [morpher, tank] = s.entities;
@@ -1880,15 +1905,35 @@ test('selection stat slots follow 0x4bc730: weapon, armor, then the type extras'
   );
   (s.players[0].research ??= []).push(34);
   assert.deepEqual(slots(transporter).at(-1), [17, '0%']);
+  // 0x4ba5e0 / 0x4bb3d0: others see no Load and the research state of the unit's owner.
   const enemy = s.add(8, 1, 12, 10);
-  assert.deepEqual(
-    slots(enemy),
-    [
-      [2, '5'],
-      [0, '0'],
-    ],
-    'only weapon and armor for others',
-  );
+  assert.deepEqual(slots(enemy), [[2, '5'], [0, '0'], [17, null]], 'not yet researched: disabled');
+  (s.players[1].research ??= []).push(34);
+  assert.deepEqual(slots(enemy).at(-1), [17, ''], 'researched: a blank value');
+  s.setStance(0, 1, 2, false);
+  s.setStance(1, 0, 2, false);
+  assert.deepEqual(slots(enemy).slice(2), [[3, '0/6000'], [17, '0%']], 'allies see the values');
+  // An allied hologram has no Load and no ability slots; an enemy sees it as the real unit.
+  enemy.hologram = true;
+  assert.deepEqual(slots(enemy), [[2, '5'], [0, '0']]);
+  s.setStance(0, 1, 0, false);
+  assert.deepEqual(slots(enemy).at(-1), [17, '']);
+  // Extra Plating (0x4bb270): every viewer sees the pool, a hologram's 0; full meters say
+  // "Available" (STRING 134), an active one "Activated" (STRING 192).
+  (s.players[1].research ??= []).push(42);
+  s.researchInfo.set(42, { available: true });
+  const tank = s.add(6, 1, 14, 10);
+  tank.plating = 100 * 65536;
+  assert.deepEqual(slots(tank).at(-1), [14, '100/150']);
+  tank.hologram = true;
+  assert.deepEqual(slots(tank).at(-1), [14, '0/150']);
+  (s.players[0].research ??= []).push(39);
+  s.researchInfo.set(39, { available: true });
+  const rockets = s.add(4, 0, 16, 10);
+  rockets.energy = s.energyMax(rockets) * 65536;
+  assert.equal(slots(rockets).at(-1)[1], 'Available');
+  rockets.active = true;
+  assert.equal(slots(rockets).at(-1)[1], 'Activated');
 });
 test('the Market shows time until its next stock update (STRING 112, stat slot 0x19)', async () => {
   const { statSlots } = await import('../public/hud.mjs'),

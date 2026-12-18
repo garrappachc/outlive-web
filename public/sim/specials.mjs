@@ -691,7 +691,7 @@ export const specials = {
   // truncated.
   toggleForceField(id, owner = this.player) {
     const e = this.entity(id);
-    if (!e || e.owner !== owner || ![33, 34, 35].includes(e.type) || !this.researched(owner, 136))
+    if (!e || e.owner !== owner || ![33, 34, 35].includes(e.type) || e.hologram || !this.researched(owner, 136))
       return 'Select a unit with Force Field.';
     if (!e.shield) {
       const have = Math.floor((e.energy ?? 0) / FIXED), max = this.type(e).ability.max;
@@ -866,6 +866,9 @@ export const specials = {
       return 'Select a Control Center.';
     if (!u || u.hp <= 0 || BUILDINGS.has(u.type) || u.owner >= 8 || !this.canSee(owner, u))
       return 'Choose a unit.';
+    // 0x447500 / 0x44db60 HOT 0x71: a friendly hologram can't be cloned (STRING 378); any
+    // hologram can be copied as one.
+    if (kind === 'clone' && u.hologram && this.isFriend(owner, u)) return "Can't clone holograms";
     if ((c[key] ?? 0) < 100 * FIXED) return `No ${kind} ready.`;
     if (this.owned(owner).filter(e => !BUILDINGS.has(e.type)).length >= 150)
       return 'Unit limit reached.';
@@ -1113,6 +1116,8 @@ export const specials = {
     if (!t || t.hp <= 0) return 'Choose an Abominable.';
     if (!(t.type === 26 && t.active) && t.type !== ABOMINABLE && t.type !== CAMOUFLAGED_RAIDER)
       return 'Choose an Abominable.';
+    // 0x447500 HOT 0x35: STRING 417.
+    if (t.hologram && this.isFriend(owner, t)) return "Can't incubate holograms";
     if (t.incubation) return 'Already incubating.';
     this.issue([e.id], 'incubate', t, owner, false, queued);
     return true;

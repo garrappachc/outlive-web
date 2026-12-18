@@ -106,7 +106,8 @@ export const abilities = {
   // (0x4dc1d0's own per-type routines, e.g. 0x4e7f90 / 0x4e9240) always requires.
   activate(e, auto = false) {
     const a = this.ability(e);
-    if (!a || a.targeted || e.active) return false;
+    // 0x407860 refuses a hologram the toggle (order 0x1c).
+    if (!a || a.targeted || e.active || e.hologram) return false;
     const divisor = auto ? 1 : (a.manualDivisor ?? 1);
     if (Math.floor(this.energy(e)) < Math.floor(this.energyMax(e) / divisor)) return false;
     e.active = true;
@@ -328,7 +329,7 @@ export const abilities = {
   },
   plantBomb(explorerId, at, owner = this.player) {
     const e = this.entity(explorerId);
-    if (!e || e.owner !== owner || e.type !== 2 || !this.researched(owner, 31))
+    if (!e || e.owner !== owner || e.type !== 2 || e.hologram || !this.researched(owner, 31))
       return 'Select an Explorer with Time Bomb.';
     if (this.bombCharge(e) < 100) return 'No Time Bomb ready.';
     e.order = { kind: 'plantBomb', x: Math.round(at.x), y: Math.round(at.y),
@@ -553,7 +554,7 @@ export const abilities = {
   // the Twister and its cargo, with effect 0x90 at both ends.
   teleport(twisterId, at, owner = this.player) {
     const e = this.entity(twisterId);
-    if (!e || e.owner !== owner || e.type !== 32 || !this.researched(owner, 111))
+    if (!e || e.owner !== owner || e.type !== 32 || e.hologram || !this.researched(owner, 111))
       return 'Select a Twister with Teleport.';
     const cost = u32(this.type(e), 0x268);
     if (this.energy(e) < cost) return 'Teleport is not charged.';
@@ -586,7 +587,7 @@ export const abilities = {
   // payload 0x265 attack, one ring per 48 px of travel (0x4127b0).
   nova(electroId, owner = this.player) {
     const e = this.entity(electroId);
-    if (!e || e.owner !== owner || e.type !== 27 || !this.researched(owner, 113))
+    if (!e || e.owner !== owner || e.type !== 27 || e.hologram || !this.researched(owner, 113))
       return 'Select an Electro with Nova.';
     const t = this.type(e),
       cost = byte(t, 0x269) | (byte(t, 0x26a) << 8);

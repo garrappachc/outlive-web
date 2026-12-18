@@ -49,6 +49,12 @@ import { triggers, CARRIED } from './sim/triggers.mjs';
 
 export * from './sim/rules.mjs';
 
+// Work and special-ability orders 0x407860 refuses a hologram (gather 0x0e, repair 0x0b, loading
+// 0x14–0x16 / 0x41–0x43, Land Mine 0x1e, Airstrike 0x1b, Corrosive Gas 0x3b, Energy Steal 0x51,
+// Freeze Device 0x5c, …): only moving, fighting and the escort / harass / explore orders remain.
+const HOLOGRAM_REFUSED = new Set(['gather', 'repair', 'pickup', 'board', 'unload', 'layMine',
+  'freezeDevices', 'airstrike', 'energySteal', 'corrosiveGas']);
+
 export class Simulation {
   // rangeMask: GUARD_MSK's first 16 KiB (mask[r][dx+16][dy+16]).
   constructor(
@@ -307,6 +313,7 @@ export class Simulation {
       box = selected.length && { x: mid(xs), y: mid(ys) };
     let accepted = 0;
     selected.forEach(e => {
+      if (e.hologram && HOLOGRAM_REFUSED.has(kind)) return;
       if (e.order?.kind === 'sell') this.cancelSale(e);
       // No sight test: 0x407860 case 3 takes any target, so a building remembered under fog
       // (picked by 0x444090 → 0x42b6e0) can be attacked.

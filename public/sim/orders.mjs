@@ -81,13 +81,18 @@ export const orders = {
   sendToFacility(unitIds, facilityId, kind, owner = this.player) {
     const f = this.entity(facilityId);
     if (!f || f.owner !== owner || f.type !== RECYCLE_FACILITY) return 'Select a Recycle Facility.';
-    let n = 0;
+    let n = 0, refusal = 'Choose a unit.';
     for (const id of unitIds) {
       const u = this.entity(id);
       if (!u || u.owner !== owner || BUILDINGS.has(u.type)) continue;
+      // 0x447500 HOT 0x7d / 0x7e: STRING 381 / 382.
+      if (u.hologram) {
+        refusal = kind === 'repairUnit' ? "Can't repair holograms" : "Can't recycle holograms";
+        continue;
+      }
       // Native order 0x47 (0x407860): only damaged, non-hologram robot units,
       // not already on a repair order; the facility has six occupied service slots.
-      if (kind === 'repairUnit' && (this.type(u).faction !== 1 || u.hologram ||
+      if (kind === 'repairUnit' && (this.type(u).faction !== 1 ||
         u.hp >= u.maxHp || u.order?.kind === 'repairUnit' ||
         (f.repairSlots?.length ?? 0) >= 6)) continue;
       this.cleanupOrder(u);
@@ -95,7 +100,7 @@ export const orders = {
       this.pathTo(u, f);
       n++;
     }
-    return n ? true : 'Choose a unit.';
+    return n ? true : refusal;
   },
   // 0x4edeb0 / 0x4edfc0 run at 15 Hz, after movement reaches an entrance.
   facilityArrival(u) {
@@ -342,7 +347,7 @@ export const orders = {
   },
   // Return Ore (HOT 48 / 102): gatherers carrying ore head for a depot now.
   returnOre(ids, owner = this.player, depotId = 0) {
-    const units = ids.map(id => this.entity(id)).filter(u => u?.owner === owner && GATHERERS.has(u.type));
+    const units = ids.map(id => this.entity(id)).filter(u => u?.owner === owner && !u.hologram && GATHERERS.has(u.type));
     // A depot clicked (0x456a10): order 0x0f with it as target; with nothing loaded, STRING 408
     // and sound CONST 0x3a0.
     if (depotId && !units.some(u => u.cargo > 0)) {

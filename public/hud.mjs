@@ -383,24 +383,6 @@ const WEAPON2 = {
   28: [43, 114, 'Auto-Tracking Gun'],
   33: [45, 116, 'Photon Torpedo'],
 };
-// Special abilities with an energy meter: [icon, research, tooltip, format] (0x4b7d70 …).
-const ABILITY = {
-  2: [5, 30, 'Nitro'],
-  4: [10, 39, 'Fast Repetition'],
-  5: [13, 38, 'Napalm'],
-  7: [16, 45, 'Invulnerability'],
-  8: [17, 34, 'Airstrike'],
-  9: [11, 40, 'Incendiary Missile'],
-  10: [21, 44, 'Stealth'],
-  26: [39, 108, 'Camouflage'],
-  51: [39, 108, 'Camouflage'],
-  28: [44, 115, 'Quad Damage'],
-  29: [46, 117, 'Radioactive Cloud'],
-  30: [49, 119, 'Incinerator Beam'],
-  27: [42, 113, 'Nova Energy', 'of'],
-  32: [40, 111, 'Teleport Energy', 'of'],
-  34: [47, 118, 'Amplifier Energy'],
-};
 const FORCE_FIELD = new Set([33, 34, 35]);
 const CONSUMERS = new Set([
   12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46,
@@ -424,16 +406,22 @@ export function statSlots(sim, e, isBuilding) {
       base = Math.floor((w?.damage ?? 0) * (w ? sim.damageFactor(e, w.projectile) : 1));
     slot(icon, tip, String(isBuilding ? base : maintained(base, e.maint ?? 100)));
   };
+  // A unit's research is its research owner's (+0x44); allies (relation 2) see the values.
+  const ro = isBuilding ? e.owner : sim.researchOwner(e),
+    allied = sim.relation(e.owner, sim.player) === 2,
+    has = r => !sim.researchInfo || sim.researchEnabled(ro, r),
+    got = r => sim.researched(ro, r);
   if (WEAPON[e.type]) {
     weapon(...WEAPON[e.type]);
-    const w2 = WEAPON2[e.type];
-    if (w2 && available(w2[1]))
-      if (done(w2[1])) weapon(w2[0], `${w2[2]} Damage`, 1);
-      else if (own) slot(w2[0], w2[2], null);
     const armor = sim.armorOf(e);
     if ([11, 50].includes(e.type)) slot(54, 'Keratin Scales', String(armor));
     else if (e.type === 49) slot(55, 'Armor', String(armor));
     else slot(0, 'Plating', String(armor));
+    // The second weapon follows the armor; unresearched, only allies see it, disabled.
+    const w2 = WEAPON2[e.type];
+    if (w2 && has(w2[1]))
+      if (got(w2[1])) weapon(w2[0], `${w2[2]} Damage`, 1);
+      else if (allied) slot(w2[0], w2[2], null);
   }
   if (isBuilding) {
     const demand = t.powerDemand || 0,
@@ -509,41 +497,94 @@ export function statSlots(sim, e, isBuilding) {
       );
     return list;
   }
-  if (!own) return list;
-  const ab = ABILITY[e.type];
-  if (e.type === 0 && available(28))
-    slot(68, 'Land Mine', done(28) ? String(sim.mineCount(e.owner)) : null);
-  if ([1, 31].includes(e.type)) slot(e.type === 1 ? 3 : 38, 'Load', percent(e.cargo ?? 0, t.cargo));
-  if ([8, 32].includes(e.type)) slot(3, 'Load (kg)', `${sim.cargoWeight(e)}/${sim.capacity(e)}`);
-  if (e.type === 3) slot(7, 'Internal Energy', `${Math.floor(sim.energy(e))}/${sim.energyMax(e)}`);
-  if (e.type === 6 && available(42))
-    slot(14, 'Extra Plating', done(42) ? String(Math.floor((e.plating ?? 0) / 65536)) : null);
-  if (e.type === 27 && available(112))
-    slot(41, 'Energy Steal', done(112) ? String(Math.floor(sim.energy(e))) : null);
-  if (ab && available(ab[1]))
-    slot(
-      ab[0],
-      ab[2],
-      !done(ab[1])
-        ? null
-        : e.type === 8 ? percent(e.airstrikeCharge ?? 0, 100 * 65536)
-        : ab[3] === 'of'
-          ? `${Math.floor(sim.energy(e))}/${sim.energyMax(e)}`
-          : percent(sim.energy(e), sim.energyMax(e)),
-    );
-  if (e.type === 2 && available(31))
-    slot(4, 'Time Bomb', done(31) ? `${Math.floor(sim.bombCharge(e))}%` : null);
-  if (e.type === 11 && available(36)) slot(23, 'Corrosive Gas', done(36) ? '' : null);
-  if (e.type === 25 && available(107)) slot(69, 'Freeze Devices', done(107) ? '' : null);
-  if (FORCE_FIELD.has(e.type) && available(136))
-    slot(
-      48,
-      'Force Field',
-      done(136) ? `${Math.floor((e.energy ?? 0) / 65536)}/${t.ability.max}` : null,
-    );
+  // 0x4bc730 case 1, one routine per slot (0x4b7d70 …): a research the owner can't do shows
+  // nothing; one not yet done draws disabled for anyone; done, allies see the value and others
+  // a blank slot. An allied hologram has none of them; others see it as the unit it copies.
+  const holo = !!e.hologram,
+    energy = Math.floor(sim.energy(e)),
+    max = sim.energyMax(e),
+    full = energy === max,
+    pct = () => percent(energy, max),
+    research = (icon, tip, r, value, { all = false, tipDone = tip } = {}) => {
+      if ((holo && allied) || !has(r)) return;
+      if (!got(r)) slot(icon, tip, null);
+      else slot(icon, tipDone, allied || all ? value() : '');
+    },
+    // STRING 192 "Activated" while on, 134 "Available" at a full meter, else the percentage.
+    meter = (icon, tip, r, { activated = false, available = false } = {}) =>
+      research(icon, tip, r, () =>
+        activated && e.active ? 'Activated' : available && full ? 'Available' : pct()),
+    ready = (icon, tip, r) => research(icon, tip, r, () => 'Available'),
+    // Load (0x4bb3d0): allies only, never for a hologram.
+    load = () => {
+      if (!allied || holo) return;
+      if ([1, 31].includes(e.type)) slot(e.type === 1 ? 3 : 38, 'Load', percent(e.cargo ?? 0, t.cargo));
+      else slot(3, 'Load (kg)', `${sim.cargoWeight(e)}/${sim.capacity(e)}`);
+    },
+    // Force Field (0x4b8e90) and Extra Plating (0x4bb270) show every viewer the pool; a
+    // hologram's is always 0.
+    pool = (icon, tip, r, value, cap) =>
+      research(icon, tip, r, () => `${holo ? 0 : value}/${cap}`, { all: true });
+  switch (e.type) {
+    case 0: ready(68, 'Land Mine', 28); break;
+    case 1: case 31: load(); break;
+    case 2:
+      meter(5, 'Nitro', 30);
+      // 0x4b9450: "Available" with every bomb charged.
+      research(4, 'Time Bomb', 31, () =>
+        (e.bombCharge ?? 0) >= (sim.wordAt(t, 0x272) & 0xff) * 100 * 65536 ? 'Available' : `${Math.floor(sim.bombCharge(e))}%`);
+      break;
+    case 3:
+      // 0x4b8210: Domination or Incubation.
+      if ((holo && allied) || (!has(37) && !has(35))) break;
+      if (!got(37) && !got(35)) slot(7, 'Internal Energy', null);
+      else slot(7, 'Internal Energy', allied ? `${energy}/${max}` : '');
+      break;
+    case 4: meter(10, 'Fast Repetition', 39, { activated: true, available: true }); break;
+    case 5: meter(13, 'Napalm', 38, { activated: true }); break;
+    case 6: pool(14, 'Extra Plating', 42, Math.floor((e.plating ?? 0) / 65536), sim.wordAt(t, 0x265) & 0xffff); break;
+    case 7: meter(16, 'Invulnerability', 45); break;
+    case 8:
+      load();
+      research(17, 'Airstrike', 34, () =>
+        (e.airstrikeCharge ?? 0) >= 100 * 65536 ? 'Available' : percent(e.airstrikeCharge ?? 0, 100 * 65536));
+      break;
+    case 9: meter(11, 'Incendiary Missile', 40, { available: true }); break;
+    case 10: meter(21, 'Stealth', 44); break;
+    case 11: ready(23, 'Corrosive Gas', 36); break;
+    case 25: ready(69, 'Freeze Devices', 107); break;
+    case 26: case 51:
+      // 0x4b8500: a camouflaged Raider shows others no Camouflage.
+      if (e.type !== 51 || allied) meter(39, 'Camouflage', 108);
+      break;
+    case 27:
+      // 0x4b8810: the type's steal amount (payload 0x26c) to every viewer.
+      research(41, 'Energy Steal', 112, () => String(sim.wordAt(t, 0x26c) & 0xffff), { all: true });
+      research(42, 'Nova', 113, () => `${energy}/${max}`, { tipDone: 'Nova Energy' });
+      break;
+    case 28: meter(44, 'Quad Damage', 115, { activated: true, available: true }); break;
+    case 29: meter(46, 'Radioactive Cloud', 117, { available: true }); break;
+    case 30: meter(49, 'Incinerator Beam', 119, { available: true }); break;
+    case 32:
+      load();
+      research(40, 'Teleport', 111, () => `${energy}/${max}`, { tipDone: 'Teleport Energy' });
+      break;
+    case 34:
+      research(47, 'Amplifier', 118, () => (e.active ? 'Activated' : pct()), { tipDone: 'Amplifier Energy' });
+      break;
+    case 35: {
+      // 0x4ba850: allies see the missile reserve; a hologram's never runs out.
+      const cap = sim.wordAt(t, 0x269) & 0xffff;
+      if (allied) slot(50, 'Available Missiles', `${holo ? cap : Math.floor((e.missileReserve ?? 0) / 65536)}/${cap}`);
+      break;
+    }
+  }
+  if (FORCE_FIELD.has(e.type)) pool(48, 'Force Field', 136, Math.floor((e.energy ?? 0) / 65536), t.ability.max);
+  // 0x4b8170 / 0x4b8040: every viewer, but a camouflaged Raider's domination only its friends.
   if (e.incubation) slot(25, 'Remaining Incubation Time', clock(e.incubation.ticks / 5));
-  if (e.dominatedBy !== undefined) slot(8, 'Domination Remaining', '');
-  if (e.orders?.length) slot(53, 'Queued Orders', String(e.orders.length));
+  if (e.dominatedBy !== undefined && (e.type !== 51 || sim.isFriend(sim.player, e)))
+    slot(8, 'Domination Remaining', '');
+  if (own && e.orders?.length) slot(53, 'Queued Orders', String(e.orders.length));
   return list;
 }
 
